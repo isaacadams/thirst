@@ -2,10 +2,9 @@
 
 Run it from the project folder: uv run --with pillow --with numpy --with scipy python tools/forms.py
 """
-import numpy as np, math, os, sys
+import numpy as np, math
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
-W,HH=132,92
 def rgb(h): return np.array([(h>>16)&255,(h>>8)&255,h&255],float)
 def curve(P,n=8,closed=True):
     """A smooth line through points; a point with a third value 1 stays a sharp corner."""
@@ -27,7 +26,7 @@ class Pic:
         q=s.T(curve(P) if smooth else P); K=4
         im=Image.new('L',(s.w*K,s.h*K)); ImageDraw.Draw(im).polygon([((x+.5)*K,(y+.5)*K) for x,y in q],fill=255)
         return np.asarray(im.resize((s.w,s.h),Image.BOX))>120
-    def fill(s,m,ramp,light=(-1,-1),rim=None,grad=(0,0,0),line=True,far=2):
+    def fill(s,m,ramp,light=(-1,-1),rim=None,grad=(0,0,0),line=True):
         """Ramp runs dark to light. Shade by depth from the lit edge, then a thin rim and a dark outline."""
         if not m.any() or not s.vis(): return
         R=[rgb(c) for c in ramp]; n=len(R)
@@ -80,7 +79,7 @@ def sovereign(p,t):
     p.part([(-7,-47,1),(-13,-30),(-19-2*f,-12),(-25-3*f,2,1),(-17,-3),(-11,3,1),(-3,-3),(4,3,1),(11,-3),(16,2,1),(20,-4),(27-3*f,1,1),(18-2*f,-14),(13,-30),(7,-47,1)],[0x14060E,0x2A0814,0x480C1E,0x6C1028],light=(-.7,-.6),grad=(0,.55,.16),rim=None)
     p.sec='legs'
     # legs
-    for sg,ox in((-1,-1),(1,1)):
+    for sg in(-1,1):
         p.part([(sg*1+0,-26,1),(sg*6,-26),(sg*6.5,-14),(sg*5.5,-3),(sg*8,0,1),(sg*2,0,1),(sg*2.2,-12)],[0x100C18,0x1E1828,0x342C44,0x5C5470],light=(-.8,-.2),rim=0x8C84A8 if sg<0 else None)
         p.line([(sg*2.5,-13),(sg*6,-14.5)],0xD8A848,1,False)
     p.sec='tails'
@@ -201,7 +200,6 @@ def direwolf(p,t):
     # molten cracks
     for q in([(0,-49),(-2,-44),(1,-39),(-1,-33),(0,-27)],[(-2,-44),(-8,-47),(-13,-44)],[(1,-39),(7,-43),(12,-49)],[(-1,-33),(-6,-34)],[(0,-30),(6,-32)]): p.line(q,hot,1.3,False); p.line(q[:3],0xFFD070,.7,False)
     p.glow(0,-41,17,0xFF3808,.55+.2*f)
-    p.sec='darms'
     # arms to the ground, giant claws
     for sg in(1,-1):
         d=f*sg*.8; p.sec='darms'
@@ -241,7 +239,6 @@ def remap(p,ramp,test):
     R=np.array([rgb(c) for c in ramp]); m=test(p.c)&p.a; k=np.clip(lum(p.c)/200*(len(R)-1),0,len(R)-1.001); i=k.astype(int); f=(k-i)[...,None]
     p.c[m]=(R[i]*(1-f)+R[i+1]*f)[m]
 RED=lambda c:(c[...,0]>c[...,1]*1.55+8)&(c[...,0]>c[...,2]*1.25+6)
-ANY=lambda c:np.ones(c.shape[:2],bool)
 SOV_BODY=['legs','tails','torso','larm','rarm']
 def draw(p,fn,t,*passes):
     for q in passes: p.show=set(q); fn(p,t)
@@ -355,7 +352,7 @@ def big(fn,S,t,*a):
     w,h=int(170*S)|1,int(118*S); p=Pic(w,h,S,w//2,int(112*S)-0); fn(p,t,*a); g=p.g*(1-p.c/255*.55); p.c=np.clip(p.c+g*.62,0,255); return p
 def pack(pics,colors=52):
     """One palette for a set of pictures, then each as runs: a count and a letter, `/` between rows."""
-    keep=np.concatenate([q.c[q.a] for q in pics]).astype(np.uint8); eye=rgb(EYE)
+    keep=np.concatenate([q.c[q.a] for q in pics]).astype(np.uint8)
     im=Image.fromarray(keep[None]).quantize(colors-1,method=Image.MEDIANCUT,dither=0) if len(np.unique(keep,axis=0))>colors else None
     pal=np.array(im.getpalette()[:3*(colors-1)]).reshape(-1,3) if im else np.unique(keep,axis=0)
     out=[]
@@ -396,7 +393,7 @@ def bake():
         inks.append([flag(c,plain) for c in pal]+[0]*(52-len(pal)))
         pics.extend((i,)+o for o in out)
     for c,k in PEOPLE.items():
-        add('PEOPLE' if c=='unsworn' else c,[human(c,w,s) for w in('down','side','up') for s in(0,1,3)],plain=(k.get('eye',EYE),))
+        add({'unsworn':'CLASS','v0':'VILLAGER','peddler':'PEDDLER'}.get(c,c.upper()+'_WALK' if c in('rival','hunter','ghoul','priest') else c),[human(c,w,s) for w in('down','side','up') for s in(0,1,3)],plain=(k.get('eye',EYE),))
     for n,f in(('SHADE',shade),('BEAST',beast),('NOBLE',noble)):
         add(n+'_WORLD',[big(f,WORLD[r],t,r,b) for r in(1,2,3) for b in(0,1) for t in SWAY])
         add(n+'_HERO',[big(f,S,t,r,0) for S in HERO for r in(1,2,3) for t in SWAY])

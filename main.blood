@@ -27,10 +27,8 @@ pub struct Ui {
     pub grade: Grade = Grade.Easy
     pub class: u64 = 0
     pub page: u64 = 0
-    /// Whether the sheet shows the skill tree instead of the numbers.
-    pub tree: bool = false
-    /// Whether it shows the families you rule. This wins over `tree`.
-    pub town: bool = false
+    /// Which page the sheet shows: 0 for you, 1 for the skill tree, 2 for the town.
+    pub sheet: u64 = 0
     /// Ticks into the scene of rising to a new form, and ticks left of the flash of changing.
     pub rise: i64 = 0
     pub burst: i64 = 0
@@ -262,8 +260,8 @@ priv fn enter(mut u: Ui) {
     }
 }
 
-/// After a death: back to the last shelter, or a new game if there was none.
-priv fn wake(mut u: Ui) {
+/// Back to the last safe moment, or a new game if there was none.
+priv fn wake(mut u: Ui, line: str) {
     let from = u.safe.clone()
     match move from {
         .Some(s) => {
@@ -271,7 +269,7 @@ priv fn wake(mut u: Ui) {
             u.safe = .Some(u.s.clone())
             enter(mut u)
             u.save_due = true
-            say(mut u.s, "You wake in shelter. It was a dream, or a warning.")
+            say(mut u.s, line)
         },
         .None => setup(mut u),
     }
@@ -279,12 +277,7 @@ priv fn wake(mut u: Ui) {
 
 /// After the Sire: back to the night, with a town to rule.
 priv fn carry_on(mut u: Ui) {
-    let from = u.safe.clone()
-    let .Some(s) = move from else { return }
-    u.s = move s
-    enter(mut u)
-    u.save_due = true
-    say(mut u.s, if u.s.crown { "The Sire is ash, and the town is yours. Something older has noticed." } else { "The Sire is ash. The town below has no master now. Why not you?" })
+    wake(mut u, if u.s.crown { "The Sire is ash, and the town is yours. Something older has noticed." } else { "The Sire is ash. The town below has no master now. Why not you?" })
 }
 
 priv fn leave_fight(mut u: Ui) {
@@ -454,13 +447,9 @@ priv fn setup_key(mut u: Ui, code: u32) {
     start(mut u)
 }
 
-/// Which page the sheet shows: 0 for you, 1 for the skill tree, 2 for the town.
-priv fn page_of(u: Ui) -> u64 { if u.town { 2 } else if u.tree { 1 } else { 0 } }
-
 priv fn open_page(mut u: Ui, page: u64) {
     u.mode = .Sheet
-    u.tree = page == 1
-    u.town = page == 2
+    u.sheet = page
     u.pick = 0
     u.held = .None
 }
@@ -468,7 +457,7 @@ priv fn open_page(mut u: Ui, page: u64) {
 /// Handles a key on the sheet. In the tree the arrows move around it, and Enter learns. On the
 /// town's page they pick a family and change its job.
 priv fn sheet_key(mut u: Ui, code: u32) {
-    let page = page_of(u)
+    let page = u.sheet
     if code == terminal.KEY_TAB || code == '\t' {
         open_page(mut u, (page + 1) % 3)
         return
@@ -489,7 +478,7 @@ priv fn sheet_key(mut u: Ui, code: u32) {
     }
     if page == 2 {
         if direction(code) is .Some(.Move { dx, dy }) {
-            if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { 3 })) % 4 }
+            move_pick(mut u, dy, u.s.homes.len())
             if dx != 0 { act(mut u, .Assign { home: u.pick + 1, by: dx }) }
         } else if is_confirm(code) {
             act(mut u, .Assign { home: u.pick + 1, by: 1 })
@@ -511,11 +500,14 @@ priv fn sheet_key(mut u: Ui, code: u32) {
     }
 }
 
+/// Moves up or down a list of `n`, around its ends.
+priv fn move_pick(mut u: Ui, dy: i64, n: u64) { if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { n - 1 })) % n } }
+
 /// Handles a key in the shop, whose last entry is the way out.
 priv fn shop_key(mut u: Ui, code: u32) {
     let n = WARES.len() + 1
     if direction(code) is .Some(.Move { dy, .. }) {
-        if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { n - 1 })) % n }
+        move_pick(mut u, dy, n)
     } else if code == terminal.KEY_ESCAPE || (is_confirm(code) && u.pick == n - 1) {
         u.mode = .World
     } else if is_confirm(code) {
@@ -526,7 +518,7 @@ priv fn shop_key(mut u: Ui, code: u32) {
 /// Handles a key on the page of ways to rule a family.
 priv fn claim_key(mut u: Ui, code: u32) {
     if direction(code) is .Some(.Move { dy, .. }) {
-        if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { 3 })) % 4 }
+        move_pick(mut u, dy, RULES.len())
         return
     }
     if code == terminal.KEY_ESCAPE {
@@ -586,7 +578,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             if u.saved && direction(code) is .Some(_) { u.pick = u.pick ^ 1 }
             if is_confirm(code) { if u.saved && u.pick == 0 { enter(mut u) } else { setup(mut u) } }
         },
-        .Over => if is_confirm(code) { if u.s.phase == .Won { carry_on(mut u) } else if u.s.phase == .Dead && u.s.grade != .Nightmare { wake(mut u) } else { setup(mut u) } },
+        .Over => if is_confirm(code) { if u.s.phase == .Won { carry_on(mut u) } else if u.s.phase == .Dead && u.s.grade != .Nightmare { wake(mut u, "You wake in shelter. It was a dream, or a warning.") } else { setup(mut u) } },
         .Villager => {
             if code == terminal.KEY_ESCAPE { u.mode = .World }
             let noble = has(u.s, .Noble, 1)
@@ -940,10 +932,13 @@ priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
     let _ = write(mut g, x + 3, y + 13, "up/down, Enter: buy    Esc: leave", ink_on(FAINT, PAPER))
 }
 
+/// Whether a fight shows your true form, which stays on screen while a foe it killed falls.
+priv fn seen_fanged(u: Ui) -> bool { u.s.fanged || (u.blow.fall > 0 && u.proud) }
+
 priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
-    let fanged = u.s.fanged || (u.blow.fall > 0 && u.proud)
+    let fanged = seen_fanged(u)
     // Two slim rows, so nothing covers anyone's head: you on the left, your foe on the right.
     for y in 0i64..2 { for x in 0..cols { let _ = write(mut g, x, y, " ", ink_on(BONE, PAPER)) } }
     let _ = write(mut g, 1, 0, if fanged { title(u.s) } else { "HUMAN FORM" }, if fanged { ink_on(GOLD, PAPER, true) } else { ink_on(BONE, PAPER) })
@@ -1007,7 +1002,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     let _ = write(mut g, x - left + std.num.max((left - name.len().to_i64()) / 2, 0), g.rows.to_i64() - 2, name, gold)
     panel(mut g, x, y, 50, 22)
     let on = ink_on(0xFFFFFF, 0x8A1830, true)
-    let page = page_of(u)
+    let page = u.sheet
     let _ = write(mut g, x + 2, y + 1, " CHARACTER ", if page == 0 { on } else { faint })
     let _ = write(mut g, x + 14, y + 1, " SKILLS ", if page == 1 { on } else { faint })
     let _ = write(mut g, x + 23, y + 1, " TOWN ", if page == 2 { on } else { faint })
@@ -1021,9 +1016,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         return
     }
     // What you're capable of is what you are in your true form.
-    let real = s.clone()
-    real.fanged = true
-    let (low, high) = claw_power(real)
+    let (low, high) = claw_power(s, true)
     let mist = if can_mist(s) { "${mist_cost(s)} blood, ${mist_reach(s)} cells" } else { "at level 2" }
     let rows = [
         ("Bloodline", "${s.class.name()}, rank ${rank(s)} of 3"),
@@ -1032,7 +1025,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         ("Health", "${s.hp}/${s.max_hp}"),
         ("Blood", "${s.blood}/${s.max_blood}"),
         ("True form", "$low to $high damage, less as a human"),
-        ("Armor", "-${armor(real)} from every blow"),
+        ("Armor", "-${armor(s, true)} from every blow"),
         ("Mist", mist),
         ("Humanity", "${s.humanity}   (${path_name(s)})"),
         ("Suspicion", "${s.suspicion}   (${alert_name(s)})"),
@@ -1235,15 +1228,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         },
         .Pyre => draw_pyre(mut c, u.s, u.tick),
         .Rise => draw_rise(mut c, u.s, u.rise, u.tick),
-        .Fight => if u.foe is .Some(m) {
-            if u.blow.fall > 0 && u.proud && !u.s.fanged {
-                let s = u.s.clone()
-                s.fanged = true
-                draw_fight(mut c, s, m, u.blow, u.tick)
-            } else {
-                draw_fight(mut c, u.s, m, u.blow, u.tick)
-            }
-        },
+        .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick, seen_fanged(u)) },
         _ => draw_world(mut c, u.s, std.num.max(u.left * 2 - u.half, 0), std.num.max(u.mobs_left * 2 - u.half, 0), u.tick, small, u.burst),
     }
     if u.curtain > 0 {

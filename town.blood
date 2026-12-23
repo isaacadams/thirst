@@ -107,6 +107,12 @@ priv fn witness(mut s: State, i: u64, tale: i64) {
     if s.mobs[i].tell == 0 { s.mobs[i].tell = TELL }
 }
 
+/// Takes away whatever they had to tell.
+priv fn hush(mut m: Mob) {
+    m.tale = 0
+    m.tell = 0
+}
+
 /// Everyone awake who could see a murder at this spot.
 priv fn murder_seen(mut s: State, x: i64, y: i64) {
     let seen: i64 = 0
@@ -132,8 +138,7 @@ priv fn watch(mut s: State) {
         if m.tale > 0 {
             s.mobs[i].tell -= 1
             if s.mobs[i].tell <= 0 {
-                s.mobs[i].tale = 0
-                s.mobs[i].tell = 0
+                hush(mut s.mobs[i])
                 say(mut s, "Word spreads through the town: \"I saw it with my own eyes!\"")
                 suspect(mut s, m.tale)
             }
@@ -342,8 +347,7 @@ priv fn mesmerize(mut s: State) {
     }
     s.blood -= 5
     face_you(mut s, i)
-    s.mobs[i].tale = 0
-    s.mobs[i].tell = 0
+    hush(mut s.mobs[i])
     s.mobs[i].dazed = 60
     s.alarm = 0
     let home = s.mobs[i].home
@@ -397,8 +401,7 @@ priv fn town_dawn(mut s: State) {
 }
 
 pub fn anyone_left(s: State) -> bool {
-    for m in s.mobs { if m.kind == .Villager && m.hp > 0 { return true } }
-    false
+    living(s, .Villager) > 0
 }
 
 /// Hunters answer the town's call at nightfall.
@@ -409,8 +412,7 @@ priv fn town_dusk(mut s: State) {
         return
     }
     if !anyone_left(s) { return }
-    let want = alert(s) - 1
-    for m in s.mobs { if m.kind == .Hunter && m.hp > 0 { want -= 1 } }
+    let want = alert(s) - 1 - living(s, .Hunter).to_i64()
     if want <= 0 { return }
     let stopped = std.num.min(guards(s), want)
     if stopped > 0 { say(mut s, "Your guards turn back $stopped of the hunters the town sent for.") }

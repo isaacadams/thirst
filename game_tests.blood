@@ -40,8 +40,7 @@ priv fn bot(s: State, evil: bool) -> Cmd {
         if s.hp * 4 < s.max_hp && m.kind != .Sire { return .Flee }
         return .Claw
     }
-    let hour = s.turn % DAY_LENGTH
-    if hour >= DAWN - PALING {
+    if is_bedtime(s) {
         if tile(s.x, s.y) == '_' { return .Wait }
         return route(s, 5, 5, 0) ?? .Wait
     }
@@ -764,14 +763,14 @@ test "skills are learned from the sheet" {
     let u = Ui.new(3)
     begin_game(mut u)
     let _ = press(mut u, 'k')
-    assert u.mode == .Sheet && u.tree
+    assert u.mode == .Sheet && u.sheet == 1
     let _ = press(mut u, terminal.KEY_RIGHT)
     let _ = press(mut u, terminal.KEY_ENTER)
     assert learned(u.s, 1) && can_mist(u.s) && u.mode == .Sheet
     for class in CLASSES { for skills in [0u64, 11, 255] { for tree in [false, true] { for (w, h) in [(70u64, 22u64), (130, 40)] {
         u.s.class = class
         u.s.skills = skills
-        u.tree = tree
+        u.sheet = if tree { 1 } else { 0 }
         let g = terminal.new_grid(w, h)
         let c = Canvas.new(1, 1)
         draw(mut g, mut c, u)
@@ -822,11 +821,11 @@ test "your true form burns blood, and being human costs power" {
         s.class = class
         s.skills = 255
         s.mobs.clear()
-        let (weak, _) = claw_power(s)
-        let mild = armor(s)
+        let (weak, _) = claw_power(s, s.fanged)
+        let mild = armor(s, s.fanged)
         step(mut s, .Shift)
-        let (strong, _) = claw_power(s)
-        assert s.fanged && strong > weak && armor(s) >= mild
+        let (strong, _) = claw_power(s, s.fanged)
+        assert s.fanged && strong > weak && armor(s, s.fanged) >= mild
         s.blood = 3
         for _ in 0..24 { step(mut s, .Beat) }
         assert s.blood == 0 && !s.fanged
@@ -1043,7 +1042,7 @@ test "ruling from the screen, and the town's page" {
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .World && rule_of(u.s, 1) == .Fear
     let _ = press(mut u, 'o')
-    assert u.mode == .Sheet && page_of(u) == 2
+    assert u.mode == .Sheet && u.sheet == 2
     let _ = press(mut u, terminal.KEY_RIGHT)
     assert u.s.homes[0].job == .Mine
     for rule in RULES { for (w, h) in [(70u64, 22u64), (130, 40)] {
@@ -1071,7 +1070,7 @@ test "a new rank plays its scene, then shows the tree" {
     assert u.mode == .Rise
     for _ in 0..RISEN { advance(mut u) }
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert u.mode == .Sheet && u.tree
+    assert u.mode == .Sheet && u.sheet == 1
 }
 
 test "a save from before you could rule still works" {
@@ -1145,8 +1144,7 @@ priv fn conquests(class: Class, grade: Grade, seeds: u64, nights: u64, from: i64
 }
 
 priv fn conquer(s: State) -> Cmd {
-    let hour = s.turn % DAY_LENGTH
-    if s.crown || hour >= DAWN - PALING || s.blood < 22 || s.hp * 2 < s.max_hp { return hunt(s) }
+    if s.crown || is_bedtime(s) || s.blood < 22 || s.hp * 2 < s.max_hp { return hunt(s) }
     let best: i64 = 1000
     let pick: Option<Mob> = .None
     for m in s.mobs {

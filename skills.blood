@@ -141,12 +141,12 @@ pub fn strike(s: State) -> str {
     match s.class { .Shade => "Reap", .Beast => "Rend", _ => "Slash" }
 }
 
-/// The least and most a claw does right now. In human form it's two thirds, and your bloodline's
-/// gifts for fighting stay hidden.
-pub fn claw_power(s: State) -> (i64, i64) {
+/// The least and most a claw does right now. In human form, without `fanged`, it's two thirds, and
+/// your bloodline's gifts for fighting stay hidden.
+pub fn claw_power(s: State, fanged: bool) -> (i64, i64) {
     let low = 2 + s.level + s.claws * 2
     if s.humanity <= DREADED { low += 2 }
-    if !s.fanged { return (std.num.max(low * 2 / 3, 1), std.num.max((low + 2) * 2 / 3, 2)) }
+    if !fanged { return (std.num.max(low * 2 / 3, 1), std.num.max((low + 2) * 2 / 3, 2)) }
     if has(s, .Beast, 0) { low += 3 }
     if has(s, .Beast, RANK_THREE) { low += 3 }
     if has(s, .Noble, 6) && s.blood >= 2 { low += 5 }
@@ -155,7 +155,7 @@ pub fn claw_power(s: State) -> (i64, i64) {
 }
 
 /// Taken off every blow you suffer.
-pub fn armor(s: State) -> i64 { s.leather + (if s.fanged && has(s, .Beast, 1) { 1 } else { 0 }) }
+pub fn armor(s: State, fanged: bool) -> i64 { s.leather + (if fanged && has(s, .Beast, 1) { 1 } else { 0 }) }
 
 /// Beats between bites of the sun.
 pub fn sun_bite(s: State) -> u64 {

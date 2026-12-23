@@ -213,10 +213,10 @@ priv fn slide(from: i64, to: i64, left: i64) -> i64 {
 priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, left: i64, tick: i64, shine: bool) {
     if !shine { draw_shadow(mut c, x, y) }
     match m.kind {
-        .Rat => if !shine { c.sprite(RAT, x, y + 4, Look {}, Draw { flip: m.dx < 0, outline: true }) },
+        .Rat => if !shine { c.sprite(RAT, x, y + 4, Draw { flip: m.dx < 0, outline: true }) },
         .Deer => if !shine {
             let bob: i64 = if moving && left % 8 >= 4 { 1 } else { 0 }
-            c.sprite(DEER, x, y - 3 - bob, Look {}, Draw { flip: m.dx < 0, outline: true })
+            c.sprite(DEER, x, y - 3 - bob, Draw { flip: m.dx < 0, outline: true })
         },
         .Villager | .Peddler => {
             let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
@@ -228,7 +228,7 @@ priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, 
             }
             // Only eyes that aren't human any more shine.
             if shine && rule != .Mind && rule != .Blood { return }
-            c.form(person(if m.kind == .Peddler { 8 } else { 4 + m.look % 4 }, m.dx, m.dy, stride), x + 6, y + 11, d)
+            c.form(person(if m.kind == .Peddler { PEDDLER_AT } else { villager_at(m.look) }, m.dx, m.dy, stride), x + 6, y + 11, d)
         },
         .Sire => {
             let bob: i64 = if moving && left % 8 >= 4 { 1 } else { 0 }
@@ -236,7 +236,7 @@ priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, 
         },
         _ => {
             let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
-            c.form(person(foe_no(m.kind), m.dx, m.dy, stride), x + 6, y + 11, Show { flip: m.dx < 0, shine })
+            c.form(person(foe_walk(m.kind), m.dx, m.dy, stride), x + 6, y + 11, Show { flip: m.dx < 0, shine })
         },
     }
     if m.dazed > 0 && !shine {
@@ -251,7 +251,7 @@ priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, 
 priv fn draw_you(mut c: Canvas, s: State, x: i64, y: i64, stride: i64, tick: i64, burst: i64, shine: bool) {
     let d = Show { flip: s.dx < 0, eye: human_eye(s), tint_by: if burst > 4 { ((burst - 4) * 28).to_u32() } else { 0 }, shine }
     if !s.fanged {
-        if !shine || starving(s) { c.form(person(class_no(s.class), s.dx, s.dy, stride), x + 6, y + 11, d) }
+        if !shine || starving(s) { c.form(person(human_at(s.class), s.dx, s.dy, stride), x + 6, y + 11, d) }
         return
     }
     if !shine {
@@ -387,7 +387,6 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
     }
 
     // Tall things and figures, back to front. Two extra rows below catch treetops.
-    let plain = Look {}
     for my in y0..std.num.min(y1 + 3, last) {
         for mx in std.num.max(x0 - 1, 0)..x1 + 1 {
             let x = mx * CELL - cam_x
@@ -396,11 +395,11 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
             match tile(mx, my) {
                 'T' => {
                     draw_shadow(mut c, x, y)
-                    c.sprite(TREE, x, y - 8, plain, Draw { outline: true })
+                    c.sprite(TREE, x, y - 8, Draw { outline: true })
                 },
-                'n' => c.sprite(GRAVE, x, y, plain),
+                'n' => c.sprite(GRAVE, x, y),
                 'l' => {
-                    c.sprite(LAMP, x, y - 7, plain)
+                    c.sprite(LAMP, x, y - 7)
                     if flag != .Free {
                         c.rect(x + 8, y - 5, 6, 10, 0x181020)
                         c.rect(x + 8, y - 5, 5, 9, rule_color(flag))
@@ -410,15 +409,15 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
                 },
                 'i' => {
                     if my >= BELOW { lamps.push(Lamp { x: x + 6, y: y + 4, r: 46 }) }
-                    if tick / 5 % 2 == 0 { c.sprite(TORCH_A, x, y, plain) } else { c.sprite(TORCH_B, x, y, plain) }
+                    if tick / 5 % 2 == 0 { c.sprite(TORCH_A, x, y) } else { c.sprite(TORCH_B, x, y) }
                 },
-                'b' => c.sprite(BED, x, y, plain),
-                'P' => c.sprite(PILLAR, x, y - 6, plain),
-                'C' | 'c' => c.sprite(COFFIN, x, y, plain),
-                '*' => if is_open(s, mx, my) { c.sprite(CHEST_OPEN, x, y, plain) } else { c.sprite(CHEST, x, y, plain) },
-                '>' => c.sprite(HATCH, x, y, plain),
+                'b' => c.sprite(BED, x, y),
+                'P' => c.sprite(PILLAR, x, y - 6),
+                'C' | 'c' => c.sprite(COFFIN, x, y),
+                '*' => if is_open(s, mx, my) { c.sprite(CHEST_OPEN, x, y) } else { c.sprite(CHEST, x, y) },
+                '>' => c.sprite(HATCH, x, y),
                 '<' => {
-                    c.sprite(LADDER, x, y - 6, plain)
+                    c.sprite(LADDER, x, y - 6)
                     lamps.push(Lamp { x: x + 6, y: y + 2, r: 26 })
                 },
                 _ => (),
@@ -524,10 +523,10 @@ priv fn draw_burst(mut c: Canvas, s: State, x: i64, y: i64, burst: i64) {
 
 // ---- Title ----
 
+priv fn draw_bat(mut c: Canvas, x: i64, y: i64, up: bool) { if up { c.sprite(BAT_A, x, y) } else { c.sprite(BAT_B, x, y) } }
+
 pub fn draw_title(mut c: Canvas, tick: i64) {
-    for band in 0i64..12 {
-        c.rect(0, c.h * band / 12, c.w, c.h / 12 + 1, mix(0x0C0818, 0x501430, (band * 21).to_u32()))
-    }
+    c.fade(c.h, 12, 0x0C0818, 0x501430, 21)
     for i in 0..c.w / 2 {
         let g = grain(i, 5)
         let twinkle = (g + (tick / 12).to_u64()) % 9 == 0
@@ -554,7 +553,7 @@ pub fn draw_title(mut c: Canvas, tick: i64) {
     for i in 0i64..3 {
         let bx = (tick / 2 + i * 47) % (c.w + 30) - 15
         let by = c.h / 4 + i * 6 + (if (tick / 10 + i) % 4 < 2 { 0 } else { 1 })
-        if (tick / 5 + i) % 2 == 0 { c.sprite(BAT_A, bx, by, Look {}) } else { c.sprite(BAT_B, bx, by, Look {}) }
+        draw_bat(mut c, bx, by, (tick / 5 + i) % 2 == 0)
     }
     // The name, dripping.
     let z = std.num.max(std.num.min(c.w / 40, c.h / 22), 1)

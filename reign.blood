@@ -50,11 +50,7 @@ priv fn count_rule(s: State, rule: Rule) -> i64 {
     n
 }
 
-pub fn count_ruled(s: State) -> i64 {
-    let n: i64 = 0
-    for h in s.homes { if h.rule != .Free { n += 1 } }
-    n
-}
+pub fn count_ruled(s: State) -> i64 { s.homes.len().to_i64() - count_rule(s, .Free) }
 
 priv fn count_job(s: State, job: Job) -> i64 {
     let n: i64 = 0
@@ -70,13 +66,17 @@ pub fn mind_limit(s: State) -> i64 { if s.class == .Noble { 3 } else { 1 } }
 priv fn mind_cost(s: State) -> i64 { if s.class == .Noble { 2 } else { 4 } }
 const FEED_COST: i64 = 3
 
+/// The blood it takes each night to hold a family this way.
+priv fn upkeep(s: State, r: Rule) -> i64 { match r { .Mind => mind_cost(s), .Blood => FEED_COST, _ => 0 } }
+
 /// The way most families are held, which sets how the town looks.
 pub fn dominant(s: State) -> Rule {
     let best: Rule = .Free
     let most: i64 = 0
     for r in RULES {
-        if count_rule(s, r) > most {
-            most = count_rule(s, r)
+        let held = count_rule(s, r)
+        if held > most {
+            most = held
             best = r
         }
     }
@@ -136,11 +136,7 @@ priv fn claim(mut s: State, rule: Rule) {
     s.homes[at].cross = false
     if s.homes[at].job == .Idle { s.homes[at].job = .Tithe }
     face_you(mut s, i)
-    for k in 0..s.mobs.len() {
-        if s.mobs[k].home != m.home { continue }
-        s.mobs[k].tale = 0
-        s.mobs[k].tell = 0
-    }
+    for k in 0..s.mobs.len() { if s.mobs[k].home == m.home { hush(mut s.mobs[k]) } }
     match rule {
         .Loyal => {
             s.coins -= 30
@@ -181,8 +177,7 @@ priv fn assign(mut s: State, home: u64, by: i64) {
 
 /// Once every family is yours or gone, the priest makes his stand in the square.
 priv fn last_stand(mut s: State) {
-    if s.crown || !conquered(s) { return }
-    for m in s.mobs { if m.kind == .Priest && m.hp > 0 { return } }
+    if s.crown || !conquered(s) || living(s, .Priest) > 0 { return }
     for y in 11i64..14 {
         for x in 27i64..36 {
             if free(s, x, y) && in_town(x, y) && dist(x, y, s.x, s.y) >= 3 {
@@ -203,10 +198,7 @@ priv fn take_town(mut s: State) {
     s.alarm = 0
     s.missing = 0
     s.stolen = 0
-    for m in mut s.mobs {
-        m.tale = 0
-        m.tell = 0
-    }
+    for m in mut s.mobs { hush(mut m) }
     say(mut s, "THE TOWN IS YOURS. Walk its streets in any form you like.")
 }
 
@@ -217,11 +209,8 @@ pub fn forecast(s: State) -> (i64, i64, i64) {
     let cost: i64 = 0
     for h in s.homes {
         if h.rule == .Free { continue }
-        if h.rule == .Mind { cost += mind_cost(s) }
-        if h.rule == .Blood {
-            cost += FEED_COST
-            continue
-        }
+        cost += upkeep(s, h.rule)
+        if h.rule == .Blood { continue }
         let share: i64 = if h.rule == .Loyal { 125 } else { 100 }
         if h.job == .Tithe { blood += 8 * share / 100 }
         if h.job == .Mine { coins += 12 * share / 100 }
@@ -253,8 +242,8 @@ priv fn collect(mut s: State) {
         let r = rule_of(s, home)
         if r == .Free { continue }
         let more = unrest_change(s, home)
-        if r == .Mind || r == .Blood {
-            let cost = if r == .Mind { mind_cost(s) } else { FEED_COST }
+        let cost = upkeep(s, r)
+        if cost > 0 {
             if s.blood >= cost {
                 s.blood -= cost
                 paid += cost
@@ -306,9 +295,7 @@ priv fn revolt(mut s: State, home: u64) {
 
 /// Hunters come for a town that belongs to a vampire.
 priv fn raid(mut s: State) {
-    let left: i64 = 0
-    for m in s.mobs { if m.kind == .Hunter && m.hp > 0 { left += 1 } }
-    if left > 0 {
+    if living(s, .Hunter) > 0 {
         for i in 0..s.homes.len() { if s.homes[i].rule != .Free { s.homes[i].unrest = std.num.min(s.homes[i].unrest + 15, 99) } }
         say(mut s, "Hunters still walk your streets, and your people lose faith.")
         return

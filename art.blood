@@ -1,15 +1,6 @@
-/// All the pixel art, drawn as text. One letter is one pixel; `ink` turns letters into colours.
-/// `.` is see-through. Clothes, hair and skin come from a `Look`, so one drawing makes many people.
+/// Scenery, animals and the title, drawn as text. One letter is one pixel; `ink` turns letters into
+/// colours, and `.` is see-through. People and monsters are in `forms.blood`.
 namespace thirst
-
-@derive(Copy)
-pub struct Look {
-    pub hair: u32 = 0x2A2230
-    pub skin: u32 = 0xE8B890
-    pub cloth: u32 = 0x4A6A9A
-    pub trim: u32 = 0xD8D0C0
-    pub eye: u32 = 0x201828
-}
 
 pub const CLEAR: u32 = 0xFF000000
 
@@ -20,24 +11,15 @@ pub fn shade(c: u32, keep: u32) -> u32 {
     (r << 16) | (g << 8) | b
 }
 
-pub fn ink(ch: u8, k: Look) -> u32 {
+pub fn ink(ch: u8) -> u32 {
     match ch {
         '.' => CLEAR,
         'k' => 0x181020,
-        'h' => k.hair,
-        's' => k.skin,
-        'S' => shade(k.skin, 195),
-        'e' => k.eye,
-        'c' => k.cloth,
-        'C' => shade(k.cloth, 175),
-        'r' => k.trim,
-        'R' => shade(k.trim, 175),
         'b' => 0x4A3424,
         'B' => 0x35241A,
         'w' => 0xF4F0E8,
         'W' => 0xB8B4C0,
         'g' => 0xF0C040,
-        'G' => 0xB08020,
         'd' => 0xB87840,
         'D' => 0x8A5428,
         'a' => 0xD8C8A0,

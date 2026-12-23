@@ -344,6 +344,13 @@ pub fn sheltered(x: i64, y: i64) -> bool { y >= BELOW || house_at(x, y) is .Some
 
 pub fn is_day(s: State) -> bool { s.turn % DAY_LENGTH >= DAWN }
 
+/// How many of a kind are still standing.
+pub fn living(s: State, kind: Kind) -> u64 {
+    let n: u64 = 0
+    for m in s.mobs { if m.kind == kind && m.hp > 0 { n += 1 } }
+    n
+}
+
 /// Whether it's late enough, and not yet night, for a vampire to sleep.
 pub fn is_bedtime(s: State) -> bool { s.turn % DAY_LENGTH >= DAWN - PALING }
 
@@ -662,8 +669,7 @@ priv fn buy(mut s: State, item: u64) {
 /// A new day in the catacombs: the chests fill and the ghouls come back.
 priv fn stir(mut s: State) {
     s.opened.clear()
-    let count: u64 = 0
-    for m in s.mobs { if m.kind == .Ghoul && m.hp > 0 { count += 1 } }
+    let count = living(s, .Ghoul)
     for y in BELOW..MAP_H {
         for x in 0..MAP_W {
             if MAP[y.to_u64()].byte(x.to_u64()) != 'g' || count >= GHOULS { continue }
@@ -704,7 +710,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
     let name = m.kind.name()
     match cmd {
         .Claw => {
-            let (low, high) = claw_power(s)
+            let (low, high) = claw_power(s, s.fanged)
             let hit = low + roll(mut s, (high - low + 1).to_u64()).to_i64()
             if s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2)) { hit *= 2 }
             s.fresh = false
@@ -777,7 +783,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
         },
         _ => return,
     }
-    let hit = std.num.max(m.kind.attack() + roll(mut s, 3).to_i64() + s.grade.bite() - armor(s), 1)
+    let hit = std.num.max(m.kind.attack() + roll(mut s, 3).to_i64() + s.grade.bite() - armor(s, s.fanged), 1)
     s.hp -= hit
     if m.kind != .Hunter && roll(mut s, 4) == 0 {
         s.mobs[i].hp = std.num.min(s.mobs[i].hp + 3, m.max_hp)
@@ -812,13 +818,17 @@ pub fn path_name(s: State) -> str {
     if s.humanity >= TRUSTED { "Trusted" } else if s.humanity <= DREADED { "Dreaded" } else { "Torn" }
 }
 
+/// Whether this is someone you turned, who has no blood to give.
+priv fn bloodless(mut s: State, i: u64) -> bool {
+    if s.mobs[i].kind != .Villager || rule_of(s, s.mobs[i].home) != .Blood { return false }
+    say(mut s, "There's nothing warm left in them. They're like you now.")
+    true
+}
+
 priv fn sip(mut s: State) {
     let .Some(i) = faced(s) else { return }
     if s.mobs[i].kind != .Villager { return }
-    if rule_of(s, s.mobs[i].home) == .Blood {
-        say(mut s, "There's nothing warm left in them. They're like you now.")
-        return
-    }
+    if bloodless(mut s, i) { return }
     let sleeping = asleep(s, s.mobs[i])
     if s.mobs[i].sipped {
         say(mut s, "They're too weak. Any more would kill them.")
@@ -852,10 +862,7 @@ priv fn feed(mut s: State) {
         say(mut s, "\"My blood turned to dust long ago. Buy something.\"")
         return
     }
-    if s.mobs[i].kind == .Villager && rule_of(s, s.mobs[i].home) == .Blood {
-        say(mut s, "There's nothing warm left in them. They're like you now.")
-        return
-    }
+    if bloodless(mut s, i) { return }
     drain(mut s, i)
 }
 
