@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Thirst: play the demo</title>
+<meta name="description" content="A pixel-art vampire RPG. Play the demo in your browser.">
+<meta name="theme-color" content="#0c0814">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='%23d01830' d='M3 1h2v2h1v1h1v2H6v1H2V6H1V4h1V3h1z'/></svg>">
+<style>
+  * { box-sizing: border-box }
+  html, body { margin: 0; height: 100%; background: #0c0814; color: #9890a8; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; overflow: hidden }
+  body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center }
+  canvas { display: block; image-rendering: pixelated; outline: none }
+  #message { max-width: 36em; padding: 1em; text-align: center; color: #f0e8d8 }
+  footer { padding: 4px 10px; text-align: center }
+  a { color: #f0c050 }
+  #touch { display: none; justify-content: space-between; align-items: center; padding: 8px 14px 12px; touch-action: none; user-select: none; -webkit-user-select: none }
+  #touch div { display: grid; grid-template-columns: repeat(3, 52px); grid-auto-rows: 44px; gap: 5px }
+  button { font: inherit; color: #f0e8d8; background: #2a2238; border: 1px solid #6a5a80; border-radius: 8px; padding: 0; touch-action: none }
+  button.on { background: #8a1830 }
+  .up, .down { grid-column: 2 }
+  .left { grid-column: 1; grid-row: 2 }
+  .right { grid-column: 3; grid-row: 2 }
+  .down { grid-row: 3 }
+  .act { grid-column: span 3 }
+  @media (pointer: coarse) { #touch { display: flex } footer { display: none } }
+  @media (pointer: coarse) and (orientation: landscape) {
+    body { flex-direction: row; align-items: center }
+    #stage { height: 100%; order: 1 }
+    #touch { display: contents }
+    #touch div { margin: 0 6px; grid-template-columns: repeat(3, 46px); font-size: 11px; touch-action: none; user-select: none; -webkit-user-select: none }
+    #touch div:last-child { order: 2 }
+  }
+</style>
+</head>
+<body>
+<div id="stage"><p id="message">Waking...</p><canvas id="screen" tabindex="0" aria-label="Thirst, a vampire game played with the keyboard" hidden></canvas></div>
+<div id="touch">
+  <div>
+    <button class="up" data-code="57352" aria-label="Up">▲</button>
+    <button class="left" data-code="57350" aria-label="Left">◀</button>
+    <button class="right" data-code="57351" aria-label="Right">▶</button>
+    <button class="down" data-code="57353" aria-label="Down">▼</button>
+  </div>
+  <div>
+    <button data-code="27">Esc</button>
+    <button data-code="109">Mist</button>
+    <button data-code="122">Zoom</button>
+    <button data-code="99">Sheet</button>
+    <button data-code="107">Skills</button>
+    <button data-code="9">Tab</button>
+    <button class="act" data-code="13">Enter</button>
+  </div>
+</div>
+<footer>Browser demo. Your game is saved in this browser. <a href="https://github.com/isaacadams/thirst">Get the terminal version</a> · <a href="font-license.txt">Font license</a></footer>
+<script type="module" src="thirst.js"></script>
+</body>
+</html>

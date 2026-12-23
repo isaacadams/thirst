@@ -1,0 +1,149 @@
+/// The game in a web page. The page calls these functions through WebAssembly: it sends keys and
+/// the time, and gets back a picture. `web/` holds the page, and builds it.
+namespace thirst
+
+/// What `web_frame` and `web_key` tell the page, added together.
+pub const WEB_DREW: u32 = 1
+/// Store what `web_save` gives you.
+pub const WEB_SAVE: u32 = 2
+/// Remove the stored game.
+pub const WEB_ERASE: u32 = 4
+/// The player quit, so store the game if there is one and start over at the title.
+pub const WEB_QUIT: u32 = 8
+/// The stored game couldn't be read, so move it out of the way.
+pub const WEB_BROKEN: u32 = 16
+
+struct Page {
+    u: Ui
+    grid: terminal.Grid
+    canvas: Canvas
+    pace: Pace
+    broken: bool
+}
+
+/// Starts the game at the title screen. `save` is what `web_save` gave earlier, or empty.
+@export("web_open")
+pub fn web_open(now: u64, seed: u64, fps: u32, far: bool, save: [u8]) -> u64 {
+    let u = Ui.new(seed)
+    if fps.to_u64() >= MIN_FPS && fps.to_u64() <= MAX_FPS { u.fps = fps.to_u64() }
+    u.far = far
+    let broken = false
+    if !save.is_empty() {
+        match decode_save(std.text.from_utf8_slice(save) ?? "") {
+            .Found(s) => u.offer(s.clone()),
+            .Broken => {
+                broken = true
+                u.tell("Your save couldn't be read, so you'll have to start again.")
+            },
+            .Nothing => (),
+        }
+    }
+    std.hot.box_new<Page>(Page {
+        u: move u, grid: terminal.new_grid(1, 1), canvas: Canvas.new(1, 1),
+        pace: Pace { due: now, tick_due: now }, broken,
+    })
+}
+
+@export("web_close")
+pub fn web_close(page: u64) -> bool { std.hot.try_box_drop<Page>(page) }
+
+/// A key went down or up. `kind` is a `terminal.KEY_PRESS`, `KEY_REPEAT` or `KEY_RELEASE`.
+@export("web_key")
+pub fn web_key(page: u64, code: u32, kind: u32) -> u32 {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
+    defer { std.hot.box_put<Page>(page, move p) }
+    // A page always hears when a key is let go.
+    p.u.releases = true
+    let quit = on_event(mut p.u, terminal.Event.Key { code, mods: 0, kind: kind.to_u8(), key: 0 })
+    if p.u.record {
+        p.u.record = false
+        p.u.tell("Recording videos only works in the terminal version.")
+    }
+    if quit { WEB_QUIT } else { 0 }
+}
+
+/// The player looked away from the page.
+@export("web_blur")
+pub fn web_blur(page: u64) {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
+    defer { std.hot.box_put<Page>(page, move p) }
+    let _ = on_event(mut p.u, terminal.Event.Focus { gained: false })
+}
+
+/// Plays up to `now`, in nanoseconds, and draws if a frame is due. `out` gets one number a pixel,
+/// red in the low byte, for `cols` by `rows` letters of 8 by 16 pixels.
+@export("web_frame")
+pub fn web_frame(page: u64, now: u64, cols: u32, rows: u32, mut out: [u32]) -> u32 {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
+    defer { std.hot.box_put<Page>(page, move p) }
+    if now < p.pace.due { return 0 }
+    let (ticks, half) = p.pace.frame(now, p.u.fps)
+    for _ in 0..ticks { advance(mut p.u) }
+    p.u.half = if half { 1 } else { 0 }
+    if p.grid.cols != cols.to_u64() || p.grid.rows != rows.to_u64() { p.grid = terminal.new_grid(cols.to_u64(), rows.to_u64()) }
+    draw(mut p.grid, mut p.canvas, p.u)
+    draw_notes(mut p.grid, p.u)
+    paint(p.grid, mut out)
+    let said = WEB_DREW
+    if p.u.erase_due { said += WEB_ERASE } else if p.u.save_due { said += WEB_SAVE }
+    if p.broken { said += WEB_BROKEN }
+    p.broken = false
+    p.u.erase_due = false
+    p.u.save_due = false
+    said
+}
+
+/// Writes the game to store into `out` and returns its length: 0 if there is nothing to store, or
+/// more than `out` holds if it didn't fit. When the player is `leaving`, a story that has ended
+/// isn't stored again, so a Nightmare death stays final.
+@export("web_save")
+pub fn web_save(page: u64, leaving: bool, mut out: [u8]) -> u32 {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
+    defer { std.hot.box_put<Page>(page, move p) }
+    if leaving && (!p.u.playing || p.u.s.phase != .Playing) { return 0 }
+    let text = encode_save(if p.u.s.phase == .Playing { .Some(p.u.s.clone()) } else { .None }, p.u.safe)
+    let bytes = std.bytes.of_str(text)
+    if bytes.len() <= out.len() { for i in 0..bytes.len() { out[i] = bytes[i] } }
+    bytes.len().to_u32()
+}
+
+/// The frame rate, plus 256 if the world is seen from far away.
+@export("web_settings")
+pub fn web_settings(page: u64) -> u32 {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
+    defer { std.hot.box_put<Page>(page, move p) }
+    p.u.fps.to_u32() + (if p.u.far { 256 } else { 0 })
+}
+
+/// A colour the way a web page wants it.
+priv fn web_ink(raw: u32) -> u32 {
+    let c = rgb_of(raw)
+    0xFF000000 | (c & 255) << 16 | (c & 0xFF00) | (c >> 16)
+}
+
+/// Draws the grid's letters as pixels, like `Reel.shoot` does for a video.
+pub fn paint(g: terminal.Grid, mut out: [u32]) {
+    let stride = g.cols * CELL_W
+    if out.len() < stride * g.rows * CELL_H { return }
+    for row in 0..g.rows {
+        for col in 0..g.cols {
+            let at = row * g.cols + col
+            let ch = terminal.unpack_glyph(g.next_a.get(at))
+            let fg = web_ink(terminal.unpack_fg_raw(g.next_b.get(at)))
+            let bg = web_ink(terminal.unpack_bg_raw(g.next_b.get(at)))
+            let letter = letter_index(ch) * 2
+            let quarters: u64 = 0
+            if ch >= 0x2580 && ch < 0x25A0 { for i in 1u64..16 { if QUARTERS[i] == ch { quarters = i } } }
+            for y in 0..CELL_H {
+                let bits: u64 = if quarters > 0 {
+                    let pair = if y < 8 { quarters & 3 } else { quarters >> 2 }
+                    (if pair & 1 == 1 { 0xF0 } else { 0 }) | (if pair & 2 == 2 { 0x0F } else { 0 })
+                } else {
+                    (FONT[letter + y / 8] >> (56 - (y % 8) * 8)) & 255
+                }
+                let to = (row * CELL_H + y) * stride + col * CELL_W
+                for x in 0..CELL_W { out[to + x] = if (bits >> (7 - x)) & 1 == 1 { fg } else { bg } }
+            }
+        }
+    }
+}

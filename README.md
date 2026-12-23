@@ -2,6 +2,8 @@
 
 A pixel-art vampire RPG that runs in your terminal, written in [Blood](https://github.com/anomalyco/blood).
 
+**[Play the demo in your browser](https://isaacadams.github.io/thirst/)**, with nothing to install.
+
 [![Thirst gameplay](media/demo.gif)](media/demo.mp4)
 
 *Recorded with the game's own recorder. [Watch the full-quality video](media/demo.mp4).*
@@ -64,6 +66,17 @@ blood test
 ```
 
 The rules live in `game.blood`, `town.blood` and `skills.blood`, and do no drawing, so the tests can play whole games. `scene.blood` and `art.blood` draw the world, and `main.blood` has the screens, keys and main loop.
+
+### Browser demo
+
+The demo is the same game built for WebAssembly: `web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `lld` and run:
+
+```sh
+web/build.sh
+python3 -m http.server -d web/dist
+```
+
+The [live demo](https://isaacadams.github.io/thirst/) is the `gh-pages` branch, which holds the contents of `web/dist`.
 
 ## Credits
 

@@ -2,6 +2,6 @@ Package {
     name: "thirst"
     version: "0.1.0"
     entry: "thirst.main"
-    ffi: Ffi {}
+    ffi: Ffi { symbols: ["web_*"] }
     deps: [Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }, Dep { name: "ui.tokens", source: .Blood }]
 }
