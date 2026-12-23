@@ -35,6 +35,7 @@ priv fn bot(s: State, evil: bool) -> Cmd {
     if s.foe is .Some(i) {
         let m = s.mobs[i]
         if can_drain(m) { return .Feed }
+        if !s.fanged && s.blood > SHIFT_BLOOD { return .Shift }
         if s.level >= 2 && !s.veiled && s.blood >= mist_cost(s) + 8 && m.kind == .Sire { return .Mist }
         if s.hp * 4 < s.max_hp && m.kind != .Sire { return .Flee }
         return .Claw
@@ -51,7 +52,7 @@ priv fn bot(s: State, evil: bool) -> Cmd {
             .Villager => evil,
             .Rat | .Deer => true,
             .Vampire => s.level >= 3 && s.hp * 3 >= s.max_hp * 2,
-            .Hunter | .Ghoul | .Peddler => false,
+            .Hunter | .Ghoul | .Peddler | .Priest => false,
             .Sire => s.level >= (if s.claws > 0 { 8 } else { 6 }) && s.hp * 5 >= s.max_hp * 4 && s.blood >= 30,
         }
         let d = if m.kind == .Sire { 0 } else { dist(m.x, m.y, s.x, s.y) }
@@ -76,7 +77,7 @@ priv fn play(mut s: State, cmd: Cmd) {
 }
 
 /// Plays a whole game for each seed in `from..to`, and counts the wins.
-priv fn wins(from: u64, to: u64, evil: bool, class: Class = Class.Beast, grade: Grade = Grade.Easy, ready: i64 = 0) -> u64 {
+priv fn wins(from: u64, to: u64, evil: bool, class: Class = Class.Beast, grade: Grade = Grade.Easy, ready: i64 = 0, changes: bool = true) -> u64 {
     let won: u64 = 0
     for seed in from..to {
         let s = begin(seed * 7919 + 3, class, grade)
@@ -86,7 +87,7 @@ priv fn wins(from: u64, to: u64, evil: bool, class: Class = Class.Beast, grade: 
         for _ in 0..8000 {
             if s.phase != .Playing { break }
             let c = bot(s, evil)
-            if s.pyre > 0 { c = .Claw }
+            if s.pyre > 0 || (c == .Shift && !changes) { c = .Claw }
             play(mut s, c)
             for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
         }
@@ -377,11 +378,11 @@ test "a save that makes no sense is refused" {
     assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
     let good = encode_save(.Some(new_game(3)), .None)
     assert decode_save(good) is .Found { .. }
-    assert decode_save(good.replace("\"version\":3", "\"version\":4")) is .Broken
+    assert decode_save(good.replace("\"version\":4", "\"version\":5")) is .Broken
     assert decode_save(encode_save(.None, .None)) is .Nothing
 }
 
-test "death goes back to the last shelter and a win ends the save" {
+test "death goes back to the last shelter and a win goes on" {
     let u = Ui.new(3)
     begin_game(mut u)
     assert u.playing && u.save_due && u.safe is .Some(_)
@@ -392,10 +393,15 @@ test "death goes back to the last shelter and a win ends the save" {
     u.mode = .Over
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .World && u.s.phase == .Playing && u.s.x == x && u.s.y == y
-    u.s.phase = .Won
+    // The Sire's death is saved at once, and the night goes on from there.
+    u.s.level = 9
+    win(mut u.s)
     u.save_due = false
     remember(mut u, false, true, 0)
-    assert u.erase_due && u.safe is .None && !u.save_due
+    assert !u.erase_due && u.save_due && u.safe is .Some(_)
+    u.mode = .Over
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World && u.s.phase == .Playing && u.s.sire_dead && u.s.level == 9 && sound(u.s)
 }
 
 test "the title offers a saved game, even one saved mid-fight" {
@@ -404,7 +410,7 @@ test "the title offers a saved game, even one saved mid-fight" {
     step(mut s, .Feed)
     assert s.foe is .Some(_)
     let u = Ui.new(3)
-    u.offer(SaveFile { version: 3, now: .Some(s), safe: .None })
+    u.offer(SaveFile { version: 4, now: .Some(s), safe: .None })
     let g = terminal.new_grid(80, 24)
     let c = Canvas.new(1, 1)
     draw(mut g, mut c, u)
@@ -746,7 +752,7 @@ test "an old save picks a bloodline and keeps everything" {
     let s = new_game(5)
     s.level = 4
     s.coins = 50
-    u.offer(SaveFile { version: 3, now: .Some(s), safe: .None })
+    u.offer(SaveFile { version: 4, now: .Some(s), safe: .None })
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .Setup && u.page == 1
     let _ = press(mut u, terminal.KEY_RIGHT)
@@ -774,6 +780,11 @@ test "skills are learned from the sheet" {
         u.mode = .Setup
         u.page = 1
         draw(mut g, mut c, u)
+        for t in [0i64, 20, 28, 40, 60] {
+            u.mode = .Rise
+            u.rise = t
+            draw(mut g, mut c, u)
+        }
         u.mode = .Sheet
     } } } }
     let _ = press(mut u, terminal.KEY_ESCAPE)
@@ -791,3 +802,388 @@ test "bots on Nightmare as a Shade" { assert wins(0, 8, false, .Shade, .Nightmar
 test "bots on Nightmare as a Beast" { assert wins(0, 8, false, .Beast, .Nightmare, 2) >= 1 }
 
 test "bots on Nightmare as a Noble" { assert wins(0, 8, false, .Noble, .Nightmare, 2) >= 1 }
+
+/// Strong enough to try every way of ruling, facing one of the Millers.
+priv fn ruler(class: Class) -> State {
+    let s = facing(.Villager)
+    s.class = class
+    s.level = 5
+    s.max_blood = 100
+    s.blood = 100
+    s.coins = 100
+    s.mobs[0].home = 1
+    for home in 2u64..5 { s.mobs.push(Mob { home, ..new_mob(.Villager, 20 + home.to_i64(), 21) }) }
+    s
+}
+
+test "your true form burns blood, and being human costs power" {
+    for class in CLASSES {
+        let s = new_game(1)
+        s.class = class
+        s.skills = 255
+        s.mobs.clear()
+        let (weak, _) = claw_power(s)
+        let mild = armor(s)
+        step(mut s, .Shift)
+        let (strong, _) = claw_power(s)
+        assert s.fanged && strong > weak && armor(s) >= mild
+        s.blood = 3
+        for _ in 0..24 { step(mut s, .Beat) }
+        assert s.blood == 0 && !s.fanged
+        step(mut s, .Shift)
+        assert !s.fanged
+    }
+}
+
+test "a fight you started as a human ends as one" {
+    let s = facing(.Vampire)
+    step(mut s, .Feed)
+    step(mut s, .Shift)
+    assert s.fanged && s.hp == s.max_hp && s.foe is .Some(_)
+    s.mobs[0].hp = 1
+    step(mut s, .Claw)
+    assert s.foe is .None && !s.fanged
+    let t = facing(.Vampire)
+    step(mut t, .Shift)
+    step(mut t, .Feed)
+    t.mobs[0].hp = 1
+    step(mut t, .Claw)
+    assert t.foe is .None && t.fanged
+}
+
+test "people who see your true form tell, and hungry eyes give you away" {
+    let s = new_game(1)
+    s.x = 28
+    s.y = 9
+    s.mobs = [Mob { home: 1, ..new_mob(.Villager, 30, 9) }]
+    step(mut s, .Beat)
+    assert s.mobs[0].tale == 0
+    step(mut s, .Shift)
+    step(mut s, .Beat)
+    assert s.mobs[0].tale > 0
+    // The same, but only hungry, and with nobody able to walk off.
+    let t = new_game(1)
+    t.x = 28
+    t.y = 9
+    t.blood = 4
+    assert starving(t)
+    let told = false
+    for _ in 0..60 {
+        t.mobs = [Mob { home: 1, dx: -1, dy: 0, ..new_mob(.Villager, 30, 9) }]
+        step(mut t, .Beat)
+        if t.mobs[0].tale > 0 { told = true }
+    }
+    assert told
+}
+
+test "each way to take a family has its price" {
+    let s = ruler(.Beast)
+    step(mut s, .Claim { rule: .Loyal })
+    assert !ruled(s, 1)
+    s.homes[0].bond = .Trusted
+    step(mut s, .Claim { rule: .Loyal })
+    assert rule_of(s, 1) == .Loyal && s.coins == 70 && s.homes[0].unrest == 0
+    let f = ruler(.Noble)
+    step(mut f, .Claim { rule: .Fear })
+    assert !ruled(f, 1)
+    step(mut f, .Shift)
+    step(mut f, .Claim { rule: .Fear })
+    assert rule_of(f, 1) == .Fear && f.humanity == 40 && f.suspicion > 0 && f.homes[0].unrest == 40 && trusts(f, 1)
+    let m = ruler(.Shade)
+    step(mut m, .Claim { rule: .Mind })
+    assert rule_of(m, 1) == .Mind && m.blood == 85 && !claim_bar(m, 2, .Mind).is_empty()
+    let b = ruler(.Shade)
+    step(mut b, .Claim { rule: .Blood })
+    assert rule_of(b, 1) == .Blood && b.suspicion == 0 && guards(b) == 1
+    // The turned have no blood to give, and no way back.
+    let blood = b.blood
+    step(mut b, .Feed)
+    step(mut b, .Sip)
+    step(mut b, .Claim { rule: .Fear })
+    assert b.blood == blood && rule_of(b, 1) == .Blood && b.mobs[0].hp > 0
+}
+
+test "families pay at dusk, and jobs do what they say" {
+    let s = ruler(.Noble)
+    for i in 0u64..4 {
+        s.homes[i].rule = .Loyal
+        s.homes[i].job = JOBS[i + 1]
+    }
+    s.blood = 50
+    s.suspicion = 40
+    assert price(s, 0) == 15 && guards(s) == 1
+    let (coins, blood, cost) = forecast(s)
+    assert coins == 15 && blood == 10 && cost == 0
+    town_dusk(mut s)
+    assert s.coins == 115 && s.blood == 60 && s.suspicion == 40
+    step(mut s, .Assign { home: 1, by: -1 })
+    assert s.homes[0].job == .Spy
+    town_dusk(mut s)
+    assert s.suspicion == 28
+    step(mut s, .Assign { home: 1, by: 1 })
+    assert s.homes[0].job == .Tithe
+}
+
+test "fear ends in revolt, unless they're reminded" {
+    let s = ruler(.Noble)
+    s.homes[0].rule = .Fear
+    s.homes[0].unrest = 90
+    let kind = s.clone()
+    town_dusk(mut s)
+    assert !ruled(s, 1) && s.homes[0].bond == .Enemy && s.suspicion > 0
+    // And they can be taken again.
+    s.fanged = true
+    step(mut s, .Claim { rule: .Fear })
+    assert ruled(s, 1)
+    kind.fanged = true
+    step(mut kind, .Beat)
+    assert kind.homes[0].unrest == 70 && kind.homes[0].awed
+    town_dusk(mut kind)
+    assert ruled(kind, 1)
+    // On Nightmare they leave for good.
+    let cruel = ruler(.Noble)
+    cruel.grade = .Nightmare
+    cruel.homes[0].rule = .Fear
+    cruel.homes[0].unrest = 90
+    town_dusk(mut cruel)
+    step(mut cruel, .Beat)
+    assert cruel.homes[0].silent
+    for m in cruel.mobs { assert m.home != 1 }
+}
+
+test "a mind you can't pay for wakes up" {
+    let s = ruler(.Shade)
+    s.homes[0].rule = .Mind
+    s.homes[0].job = .Mine
+    s.blood = 3
+    town_dusk(mut s)
+    assert !ruled(s, 1) && s.homes[0].bond == .Enemy
+}
+
+test "the last family brings the priest, and beating him wins the town" {
+    let s = ruler(.Beast)
+    for i in 1u64..4 { s.homes[i].rule = .Loyal }
+    s.homes[2].rule = .Free
+    s.homes[2].silent = true
+    s.homes[0].bond = .Trusted
+    s.suspicion = 60
+    s.holy = true
+    step(mut s, .Claim { rule: .Loyal })
+    assert conquered(s) && !s.crown
+    let at: Option<u64> = .None
+    for i in 0..s.mobs.len() { if s.mobs[i].kind == .Priest { at = .Some(i) } }
+    let .Some(i) = at else { assert false; return }
+    s.x = s.mobs[i].x
+    s.y = s.mobs[i].y + 1
+    s.dx = 0
+    s.dy = -1
+    step(mut s, .Feed)
+    assert s.foe is .Some(_)
+    s.mobs[i].hp = 5
+    step(mut s, .Feed)
+    assert s.crown && s.suspicion == 0 && !s.holy && s.phase == .Playing
+    // Now nobody runs from your true form, and murder isn't a crime.
+    s.fanged = true
+    s.blood = 50
+    for _ in 0..10 { step(mut s, .Beat) }
+    for m in s.mobs { assert m.tale == 0 }
+    suspect(mut s, 50)
+    assert s.suspicion == 0
+    // Losing one family loses the town, until it's taken back.
+    s.homes[1].rule = .Fear
+    s.homes[1].unrest = 99
+    s.homes[1].job = .Mine
+    s.homes[0].job = .Mine
+    s.homes[3].job = .Mine
+    town_dusk(mut s)
+    assert !s.crown && !conquered(s)
+}
+
+test "guards stop raids" {
+    let through: u64 = 0
+    let held: u64 = 0
+    for seed in 1u64..60 {
+        let s = ruler(.Beast)
+        s.rng = seed * 7919
+        s.crown = true
+        for i in 0u64..4 {
+            s.homes[i].rule = .Loyal
+            s.homes[i].job = .Mine
+        }
+        let g = s.clone()
+        g.homes[0].job = .Guard
+        g.homes[1].job = .Guard
+        town_dusk(mut s)
+        town_dusk(mut g)
+        for m in s.mobs { if m.kind == .Hunter { through += 1 } }
+        for m in g.mobs { if m.kind == .Hunter { held += 1 } }
+    }
+    assert through > 10 && held == 0
+}
+
+test "ruling from the screen, and the town's page" {
+    let u = Ui.new(3)
+    u.s = ruler(.Noble)
+    u.mode = .World
+    u.playing = true
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Villager
+    let _ = press(mut u, '4')
+    assert u.mode == .Claim
+    let c = Canvas.new(1, 1)
+    for (w, h) in [(70u64, 22u64), (130, 40)] {
+        let g = terminal.new_grid(w, h)
+        draw(mut g, mut c, u)
+    }
+    // Love needs trust, so nothing happens; fear needs your true form.
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Claim && !ruled(u.s, 1)
+    let _ = press(mut u, terminal.KEY_DOWN)
+    let _ = press(mut u, 't')
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World && rule_of(u.s, 1) == .Fear
+    let _ = press(mut u, 'o')
+    assert u.mode == .Sheet && page_of(u) == 2
+    let _ = press(mut u, terminal.KEY_RIGHT)
+    assert u.s.homes[0].job == .Mine
+    for rule in RULES { for (w, h) in [(70u64, 22u64), (130, 40)] {
+        for i in 0u64..4 { u.s.homes[i].rule = rule }
+        u.s.crown = true
+        let g = terminal.new_grid(w, h)
+        u.mode = .Sheet
+        draw(mut g, mut c, u)
+        u.mode = .World
+        draw(mut g, mut c, u)
+        u.s.turn = DAWN + 100
+        draw(mut g, mut c, u)
+    } }
+}
+
+test "a new rank plays its scene, then shows the tree" {
+    let u = Ui.new(3)
+    begin_game(mut u)
+    u.s.level = 8
+    for i in 0u64..3 { act(mut u, .Learn { skill: i }) }
+    u.mode = .Sheet
+    act(mut u, .Learn { skill: RANK_TWO })
+    assert u.mode == .Rise
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Rise
+    for _ in 0..RISEN { advance(mut u) }
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Sheet && u.tree
+}
+
+test "a save from before you could rule still works" {
+    let s = new_game(5)
+    s.class = .Noble
+    s.homes[1].bond = .Trusted
+    let text = encode_save(.Some(s), .None).replace("\"version\":4", "\"version\":3")
+    for gone in ["\"fanged\":false,", "\"masked\":false,", "\"crown\":false,", "\"sire_dead\":false,", ",\"rule\":\"Free\",\"job\":\"Idle\",\"unrest\":0,\"awed\":false"] {
+        assert text.contains(gone)
+        text = text.replace(gone, "")
+    }
+    let .Found(save) = decode_save(text) else { assert false; return }
+    let .Some(t) = save.now else { assert false; return }
+    assert t.homes[1].bond == .Trusted && !t.fanged && count_ruled(t) == 0 && save.version == 4
+}
+
+test "every figure is well formed" {
+    for i in 0..FORMS.len() {
+        let rows: i64 = 1
+        let col: i64 = 0
+        let n: i64 = 0
+        for k in 0..FORMS[i].runs.len() {
+            let b = FORMS[i].runs.byte(k)
+            if b >= '0' && b <= '9' {
+                n = n * 10 + (b - '0').to_i64()
+            } else if b == '/' {
+                rows += 1
+                col = 0
+            } else {
+                col += std.num.max(n, 1)
+                n = 0
+                assert col <= FORMS[i].w
+            }
+        }
+        assert rows == FORMS[i].h
+    }
+}
+
+test "your true form is what wins fights" {
+    let with = wins(0, 6, false, .Beast, .Hard)
+    let without = wins(0, 6, false, .Beast, .Hard, 0, false)
+    dbg("true form $with, human only $without")
+    assert with > without
+}
+
+/// Plays like `bot` until level `from`, with `ready` of the peddler's upgrades, then takes the town the way its bloodline does best. Returns
+/// how many seeds won the town, and prints how long that took and how long it was held.
+priv fn conquests(class: Class, grade: Grade, seeds: u64, nights: u64, from: i64 = 5, ready: i64 = 0) -> u64 {
+    let won: u64 = 0
+    for seed in 0..seeds {
+        let s = begin(seed * 6007 + 11, class, grade)
+        s.claws = ready
+        s.leather = ready
+        let taken: u64 = 0
+        let lost: u64 = 0
+        let had = false
+        for _ in 0..14000 {
+            if s.phase != .Playing || s.turn > DAY_LENGTH * nights { break }
+            for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
+            let cmd = if s.level < from || s.foe is .Some(_) { bot(s, false) } else { conquer(s) }
+            if s.pyre > 0 { cmd = .Claw }
+            play(mut s, cmd)
+            if s.crown && !had { if taken == 0 { taken = s.turn / DAY_LENGTH + 1 } }
+            if had && !s.crown { lost += 1 }
+            had = s.crown
+        }
+        dbg("CONQUEST ${grade.name()} ${class.name()} seed $seed night $taken lost $lost crown ${s.crown} ruled ${count_ruled(s)} level ${s.level} coins ${s.coins} blood ${s.blood} suspicion ${s.suspicion} humanity ${s.humanity} turn ${s.turn} alive ${s.phase == .Playing}")
+        if taken > 0 { won += 1 }
+    }
+    won
+}
+
+priv fn conquer(s: State) -> Cmd {
+    let hour = s.turn % DAY_LENGTH
+    if s.crown || hour >= DAWN - PALING || s.blood < 22 || s.hp * 2 < s.max_hp { return hunt(s) }
+    let best: i64 = 1000
+    let pick: Option<Mob> = .None
+    for m in s.mobs {
+        if !(m.kind == .Priest || (m.kind == .Villager && !ruled(s, m.home) && m.tale == 0)) || m.hp <= 0 { continue }
+        let d = dist(m.x, m.y, s.x, s.y)
+        if d < best && (route(s, m.x, m.y, 1) is .Some(_) || d == 1) {
+            best = d
+            pick = .Some(m)
+        }
+    }
+    let .Some(m) = pick else { return hunt(s) }
+    if best > 1 { return route(s, m.x, m.y, 1) ?? .Wait }
+    if s.x + s.dx != m.x || s.y + s.dy != m.y { return .Move { dx: m.x - s.x, dy: m.y - s.y } }
+    if m.kind == .Priest { return .Feed }
+    let ways: [Rule; 3] = match s.class { .Noble => [.Mind, .Fear, .Blood], .Shade => [.Blood, .Mind, .Fear], _ => [.Fear, .Mind, .Blood] }
+    for w in ways {
+        let bar = claim_bar(s, m.home, w)
+        if bar.is_empty() { return .Claim { rule: w } }
+        if w == .Fear && !s.fanged && s.blood > 5 { return .Shift }
+    }
+    hunt(s)
+}
+
+/// The simple bot, but it never goes after the Sire, and hides its true form.
+priv fn hunt(s: State) -> Cmd {
+    if s.fanged { return .Shift }
+    let t = s.clone()
+    t.mobs.retain { m => m.kind != .Sire }
+    bot(t, false)
+}
+
+test "a Beast can take the town" { assert conquests(.Beast, .Easy, 6, 12) >= 4 }
+
+test "a Noble can take the town" { assert conquests(.Noble, .Easy, 6, 12) >= 4 }
+
+test "a Shade can take the town" { assert conquests(.Shade, .Easy, 6, 12) >= 4 }
+
+test "a town can be taken on Hard" { assert conquests(.Beast, .Hard, 4, 12) >= 2 }
+
+test "a prepared Noble can take the town on Nightmare" { assert conquests(.Noble, .Nightmare, 4, 14, 8, 2) >= 2 }

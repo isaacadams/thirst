@@ -33,6 +33,12 @@ pub struct Home {
     pub cross: bool = false
     /// Everyone who lived here is dead, and the town knows.
     pub silent: bool = false
+    /// How you hold them, what they do for you, and how close they are to revolt, from 0 to 100.
+    pub rule: Rule = Rule.Free
+    pub job: Job = Job.Idle
+    pub unrest: i64 = 0
+    /// They've seen your true form since nightfall, and remember who they fear.
+    pub awed: bool = false
 }
 
 priv fn new_homes() -> Vec<Home> {
@@ -46,7 +52,8 @@ pub fn home_at(x: i64, y: i64) -> u64 {
     if house_at(x, y) is .Some(n) && n >= 1 && n <= 4 { n } else { 0 }
 }
 
-pub fn trusts(s: State, home: u64) -> bool { home >= 1 && home <= s.homes.len() && s.homes[home - 1].bond == .Trusted }
+/// Whether a home is open to you, because they love you or because they're yours.
+pub fn trusts(s: State, home: u64) -> bool { home >= 1 && home <= s.homes.len() && (s.homes[home - 1].bond == .Trusted || ruled(s, home)) }
 
 pub fn need(home: u64) -> i64 { NEEDED[home] }
 
@@ -69,6 +76,8 @@ pub fn alert_name(s: State) -> str {
 }
 
 priv fn suspect(mut s: State, by: i64) {
+    // Nobody is left to suspect you.
+    if s.crown { return }
     let before = alert(s)
     let more = by * s.grade.gossip() / 100
     if has(s, .Noble, 0) { more = more * 7 / 10 }
@@ -93,6 +102,7 @@ priv fn calm(mut s: State, by: i64) {
 
 /// Gives someone a story to tell. Until they've told it, it can still be stopped.
 priv fn witness(mut s: State, i: u64, tale: i64) {
+    if s.crown || ruled(s, s.mobs[i].home) { return }
     s.mobs[i].tale = std.num.max(s.mobs[i].tale, tale)
     if s.mobs[i].tell == 0 { s.mobs[i].tell = TELL }
 }
@@ -102,7 +112,7 @@ priv fn murder_seen(mut s: State, x: i64, y: i64) {
     let seen: i64 = 0
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
-        if m.kind != .Villager || m.hp <= 0 || m.dazed > 0 || asleep(s, m) { continue }
+        if m.kind != .Villager || m.hp <= 0 || m.dazed > 0 || asleep(s, m) || ruled(s, m.home) || s.crown { continue }
         if home_at(m.x, m.y) != home_at(x, y) || !same_layer(m.y, y) || dist(m.x, m.y, x, y) > 7 { continue }
         witness(mut s, i, 30)
         seen += 1
@@ -115,6 +125,7 @@ priv fn watch(mut s: State) {
     let home = home_at(s.x, s.y)
     let notice: i64 = 0
     let by: Option<u64> = .None
+    let seen: i64 = 0
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
         if m.kind != .Villager || m.hp <= 0 { continue }
@@ -128,16 +139,35 @@ priv fn watch(mut s: State) {
             }
             continue
         }
-        if home == 0 || home_at(m.x, m.y) != home || trusts(s, home) || m.dazed > 0 || s.homes[home - 1].cross { continue }
+        if m.dazed > 0 || !same_layer(m.y, s.y) || house_at(m.x, m.y) != house_at(s.x, s.y) { continue }
         let near = dist(m.x, m.y, s.x, s.y)
+        let awake = !asleep(s, m)
+        if s.fanged && awake && near <= 7 {
+            if rule_of(s, m.home) == .Fear && !s.homes[m.home - 1].awed {
+                s.homes[m.home - 1].awed = true
+                s.homes[m.home - 1].unrest = std.num.max(s.homes[m.home - 1].unrest - 20, 0)
+                say(mut s, "The ${FAMILIES[m.home]} see what you are, and remember to be afraid. (-20 unrest)")
+            } else if !ruled(s, m.home) && !s.crown {
+                witness(mut s, i, 12)
+                seen += 1
+            }
+            continue
+        }
+        if trusts(s, m.home) || s.crown { continue }
         let faces = (s.x - m.x) * m.dx + (s.y - m.y) * m.dy > 0
-        let how: i64 = if asleep(s, m) { if near <= 1 { 1 } else { 0 } } else if faces { 3 } else { 1 }
-        if how > 0 && alert(s) >= 1 && !asleep(s, m) { how += 1 }
+        let how: i64 = 0
+        if home > 0 && !s.homes[home - 1].cross && !trusts(s, home) {
+            how = if !awake { if near <= 1 { 1 } else { 0 } } else if faces { 3 } else { 1 }
+            if alert(s) >= 1 && awake { how += 1 }
+        }
+        // Hungry eyes shine, and people can't look away.
+        if starving(s) && awake && near <= 4 { how = std.num.max(how, if faces { 3 } else { 1 }) }
         if how > notice {
             notice = how
             by = .Some(i)
         }
     }
+    if seen > 0 { say(mut s, "$seen saw your true form! They're running to tell the town.") }
     if notice == 0 {
         s.alarm = std.num.max(s.alarm - 1, 0)
         return
@@ -147,9 +177,14 @@ priv fn watch(mut s: State) {
     if s.alarm < CAUGHT { return }
     s.alarm = 0
     if by is .Some(i) {
-        s.homes[home - 1].cross = true
         s.mobs[i].dx = if s.x > s.mobs[i].x { 1 } else if s.x < s.mobs[i].x { -1 } else { 0 }
         s.mobs[i].dy = if s.mobs[i].dx != 0 { 0 } else if s.y > s.mobs[i].y { 1 } else { -1 }
+        if home == 0 || trusts(s, home) || s.homes[home - 1].cross {
+            witness(mut s, i, 12)
+            say(mut s, "\"Your eyes! They're glowing!\" Feed soon, or hide your face.")
+            return
+        }
+        s.homes[home - 1].cross = true
         witness(mut s, i, 25)
         say(mut s, "\"There's someone in my house!\" Silence them before they tell the town.")
     }
@@ -159,7 +194,7 @@ priv fn watch(mut s: State) {
 
 /// Counts a deed toward whichever household asked for it.
 priv fn credit(mut s: State, home: u64) {
-    if s.homes[home - 1].bond != .Asked { return }
+    if s.homes[home - 1].bond != .Asked || ruled(s, home) { return }
     s.homes[home - 1].count += 1
     let n = s.homes[home - 1].count
     if n >= NEEDED[home] {
@@ -183,6 +218,7 @@ priv fn count_death(mut s: State, m: Mob) {
             credit(mut s, 3)
         },
         .Hunter => s.hunters += 1,
+        .Priest => take_town(mut s),
         .Vampire => {
             s.rivals += 1
             credit(mut s, 4)
@@ -202,6 +238,20 @@ priv fn talk(mut s: State) {
     face_you(mut s, i)
     if m.tale > 0 {
         say(mut s, "\"Help! Somebody help!\"")
+        return
+    }
+    if s.fanged && !ruled(s, m.home) {
+        say(mut s, "They're screaming too loudly to talk.")
+        return
+    }
+    let gift = s.humanity >= TRUSTED && !m.gave && rule_of(s, m.home) == .Loyal
+    if ruled(s, m.home) && !gift {
+        say(mut s, match rule_of(s, m.home) {
+            .Loyal => "\"Good evening, my lord. All is well in your town.\"",
+            .Fear => "\"P-please. We did everything you asked. Everything!\"",
+            .Mind => "\"We serve,\" they say, looking straight through you.",
+            _ => "\"The night is lovely, isn't it, master? I never knew.\"",
+        })
         return
     }
     if s.humanity <= DREADED {
@@ -249,6 +299,7 @@ priv fn talk(mut s: State) {
                 change_humanity(mut s, 5)
                 calm(mut s, 15)
                 gain(mut s, 8)
+                if count_ruled(s) == 0 { say(mut s, "They'd do more than open a door for you. Approach them and choose Rule.") }
                 return
             },
             .Trusted => (),
@@ -317,6 +368,9 @@ priv fn town_dawn(mut s: State) {
         s.homes[home - 1].cross = false
         if !alive && !s.homes[home - 1].silent {
             s.homes[home - 1].silent = true
+            s.homes[home - 1].rule = .Free
+            s.homes[home - 1].job = .Idle
+            s.homes[home - 1].unrest = 0
             crimes = true
             say(mut s, "The ${FAMILIES[home]}' house stands silent. People are afraid.")
             suspect(mut s, 12)
@@ -330,6 +384,12 @@ priv fn town_dawn(mut s: State) {
     }
     if !crimes { calm(mut s, if has(s, .Noble, 4) { 12 } else { 6 }) }
     if has(s, .Noble, 5) { for m in mut s.mobs { m.sipped = false } }
+    if s.crown && !conquered(s) {
+        s.crown = false
+        say(mut s, "Nobody is left to rule.")
+    }
+    settlers(mut s)
+    last_stand(mut s)
     if alert(s) >= 4 && !s.holy && anyone_left(s) {
         s.holy = true
         say(mut s, "The priest walks the streets with salt and holy water. The town itself will burn you.")
@@ -343,14 +403,27 @@ pub fn anyone_left(s: State) -> bool {
 
 /// Hunters answer the town's call at nightfall.
 priv fn town_dusk(mut s: State) {
+    collect(mut s)
+    if s.crown {
+        raid(mut s)
+        return
+    }
     if !anyone_left(s) { return }
     let want = alert(s) - 1
     for m in s.mobs { if m.kind == .Hunter && m.hp > 0 { want -= 1 } }
     if want <= 0 { return }
-    // By the village gates, north and south, whichever is further from you.
+    let stopped = std.num.min(guards(s), want)
+    if stopped > 0 { say(mut s, "Your guards turn back $stopped of the hunters the town sent for.") }
+    want -= stopped
+    if want <= 0 { return }
+    say(mut s, if want > 1 { "A bell rings. $want hunters have come for you." } else { "A bell rings. A hunter has come for you." })
+    call_hunters(mut s, want)
+}
+
+/// By the village gates, north and south, whichever is further from you.
+priv fn call_hunters(mut s: State, want: i64) {
     let y: i64 = if s.y > BELOW / 2 && s.y < BELOW { 1 } else { BELOW - 2 }
     for x in 28i64..28 + want { if free(s, x, y) { spawn(mut s, .Hunter, x, y) } }
-    say(mut s, if want > 1 { "A bell rings. $want hunters have come for you." } else { "A bell rings. A hunter has come for you." })
 }
 
 // ---- The pyre ----
@@ -376,7 +449,7 @@ priv fn to_the_stake(mut s: State) {
 /// The chance out of 100 that breaking the ropes, or begging, works.
 pub fn struggle_odds(s: State) -> i64 { std.num.min(30 + s.level * 5 + (if s.class == .Beast { 15 } else { 0 }), 90) }
 pub fn plead_odds(s: State) -> i64 {
-    for h in s.homes { if h.bond == .Trusted { return 100 } }
+    for h in s.homes { if h.bond == .Trusted || h.rule != .Free { return 100 } }
     if s.humanity <= DREADED { 0 } else { std.num.min(s.humanity / 2 + (if s.class == .Noble { 20 } else { 0 }), 90) }
 }
 

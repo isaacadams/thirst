@@ -1,0 +1,358 @@
+/// The big scenes, drawn at twice the size and shown with quarter blocks: fights, the sheet, the
+/// choice of bloodline, the change into a new form, and the pyre.
+namespace thirst
+
+const SWAY: [u64; 4] = [0, 1, 2, 1]
+
+priv fn class_no(c: Class) -> u64 { match c { .Unsworn => 0, .Shade => 1, .Beast => 2, .Noble => 3 } }
+
+/// The colour a bloodline's power shines in.
+pub fn aura(c: Class) -> u32 { match c { .Shade => 0x50C8FF, .Beast => 0xFF7820, _ => 0xF02848 } }
+
+/// The figure for someone on foot: `who` is your class from 0 to 3, a villager's look from 4, or 8 for the peddler.
+pub fn person(who: u64, dx: i64, dy: i64, stride: i64) -> u64 {
+    let way: u64 = if dx != 0 { 1 } else if dy < 0 { 2 } else { 0 }
+    PEOPLE_AT + who * 9 + way * 3 + (if stride == 1 { 1 } else if stride == 3 { 2 } else { 0 })
+}
+
+/// Your true form as it walks the map.
+pub fn world_form(class: Class, rank: u64, back: bool, tick: i64) -> u64 {
+    let at = match class { .Shade => SHADE_WORLD_AT, .Beast => BEAST_WORLD_AT, _ => NOBLE_WORLD_AT }
+    at + (rank - 1) * 6 + (if back { 3 } else { 0 }) + SWAY[(tick / 7 % 4).to_u64()]
+}
+
+/// Your true form up close, in one of two sizes.
+priv fn hero_form(class: Class, rank: u64, size: u64, tick: i64) -> u64 {
+    let at = match class { .Shade => SHADE_HERO_AT, .Beast => BEAST_HERO_AT, _ => NOBLE_HERO_AT }
+    at + size * 9 + (rank - 1) * 3 + SWAY[(tick / 7 % 4).to_u64()]
+}
+
+pub fn foe_at(k: Kind) -> u64 {
+    match k { .Hunter => HUNTER_AT, .Sire => SIRE_AT, .Ghoul => GHOUL_AT, .Priest => PRIEST_AT, _ => RIVAL_AT }
+}
+
+/// Your eyes in human form, which give you away when you're starving.
+pub fn human_eye(s: State) -> u32 {
+    if starving(s) { return 0xFF2848 }
+    match s.class { .Shade => 0x304080, .Beast => 0x603010, .Noble => 0x701830, .Unsworn => 0x5A2038 }
+}
+
+/// Sparks of power rising around someone whose feet are at `x`, `y`.
+priv fn draw_aura(mut c: Canvas, class: Class, x: i64, y: i64, w: i64, h: i64, tick: i64) {
+    let color = aura(class)
+    for i in 0..w / 3 {
+        let g = grain(i, 17)
+        let life = (tick * 2 + (g % 48).to_i64()) % 48
+        let sx = x - w / 2 + ((g >> 6) % w.to_u64()).to_i64() + (if (tick / 6 + i) % 4 < 2 { 0 } else { 1 })
+        let sy = y - life * h / 48
+        let size: i64 = if life < 16 { 2 } else { 1 }
+        c.rect(sx, sy, size, size, mix(color, c.at(sx, sy), (life * 5).to_u32()))
+    }
+}
+
+priv fn draw_pool(mut c: Canvas, x: i64, y: i64, half: i64, keep: u32) {
+    let high = std.num.max(half / 6, 2)
+    for dy in 0 - high..high + 1 {
+        let w = half * (high * high - dy * dy) / (high * high)
+        for i in 0 - w..w { c.put(x + i, y + dy, shade(c.at(x + i, y + dy), keep)) }
+    }
+}
+
+/// Part of a curved stroke from one point to another, thick in the middle. `from` and `to` run to 64.
+@derive(Copy)
+struct Stroke { x0: i64, y0: i64, x1: i64, y1: i64, bend_x: i64, bend_y: i64, thick: i64 }
+
+priv fn draw_stroke(mut c: Canvas, s: Stroke, from: i64, to: i64, color: u32) {
+    for i in std.num.max(from, 0)..std.num.min(to, 65) {
+        let swell = i * (64 - i)
+        let x = s.x0 + (s.x1 - s.x0) * i / 64 + s.bend_x * swell / 1024
+        let y = s.y0 + (s.y1 - s.y0) * i / 64 + s.bend_y * swell / 1024
+        c.disc(x, y, s.thick * swell / 1024, color)
+    }
+}
+
+/// Your attack landing around `x`, `y`; `t` counts up from 0.
+priv fn draw_strike(mut c: Canvas, s: State, x: i64, y: i64, r: i64, t: i64) {
+    let to = (t + 1) * 12
+    let from = (t - 3) * 12
+    if !s.fanged {
+        for i in 0i64..3 {
+            let k = Stroke { x0: x - r / 3 + i * r / 4, y0: y - r / 3, x1: x - r / 2 + i * r / 4, y1: y + r / 3, bend_x: 2, bend_y: 0, thick: 1 }
+            draw_stroke(mut c, k, from, to, 0xFFE8E8)
+        }
+        return
+    }
+    match s.class {
+        .Beast => for i in 0i64..4 {
+            let k = Stroke { x0: x - r / 4 + i * r * 2 / 5, y0: y - r, x1: x - r + i * r * 2 / 5, y1: y + r * 4 / 5, bend_x: r / 6, bend_y: 0, thick: r / 12 + 1 }
+            draw_stroke(mut c, k, from, to, 0xFF6818)
+            draw_stroke(mut c, Stroke { thick: r / 30, ..k }, from, to, 0xFFF0C0)
+        },
+        .Shade => {
+            let k = Stroke { x0: x + r, y0: y - r * 3 / 4, x1: x - r * 5 / 4, y1: y - r / 6, bend_x: 0, bend_y: r * 3 / 4, thick: r / 6 + 1 }
+            draw_stroke(mut c, k, from, to, 0x30A8E8)
+            draw_stroke(mut c, Stroke { bend_y: r * 5 / 6, thick: r / 14, ..k }, from, to, 0xE8FFFF)
+        },
+        _ => {
+            let k = Stroke { x0: x - r, y0: y - r, x1: x + r, y1: y + r * 3 / 4, bend_x: r / 2, bend_y: 0 - r / 2, thick: r / 7 + 1 }
+            draw_stroke(mut c, k, from, to, 0xE01038)
+            draw_stroke(mut c, Stroke { thick: r / 18, ..k }, from, to, 0xFFF0F4)
+        },
+    }
+}
+
+// ---- Fights ----
+
+@derive(Copy)
+pub struct Blow {
+    /// Ticks left of the foe flinching, and of you flinching. Yours waits while it's over 10, so
+    /// the foe answers your blow instead of trading with it.
+    pub foe: i64 = 0
+    pub you: i64 = 0
+    /// Ticks since the foe fell, or 0 while it stands.
+    pub fall: i64 = 0
+}
+
+/// Where a fight happens: the crypt or the catacombs, the town, or the woods.
+priv fn draw_place(mut c: Canvas, s: State, horizon: i64, tick: i64) {
+    let crypt = s.y >= BELOW || (house_at(s.x, s.y) is .Some(n) && n == CRYPT)
+    let day = is_day(s)
+    let top: u32 = if crypt { 0x120C1C } else if day { 0x78B0E0 } else { 0x0C1030 }
+    let low: u32 = if crypt { 0x3A2848 } else if day { 0xD8E8F0 } else { 0x4A3868 }
+    let ground: u32 = if crypt { 0x3E3852 } else if day { 0x78B058 } else { 0x243C40 }
+    for band in 0i64..16 { c.rect(0, horizon * band / 16, c.w, horizon / 16 + 1, mix(top, low, (band * 16).to_u32())) }
+    if crypt {
+        for i in 0..c.w / 48 + 1 {
+            c.rect(i * 48 + 8, 0, 14, horizon, 0x2A2040)
+            c.rect(i * 48 + 8, 0, 3, horizon, 0x46385E)
+            c.rect(i * 48 + 5, horizon - 4, 20, 4, 0x342A4A)
+            let fx = i * 48 + 36
+            c.rect(fx, horizon * 55 / 100, 2, 8, 0x5A3820)
+            c.disc(fx, horizon * 55 / 100 - 3, if (tick / 5 + i) % 2 == 0 { 3 } else { 2 }, 0xF08020)
+            c.disc(fx, horizon * 55 / 100 - 2, 1, 0xF8E080)
+        }
+    } else {
+        if !day {
+            for i in 0..c.w / 4 { c.put((grain(i, 3) % c.w.to_u64()).to_i64(), (grain(i, 9) % horizon.to_u64()).to_i64(), 0xA8A8D0) }
+            let r = c.h / 6
+            c.disc(c.w / 2, horizon * 45 / 100, r + 2, 0x5A3C60)
+            c.disc(c.w / 2, horizon * 45 / 100, r, 0xF0DCC8)
+            c.disc(c.w / 2 - r / 3, horizon * 45 / 100 - r / 4, r / 5, 0xD8BEAC)
+            c.disc(c.w / 2 + r / 3, horizon * 45 / 100 + r / 3, r / 6, 0xD8BEAC)
+        }
+        let far: u32 = if day { 0x5A8A58 } else { 0x141830 }
+        let town = s.x >= 18 && s.x <= 39
+        for i in 0..c.w / 22 + 1 {
+            let g = grain(i, 2)
+            let x = i * 22 + (g % 7).to_i64()
+            let h = c.h / 9 + ((g >> 4) % 10).to_i64()
+            if town {
+                c.rect(x, horizon - h, 19, h, if day { 0xB89878 } else { far })
+                for k in 0i64..8 { c.rect(x - 2 + k, horizon - h - k, 23 - k * 2, 1, if day { 0x8A4A3C } else { shade(far, 200) }) }
+                if g % 3 != 0 { c.rect(x + 7, horizon - h / 2 - 2, 4, 4, if day { 0x5A4838 } else { 0xF0B850 }) }
+            } else {
+                for k in 0..h * 3 / 2 { c.rect(x + 9 - k / 3, horizon - h * 3 / 2 + k, k * 2 / 3 + 1, 1, far) }
+            }
+        }
+    }
+    c.rect(0, horizon, c.w, c.h - horizon, ground)
+    for i in 0i64..7 { c.rect(0, horizon + i * i + 1, c.w, 1, shade(ground, 215)) }
+}
+
+pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64) {
+    // The largest drawing that fits, how many times to magnify it, and its size in tenths.
+    let (size, z, tenths): (u64, i64, i64) = if c.h >= 200 && c.w >= 320 { (0, 2, 16) } else if c.h >= 144 && c.w >= 230 { (1, 1, 12) } else { (0, 1, 8) }
+    let feet = c.h - 24 - c.h / 40
+    draw_place(mut c, s, feet - c.h / 7, tick)
+    // Attacks throw the body forward, then back.
+    let hit = if b.foe > 0 { 10 - b.foe } else { -1 }
+    let hurt = if b.you > 0 && b.you <= 10 { 10 - b.you } else { -1 }
+    let you_x = c.w * 28 / 100 + lunge(hit) * tenths / 8 + rattle(hurt)
+    let foe_x = c.w * 74 / 100 - lunge(hurt) * tenths / 8 + rattle(hit)
+    let mid = feet - 34 * tenths / 10
+
+    draw_pool(mut c, foe_x, feet, 24 * tenths / 10, 150)
+    if b.fall < 16 {
+        let d = Show {
+            scale: z, gone: b.fall,
+            tint: if b.fall > 0 { 0xD02030 } else { 0xFFFFFF },
+            tint_by: if b.fall > 0 { std.num.min(b.fall * 16, 200).to_u32() } else if b.foe > 6 { 170 } else { 0 },
+        }
+        c.form(foe_at(m.kind) + 1 + size * 2 + (tick / 11 % 2).to_u64(), foe_x, feet, d)
+    }
+    // Ash on the wind.
+    if b.fall > 0 {
+        for i in 0i64..40 {
+            let g = grain(i, 23)
+            let x = foe_x - 20 * tenths / 10 + (g % (40 * tenths / 10).to_u64()).to_i64() + b.fall
+            c.rect(x, feet - ((g >> 6) % (60 * tenths / 10).to_u64()).to_i64() - b.fall * 2, 2, 1, if i % 3 == 0 { 0xF06030 } else { 0x584850 })
+        }
+    }
+
+    let d = Show {
+        scale: z, eye: human_eye(s),
+        gone: if s.veiled { 6 + tick / 4 % 3 } else { 0 },
+        tint: if s.veiled { 0xC8B8F0 } else { 0xE02040 },
+        tint_by: if s.veiled { 110 } else if hurt >= 0 && hurt < 4 { 150 } else { 0 },
+    }
+    if s.fanged {
+        let r = rank(s)
+        draw_pool(mut c, you_x, feet, 26 * tenths / 10, 140)
+        draw_aura(mut c, s.class, you_x, feet, (30 + r.to_i64() * 14) * tenths / 10, 80 * tenths / 10, tick)
+        c.form(hero_form(s.class, r, size, tick), you_x, feet, d)
+    } else {
+        draw_pool(mut c, you_x, feet, 12 * tenths / 10, 140)
+        c.form(person(class_no(s.class), 1, 0, if hit >= 0 && hit < 6 { 1 } else { 0 }), you_x, feet, Show { scale: if tenths == 16 { 4 } else if tenths == 12 { 3 } else { 2 }, ..d })
+    }
+    if s.veiled {
+        for i in 0i64..26 {
+            let g = grain(i, tick / 5)
+            c.disc(you_x - 20 * tenths / 10 + (g % (40 * tenths / 10).to_u64()).to_i64(), feet - ((g >> 5) % (60 * tenths / 10).to_u64()).to_i64(), 1, 0xC8B8E8)
+        }
+    }
+    if hit >= 0 { draw_strike(mut c, s, foe_x, mid, 34 * tenths / 10, hit) }
+    if hurt >= 0 && hurt < 5 {
+        for i in 0i64..14 {
+            let g = grain(i, 31)
+            c.rect(you_x + ((g % 21).to_i64() - 10) * (hurt + 1) * tenths / 20, mid + (((g >> 5) % 21).to_i64() - 10) * (hurt + 1) * tenths / 20, 2, 2, 0xE01838)
+        }
+        c.rect(0, 0, c.w, 3, 0xE02040)
+    }
+}
+
+/// How far a body is thrown forward on tick `t` of its attack; none when `t` is negative.
+priv fn lunge(t: i64) -> i64 { if t < 0 { 0 } else if t < 4 { t * 6 } else { (10 - t) * 3 } }
+
+priv fn rattle(t: i64) -> i64 { if t < 0 { 0 } else if t / 2 % 2 == 0 { 3 } else { -3 } }
+
+// ---- The sheet and the choice of bloodline ----
+
+priv fn draw_backdrop(mut c: Canvas) {
+    for band in 0i64..24 { c.rect(0, c.h * band / 24, c.w, c.h / 24 + 1, mix(0x100C1C, 0x3A1430, (band * 9).to_u32())) }
+}
+
+/// Your true form, with the human you pretend to be beside it, in the strip `from`..`from + w`.
+pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64) {
+    draw_backdrop(mut c)
+    let x = from + w / 2
+    let feet = c.h * 80 / 100
+    let r = rank(s)
+    let big = w >= 96 && c.h >= 120
+    c.disc(x, feet - (if big { 44 } else { 30 }), if big { 34 } else { 24 }, 0x4A1838)
+    draw_pool(mut c, x, feet, if big { 30 } else { 20 }, 110)
+    draw_aura(mut c, s.class, x, feet, if big { 80 } else { 44 }, if big { 76 } else { 50 }, tick)
+    c.form(if big { hero_form(s.class, r, 0, tick) } else { world_form(s.class, r, false, tick) }, x, feet, Show {})
+    if w >= 80 { c.form(person(class_no(s.class), 0, 1, 0), from + 12, feet + c.h / 14, Show { eye: human_eye(s) }) }
+}
+
+/// A bloodline's human face and its three true forms, side by side.
+pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64) {
+    draw_backdrop(mut c)
+    // As large as fits: the size they walk at, or either size they fight at.
+    let k: u64 = if c.w >= 430 && room >= 140 { 2 } else if c.w >= 280 && room >= 84 { 1 } else { 0 }
+    let tenths: i64 = match k { 0 => 5, 1 => 8, _ => 12 }
+    let feet = top + room - 6 - (if k > 0 { std.num.max(room - 90 * tenths / 10, 0) / 3 } else { 0 })
+    let last = c.w * 76 / 100
+    c.disc(last, feet - 57 * tenths / 10, 50 * tenths / 10, 0x5A1838)
+    draw_aura(mut c, class, last, feet, 120 * tenths / 10, 90 * tenths / 10, tick)
+    // The final form first, so its wings are behind the others.
+    for (rank, at) in [(3u64, 76i64), (1, 27), (2, 47)] {
+        let x = c.w * at / 100
+        draw_pool(mut c, x, feet, (16 + rank.to_i64() * 4) * tenths / 10, 110)
+        c.form(if k > 0 { hero_form(class, rank, k - 1, tick) } else { world_form(class, rank, false, tick) }, x, feet, Show {})
+    }
+    draw_pool(mut c, c.w * 10 / 100, feet, 14 * tenths / 10, 110)
+    c.form(person(class_no(class), 0, 1, 0), c.w * 10 / 100, feet, Show { scale: k.to_i64() + 1, eye: 0x201828 })
+}
+
+// ---- Rising to a new form ----
+
+/// How long the scene takes to show everything, in ticks.
+pub const RISEN: i64 = 56
+
+pub fn draw_rise(mut c: Canvas, s: State, t: i64, tick: i64) {
+    for band in 0i64..24 { c.rect(0, c.h * band / 24, c.w, c.h / 24 + 1, mix(0x06030C, 0x701020, (band * 10).to_u32())) }
+    for i in 0..c.w / 3 {
+        let g = grain(i, 5)
+        c.put((g % c.w.to_u64()).to_i64(), (grain(i, 11) % (c.h * 7 / 10).to_u64()).to_i64(), if (g + (tick / 9).to_u64()) % 9 == 0 { 0xFFFFFF } else { 0x706890 })
+    }
+    let x = c.w / 2
+    let feet = c.h * 84 / 100
+    // The moon climbs behind you, and turns the colour of your blood.
+    let r = c.h * 38 / 100
+    let up = std.num.min(t, 28)
+    let moon_y = c.h * 44 / 100 + (28 - up) * (28 - up) * c.h / 900
+    let moon = mix(0xF4E4D0, aura(s.class), std.num.min(std.num.max(t - 20, 0) * 6, 120).to_u32())
+    c.disc(x, moon_y, r + 5, mix(moon, 0x300818, 190))
+    c.disc(x, moon_y, r, moon)
+    for (dx, dy, k) in [(-3i64, -2i64, 5i64), (3, 3, 6), (4, -3, 8), (-4, 4, 9)] { c.disc(x + dx * r / 7, moon_y + dy * r / 7, r / k, shade(moon, 225)) }
+    for i in 0..c.w {
+        let off = i - x
+        let rise = std.num.max(c.h / 7 - off * off / (c.w * 2), c.h / 12)
+        c.rect(i, c.h - rise, 1, rise, 0x0C0610)
+    }
+    if t < 26 {
+        // Still human, and shaking.
+        let shake: i64 = if t > 12 && t % 4 < 2 { 1 } else { 0 }
+        c.form(person(class_no(s.class), 0, 1, 0), x + shake, feet, Show { scale: 2, eye: 0xFF2040, tint: 0x0C0610, tint_by: 256 })
+        for dx in [-3i64, 2] { c.rect(x + shake + dx - 1, feet - 37 + 1, 2, 2, aura(s.class)) }
+        return
+    }
+    let (size, z): (u64, i64) = if c.h >= 200 && c.w >= 200 { (0, 2) } else if c.h >= 140 && c.w >= 200 { (1, 1) } else { (0, 1) }
+    draw_aura(mut c, s.class, x, feet, c.w / 2, c.h * 80 / 100, tick)
+    let dark = std.num.clamp((44 - t) * 18, 0, 256).to_u32()
+    c.form(hero_form(s.class, rank(s), size, tick), x, feet, Show { scale: z, tint: 0x0C0610, tint_by: dark })
+    if dark > 0 { c.form(hero_form(s.class, rank(s), size, tick), x, feet, Show { scale: z, shine: true }) }
+    for i in 0i64..12 {
+        // Bats burst out of you.
+        let g = grain(i, 41)
+        let bx = x + ((g % 17).to_i64() - 8) * (t - 24) / 2
+        let by = feet - c.h / 3 - ((g >> 5) % 9).to_i64() * (t - 24) / 5 + (if (tick / 4 + i) % 2 == 0 { 0 } else { 2 })
+        if (tick / 3 + i) % 2 == 0 { c.sprite(BAT_A, bx, by, Look {}) } else { c.sprite(BAT_B, bx, by, Look {}) }
+    }
+    if t < 32 {
+        let white = ((32 - t) * 42).to_u32()
+        for i in 0..c.px.len() { c.px[i] = mix(c.px[i], 0xFFF4F0, white) }
+    }
+}
+
+// ---- The pyre ----
+
+pub fn draw_pyre(mut c: Canvas, s: State, tick: i64) {
+    let horizon = c.h * 50 / 100
+    for band in 0i64..12 { c.rect(0, horizon * band / 12, c.w, horizon / 12 + 1, mix(0xE09050, 0xF8D8A0, (band * 21).to_u32())) }
+    for i in 0..c.w / 52 + 1 {
+        let h = 16 + (grain(i, 2) % 16).to_i64()
+        c.rect(i * 52 + 4, horizon - h, 40, h, 0x6A4038)
+        for k in 0i64..12 { c.rect(i * 52 + k, horizon - h - k, 48 - k * 2, 1, 0x542E2C) }
+    }
+    c.rect(0, horizon, c.w, c.h - horizon, 0xA08858)
+    let z: i64 = if c.h >= 152 { 6 } else { 3 }
+    let x = c.w / 2 - 6 * z
+    let y = std.num.max(c.h * 60 / 100 - 16 * z, 14)
+    c.rect(x + 5 * z, y - 4 * z, 2 * z, 22 * z, 0x5A3820)
+    c.form(person(class_no(s.class), 0, 1, 0), x + 6 * z, y + 16 * z, Show { scale: z * 2 / 3, eye: human_eye(s) })
+    for i in 0i64..3 { c.rect(x + 2 * z, y + (9 + i * 2) * z, 8 * z, std.num.max(z / 3, 1), 0xD8C090) }
+    for i in 0i64..7 { c.rect(x - 8 * z + i * 4 * z, y + (16 + i % 2) * z, 6 * z, 2 * z, if i % 2 == 0 { 0x6A4424 } else { 0x4A2E18 }) }
+    let high = std.num.min(3 + s.pyre * 2, 16) * z
+    for i in 0i64..28 {
+        let g = (grain(i, tick / 4) % 8).to_i64() * z
+        let h = std.num.max(high - g / 2 - (if i < 6 || i > 21 { 3 * z } else { 0 }), z)
+        let fx = x - 8 * z + i * z
+        c.rect(fx, y + 17 * z - h, z, h, 0xE85020)
+        c.rect(fx, y + 17 * z - h * 2 / 3, z, h * 2 / 3, 0xF8A030)
+        c.rect(fx, y + 17 * z - h / 3, z, h / 3, 0xF8E080)
+    }
+    // The crowd, from behind, with torches.
+    for i in 0..c.w / 22 + 1 {
+        let bob: i64 = if (tick / 8 + i) % 4 < 2 { 0 } else { 1 }
+        let hx = i * 22 + (grain(i, 7) % 9).to_i64()
+        let hy = c.h * 96 / 100 + (grain(i, 4) % 7).to_i64() - bob
+        c.form(person(4 + grain(i, 6) % 4, 0, -1, 0), hx, hy, Show { tint: 0x301820, tint_by: 120 })
+        if i % 3 == 0 {
+            c.rect(hx + 9, hy - 26, 2, 20, 0x4A2E18)
+            c.disc(hx + 9, hy - 28, if tick / 5 % 2 == 0 { 4 } else { 3 }, 0xF07020)
+            c.disc(hx + 9, hy - 27, 2, 0xF8E080)
+        }
+    }
+}
