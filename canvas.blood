@@ -54,51 +54,101 @@ pub fn light(c: u32, l: u32) -> u32 {
     (r << 16) | (g << 8) | b
 }
 
+/// How to draw a picture from `art.blood`.
 @derive(Copy)
 pub struct Draw {
     pub flip: bool = false
-    /// Draws the missing right half as a mirror of the left.
-    pub mirror: bool = false
-    pub scale: i64 = 1
     /// Adds a dark edge around the drawing.
     pub outline: bool = false
-    /// Mixes every pixel toward `tint` by this much, out of 256.
-    pub tint: u32 = 0xFFFFFF
-    pub tint_by: u32 = 0
-    /// Draws only the first rows, for things sinking out of sight. 0 draws all.
-    pub rows: i64 = 0
 }
 
-pub fn Canvas.sprite(mut c: Canvas, art: [str], x: i64, y: i64, k: Look, d: Draw = Draw {}) {
-    let half = art[0].len().to_i64()
-    let w = if d.mirror { half * 2 } else { half }
-    let h = if d.rows > 0 { std.num.min(d.rows, art.len().to_i64()) } else { art.len().to_i64() }
+pub fn Canvas.sprite(mut c: Canvas, art: [str], x: i64, y: i64, d: Draw = Draw {}) {
+    let w = art[0].len().to_i64()
+    let h = art.len().to_i64()
     if d.outline {
         for ay in 0..h {
             for ax in 0..w {
-                if letter(art, ax, ay, half, d) == '.' { continue }
+                if letter(art, ax, ay, d.flip) == '.' { continue }
                 for (dx, dy) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
                     let nx = ax + dx
                     let ny = ay + dy
-                    let empty = nx < 0 || ny < 0 || nx >= w || ny >= h || letter(art, nx, ny, half, d) == '.'
-                    if empty { c.rect(x + nx * d.scale, y + ny * d.scale, d.scale, d.scale, 0x181020) }
+                    let empty = nx < 0 || ny < 0 || nx >= w || ny >= h || letter(art, nx, ny, d.flip) == '.'
+                    if empty { c.put(x + nx, y + ny, 0x181020) }
                 }
             }
         }
     }
     for ay in 0..h {
         for ax in 0..w {
-            let color = ink(letter(art, ax, ay, half, d), k)
-            if color == CLEAR { continue }
-            let out = if d.tint_by > 0 { mix(color, d.tint, d.tint_by) } else { color }
-            c.rect(x + ax * d.scale, y + ay * d.scale, d.scale, d.scale, out)
+            let color = ink(letter(art, ax, ay, d.flip))
+            if color != CLEAR { c.put(x + ax, y + ay, color) }
         }
     }
 }
 
-priv fn letter(art: [str], ax: i64, ay: i64, half: i64, d: Draw) -> u8 {
-    let col = if d.mirror && ax >= half { 2 * half - 1 - ax } else if d.flip { half - 1 - ax } else { ax }
-    art[ay.to_u64()].byte(col.to_u64())
+priv fn letter(art: [str], ax: i64, ay: i64, flip: bool) -> u8 {
+    art[ay.to_u64()].byte((if flip { art[0].len().to_i64() - 1 - ax } else { ax }).to_u64())
+}
+
+/// Fills the top `h` rows with a sky that changes from one colour toward another in `bands` steps
+/// of `step`, out of 256.
+pub fn Canvas.fade(mut c: Canvas, h: i64, bands: i64, from: u32, to: u32, step: i64) {
+    for band in 0..bands { c.rect(0, h * band / bands, c.w, h / bands + 1, mix(from, to, (band * step).to_u32())) }
+}
+
+/// How to draw a figure from `FORMS`.
+@derive(Copy)
+pub struct Show {
+    pub flip: bool = false
+    pub scale: i64 = 1
+    pub eye: u32 = 0x201828
+    /// Mixes every pixel toward `tint` by this much, out of 256.
+    pub tint: u32 = 0xFFFFFF
+    pub tint_by: u32 = 0
+    /// Leaves out this many pixels in every 16, for mist and ash.
+    pub gone: i64 = 0
+    /// Draws only the parts that shine in the dark.
+    pub shine: bool = false
+}
+
+/// Draws figure `n` with its feet at `x`, `y`.
+pub fn Canvas.form(mut c: Canvas, n: u64, x: i64, y: i64, d: Show = Show {}) { paint(mut c, FORMS[n], INKS[FORMS[n].ink], x, y, d) }
+
+priv fn paint(mut c: Canvas, f: Form, inks: [u32; 52], x: i64, y: i64, d: Show) {
+    let z = d.scale
+    let col: i64 = 0
+    let row: i64 = 0
+    let count: i64 = 0
+    let runs: [u8] = f.runs
+    for b in runs {
+        if b >= '0' && b <= '9' {
+            count = count * 10 + (b - '0').to_i64()
+            continue
+        }
+        if b == '/' {
+            row += 1
+            col = 0
+            continue
+        }
+        let len = std.num.max(count, 1)
+        let from = col
+        count = 0
+        col += len
+        if b == '.' { continue }
+        let raw = inks[(if b >= 'a' { b - 'a' + 26 } else { b - 'A' }).to_u64()]
+        if d.shine && raw < 0x1000000 { continue }
+        let color = if raw >= 0x2000000 { d.eye } else { raw & 0xFFFFFF }
+        if d.tint_by > 0 { color = mix(color, d.tint, d.tint_by) }
+        let top = y + (f.oy + row) * z
+        if d.gone == 0 {
+            c.rect(if d.flip { x - (f.ox + from + len - 1) * z } else { x + (f.ox + from) * z }, top, len * z, z, color)
+            continue
+        }
+        for k in from..from + len {
+            if (k * 7 + row * 13 + k * row * 3) % 16 < d.gone { continue }
+            c.rect(if d.flip { x - (f.ox + k) * z } else { x + (f.ox + k) * z }, top, z, z, color)
+        }
+    }
 }
 
 pub fn ink_of(c: u32) -> terminal.Color {

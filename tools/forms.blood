@@ -1,0 +1,1473 @@
+/// Draws every large figure in Thirst and writes them to forms.blood as run-length text.
+/// Run it from the project folder: blood run --release tools/forms.blood
+///
+/// Figures are drawn from smooth shapes, with x 0 at the middle and y 0 at the feet, so one drawing
+/// gives every size. People are the exception: they are small, so each pixel is placed by hand.
+namespace thirst_forms
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let sheet = bake()
+    if (try std.sys.write_text("forms.blood", sheet.write())) is .Err(_) {
+        std.sys.Stdio.eprintln("Couldn't write forms.blood.")
+        return 1
+    }
+    std.sys.Stdio.eprintln("Drew ${sheet.forms.len()} figures into forms.blood.")
+    0
+}
+
+// ---- Numbers
+
+const PI: f64 = 3.141592653589793
+
+/// Sine, by folding the angle into an eighth of a turn and adding up a series.
+priv fn sin(x: f64) -> f64 { wave(x, 0) }
+priv fn cos(x: f64) -> f64 { wave(x, 1) }
+priv fn wave(x: f64, ahead: i64) -> f64 {
+    let turns = floor(x * 2.0 / PI + 0.5)
+    // A quarter turn in two pieces, so nothing is lost to rounding.
+    let n = turns.to_f64()
+    let r = x - n * 1.5707963267341256 - n * 0.00000000006077100506506192
+    let z = r * r
+    let quarter = (turns + ahead) & 3
+    let v = if quarter & 1 == 0 {
+        r + r * z * (-0.16666666666666632 + z * (0.00833333333332249 + z * (-0.0001984126982985795
+            + z * (0.0000027557313707070068 + z * (-0.000000025050760253406863 + z * 0.0000000001589690995211550)))))
+    } else {
+        1.0 - z / 2.0 + z * z * (0.0416666666666666 + z * (-0.001388888888887411 + z * (0.00002480158728947673
+            + z * (-0.00000027557314351390663 + z * (0.000000002087572321298175 - z * 0.00000000001135964755778820)))))
+    }
+    if quarter >= 2 { -v } else { v }
+}
+
+priv fn radians(degrees: f64) -> f64 { degrees * (PI / 180.0) }
+
+priv fn floor(x: f64) -> i64 {
+    let n = x.to_i64()
+    if n.to_f64() > x { n - 1 } else { n }
+}
+/// The nearest whole number. Halves go to the even one.
+priv fn round(x: f64) -> i64 {
+    let n = floor(x)
+    let rest = x - n.to_f64()
+    if rest > 0.5 || (rest == 0.5 && n & 1 == 1) { n + 1 } else { n }
+}
+/// The nearest whole number. Halves go away from zero, or towards it.
+priv fn round_out(x: f64) -> i64 { if x >= 0.0 { floor(x + 0.5) } else { -floor(0.5 - x) } }
+priv fn round_in(x: f64) -> i64 { if x >= 0.0 { -floor(0.5 - x) } else { floor(x + 0.5) } }
+
+priv fn within(n: i64, low: i64, high: i64) -> i64 { std.num.min(std.num.max(n, low), high) }
+
+// ---- Colours and points
+
+@derive(Copy) pub struct Rgb { pub r: f64, pub g: f64, pub b: f64 }
+priv fn rgb(c: u32) -> Rgb { Rgb { r: (c >> 16 & 255).to_f64(), g: (c >> 8 & 255).to_f64(), b: (c & 255).to_f64() } }
+/// The colour as one number, with fractions dropped.
+priv fn Rgb.packed(c: Rgb) -> u32 { c.r.to_u32() << 16 | c.g.to_u32() << 8 | c.b.to_u32() }
+priv fn Rgb.bright(c: Rgb) -> f64 { (c.r * 3.0 + c.g * 6.0 + c.b) / 10.0 }
+/// How far the colour is from grey.
+priv fn Rgb.spread(c: Rgb) -> f64 {
+    std.num.max(std.num.max(c.r, c.g), c.b) - std.num.min(std.num.min(c.r, c.g), c.b)
+}
+priv fn Rgb.is_red(c: Rgb) -> bool { c.r > c.g * 1.55 + 8.0 && c.r > c.b * 1.25 + 6.0 }
+
+@derive(Copy) pub struct Pt { pub x: f64, pub y: f64, pub sharp: bool }
+priv fn at(x: f64, y: f64) -> Pt { Pt { x, y, sharp: false } }
+/// A point that stays a sharp corner when the line through it is smoothed.
+priv fn tip(x: f64, y: f64) -> Pt { Pt { x, y, sharp: true } }
+/// The point `part` of the way from `a` to `b`.
+priv fn midway(a: Pt, b: Pt, part: f64) -> Pt { at(a.x * (1.0 - part) + b.x * part, a.y * (1.0 - part) + b.y * part) }
+
+/// A smooth line through points.
+priv fn smooth(p: [Pt], closed: bool) -> Vec<Pt> {
+    let out: Vec<Pt> = []
+    let count = p.len().to_i64()
+    let pick = [0i64; 4]
+    for i in 0..(if closed { count } else { count - 1 }) {
+        for k in 0i64..4 {
+            let j = i + k - 1
+            pick[k.to_u64()] = if closed { (j + count) % count } else { within(j, 0, count - 1) }
+        }
+        let (b, c) = (p[pick[1].to_u64()], p[pick[2].to_u64()])
+        let a = if b.sharp { b } else { p[pick[0].to_u64()] }
+        let d = if c.sharp { c } else { p[pick[3].to_u64()] }
+        for step in 0..8 {
+            let t = step.to_f64() / 8.0
+            out.push(at(bend(a.x, b.x, c.x, d.x, t), bend(a.y, b.y, c.y, d.y, t)))
+        }
+    }
+    if !closed { out.push(p[p.len() - 1]) }
+    out
+}
+priv fn bend(a: f64, b: f64, c: f64, d: f64, t: f64) -> f64 {
+    0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (3.0 * b - a - 3.0 * c + d) * (t * t * t))
+}
+
+// ---- Shapes: which pixels a polygon or a line covers
+
+pub struct Shape { pub w: i64, pub h: i64, pub on: Vec<bool> }
+priv fn Shape.new(w: i64, h: i64) -> Shape { Shape { w, h, on: [false for _ in 0..(w * h).to_u64()] } }
+priv fn Shape.has(s: Shape, x: i64, y: i64) -> bool {
+    x >= 0 && y >= 0 && x < s.w && y < s.h && s.on[(y * s.w + x).to_u64()]
+}
+priv fn Shape.dot(mut s: Shape, x: i64, y: i64) {
+    if x >= 0 && y >= 0 && x < s.w && y < s.h { s.on[(y * s.w + x).to_u64()] = true }
+}
+priv fn Shape.row(mut s: Shape, from: i64, to: i64, y: i64) {
+    if y < 0 || y >= s.h { return }
+    for x in std.num.max(from, 0)..std.num.min(to, s.w - 1) + 1 { s.on[(y * s.w + x).to_u64()] = true }
+}
+
+/// One side of a polygon: its bounds, where it starts, and how far it goes across for each row down.
+@derive(Copy) pub struct Edge {
+    pub left: i64
+    pub right: i64
+    pub top: i64
+    pub foot: i64
+    pub x: i64
+    pub y: i64
+    pub lean: f32
+}
+priv fn edge(ax: i64, ay: i64, bx: i64, by: i64) -> Edge {
+    let lean: f32 = if ay == by { 0.0 } else { (bx - ax).to_f32() / (by - ay).to_f32() }
+    Edge {
+        left: std.num.min(ax, bx), right: std.num.max(ax, bx), top: std.num.min(ay, by), foot: std.num.max(ay, by),
+        x: ax, y: ay, lean,
+    }
+}
+priv fn Edge.flat(e: Edge) -> bool { e.top == e.foot }
+priv fn Edge.touches(e: Edge, y: i64) -> bool { y >= e.top && y <= e.foot }
+priv fn Edge.ends(e: Edge, y: i64) -> bool { y == e.top || y == e.foot }
+priv fn Edge.at(e: Edge, y: i64) -> f32 { (y - e.y).to_f32() * e.lean + e.x.to_f32() }
+
+/// Fills between edges, row by row. The rules for corners are Pillow's.
+priv fn Shape.fill(mut s: Shape, edges: [Edge]) {
+    let slopes: Vec<Edge> = []
+    let top = s.h - 1
+    let foot: i64 = 0
+    for e in edges {
+        top = std.num.min(top, e.top)
+        foot = std.num.max(foot, e.foot)
+        if e.flat() { s.row(e.left, e.right, e.top) } else { slopes.push(e) }
+    }
+    foot = std.num.min(foot, s.h)
+    for y in std.num.max(top, 0)..foot + 1 {
+        let cuts: Vec<f32> = []
+        for i in 0..slopes.len() {
+            let e = slopes[i]
+            if !e.touches(y) { continue }
+            let x = e.at(y)
+            if y == e.foot && y < foot {
+                cuts.push(x)
+            } else if e.ends(y) && e.lean != 0.0 {
+                x = meet(slopes, i, y, x)
+            }
+            cuts.push(x)
+        }
+        cuts.sort_by { (a: f32, b: f32) -> std.Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+        for i in 0..cuts.len() / 2 { s.row(round_out(cuts[i * 2].to_f64()), round_in(cuts[i * 2 + 1].to_f64()), y) }
+    }
+}
+/// Where edge `i` ends on row `y`, moved next to the edge it meets there if both go the same way.
+priv fn meet(slopes: [Edge], i: u64, y: i64, x: f32) -> f32 {
+    let e = slopes[i]
+    let near = if y == e.foot { y - 1 } else { y + 1 }
+    for k in 0..i {
+        let other = slopes[k]
+        if !other.ends(y) || other.lean == 0.0 || !other.touches(near) { continue }
+        if round_out(x.to_f64()) != round_out(other.at(y).to_f64()) { continue }
+        let (a, b) = (e.at(near), other.at(near))
+        if x > a + 1.0 && x > b + 1.0 { return (round_out((if a > b { a } else { b }).to_f64()) + 1).to_f32() }
+        if x < a - 1.0 && x < b - 1.0 { return (round_out((if a < b { a } else { b }).to_f64()) - 1).to_f32() }
+        return x
+    }
+    x
+}
+
+priv fn Shape.polygon(mut s: Shape, p: [(i64, i64)]) {
+    let edges: Vec<Edge> = []
+    let last = p.len() - 1
+    for i in 0..last {
+        let ((ax, ay), (bx, by)) = (p[i], p[i + 1])
+        if i > 0 && ay == by && ay == p[i - 1].1 {
+            // Two level edges in a row that go the same way are one edge.
+            let before = p[i - 1].0
+            let k = edges.len() - 1
+            if bx > ax && ax > before {
+                edges[k].right = bx
+                continue
+            }
+            if bx < ax && ax < before {
+                edges[k].left = bx
+                continue
+            }
+        }
+        edges.push(edge(ax, ay, bx, by))
+    }
+    if p[last] != p[0] { edges.push(edge(p[last].0, p[last].1, p[0].0, p[0].1)) }
+    s.fill(edges)
+}
+
+priv fn Shape.line(mut s: Shape, a: (i64, i64), b: (i64, i64), width: i64) {
+    let ((ax, ay), (bx, by)) = (a, b)
+    let (dx, dy) = (bx - ax, by - ay)
+    if width == 1 || (dx == 0 && dy == 0) {
+        s.thin(ax, ay, dx, dy)
+        s.dot(bx, by)
+        return
+    }
+    let long = (dx * dx + dy * dy).to_f64().sqrt()
+    let half = (width - 1).to_f64() / 2.0
+    let (wide, slim) = (round_out(half).to_f64() / long, round_in(half).to_f64() / long)
+    let (lx, ly) = (round_in(slim * dy.to_f64()), round_in(slim * dx.to_f64()))
+    let (rx, ry) = (round_in(wide * dy.to_f64()), round_in(wide * dx.to_f64()))
+    let p = [(ax - lx, ay + ry), (bx - lx, by + ry), (bx + rx, by - ly), (ax + rx, ay - ly)]
+    let edges: Vec<Edge> = []
+    for i in 0..4 {
+        let (from, to) = (p[i], p[(i + 1) % 4])
+        edges.push(edge(from.0, from.1, to.0, to.1))
+    }
+    s.fill(edges)
+}
+/// Bresenham's line, without its last point.
+priv fn Shape.thin(mut s: Shape, ax: i64, ay: i64, dx: i64, dy: i64) {
+    let (x, y) = (ax, ay)
+    let (across, down) = (dx.abs(), dy.abs())
+    let (sx, sy): (i64, i64) = (if dx < 0 { -1 } else { 1 }, if dy < 0 { -1 } else { 1 })
+    let wide = across > down
+    let (long, short) = if wide { (across, down) } else { (down, across) }
+    let owed = 2 * short - long
+    for _ in 0..long {
+        s.dot(x, y)
+        if owed >= 0 {
+            if wide { y += sy } else { x += sx }
+            owed -= 2 * long
+        }
+        owed += 2 * short
+        if wide { x += sx } else { y += sy }
+    }
+}
+
+// ---- Pictures
+
+/// How a shape is painted.
+@derive(Copy) pub struct Look {
+    /// Which way the light comes from.
+    pub light: Pt = Pt { x: -1.0, y: -1.0, sharp: false }
+    /// The colour of the lit edge, or 0 for none.
+    pub rim: u32 = 0
+    /// Folds in cloth or hair: how close together, and how strong.
+    pub folds: Pt = Pt { x: 0.0, y: 0.0, sharp: false }
+    pub smooth: bool = true
+    /// Whether it gets a dark outline.
+    pub edge: bool = true
+}
+
+pub struct Pic {
+    pub w: i64
+    pub h: i64
+    /// Pixels for each unit of the drawing, and where its (0, 0) lands.
+    pub scale: f64
+    pub ox: i64
+    pub oy: i64
+    pub ink: Vec<Rgb>
+    pub seen: Vec<bool>
+    pub shine: Vec<Rgb>
+    /// The parts to draw, or none for all of them, and whether the part being drawn is one.
+    pub parts: Vec<str> = []
+    pub on: bool = true
+}
+
+priv fn Pic.new(w: i64, h: i64, scale: f64, ox: i64, oy: i64) -> Pic {
+    let size = (w * h).to_u64()
+    Pic { w, h, scale, ox, oy, ink: [rgb(0) for _ in 0..size], seen: [false for _ in 0..size], shine: [rgb(0) for _ in 0..size] }
+}
+priv fn Pic.only(mut p: Pic, parts: str) { p.parts = parts.split(" ") }
+priv fn Pic.all(mut p: Pic) {
+    p.parts.clear()
+    p.on = true
+}
+priv fn Pic.part(mut p: Pic, name: str) { p.on = p.parts.is_empty() || p.parts.contains(name) }
+
+priv fn Pic.place(p: Pic, q: Pt) -> (f64, f64) { (q.x * p.scale + p.ox.to_f64(), q.y * p.scale + p.oy.to_f64()) }
+
+priv fn Pic.set(mut p: Pic, x: i64, y: i64, c: Rgb) {
+    let i = (y * p.w + x).to_u64()
+    p.ink[i] = c
+    p.seen[i] = true
+}
+
+/// Paints a closed shape. `ramp` runs dark to light, from the far side to the lit one.
+priv fn Pic.fill(mut p: Pic, points: [Pt], ramp: [u32], look: Look) {
+    if !p.on { return }
+    // Drawn four times as large, and a pixel counts if half of it is covered.
+    let big = Shape.new(p.w * 4, p.h * 4)
+    let line: Vec<(i64, i64)> = []
+    for q in (if look.smooth { smooth(points, true) } else { [q for q in points] }) {
+        let (x, y) = p.place(q)
+        line.push((((x + 0.5) * 4.0).to_i64(), ((y + 0.5) * 4.0).to_i64()))
+    }
+    big.polygon(line)
+    let s = Shape.new(p.w, p.h)
+    let (x0, x1, y0, y1) = (p.w, 0i64, p.h, 0i64)
+    let (left, right, top, foot) = (p.w, 0i64, p.h, 0i64)
+    for (x, y) in line {
+        left = std.num.min(left, x / 4)
+        right = std.num.max(right, x / 4 + 1)
+        top = std.num.min(top, y / 4)
+        foot = std.num.max(foot, y / 4 + 1)
+    }
+    for y in std.num.max(top, 0)..std.num.min(foot, p.h) {
+        for x in std.num.max(left, 0)..std.num.min(right, p.w) {
+            let covered: u64 = 0
+            for dy in 0i64..4 {
+                let from = ((y * 4 + dy) * big.w + x * 4).to_u64()
+                for i in from..from + 4 { if big.on[i] { covered += 1 } }
+            }
+            if covered < 8 { continue }
+            s.dot(x, y)
+            x0 = std.num.min(x0, x)
+            x1 = std.num.max(x1, x + 1)
+            y0 = std.num.min(y0, y)
+            y1 = std.num.max(y1, y + 1)
+        }
+    }
+    let shades = [rgb(c) for c in ramp]
+    let count = shades.len().to_f64()
+    let dark = Rgb { r: shades[0].r * 0.55, g: shades[0].g * 0.55, b: shades[0].b * 0.55 }
+    let (wide, tall) = ((x1 - x0).to_f64(), (y1 - y0).to_f64())
+    let lit_x: i64 = if look.light.x > 0.0 { 1 } else { -1 }
+    let lit_y: i64 = if look.light.y < 0.0 { -1 } else { 1 }
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if !s.has(x, y) { continue }
+            if look.rim != 0 && !(s.has(x + lit_x, y) && s.has(x, y + lit_y)) {
+                p.set(x, y, rgb(look.rim))
+                continue
+            }
+            if look.edge && !(s.has(x - 1, y) && s.has(x + 1, y) && s.has(x, y - 1) && s.has(x, y + 1)) {
+                p.set(x, y, dark)
+                continue
+            }
+            let u = (x.to_f64() - (x0 + x1).to_f64() / 2.0) * look.light.x / wide
+                + (y.to_f64() - (y0 + y1).to_f64() / 2.0) * look.light.y / tall
+            let v = 0.5 + u * 0.75
+            if look.folds.y != 0.0 { v += look.folds.y * sin(x.to_f64() * look.folds.x) }
+            // A checked pattern softens the steps between shades.
+            let check = [-0.375f64, 0.125, 0.375, -0.125][((y & 1) * 2 + (x & 1)).to_u64()]
+            let shade = within(((v + check * 0.11) * count).to_i64(), 0, shades.len().to_i64() - 1)
+            p.set(x, y, shades[shade.to_u64()])
+        }
+    }
+}
+
+priv fn Pic.curve(mut p: Pic, points: [Pt], c: u32, width: f64) { p.line(smooth(points, false), c, width) }
+priv fn Pic.line(mut p: Pic, points: [Pt], c: u32, width: f64) {
+    if !p.on { return }
+    let s = Shape.new(p.w, p.h)
+    let line: Vec<(i64, i64)> = []
+    for q in points {
+        let (x, y) = p.place(q)
+        line.push((round(x), round(y)))
+    }
+    for i in 1..line.len() { s.line(line[i - 1], line[i], std.num.max(round(width * p.scale), 1)) }
+    for y in 0..p.h { for x in 0..p.w { if s.has(x, y) { p.set(x, y, rgb(c)) } } }
+}
+/// A glowing crack, hottest at its start.
+priv fn Pic.crack(mut p: Pic, points: [Pt]) {
+    p.line(points, 0xFF5A20, 1.3)
+    p.line(points[0..std.num.min(points.len(), 3)], 0xFFD070, 0.7)
+}
+
+priv fn Pic.dot(mut p: Pic, x: f64, y: f64, c: u32, w: f64, h: f64) {
+    if !p.on { return }
+    let (fx, fy) = p.place(at(x, y))
+    let (left, top) = (round(fx), round(fy))
+    let right = std.num.min(left + std.num.max(round(w * p.scale), 1), p.w)
+    let foot = std.num.min(top + std.num.max(round(h * p.scale), 1), p.h)
+    for py in std.num.max(top, 0)..foot { for px in std.num.max(left, 0)..right { p.set(px, py, rgb(c)) } }
+}
+/// A dot with light around it.
+priv fn Pic.gem(mut p: Pic, x: f64, y: f64, c: u32, w: f64, h: f64, light: u32, reach: f64) {
+    p.dot(x, y, c, w, h)
+    p.glow(x + w / 2.0, y + h / 2.0, reach, light, 1.0)
+}
+priv fn Pic.glow(mut p: Pic, x: f64, y: f64, reach: f64, c: u32, strength: f64) {
+    if !p.on { return }
+    let (cx, cy) = p.place(at(x, y))
+    let size = std.num.max(reach * p.scale, 1.0)
+    let light = rgb(c)
+    for py in 0..p.h {
+        for px in 0..p.w {
+            let (dx, dy) = (px.to_f64() - cx, py.to_f64() - cy)
+            let near = 1.0 - (dx * dx + dy * dy).sqrt() / size
+            if near <= 0.0 { continue }
+            let q = (near * 5.0).to_i64().to_f64() / 5.0
+            let k = q * q * strength
+            let i = (py * p.w + px).to_u64()
+            let was = p.shine[i]
+            p.shine[i] = Rgb { r: was.r + light.r * k, g: was.g + light.g * k, b: was.b + light.b * k }
+        }
+    }
+}
+
+/// Repaints the picked pixels with a ramp, by how bright they were.
+priv fn Pic.repaint(mut p: Pic, ramp: [u32], picked: [bool]) {
+    let last = (ramp.len() - 1).to_f64()
+    for i in 0..p.ink.len() {
+        if !picked[i] || !p.seen[i] { continue }
+        let k = std.num.min(std.num.max(p.ink[i].bright() / 200.0 * last, 0.0), last - 0.001)
+        let n = k.to_u64()
+        let f = k - n.to_f64()
+        let (a, b) = (rgb(ramp[n]), rgb(ramp[n + 1]))
+        p.ink[i] = Rgb { r: a.r * (1.0 - f) + b.r * f, g: a.g * (1.0 - f) + b.g * f, b: a.b * (1.0 - f) + b.b * f }
+    }
+}
+
+/// Adds the glow, which shows less on bright colours.
+priv fn Pic.light(mut p: Pic) {
+    for i in 0..p.ink.len() {
+        let (c, g) = (p.ink[i], p.shine[i])
+        p.ink[i] = Rgb { r: lit(c.r, g.r), g: lit(c.g, g.g), b: lit(c.b, g.b) }
+    }
+}
+priv fn lit(c: f64, glow: f64) -> f64 { std.num.min(std.num.max(c + glow * (1.0 - c / 255.0 * 0.55) * 0.62, 0.0), 255.0) }
+
+/// Adds a dark edge, so small figures stand out from the ground.
+priv fn Pic.outline(mut p: Pic) {
+    let s = Shape { w: p.w, h: p.h, on: p.seen.clone() }
+    for y in 0..p.h {
+        for x in 0..p.w {
+            if !s.has(x, y) && (s.has(x - 1, y) || s.has(x + 1, y) || s.has(x, y - 1) || s.has(x, y + 1)) {
+                p.set(x, y, rgb(0x120C18))
+            }
+        }
+    }
+}
+
+// ---- The three true forms. `t` sways them from side to side.
+
+priv fn draw_noble(mut p: Pic, t: f64) {
+    p.part("wings")
+    let f = sin(t)
+    let red: [u32; 5] = [0x2A0410, 0x5A0818, 0x98102A, 0xD81C3C, 0xFF5468]
+    for side in SIDES {
+        let feathers: [(f64, f64, f64); 6] = [(72.0, 40.0, 5.0), (56.0, 50.0, 6.0), (38.0, 54.0, 6.5), (20.0, 50.0, 6.0), (2.0, 42.0, 5.5), (-16.0, 32.0, 4.5)]
+        for i in 0..6 {
+            let n = i.to_f64()
+            let (angle, long, wide) = feathers[i]
+            let q = feather(side, -46.0 + n * 1.6, angle + f * (4.0 - n * 0.5) + 2.0 * sin(t + n), long, wide)
+            p.fill(q, red, Look { light: at(-side * 0.4, -1.0), rim: if i % 2 == 0 { 0xFF98A0 } else { 0xFF5468 } })
+            let root = midway(q[0], q[6], 0.5)
+            p.line([root, midway(root, q[3], 0.5)], 0xFF98A0, 0.6)
+        }
+    }
+    p.part("cape")
+    p.fill([
+        tip(-7.0, -47.0), at(-13.0, -30.0), at(-19.0 - 2.0 * f, -12.0), tip(-25.0 - 3.0 * f, 2.0), at(-17.0, -3.0),
+        tip(-11.0, 3.0), at(-3.0, -3.0), tip(4.0, 3.0), at(11.0, -3.0), tip(16.0, 2.0), at(20.0, -4.0),
+        tip(27.0 - 3.0 * f, 1.0), at(18.0 - 2.0 * f, -14.0), at(13.0, -30.0), tip(7.0, -47.0),
+    ], [0x14060E, 0x2A0814, 0x480C1E, 0x6C1028], Look { light: at(-0.7, -0.6), folds: at(0.55, 0.16) })
+    p.part("legs")
+    for side in [-1.0f64, 1.0] {
+        p.fill([
+            tip(side, -26.0), at(side * 6.0, -26.0), at(side * 6.5, -14.0), at(side * 5.5, -3.0),
+            tip(side * 8.0, 0.0), tip(side * 2.0, 0.0), at(side * 2.2, -12.0),
+        ], [0x100C18, 0x1E1828, 0x342C44, 0x5C5470], Look { light: at(-0.8, -0.2), rim: if side < 0.0 { 0x8C84A8 } else { 0 } })
+        p.line([at(side * 2.5, -13.0), at(side * 6.0, -14.5)], 0xD8A848, 1.0)
+    }
+    p.part("tails")
+    // Coat tails.
+    for side in SIDES {
+        p.fill([
+            tip(side, -29.0), at(side * 8.0, -28.0), at(side * 11.0, -14.0), tip(side * (13.0 + f), -3.0),
+            at(side * 8.0, -7.0), at(side * 5.0, -14.0),
+        ], [0x180810, 0x34101E, 0x5C162C, 0x8A2038], Look { light: at(-0.8, -0.4), rim: 0xC83850 })
+    }
+    p.part("torso")
+    p.fill([
+        at(-9.0, -46.0), at(-7.5, -37.0), at(-5.0, -30.0), tip(-6.5, -25.0), tip(6.5, -25.0), at(5.0, -30.0),
+        at(7.5, -37.0), at(9.0, -46.0), at(0.0, -49.0),
+    ], [0x14101C, 0x241C30, 0x3E3450, 0x645878], Look { light: at(-0.9, -0.4), rim: 0xA8A0C4 })
+    p.fill([
+        tip(-3.0, -47.0), tip(3.0, -47.0), at(1.5, -39.0), tip(0.0, -34.0), at(-1.5, -39.0),
+    ], [0x7C0C20, 0xC01C34, 0xF04858], Look { light: at(-1.0, -0.5) })
+    for y in [-41.0f64, -36.0] {
+        p.line([at(-7.0, y), at(-2.0, y + 2.0)], 0xD8A848, 0.8)
+        p.line([at(7.0, y), at(2.0, y + 2.0)], 0xA87830, 0.8)
+    }
+    p.line([at(-6.0, -29.0), at(0.0, -27.5), at(6.0, -29.0)], 0xF0C860, 1.3)
+    p.gem(-1.0, -29.0, 0xFF4058, 2.4, 2.4, 0xFF2040, 6.0)
+    p.part("larm")
+    // Left arm open with blood magic, right arm on sword.
+    p.fill([
+        at(-8.0, -46.0), at(-13.0, -43.0), at(-18.0, -34.0), at(-23.0, -31.0), at(-22.0, -28.0), at(-16.0, -29.0),
+        at(-10.0, -37.0),
+    ], [0x14101C, 0x2A2238, 0x4A4060, 0x786C90], Look { light: at(-0.5, -1.0), rim: 0xA8A0C4 })
+    for i in 0..4 {
+        let n = i.to_f64()
+        p.curve([
+            at(-23.0, -30.0), at(-25.0 - (i % 2).to_f64(), -33.0 + n * 1.7),
+            at(-28.0 + (if i == 3 { 2.0 } else { 0.0 }), -35.0 + n * 2.6),
+        ], 0xF0E0E4, 0.9)
+    }
+    p.part("magic")
+    p.glow(-29.0, -35.0, 10.0, 0xFF1838, 0.9)
+    for i in 0..5 {
+        let n = i.to_f64()
+        let a = t + n * 1.257
+        p.dot(-29.0 + cos(a) * 4.5, -36.0 + sin(a) * 2.6, if i % 2 == 1 { 0xFF6078 } else { 0xD81838 }, 1.6, 1.6)
+    }
+    p.dot(-30.5, -37.5, 0xFFD0D4, 2.6, 2.6)
+    p.part("sword")
+    p.fill([
+        tip(17.5, -30.0), tip(23.5, -32.5), at(33.0, -4.0), tip(36.0, 5.0), at(28.5, 0.0),
+    ], [0x7C0C20, 0xD81C3C, 0xFF6878, 0xFFD8DC], Look { smooth: false, light: at(1.0, -0.3), rim: 0xFFE8E8 })
+    p.line([at(14.5, -28.5), at(26.0, -33.0)], 0xF0C860, 1.8)
+    p.line([at(20.3, -31.0), at(17.5, -39.0)], 0x3A2030, 1.8)
+    p.gem(16.3, -41.5, 0xFF4058, 2.4, 2.4, 0xFF2040, 6.0)
+    p.part("rarm")
+    p.fill([
+        at(8.0, -46.0), at(13.0, -43.0), at(17.0, -37.0), at(20.0, -35.0), at(18.5, -31.5), at(13.0, -33.0),
+        at(9.0, -38.0),
+    ], [0x0E0A14, 0x1C1626, 0x342C46, 0x5C5274], Look { light: at(-0.4, -1.0), rim: 0x786C90 })
+    p.dot(17.0, -36.0, 0xF0E0E4, 3.0, 3.0)
+    p.part("pauld")
+    for side in SIDES {
+        let spots: [(f64, f64, f64); 2] = [(17.0, -54.0, -44.0), (14.0, -50.0, -41.0)]
+        for k in 0..2 {
+            let (a, b, c) = spots[k]
+            let n = k.to_f64()
+            p.fill([
+                at(side * 4.0, -49.0 + n * 3.0), at(side * 10.0, -51.0 + n * 3.0), tip(side * a, b),
+                at(side * 13.0, -45.0 + n * 3.0), at(side * 9.0, c),
+            ], [0x201828, 0x40344E, 0x746488, 0xB8A8C8], Look { light: at(-0.8, -0.8), rim: 0xF0C860 })
+        }
+    }
+    p.part("collar")
+    for side in SIDES {
+        p.fill([
+            tip(side * 2.0, -46.0), at(side * 9.0, -49.0), tip(side * 12.0, -62.0), at(side * 7.0, -56.0),
+            at(side * 4.0, -50.0),
+        ], [0x480818, 0x8A1028, 0xD02040], Look { light: at(-1.0, -0.5), rim: 0xF0C860 })
+    }
+    draw_head(mut p, t, [0x6A6488, 0xA8A0C0, 0xDCD6E8, 0xFFFFFF], [0x8878A0, 0xD0BCD0, 0xF4E8F0, 0xFFFFFF], 0xFF1838)
+    p.part("crown")
+    // Crown of floating shards.
+    let spots: [(f64, f64); 5] = [(-7.0, 5.0), (-3.6, 7.0), (0.0, 10.0), (3.6, 7.0), (7.0, 5.0)]
+    for i in 0..5 {
+        let (x, h) = spots[i]
+        let n = i.to_f64()
+        let y = -69.5 + x.abs() * 0.35 + sin(t + n) * 0.7
+        p.fill([
+            tip(x - 1.4, y), tip(x, y - h), tip(x + 1.4, y), tip(x, y + 2.0),
+        ], [0x98102A, 0xE82844, 0xFF9098], Look { smooth: false, light: at(-1.0, -0.4), rim: 0xFFC8CC })
+    }
+    p.glow(0.0, -78.0, 11.0, 0xFF1838, 0.35)
+}
+/// One feather of the noble's wings: a blade that starts at height `y` and points along `angle`.
+priv fn feather(side: f64, y: f64, angle: f64, long: f64, wide: f64) -> Vec<Pt> {
+    let (dx, dy) = (cos(radians(angle)), -sin(radians(angle)))
+    let out: Vec<Pt> = []
+    // How far along each point is, and how far off the middle.
+    let spots: [(f64, f64); 7] = [
+        (0.0, -0.35), (0.35, -0.75), (0.7, -0.45), (1.0, 0.0), (0.72, 0.35), (0.35, 0.6), (0.0, 0.35),
+    ]
+    for (along, off) in spots {
+        let o = off * wide - 0.1 * along * along * long
+        out.push(Pt { x: side * (5.0 + dx * long * along - dy * o), y: y + dy * long * along + dx * o, sharp: along == 1.0 })
+    }
+    out
+}
+
+priv fn draw_head(mut p: Pic, t: f64, hair: [u32], skin: [u32], eye: u32) {
+    let w = sin(t)
+    p.part("hairb")
+    // Hair behind, blown to the right.
+    p.fill([
+        at(-6.0, -64.0), at(-8.0, -56.0), at(-9.0, -47.0), tip(-6.0, -41.0), at(-5.0, -50.0), at(5.0, -50.0),
+        at(9.0, -44.0), at(15.0 + w, -40.0), tip(24.0 + 2.0 * w, -42.0 + w), at(17.0, -47.0),
+        tip(22.0 + 2.0 * w, -51.0 - w), at(13.0, -53.0), at(9.0, -60.0), at(5.0, -67.0), at(0.0, -69.0),
+    ], hair, Look { light: at(-0.7, -0.7), folds: at(0.9, 0.12) })
+    p.part("face")
+    p.fill([
+        at(-5.0, -62.0), at(-5.0, -55.0), at(-3.0, -50.5), tip(0.0, -48.0), at(3.0, -50.5), at(5.0, -55.0),
+        at(5.0, -62.0), at(0.0, -65.0),
+    ], skin, Look { light: at(-1.0, -0.35) })
+    p.line([at(-4.4, -59.5), at(-1.4, -57.8)], 0x3A2438, 1.0)
+    p.line([at(4.2, -59.5), at(1.2, -57.8)], 0x3A2438, 1.0)
+    for x in [-4.2f64, 1.6] {
+        p.gem(x, -57.5, eye, 2.6, 1.8, eye, 3.6)
+        p.dot(x + 0.8, -57.5, 0xFFF0E0, 1.0, 1.0)
+    }
+    p.line([at(0.0, -56.0), at(0.4, -53.8)], 0xA88898, 0.6)
+    p.line([at(-1.7, -51.8), at(1.8, -52.0)], 0x6A1C30, 0.8)
+    p.dot(-1.6, -51.2, 0xFFFFFF, 0.9, 1.3)
+    p.dot(1.1, -51.2, 0xFFFFFF, 0.9, 1.3)
+    p.part("fringe")
+    p.fill([
+        at(-6.5, -57.0), at(-7.0, -64.0), at(-2.0, -69.5), at(4.0, -69.0), at(7.5, -63.0), tip(7.0, -55.0),
+        at(5.0, -61.0), at(2.0, -64.0), tip(-0.5, -57.5), at(-2.0, -63.0), at(-4.5, -60.0), tip(-6.2, -52.0),
+    ], hair, Look { light: at(-0.7, -0.8), rim: hair[hair.len() - 1] })
+}
+
+priv fn draw_shade(mut p: Pic, t: f64) {
+    let f = sin(t)
+    let vio: [u32; 4] = [0x08060F, 0x120E22, 0x1E1838, 0x302858]
+    let edge: u32 = 0x9068F0
+    p.part("scythe")
+    // Scythe behind.
+    p.line([at(-35.0, 3.0), at(24.5, -73.0)], 0x4A3C68, 3.2)
+    p.line([at(-35.8, 2.4), at(23.6, -73.4)], 0xB0A0E0, 1.0)
+    p.fill([
+        tip(21.0, -68.0), at(27.0, -74.0), at(20.0, -84.0), at(3.0, -89.0), at(-18.0, -85.0), tip(-36.0, -71.0),
+        at(-17.0, -78.0), at(2.0, -79.0), at(14.0, -74.0),
+    ], [0x20304C, 0x3C6890, 0x78C8E8, 0xE0FFFF], Look { light: at(-0.3, -1.0), rim: 0xE8FFFF })
+    p.curve([at(-31.0, -74.0), at(-15.0, -80.0), at(3.0, -81.0), at(16.0, -76.0)], 0x50E0FF, 0.8)
+    p.glow(-6.0, -82.0, 26.0, 0x20A8E8, 0.35)
+    p.part("stream")
+    // Cloak: ragged streamers.
+    for side in SIDES {
+        for i in 0..6 {
+            let n = i.to_f64()
+            let x = 9.0 + n * 6.2
+            let long = 6.0 - n * 7.5
+            let s = sin(t + n * 0.9 + side) * 2.5
+            p.fill([
+                at(side * 3.0, -48.0), at(side * (x * 0.55 + 4.0), -40.0 + n * 1.6),
+                at(side * (x + 3.0), -24.0 - n * 1.2 + s * 0.4), tip(side * (x + 8.0 + s), long - 6.0 - n * 0.8),
+                at(side * (x - 1.0), -18.0 - n * 2.0), at(side * (x * 0.4), -26.0),
+            ], vio, Look { light: at(-0.6, -0.8), rim: if i % 2 == 1 { edge } else { 0x5C44A8 } })
+        }
+    }
+    p.part("cloak")
+    p.fill([
+        at(-10.0, -50.0), at(-15.0, -32.0), at(-17.0 - f, -14.0), tip(-13.0, 2.0), at(-9.0, -8.0),
+        tip(-6.0 - f, 4.0), at(-2.0, -7.0), tip(2.0 + f, 5.0), at(5.0, -7.0), tip(10.0, 3.0), at(13.0, -9.0),
+        at(17.0 + f, -14.0), at(15.0, -32.0), at(10.0, -50.0),
+    ], vio, Look { light: at(-0.8, -0.5), folds: at(0.7, 0.13), rim: 0x4A3890 })
+    for x in [-9.0f64, -4.0, 4.0, 9.0] {
+        p.curve([at(x * 0.5, -42.0), at(x * 0.8, -26.0), at(x * 1.15, -6.0)], 0x0A0814, 1.0)
+    }
+    p.part("sigil")
+    // Glowing chest sigil.
+    p.line([at(-5.0, -41.0), at(0.0, -33.0), at(5.0, -41.0)], 0x50E0FF, 1.0)
+    p.line([at(0.0, -43.0), at(0.0, -28.0)], 0x50E0FF, 1.0)
+    p.glow(0.0, -36.0, 12.0, 0x20B0F0, 0.6)
+    p.part("uarms")
+    // Arms with long claws.
+    for side in SIDES {
+        let d = f * side
+        p.fill([
+            at(side * 8.0, -50.0), at(side * 17.0, -47.0), at(side * 25.0, -37.0), at(side * 29.0, -28.0 + d),
+            at(side * 24.0, -27.0 + d), at(side * 17.0, -35.0), at(side * 9.0, -39.0),
+        ], vio, Look { light: at(-0.6, -1.0), rim: edge })
+        for i in 0..4 {
+            let n = i.to_f64()
+            p.curve([
+                at(side * 27.0, -29.0 + d),
+                at(side * (31.0 + 2.0 * n - 1.0), -24.0 + d + n * 1.2 - (if i == 3 { 3.0 } else { 0.0 })),
+                at(side * (32.0 + n * 2.2 - (if i == 0 { 3.0 } else { 0.0 })), -15.0 + d - n * 2.7),
+            ], if i % 2 == 1 { 0xB8F4FF } else { 0x78D0F0 }, 1.0)
+        }
+        p.glow(side * 31.0, -23.0, 9.0, 0x3090F0, 0.5)
+    }
+    p.part("spikes")
+    // Shoulders: spikes.
+    for side in SIDES {
+        for k in 0..3 {
+            let n = k.to_f64()
+            p.fill([
+                at(side * (5.0 + n * 3.0), -49.0 + n), tip(side * (11.0 + n * 5.0), -63.0 + n * 5.0),
+                at(side * (11.0 + n * 3.0), -46.0 + n * 2.0),
+            ], [0x141026, 0x2C2450, 0x5444A0], Look { smooth: false, light: at(-0.7, -0.8), rim: edge })
+        }
+    }
+    p.part("hood")
+    p.fill([
+        at(-11.0, -47.0), at(-11.0, -58.0), at(-7.0, -67.0), tip(1.0, -76.0), at(6.0, -68.0), at(11.0, -58.0),
+        at(11.0, -47.0), tip(0.0, -43.0),
+    ], [0x0C0918, 0x1C1636, 0x342A62, 0x5848A0], Look { light: at(-0.8, -0.7), rim: 0xA888FF })
+    p.part("void")
+    p.fill([
+        at(-7.0, -49.0), at(-7.5, -57.0), at(-4.0, -63.5), tip(0.0, -66.0), at(4.0, -63.5), at(7.5, -57.0),
+        at(7.0, -49.0), tip(0.0, -45.0),
+    ], [0x020206, 0x05040C], Look { edge: false })
+    // Burning eyes with trails.
+    for side in SIDES {
+        p.fill([
+            tip(side * 1.4, -55.0), tip(side * 6.4, -59.0), at(side * 5.0, -54.6), at(side * 2.4, -53.4),
+        ], [0x40D8FF, 0xC8FFFF], Look { smooth: false, edge: false })
+        p.curve([at(side * 6.0, -58.5), at(side * 10.0, -62.0 - f), at(side * 13.0, -68.0 - 2.0 * f)], 0x50E0FF, 0.9)
+        p.glow(side * 4.0, -56.0, 9.0, 0x20B8FF, 1.0)
+    }
+    let spots: [f64; 4] = [-3.0, -1.0, 1.0, 3.0]
+    for i in 0..4 {
+        let x = spots[i]
+        p.line([at(x, -50.0), at(x * 0.8, -48.0 + (i % 2).to_f64())], 0x3C6890, 0.7)
+    }
+}
+
+priv fn draw_beast(mut p: Pic, t: f64) {
+    let f = sin(t)
+    let fur: [u32; 4] = [0x120E16, 0x241E2A, 0x443A48, 0x786A78]
+    let mem: [u32; 4] = [0x1C060A, 0x3C0C12, 0x641418, 0x902420]
+    let hot: u32 = 0xFF5A20
+    p.part("dwings")
+    for side in SIDES {
+        let k = f * 2.5
+        let joint = tip(side * 30.0, -76.0 - k)
+        let tips = [tip(side * 58.0, -58.0 - k), tip(side * 62.0, -30.0 - k * 0.6), tip(side * 47.0, -12.0), tip(side * 28.0, -8.0)]
+        p.fill([
+            tip(side * 8.0, -50.0), joint, tips[0], at(side * 53.0, -42.0), tips[1], at(side * 48.0, -27.0), tips[2],
+            at(side * 37.0, -22.0), tips[3], tip(side * 14.0, -28.0),
+        ], mem, Look { light: at(-0.5 * side, -1.0), folds: at(0.35, 0.1) })
+        for q in tips {
+            p.curve([at(joint.x, joint.y), at((joint.x + q.x) / 2.0 + side * 2.0, (joint.y + q.y) / 2.0 - 2.0), at(q.x, q.y)], 0x140608, 1.4)
+        }
+        p.curve([at(side * 8.0, -50.0), at(side * 18.0, -66.0), at(joint.x, joint.y)], 0x3A2C34, 4.0)
+        p.curve([at(side * 8.0, -51.5), at(side * 18.0, -68.0), at(joint.x, joint.y - 1.0)], 0xA08890, 1.0)
+        for q in tips { p.line([midway(joint, q, 0.65), q], 0xE07040, 0.8) }
+        p.fill([
+            tip(joint.x - side * 1.5, joint.y + 2.0), tip(joint.x + side * 2.0, joint.y - 9.0), tip(joint.x + side * 3.0, joint.y + 1.0),
+        ], [0xB0A090, 0xF0E8D8], Look { smooth: false })
+    }
+    p.part("dlegs")
+    for side in SIDES {
+        p.fill([
+            at(side * 3.0, -26.0), at(side * 11.0, -26.0), at(side * 14.0, -17.0), at(side * 10.0, -9.0),
+            at(side * 12.0, -3.0), tip(side * 16.0, 0.0), tip(side * 5.0, 0.0), at(side * 6.0, -9.0), at(side * 3.0, -17.0),
+        ], fur, Look { light: at(-0.8, -0.5), rim: 0x988894 })
+        for i in 0..3 {
+            let n = i.to_f64()
+            p.fill([
+                tip(side * (6.0 + n * 3.4), -2.0), tip(side * (8.5 + n * 3.4), -2.0), tip(side * (8.0 + n * 3.6), 2.0),
+            ], [0xC8BCA8, 0xF8F0E0], Look { smooth: false })
+        }
+    }
+    p.part("dtorso")
+    // Torso, a huge V.
+    p.fill([
+        at(-20.0, -50.0), at(-17.0, -39.0), at(-10.0, -29.0), at(-9.0, -22.0), at(9.0, -22.0), at(10.0, -29.0),
+        at(17.0, -39.0), at(20.0, -50.0), at(9.0, -58.0), at(-9.0, -58.0),
+    ], fur, Look { light: at(-0.8, -0.6), rim: 0x988894 })
+    for side in SIDES {
+        p.curve([at(side, -43.0), at(side * 8.0, -40.0), at(side * 13.0, -45.0)], 0x120E16, 1.2)
+        for y in [-37.0f64, -32.0, -27.0] {
+            p.line([at(side * 1.5, y), at(side * 6.5, y - 1.0)], 0x120E16, 1.0)
+        }
+    }
+    p.part("cracks")
+    // Molten cracks.
+    p.crack([at(0.0, -49.0), at(-2.0, -44.0), at(1.0, -39.0), at(-1.0, -33.0), at(0.0, -27.0)])
+    p.crack([at(-2.0, -44.0), at(-8.0, -47.0), at(-13.0, -44.0)])
+    p.crack([at(1.0, -39.0), at(7.0, -43.0), at(12.0, -49.0)])
+    p.crack([at(-1.0, -33.0), at(-6.0, -34.0)])
+    p.crack([at(0.0, -30.0), at(6.0, -32.0)])
+    p.glow(0.0, -41.0, 17.0, 0xFF3808, 0.55 + 0.2 * f)
+    // Arms to the ground, giant claws.
+    for side in SIDES {
+        let d = f * side * 0.8
+        p.part("darms")
+        p.fill([
+            at(side * 15.0, -55.0), at(side * 25.0, -52.0), at(side * 30.0, -40.0), at(side * 31.0, -28.0),
+            at(side * 35.0, -17.0 + d), at(side * 27.0, -12.0 + d), at(side * 23.0, -23.0), at(side * 20.0, -34.0),
+            at(side * 15.0, -43.0),
+        ], fur, Look { light: at(-0.7, -0.8), rim: 0x988894 })
+        for i in 0..4 {
+            let n = i.to_f64()
+            p.line([
+                at(side * (22.0 + n * 0.8), -28.0 + n * 4.0), at(side * (20.0 - n * 0.3), -24.0 + n * 4.0),
+            ], 0x786A78, 0.9)
+        }
+        p.fill([
+            at(side * 25.0, -20.0 + d), at(side * 36.0, -21.0 + d), at(side * 40.0, -13.0 + d), at(side * 36.0, -8.0 + d),
+            at(side * 26.0, -8.0 + d), at(side * 22.0, -13.0 + d),
+        ], fur, Look { light: at(-0.7, -0.9), rim: 0x988894 })
+        for i in 0..4 {
+            let n = i.to_f64()
+            let x = 23.5 + n * 4.4
+            let long = [11.0f64, 14.0, 13.5, 10.0][i]
+            let b = [-3.5f64, -1.5, 1.0, 3.5][i]
+            p.fill([
+                tip(side * (x - 0.4), -10.0 + d), tip(side * (x + 3.2), -10.0 + d),
+                at(side * (x + 3.0 + b * 0.7), -10.0 + d + long * 0.55), tip(side * (x + 1.2 + b), -10.0 + d + long),
+                at(side * (x + 0.2 + b * 0.5), -10.0 + d + long * 0.5),
+            ], [0x4A3830, 0xA89080, 0xF0E4D0], Look { light: at(-1.0, -0.5), rim: 0xFFFFFF })
+        }
+        p.part("acracks")
+        p.line([at(side * 21.0, -51.0), at(side * 26.0, -44.0), at(side * 25.0, -37.0), at(side * 29.0, -30.0)], hot, 1.0)
+        p.glow(side * 25.0, -41.0, 8.0, 0xFF3808, 0.4)
+    }
+    p.part("mane")
+    // Mane: spikes of fur.
+    for i in 0..13 {
+        let n = i.to_f64()
+        let a = radians(-28.0 + n * (236.0 / 12.0))
+        let long = 19.0 + (i % 2).to_f64() * 4.0 + sin(t + n) * 0.8
+        let c = cos(a)
+        let s = sin(a)
+        p.fill([
+            tip(c * 7.0 - s * 4.6, -58.0 - s * 7.0 - c * 4.6), tip(c * long, -58.0 - s * long * 0.86),
+            tip(c * 7.0 + s * 4.6, -58.0 - s * 7.0 + c * 4.6),
+        ], [0x3A3440, 0x7C7280, 0xC4BCC4, 0xF4F0F0], Look { smooth: false, light: at(-0.7, -0.7), rim: if i % 2 == 1 { 0xF4F0F0 } else { 0 } })
+    }
+    p.part("horns")
+    for side in SIDES {
+        p.fill([
+            tip(side * 4.0, -66.0), at(side * 9.0, -65.0), at(side * 20.0, -70.0), at(side * 25.0, -80.0),
+            tip(side * 21.0, -91.0), at(side * 20.0, -80.0), at(side * 15.0, -74.0), at(side * 7.0, -71.0),
+        ], [0x2A1C18, 0x5C4438, 0xA48C70, 0xE8D8B8], Look { light: at(-0.7, -0.8), rim: 0xF4E8CC })
+        let spots: [(f64, f64); 3] = [(11.0, -68.0), (15.5, -71.0), (19.5, -76.0)]
+        for i in 0..3 {
+            let (x, y) = spots[i]
+            p.line([at(side * x, y), at(side * (x - 1.0), y - 4.0)], 0x3A2820, 0.8)
+        }
+        p.fill([
+            tip(side * 7.0, -64.0), tip(side * 14.0, -71.0), tip(side * 11.0, -60.0),
+        ], [0x443A48, 0x988894], Look { smooth: false, rim: 0xC4BCC4 })
+    }
+    p.part("wolf")
+    // Wolf's head from the front.
+    p.fill([
+        at(-9.0, -63.0), at(-10.0, -57.0), at(-6.0, -52.0), at(-5.0, -45.0), at(0.0, -42.0), at(5.0, -45.0),
+        at(6.0, -52.0), at(10.0, -57.0), at(9.0, -63.0), at(4.0, -69.0), at(-4.0, -69.0),
+    ], [0x2C2630, 0x5C5260, 0x9C909C, 0xD8D0D4], Look { light: at(-0.8, -0.8) })
+    p.fill([
+        tip(-3.0, -61.0), tip(3.0, -61.0), at(4.0, -50.0), at(3.0, -47.5), at(-3.0, -47.5), at(-4.0, -50.0),
+    ], [0x6C6070, 0xACA0AC, 0xE8E0E4], Look { light: at(-1.0, -0.6), edge: false })
+    p.fill([tip(-3.0, -52.5), tip(3.0, -52.5), tip(0.0, -49.0)], [0x08060A, 0x1C161E], Look { smooth: false })
+    for side in SIDES {
+        p.line([at(side, -60.5), at(side * 7.5, -64.0)], 0x16101A, 1.8)
+        p.fill([
+            tip(side * 2.0, -58.4), tip(side * 7.6, -62.0), tip(side * 6.4, -57.6),
+        ], [0xFF5010, 0xFFE080], Look { smooth: false, edge: false })
+        p.glow(side * 5.0, -59.0, 9.0, 0xFF3000, 1.0)
+        p.line([at(side * 7.0, -61.5), at(side * 12.0, -65.0 - f)], 0xFF6020, 0.8)
+    }
+    p.fill([
+        tip(-5.0, -47.5), tip(5.0, -47.5), at(3.5, -41.0), at(0.0, -39.5), at(-3.5, -41.0),
+    ], [0x300408, 0x6A0C10], Look {})
+    let spots: [(f64, f64); 4] = [(-4.2, 4.5), (-1.8, 2.0), (0.6, 2.0), (2.8, 4.5)]
+    for (x, h) in spots {
+        p.fill([
+            tip(x, -47.5), tip(x + 1.9, -47.5), tip(x + 1.0, -47.5 + h),
+        ], [0xF0E8E0, 0xFFFFFF], Look { smooth: false, edge: false })
+    }
+    for x in [-2.6f64, 1.2] {
+        p.fill([
+            tip(x, -40.5), tip(x + 1.6, -40.5), tip(x + 0.8, -43.5),
+        ], [0xF0E8E0, 0xFFFFFF], Look { smooth: false, edge: false })
+    }
+}
+
+// ---- Who is drawn from which parts
+
+@derive(Copy) pub enum Who { Shade, Beast, Noble, Rival, Hunter, Ghoul, Sire, Priest }
+
+/// Both sides of something drawn twice, mirrored.
+const SIDES: [f64; 2] = [1.0, -1.0]
+
+const NOBLE_BODY: str = "legs tails torso larm rarm"
+const NOBLE_DRESSED: str = "cape face collar hairb fringe legs tails torso larm rarm"
+
+priv fn noble_parts(mut p: Pic, t: f64, parts: str) {
+    p.only(parts)
+    draw_noble(mut p, t)
+    p.all()
+}
+priv fn beast_parts(mut p: Pic, t: f64, parts: str) {
+    p.only(parts)
+    draw_beast(mut p, t)
+    p.all()
+}
+priv fn shade_parts(mut p: Pic, t: f64, parts: str) {
+    p.only(parts)
+    draw_shade(mut p, t)
+    p.all()
+}
+
+/// Your true form at `rank` 1 to 3. From the `back`, the parts are drawn in the opposite order.
+priv fn noble(mut p: Pic, t: f64, rank: u64, back: bool) {
+    let white: [u32; 4] = [0x6A6488, 0xA8A0C0, 0xDCD6E8, 0xFFFFFF]
+    let black: [u32; 4] = [0x0C0810, 0x1C1624, 0x342A44, 0x6A5C88]
+    let hair = if rank == 3 { white } else { black }
+    if back {
+        noble_parts(mut p, t, if rank > 1 { "$NOBLE_BODY sword" } else { NOBLE_BODY })
+        noble_parts(mut p, t, "cape")
+        if rank == 3 { noble_parts(mut p, t, "wings") }
+        if rank > 1 { noble_parts(mut p, t, "pauld") }
+        noble_parts(mut p, t, "collar hairb fringe")
+        if rank == 3 { noble_parts(mut p, t, "crown") }
+        p.fill([
+            at(-6.0, -64.0), at(-7.0, -54.0), tip(-6.0, -45.0), tip(-2.0, -42.0), tip(3.0, -43.0), tip(6.0, -46.0),
+            at(7.0, -55.0), at(6.0, -64.0), at(0.0, -69.0),
+        ], hair, Look { light: at(-0.7, -0.7), folds: at(0.9, 0.12) })
+    } else {
+        noble_parts(mut p, t, match rank {
+            1 => NOBLE_DRESSED,
+            2 => "$NOBLE_DRESSED sword pauld magic",
+            _ => "$NOBLE_DRESSED sword pauld magic wings crown",
+        })
+    }
+    if rank < 3 {
+        // Only the last form's hair is white.
+        let only_hair = Pic.new(p.w, p.h, p.scale, p.ox, p.oy)
+        noble_parts(mut only_hair, t, "hairb fringe")
+        let picked: Vec<bool> = []
+        for i in 0..p.ink.len() {
+            let (a, b) = (only_hair.ink[i], p.ink[i])
+            picked.push(only_hair.seen[i] && (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs() < 6.0)
+        }
+        p.repaint(hair, picked)
+    }
+}
+
+priv fn shade(mut p: Pic, t: f64, rank: u64, back: bool) {
+    if back {
+        if rank == 3 { shade_parts(mut p, t, "stream") }
+        shade_parts(mut p, t, "uarms")
+        shade_parts(mut p, t, "cloak")
+        if rank > 1 { shade_parts(mut p, t, "spikes") }
+        shade_parts(mut p, t, "hood")
+        if rank == 3 { shade_parts(mut p, t, "scythe") }
+        return
+    }
+    shade_parts(mut p, t, match rank {
+        1 => "cloak uarms hood void",
+        2 => "cloak uarms hood void spikes sigil",
+        _ => "cloak uarms hood void spikes sigil stream scythe",
+    })
+}
+
+priv fn beast(mut p: Pic, t: f64, rank: u64, back: bool) {
+    if back {
+        beast_parts(mut p, t, "dlegs dtorso darms")
+        if rank == 3 { beast_parts(mut p, t, "dwings") }
+        if rank > 1 { beast_parts(mut p, t, "mane") }
+        let head = [
+            at(-9.0, -63.0), at(-11.0, -54.0), at(-7.0, -46.0), tip(0.0, -40.0), at(7.0, -46.0), at(11.0, -54.0),
+            at(9.0, -63.0), at(4.0, -69.0), at(-4.0, -69.0),
+        ]
+        let look = Look { light: at(-0.7, -0.8), folds: at(0.9, 0.15) }
+        if rank > 1 {
+            p.fill(head, [0x3A3440, 0x7C7280, 0xC4BCC4, 0xF4F0F0], look)
+        } else {
+            p.fill(head, [0x241E2A, 0x443A48, 0x786A78], look)
+        }
+        if rank == 3 { beast_parts(mut p, t, "horns") }
+    } else {
+        beast_parts(mut p, t, match rank {
+            1 => "dlegs dtorso darms wolf",
+            2 => "dlegs dtorso darms wolf mane",
+            _ => "dlegs dtorso darms wolf mane horns cracks acracks dwings",
+        })
+    }
+    if rank < 3 {
+        let grey = [c.spread() < 34.0 && c.bright() < 222.0 for c in p.ink]
+        let young: [u32; 5] = [0x140C08, 0x3A2618, 0x6E4A30, 0xB08860, 0xE8D0A8]
+        let grown: [u32; 5] = [0x160E0C, 0x40302A, 0x806450, 0xC8A884, 0xF8ECD0]
+        p.repaint(if rank == 1 { young } else { grown }, grey)
+    }
+}
+
+// ---- The people you fight
+
+priv fn rival(mut p: Pic, t: f64) {
+    noble_parts(mut p, t, "$NOBLE_DRESSED pauld")
+    let picked: Vec<bool> = [c.is_red() for c in p.ink]
+    p.repaint([0x100818, 0x2C1048, 0x5A2090, 0x9A50D8, 0xE0B0FF], picked)
+}
+priv fn sire(mut p: Pic, t: f64) {
+    noble_parts(mut p, t, "$NOBLE_DRESSED wings pauld crown magic")
+    let picked: Vec<bool> = [c.is_red() for c in p.ink]
+    p.repaint([0x0A0A08, 0x26281C, 0x5A5A30, 0xA89838, 0xF8E070], picked)
+    for x in [-4.2f64, 1.6] { p.gem(x, -57.5, 0xFF3020, 2.6, 1.8, 0xFF2010, 3.6) }
+}
+priv fn hunter(mut p: Pic, t: f64) {
+    noble_parts(mut p, t, "$NOBLE_BODY face")
+    let picked: Vec<bool> = [c.bright() <= 190.0 && !(c.r > 200.0 && c.g > 150.0) for c in p.ink]
+    p.repaint([0x1A100A, 0x3A2414, 0x6A4426, 0x9C7040, 0xD0A468], picked)
+    p.fill([
+        at(-4.6, -55.0), at(4.6, -55.0), at(4.0, -48.0), tip(0.0, -44.0), at(-4.0, -48.0),
+    ], [0x4A1010, 0x8C2020, 0xC83C34], Look { light: at(-1.0, -0.5) })
+    p.fill([
+        at(-14.0, -60.0), at(14.0, -60.0), at(9.0, -63.0), at(-9.0, -63.0),
+    ], [0x1C120C, 0x3A2618, 0x5A3C26], Look { light: at(-0.5, -1.0), rim: 0x8A6440 })
+    p.fill([
+        tip(-7.0, -62.0), tip(7.0, -62.0), at(5.5, -72.0), at(-5.5, -72.0),
+    ], [0x1C120C, 0x3A2618, 0x5A3C26], Look { light: at(-0.8, -0.6), rim: 0x8A6440 })
+    p.line([at(-6.5, -63.5), at(6.5, -63.5)], 0xD8A030, 1.4)
+    for x in [-3.6f64, 1.6] {
+        p.dot(x, -57.6, 0xF0E8D8, 2.0, 1.2)
+    }
+    p.line([at(-36.0, -34.0), at(-14.0, -34.0)], 0x5A3820, 2.6)
+    p.fill([
+        tip(-34.0, -48.0), at(-31.0, -42.0), at(-30.0, -34.0), at(-31.0, -26.0), tip(-34.0, -20.0),
+        at(-28.0, -27.0), at(-27.0, -34.0), at(-28.0, -41.0),
+    ], [0x40404C, 0x8C8C9C, 0xD8D8E8], Look { rim: 0xFFFFFF })
+    p.line([at(-34.0, -48.0), at(-20.0, -34.0), at(-34.0, -20.0)], 0xC8C0B0, 0.6)
+    p.line([at(-40.0, -35.5), at(-22.0, -35.5)], 0xE8E8F8, 1.0)
+}
+priv fn priest(mut p: Pic, t: f64) {
+    let f = sin(t)
+    let wh: [u32; 4] = [0x5A5470, 0xA8A0B8, 0xE4DCE8, 0xFFFFFF]
+    p.fill([
+        at(-9.0, -47.0), at(-13.0, -26.0), tip(-19.0 - f, 1.0), at(-8.0, 3.0), at(0.0, 1.0), at(8.0, 3.0),
+        tip(19.0 + f, 1.0), at(13.0, -26.0), at(9.0, -47.0),
+    ], wh, Look { light: at(-0.8, -0.4), folds: at(0.6, 0.12), rim: 0xFFF4D0 })
+    p.fill([
+        tip(-3.4, -47.0), tip(3.4, -47.0), tip(4.6, 2.0), tip(-4.6, 2.0),
+    ], [0x6A1020, 0xA82034, 0xE04858], Look { light: at(-0.8, -0.5), rim: 0xF0C860 })
+    for y in [-36.0f64, -14.0] {
+        p.line([at(0.0, y - 5.0), at(0.0, y + 5.0)], 0xF8D860, 1.3)
+        p.line([at(-2.6, y - 1.6), at(2.6, y - 1.6)], 0xF8D860, 1.3)
+    }
+    for side in SIDES {
+        p.fill([
+            at(side * 8.0, -47.0), at(side * 16.0, -42.0), at(side * 24.0, -31.0), at(side * 22.0, -25.0),
+            at(side * 15.0, -30.0), at(side * 9.0, -38.0),
+        ], wh, Look { light: at(-0.6, -1.0), rim: 0xF0C860 })
+        p.dot(side * 23.0 - 1.5, -31.0, 0xE8C0A0, 3.2, 3.2)
+    }
+    p.line([at(23.0, 4.0), at(23.0, -70.0)], 0x8A5A28, 2.0)
+    p.line([at(23.0, -88.0), at(23.0, -68.0)], 0xF8E070, 2.6)
+    p.line([at(16.0, -81.0), at(30.0, -81.0)], 0xF8E070, 2.6)
+    p.glow(23.0, -80.0, 17.0, 0xFFE060, 1.0)
+    p.only("face")
+    draw_head(mut p, t, [0x5A5868, 0x9890A0, 0xD8D4DC], [0x8A5A44, 0xC89878, 0xF0CCA8], 0x4070C0)
+    p.all()
+    p.fill([at(-4.6, -54.0), at(4.6, -54.0), at(4.0, -47.0), tip(0.0, -40.0), at(-4.0, -47.0)], [0x807C90, 0xC0BCC8, 0xF4F2F4], Look { light: at(-1.0, -0.5) })
+    p.fill([
+        tip(-7.0, -60.0), tip(7.0, -60.0), at(8.5, -72.0), tip(0.0, -84.0), at(-8.5, -72.0),
+    ], wh, Look { light: at(-0.8, -0.6), rim: 0xF0C860 })
+    p.line([at(0.0, -81.0), at(0.0, -61.0)], 0xE8B840, 1.6)
+    p.line([at(-6.4, -62.0), at(6.4, -62.0)], 0xE8B840, 2.0)
+}
+priv fn ghoul(mut p: Pic, t: f64) {
+    beast_parts(mut p, t, "dlegs dtorso darms")
+    let picked: Vec<bool> = [c.bright() < 205.0 for c in p.ink]
+    p.repaint([0x10140C, 0x2E3A24, 0x5C7044, 0x94A870, 0xD0E0A8], picked)
+    p.fill([
+        tip(-13.0, -27.0), tip(13.0, -27.0), tip(15.0, -13.0), at(8.0, -18.0), tip(4.0, -10.0), at(-1.0, -18.0),
+        tip(-6.0, -11.0), at(-9.0, -18.0), tip(-15.0, -14.0),
+    ], [0x241A14, 0x4A382A, 0x6E5844], Look { light: at(-0.7, -0.7) })
+    p.fill([
+        at(-9.0, -62.0), at(-10.0, -54.0), at(-6.0, -46.0), at(0.0, -42.0), at(6.0, -46.0), at(10.0, -54.0),
+        at(9.0, -62.0), at(4.0, -68.0), at(-4.0, -68.0),
+    ], [0x2E3A24, 0x5C7044, 0x94A870, 0xC8D8A0], Look { light: at(-0.8, -0.8), rim: 0xD8E8B0 })
+    for side in SIDES {
+        p.fill([
+            tip(side * 2.0, -58.0), at(side * 8.0, -60.0), at(side * 7.5, -54.0), at(side * 3.0, -54.0),
+        ], [0x10140C, 0x1C2414], Look { edge: false })
+        p.gem(side * 5.0 - 1.4, -58.0, 0xFFE840, 2.8, 2.6, 0xF0D020, 6.0)
+    }
+    p.fill([tip(-5.5, -50.5), tip(5.5, -50.5), at(4.0, -43.5), at(-4.0, -43.5)], [0x200808, 0x501010], Look {})
+    for x in [-4.6f64, -1.4, 2.4] {
+        p.fill([
+            tip(x, -50.5), tip(x + 2.0, -50.5), tip(x + 1.0, -46.5),
+        ], [0xE8E0B8, 0xFFFFFF], Look { smooth: false, edge: false })
+    }
+}
+
+/// One large figure. Only your own forms have a rank and a back.
+priv fn big(who: Who, scale: f64, t: f64, rank: u64, back: bool) -> Pic {
+    let w = (170.0 * scale).to_i64() | 1
+    let p = Pic.new(w, (118.0 * scale).to_i64(), scale, w / 2, (112.0 * scale).to_i64())
+    match who {
+        .Shade => shade(mut p, t, rank, back),
+        .Beast => beast(mut p, t, rank, back),
+        .Noble => noble(mut p, t, rank, back),
+        .Rival => rival(mut p, t),
+        .Hunter => hunter(mut p, t),
+        .Ghoul => ghoul(mut p, t),
+        .Sire => sire(mut p, t),
+        .Priest => priest(mut p, t),
+    }
+    p.light()
+    p
+}
+
+// ---- People: small and chunky, 12 by 16. One letter is one pixel.
+
+const DOWN: str = "....kkkk.... ..kkhhhhkk.. .khhhhhhhhk. .khhhhhhhhk. .khhshhshhk. .khsssssshk. .ksessssesk. .ksessssesk. ..kssssssk.. ..kkrrrrkk.. .kccrrrrcck. .kcccrrccck. .kscccccCsk. ..kccccCCk.."
+const UP: str = "....kkkk.... ..kkhhhhkk.. .khhhhhhhhk. .khhhhhhhhk. .khhhhhhhhk. .khhhhhhhhk. .khhhhhhhhk. .kshhhhhhsk. ..khhhhhhk.. ..kkrrrrkk.. .kccccccCck. .kccccccCck. .ksccccCCsk. ..kccccCCk.."
+const SIDE: str = "....kkkk.... ..kkhhhhkk.. .khhhhhhhhk. .khhhhhhhhk. .khhhhhhssk. .khhhhhsssk. .khhhssesk.. .khhsssessk. ..kssssssk.. ...krrrrk... ..kccccrrk.. ..kcccccck.. ..kccsscck.. ..kccccCCk.."
+const LEGS_STAND: str = "..kbbkkbbk.. ..kkk..kkk.."
+const LEGS_LEFT: str = "..kbbkkkk... ..kkk......."
+const LEGS_RIGHT: str = "...kkkkbbk.. .......kkk.."
+const LEGS_SIDE: str = "...kbbbbk... ...kkkkkk..."
+const LEGS_STRIDE: str = ".kbbkkkbbk.. .kkk...kkkk."
+const LONG_HAIR: str = "khh......hhk khh......hhk khh......hhk .khk....khk. ..k......k.."
+const HAT: str = "...BBBBBB... ..BbbbbbbB.. ..BbbbbbbB.. ..BggggggB.. BBBBBBBBBBBB"
+const HOOD: str = "...CCCCCC... ..CccccccC.. .CccccccccC. .CcckkkkccC. .CckkkkkkcC. .CckkkkkkcC. .CckgkkgkcC. .CckkkkkkcC. ..CckkkkcC.."
+const COWL: str = "...CCCCCC... ..CccccccC.. .CccccccccC. .CccccccccC. .Cc......cC. .Cc......cC. .Cc......cC. .Cc......cC. ..C......C.."
+const COWL_SIDE: str = "...CCCCCC... ..CccccccC.. .CccccccccC. .CccccccccC. .Ccccccc.C.. .Cccccc..... .Ccccc...... .Cccccc..... ..Cccc......"
+const COWL_BACK: str = "...CCCCCC... ..CccccccC.. .CccccccccC. .CccccccccC. .CccccccccC. .CccccccccC. .CccccccccC. .CccccccccC. ..CccccccC.."
+const MANE: str = "h.h......h.h hhhh....hhhh .hhhhhhhhhh. ..h.hh.h.h.."
+const CAPE: str = "rr........rr mrr......rrm mmr......rmm mm........mm mm........mm mm........mm mm........mm .m........m."
+const CAPE_SIDE: str = "rr.......... mrr......... mmm......... mmmm........ mmmm........ mmmm........ mmmm........ .mmm........"
+const CAPE_BACK: str = "rr.rrrrrr.rr mrrmmmmmmrrm mmmmmmmmmmmm mmmmmmmmmmmm mmmmmmmmmmmm mmmmmmmmmmmm mmmmmmmmmmmm .mmmmmmmmmm."
+const MITRE: str = ".....rr..... ....rggr.... ...rrggrr... ...rggggr... ...rrggrr... ..kkkkkkkk.."
+
+/// Stands for eyes the game colours itself.
+const EYE: u32 = 0xFE01FE
+
+@derive(Copy, Eq) pub enum Over { Nothing, Cape, Cowl, Mane, LongHair, Hat, Hood, Mitre }
+@derive(Copy, Eq) pub enum Way { Down, Side, Up }
+
+@derive(Copy) pub struct Person {
+    pub hair: u32
+    pub skin: u32
+    pub cloth: u32
+    pub trim: u32
+    /// What is worn over the rest.
+    pub over: Over = .Nothing
+    /// Set for eyes that shine in the dark.
+    pub eye: u32 = EYE
+}
+
+/// `part` of 256 of a colour.
+priv fn dim(c: u32, part: u32) -> u32 { (c >> 16) * part / 256 << 16 | (c >> 8 & 255) * part / 256 << 8 | (c & 255) * part / 256 }
+
+priv fn Person.ink(k: Person, letter: u8) -> u32 {
+    match letter {
+        'h' => k.hair,
+        's' => k.skin,
+        'S' => dim(k.skin, 195),
+        'c' => k.cloth,
+        'C' => dim(k.cloth, 175),
+        'r' => k.trim,
+        'R' => dim(k.trim, 175),
+        'e' => k.eye,
+        'b' => 0x4A3424,
+        'B' => 0x35241A,
+        'g' => 0xF0C040,
+        'm' => 0x8A1028,
+        _ => 0x181020,
+    }
+}
+
+priv fn Person.lay(k: Person, mut p: Pic, art: str, top: i64) {
+    let y = top + 7
+    for row in art.split(" ") {
+        for x in 0..row.len() { if row.byte(x) != '.' { p.set(x.to_i64() + 3, y, rgb(k.ink(row.byte(x)))) } }
+        y += 1
+    }
+}
+
+/// Someone walking. Step 0 stands still, 1 and 3 put a foot forward.
+priv fn Person.draw(k: Person, way: Way, step: u64) -> Pic {
+    let p = Pic.new(18, 26, 1.0, 9, 22)
+    k.lay(mut p, match way { .Down => DOWN, .Up => UP, .Side => SIDE }, 0)
+    let legs = if way == .Side {
+        if step > 0 { LEGS_STRIDE } else { LEGS_SIDE }
+    } else {
+        match step { 0 => LEGS_STAND, 1 => LEGS_LEFT, _ => LEGS_RIGHT }
+    }
+    k.lay(mut p, legs, 14)
+    match k.over {
+        .Cape => k.lay(mut p, match way { .Down => CAPE, .Side => CAPE_SIDE, .Up => CAPE_BACK }, 7),
+        .Cowl => k.lay(mut p, match way { .Down => COWL, .Side => COWL_SIDE, .Up => COWL_BACK }, -1),
+        .Mane => if way != .Up { k.lay(mut p, MANE, 7) },
+        .LongHair => if way != .Side { k.lay(mut p, LONG_HAIR, 5) },
+        .Hat => k.lay(mut p, HAT, -1),
+        .Hood => k.lay(mut p, HOOD, -1),
+        .Mitre => k.lay(mut p, MITRE, -3),
+        .Nothing => (),
+    }
+    p
+}
+
+// ---- Choosing colours: median cut, like Pillow's
+
+const COLOURS: u64 = 52
+
+@derive(Copy) pub struct Shade { pub c: u32, pub count: u64 }
+priv fn channel(c: u32, i: u64) -> u32 { c >> (16 - i.to_u32() * 8) & 255 }
+
+/// Colours that will share one, or the two groups they were split into.
+pub struct Group { pub shades: Vec<Shade>, pub count: u64, pub split: Option<(u64, u64)> = Option<(u64, u64)>.None }
+
+/// The darkest and brightest a group gets in one channel.
+priv fn Group.reach(g: Group, i: u64) -> (u32, u32) {
+    let (low, high): (u32, u32) = (255, 0)
+    for s in g.shades {
+        low = std.num.min(low, channel(s.c, i))
+        high = std.num.max(high, channel(s.c, i))
+    }
+    (low, high)
+}
+
+/// Splits a group in two at the middle of its widest channel, the brighter half first.
+priv fn Group.halve(g: Group) -> (Group, Group) {
+    let weights: [u32; 3] = [77, 150, 29]
+    let (axis, widest): (u64, u32) = (0, 0)
+    for i in 0..3 {
+        let (low, high) = g.reach(i)
+        if (high - low) * weights[i] > widest {
+            axis = i
+            widest = (high - low) * weights[i]
+        }
+    }
+    let shades = g.shades.clone()
+    shades.sort_by { (a: Shade, b: Shade) -> std.Ordering => channel(b.c, axis).cmp(channel(a.c, axis)) }
+    let cut: u64 = 0
+    let passed: u64 = 0
+    while cut < shades.len() && passed * 2 <= g.count {
+        passed += shades[cut].count
+        cut += 1
+    }
+    // Colours that are equal in that channel stay together.
+    let level = channel(shades[cut - 1].c, axis)
+    while cut < shades.len() && channel(shades[cut].c, axis) == level { cut += 1 }
+    if cut == shades.len() {
+        level = channel(shades[cut - 1].c, axis)
+        while cut > 0 && channel(shades[cut - 1].c, axis) == level { cut -= 1 }
+    }
+    (Group.of(shades[0..cut]), Group.of(shades[cut..shades.len()]))
+}
+priv fn Group.of(shades: [Shade]) -> Group {
+    let count: u64 = 0
+    for s in shades { count += s.count }
+    Group { shades: [s for s in shades], count }
+}
+
+/// The groups still to split, biggest first. Among equals, the order is that of Pillow's heap.
+priv fn push(mut heap: Vec<u64>, groups: [Group], g: u64) {
+    heap.push(g)
+    let k = heap.len() - 1
+    while k > 0 && groups[g].count > groups[heap[(k - 1) / 2]].count {
+        heap[k] = heap[(k - 1) / 2]
+        k = (k - 1) / 2
+    }
+    heap[k] = g
+}
+priv fn pop(mut heap: Vec<u64>, groups: [Group]) -> Option<u64> {
+    if heap.is_empty() { return .None }
+    let first = heap[0]
+    let g = heap[heap.len() - 1]
+    heap.truncate(heap.len() - 1)
+    if heap.is_empty() { return .Some(first) }
+    let k: u64 = 0
+    while k * 2 + 1 < heap.len() {
+        let next = k * 2 + 1
+        if next + 1 < heap.len() && groups[heap[next]].count < groups[heap[next + 1]].count { next += 1 }
+        if groups[g].count > groups[heap[next]].count { break }
+        heap[k] = heap[next]
+        k = next
+    }
+    heap[k] = g
+    .Some(first)
+}
+
+/// The colours to use for some pictures: all of them if they fit, or else the best few.
+priv fn palette(pics: [Pic]) -> Vec<u32> {
+    let all: Vec<u32> = []
+    for p in pics { for i in 0..p.ink.len() { if p.seen[i] { all.push(p.ink[i].packed()) } } }
+    all.sort()
+    let shades: Vec<Shade> = []
+    for c in all {
+        let n = shades.len()
+        if n > 0 && shades[n - 1].c == c { shades[n - 1].count += 1 } else { shades.push(Shade { c, count: 1 }) }
+    }
+    if shades.len() <= COLOURS { return [s.c for s in shades] }
+    let groups: Vec<Group> = [Group.of(shades)]
+    let heap: Vec<u64> = [0]
+    // One colour is left spare.
+    let left = COLOURS - 2
+    while left > 0 {
+        let .Some(g) = pop(mut heap, groups) else { break }
+        if groups[g].shades.len() == 1 { continue }
+        let (a, b) = groups[g].halve()
+        let n = groups.len()
+        groups[g].split = .Some((n, n + 1))
+        groups.push(move a)
+        groups.push(move b)
+        push(mut heap, groups, n)
+        push(mut heap, groups, n + 1)
+        left -= 1
+    }
+    let out: Vec<u32> = []
+    average(groups, 0, mut out)
+    out
+}
+priv fn average(groups: [Group], g: u64, mut out: Vec<u32>) {
+    if groups[g].split is .Some((a, b)) {
+        average(groups, a, mut out)
+        average(groups, b, mut out)
+        return
+    }
+    let mix: u32 = 0
+    for i in 0..3 {
+        let sum: u64 = 0
+        for s in groups[g].shades { sum += channel(s.c, i).to_u64() * s.count }
+        mix = mix << 8 | (0.5 + sum.to_f64() / groups[g].count.to_f64()).to_u32()
+    }
+    out.push(mix)
+}
+
+/// Which colour is closest.
+priv fn nearest(colours: [Rgb], c: Rgb) -> u64 {
+    let (best, least): (u64, f64) = (0, 1000000.0)
+    for i in 0..colours.len() {
+        let (r, g, b) = (colours[i].r - c.r, colours[i].g - c.g, colours[i].b - c.b)
+        let far = r * r + g * g + b * b
+        if far < least {
+            best = i
+            least = far
+        }
+    }
+    best
+}
+
+// ---- Writing forms.blood
+
+pub struct Sheet { pub inks: Vec<Vec<u32>> = [], pub names: Vec<(str, u64)> = [], pub forms: Vec<str> = [] }
+
+/// Marks colours that shine in the dark, and the eyes, which the game colours itself. People's
+/// colours don't shine, except for the eyes in `eye`. For everyone else it is 0.
+priv fn flagged(c: u32, eye: u32) -> u32 {
+    if c == EYE { return 0x2000000 }
+    let bright = std.num.max(std.num.max(channel(c, 0), channel(c, 1)), channel(c, 2))
+    let shines = if eye != 0 { c == eye } else { bright >= 215 && rgb(c).spread() >= 70.0 }
+    if shines { c | 0x1000000 } else { c }
+}
+
+/// Adds pictures that share a palette. A `name` lets the game find the first of them.
+priv fn Sheet.add(mut s: Sheet, name: str, pics: [Pic], eye: u32) {
+    let chosen = palette(pics)
+    let colours = [rgb(c) for c in chosen]
+    if !name.is_empty() { s.names.push((name.clone(), s.forms.len())) }
+    for p in pics { s.forms.push(runs(p, colours, s.inks.len())) }
+    let ink = [flagged(c, eye) for c in chosen]
+    while ink.len() < COLOURS { ink.push(0) }
+    s.inks.push(move ink)
+}
+
+/// One picture as a count and a letter for each run of pixels.
+priv fn runs(p: Pic, colours: [Rgb], ink: u64) -> str {
+    let (x0, x1, y0, y1) = (p.w, 0i64, p.h, 0i64)
+    for y in 0..p.h {
+        for x in 0..p.w {
+            if !p.seen[(y * p.w + x).to_u64()] { continue }
+            x0 = std.num.min(x0, x)
+            x1 = std.num.max(x1, x + 1)
+            y0 = std.num.min(y0, y)
+            y1 = std.num.max(y1, y + 1)
+        }
+    }
+    let out: str = "    Form { ink: $ink, w: ${x1 - x0}, h: ${y1 - y0}, ox: ${x0 - p.ox}, oy: ${y0 - p.oy}, runs: \""
+    for y in y0..y1 {
+        if y > y0 { out.push("/") }
+        let count: u64 = 0
+        let last: u8 = '.'
+        for x in x0..x1 {
+            let i = (y * p.w + x).to_u64()
+            let letter = if p.seen[i] { LETTERS.byte(nearest(colours, p.ink[i])) } else { '.' }
+            if letter != last {
+                end_run(mut out, count, last)
+                count = 0
+                last = letter
+            }
+            count += 1
+        }
+        if last != '.' { end_run(mut out, count, last) }
+    }
+    out.push("\" },")
+    out
+}
+const LETTERS: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+priv fn end_run(mut out: str, count: u64, letter: u8) {
+    if count > 1 { out.push("$count") }
+    if count > 0 { out.push_byte(letter & 127) }
+}
+
+priv fn hex(c: u32) -> str {
+    let out: str = ""
+    let shift: u32 = 28
+    while shift > 0 && c >> shift == 0 { shift -= 4 }
+    while true {
+        out.push_byte("0123456789ABCDEF".byte((c >> shift & 15).to_u64()) & 127)
+        if shift == 0 { break }
+        shift -= 4
+    }
+    "0x$out"
+}
+
+priv fn Sheet.write(s: Sheet) -> str {
+    let out: Vec<str> = [
+        "/// Every figure, drawn by `tools/forms.blood`. Do not edit: change that and run it again.",
+        "/// `runs` is a count and a letter for each run of pixels, `.` for see-through ones, `/` between rows.",
+        "namespace thirst",
+        "",
+        "pub struct Form { pub ink: u64, pub w: i64, pub h: i64, pub ox: i64, pub oy: i64, pub runs: str }",
+        "",
+        "/// 0x1000000 marks a colour that shines in the dark, 0x2000000 the eyes.",
+        "pub const INKS: [[u32; $COLOURS]; ${s.inks.len()}] = [",
+    ]
+    for ink in s.inks { out.push("    [${std.text.join([hex(c) for c in ink], ", ")}],") }
+    out.push("]")
+    out.push("")
+    for (name, first) in s.names { out.push("pub const ${name}_AT: u64 = $first") }
+    out.push("")
+    out.push("pub const FORMS: [Form; ${s.forms.len()}] = [")
+    for f in s.forms { out.push(f.clone()) }
+    out.push("]")
+    out.push("")
+    std.text.join(out, "\n")
+}
+
+/// How big each rank walks, and the two sizes a fight can be drawn at.
+const WORLD: [f64; 3] = [0.36, 0.45, 0.56]
+const HERO: [f64; 2] = [0.8, 1.25]
+const SWAY: [f64; 3] = [-1.25, 0.0, 1.25]
+
+priv fn Sheet.person(mut s: Sheet, name: str, k: Person) {
+    let pics: Vec<Pic> = []
+    for way in [Way.Down, Way.Side, Way.Up] { for step in [0u64, 1, 3] { pics.push(k.draw(way, step)) } }
+    s.add(name, pics, k.eye)
+}
+priv fn Sheet.hero(mut s: Sheet, name: str, who: Who) {
+    let walking: Vec<Pic> = []
+    for rank in 1u64..4 {
+        for back in [false, true] { for t in SWAY { walking.push(big(who, WORLD[rank - 1], t, rank, back)) } }
+    }
+    s.add("${name}_WORLD", walking, 0)
+    let fighting: Vec<Pic> = []
+    for scale in HERO { for rank in 1u64..4 { for t in SWAY { fighting.push(big(who, scale, t, rank, false)) } } }
+    s.add("${name}_HERO", fighting, 0)
+}
+priv fn Sheet.enemy(mut s: Sheet, name: str, who: Who) {
+    let pics: Vec<Pic> = []
+    for scale in HERO { for t in [SWAY[0], SWAY[2]] { pics.push(big(who, scale, t, 1, false)) } }
+    s.add(name, pics, 0)
+}
+
+priv fn bake() -> Sheet {
+    let s = Sheet {}
+    s.person("CLASS", Person { hair: 0x241C34, skin: 0xE6DCE4, cloth: 0x3A2C54, trim: 0xC01C38 })
+    s.person("", Person { hair: 0x2A2A48, skin: 0xD8D4E4, cloth: 0x44446C, trim: 0x7A6AB0, over: .Cowl }) // shade
+    s.person("", Person { hair: 0x6A4428, skin: 0xE0C8B8, cloth: 0x5A4030, trim: 0xA05030, over: .Mane }) // beast
+    s.person("", Person { hair: 0x1A1420, skin: 0xF0E4E8, cloth: 0x7A1838, trim: 0xE0C070, over: .Cape }) // noble
+    s.person("VILLAGER", Person { hair: 0x8A4A24, skin: 0xE8B890, cloth: 0x4A7AB0, trim: 0xE8E0D0 })
+    s.person("", Person { hair: 0xD8A840, skin: 0xE8B890, cloth: 0xB05060, trim: 0xF0E0C0, over: .LongHair }) // v1
+    s.person("", Person { hair: 0x3A2A20, skin: 0xB07850, cloth: 0x4A8A5A, trim: 0xE0D8A0 }) // v2
+    s.person("", Person { hair: 0xA0A0A8, skin: 0xD8A080, cloth: 0x8A6AA0, trim: 0xE8E0D0, over: .LongHair }) // v3
+    s.person("PEDDLER", Person { hair: 0x201828, skin: 0x201828, cloth: 0x2F6A6A, trim: 0xD8A840, over: .Hood })
+    s.person("RIVAL_WALK", Person { hair: 0xB8B0C8, skin: 0xB8C4B8, cloth: 0x5A1A50, trim: 0x8A3AA0, eye: 0xF02030 })
+    s.person("HUNTER_WALK", Person { hair: 0x8A5030, skin: 0xD8A880, cloth: 0x7A5A38, trim: 0xD8D0C0, over: .Hat })
+    s.person("GHOUL_WALK", Person { hair: 0x6E7C64, skin: 0x8FA07E, cloth: 0x5A5048, trim: 0x7A7060, eye: 0xF0D040 })
+    s.person("PRIEST_WALK", Person { hair: 0xC8C0C8, skin: 0xE8C0A0, cloth: 0xD8D4DC, trim: 0xF4F0F8, over: .Mitre })
+    s.hero("SHADE", .Shade)
+    s.hero("BEAST", .Beast)
+    s.hero("NOBLE", .Noble)
+    let sire = big(.Sire, 0.54, 0.0, 1, false)
+    sire.outline()
+    s.add("SIRE_WORLD", [move sire], 0)
+    s.enemy("RIVAL", .Rival)
+    s.enemy("HUNTER", .Hunter)
+    s.enemy("GHOUL", .Ghoul)
+    s.enemy("SIRE", .Sire)
+    s.enemy("PRIEST", .Priest)
+    s
+}

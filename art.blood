@@ -1,15 +1,6 @@
-/// All the pixel art, drawn as text. One letter is one pixel; `ink` turns letters into colours.
-/// `.` is see-through. Clothes, hair and skin come from a `Look`, so one drawing makes many people.
+/// Scenery, animals and the title, drawn as text. One letter is one pixel; `ink` turns letters into
+/// colours, and `.` is see-through. People and monsters are in `forms.blood`.
 namespace thirst
-
-@derive(Copy)
-pub struct Look {
-    pub hair: u32 = 0x2A2230
-    pub skin: u32 = 0xE8B890
-    pub cloth: u32 = 0x4A6A9A
-    pub trim: u32 = 0xD8D0C0
-    pub eye: u32 = 0x201828
-}
 
 pub const CLEAR: u32 = 0xFF000000
 
@@ -20,24 +11,15 @@ pub fn shade(c: u32, keep: u32) -> u32 {
     (r << 16) | (g << 8) | b
 }
 
-pub fn ink(ch: u8, k: Look) -> u32 {
+pub fn ink(ch: u8) -> u32 {
     match ch {
         '.' => CLEAR,
         'k' => 0x181020,
-        'h' => k.hair,
-        's' => k.skin,
-        'S' => shade(k.skin, 195),
-        'e' => k.eye,
-        'c' => k.cloth,
-        'C' => shade(k.cloth, 175),
-        'r' => k.trim,
-        'R' => shade(k.trim, 175),
         'b' => 0x4A3424,
         'B' => 0x35241A,
         'w' => 0xF4F0E8,
         'W' => 0xB8B4C0,
         'g' => 0xF0C040,
-        'G' => 0xB08020,
         'd' => 0xB87840,
         'D' => 0x8A5428,
         'a' => 0xD8C8A0,
@@ -50,97 +32,6 @@ pub fn ink(ch: u8, k: Look) -> u32 {
         _ => 0xFF00FF,
     }
 }
-
-// People, 12 by 16. The last two rows are the legs, which `LEGS_*` swap out for a step.
-pub const DOWN: [str; 14] = [
-    "....kkkk....",
-    "..kkhhhhkk..",
-    ".khhhhhhhhk.",
-    ".khhhhhhhhk.",
-    ".khhshhshhk.",
-    ".khsssssshk.",
-    ".ksessssesk.",
-    ".ksessssesk.",
-    "..kssssssk..",
-    "..kkrrrrkk..",
-    ".kccrrrrcck.",
-    ".kcccrrccck.",
-    ".kscccccCsk.",
-    "..kccccCCk..",
-]
-pub const UP: [str; 14] = [
-    "....kkkk....",
-    "..kkhhhhkk..",
-    ".khhhhhhhhk.",
-    ".khhhhhhhhk.",
-    ".khhhhhhhhk.",
-    ".khhhhhhhhk.",
-    ".khhhhhhhhk.",
-    ".kshhhhhhsk.",
-    "..khhhhhhk..",
-    "..kkrrrrkk..",
-    ".kccccccCck.",
-    ".kccccccCck.",
-    ".ksccccCCsk.",
-    "..kccccCCk..",
-]
-pub const SIDE: [str; 14] = [
-    "....kkkk....",
-    "..kkhhhhkk..",
-    ".khhhhhhhhk.",
-    ".khhhhhhhhk.",
-    ".khhhhhhssk.",
-    ".khhhhhsssk.",
-    ".khhhssesk..",
-    ".khhsssessk.",
-    "..kssssssk..",
-    "...krrrrk...",
-    "..kccccrrk..",
-    "..kcccccck..",
-    "..kccsscck..",
-    "..kccccCCk..",
-]
-pub const LEGS_STAND: [str; 2] = [
-    "..kbbkkbbk..",
-    "..kkk..kkk..",
-]
-pub const LEGS_LEFT: [str; 2] = [
-    "..kbbkkkk...",
-    "..kkk.......",
-]
-pub const LEGS_RIGHT: [str; 2] = [
-    "...kkkkbbk..",
-    ".......kkk..",
-]
-pub const LEGS_SIDE: [str; 2] = [
-    "...kbbbbk...",
-    "...kkkkkk...",
-]
-pub const LEGS_STRIDE: [str; 2] = [
-    ".kbbkkkbbk..",
-    ".kkk...kkkk.",
-]
-/// Laid over a head: a hunter's hat.
-pub const HAT: [str; 5] = [
-    "...BBBBBB...",
-    "..BbbbbbbB..",
-    "..BbbbbbbB..",
-    "..BggggggB..",
-    "BBBBBBBBBBBB",
-]
-/// Laid over a head: long hair on both sides.
-pub const LONG_HAIR: [str; 5] = [
-    "khh......hhk",
-    "khh......hhk",
-    "khh......hhk",
-    ".khk....khk.",
-    "..k......k..",
-]
-pub const CROWN: [str; 3] = [
-    "..g..gg..g..",
-    "..gg.gg.gg..",
-    "..gggmmggg..",
-]
 
 pub const RAT: [str; 7] = [
     "............",
@@ -363,108 +254,6 @@ pub const LADDER: [str; 16] = [
     "..D......D..",
     "..D......D..",
 ]
-/// Laid over a head: the peddler's hood.
-pub const HOOD: [str; 9] = [
-    "...CCCCCC...",
-    "..CccccccC..",
-    ".CccccccccC.",
-    ".CcckkkkccC.",
-    ".CckkkkkkcC.",
-    ".CckkkkkkcC.",
-    ".CckgkkgkcC.",
-    ".CckkkkkkcC.",
-    "..CckkkkcC..",
-]
-// What each bloodline grows into, laid over the figure.
-/// A Shade's hood from the front, open at the face.
-pub const COWL: [str; 9] = [
-    "...CCCCCC...",
-    "..CccccccC..",
-    ".CccccccccC.",
-    ".CccccccccC.",
-    ".Cc......cC.",
-    ".Cc......cC.",
-    ".Cc......cC.",
-    ".Cc......cC.",
-    "..C......C..",
-]
-/// The same from the side.
-pub const COWL_SIDE: [str; 9] = [
-    "...CCCCCC...",
-    "..CccccccC..",
-    ".CccccccccC.",
-    ".CccccccccC.",
-    ".Ccccccc.C..",
-    ".Cccccc.....",
-    ".Ccccc......",
-    ".Cccccc.....",
-    "..Cccc......",
-]
-/// And from behind.
-pub const COWL_BACK: [str; 9] = [
-    "...CCCCCC...",
-    "..CccccccC..",
-    ".CccccccccC.",
-    ".CccccccccC.",
-    ".CccccccccC.",
-    ".CccccccccC.",
-    ".CccccccccC.",
-    ".CccccccccC.",
-    "..CccccccC..",
-]
-/// A Beast's ears.
-pub const EARS: [str; 3] = [
-    "..h......h..",
-    ".hhh....hhh.",
-    ".hph....hph.",
-]
-/// A Beast's mane, around the neck.
-pub const MANE: [str; 4] = [
-    "h.h......h.h",
-    "hhhh....hhhh",
-    ".hhhhhhhhhh.",
-    "..h.hh.h.h..",
-]
-/// A Direwolf's horns.
-pub const HORNS: [str; 4] = [
-    "a..........a",
-    "aa........aa",
-    ".aa......aa.",
-    "..aa....aa..",
-]
-/// A Noble's cape from the front.
-pub const CAPE: [str; 8] = [
-    "rr........rr",
-    "mrr......rrm",
-    "mmr......rmm",
-    "mm........mm",
-    "mm........mm",
-    "mm........mm",
-    "mm........mm",
-    ".m........m.",
-]
-/// The same from the side.
-pub const CAPE_SIDE: [str; 8] = [
-    "rr..........",
-    "mrr.........",
-    "mmm.........",
-    "mmmm........",
-    "mmmm........",
-    "mmmm........",
-    "mmmm........",
-    ".mmm........",
-]
-/// And from behind.
-pub const CAPE_BACK: [str; 8] = [
-    "rr.rrrrrr.rr",
-    "mrrmmmmmmrrm",
-    "mmmmmmmmmmmm",
-    "mmmmmmmmmmmm",
-    "mmmmmmmmmmmm",
-    "mmmmmmmmmmmm",
-    "mmmmmmmmmmmm",
-    ".mmmmmmmmmm.",
-]
 pub const BAT_A: [str; 5] = [
     "k...k.k...k",
     "kk..kkk..kk",
@@ -478,98 +267,6 @@ pub const BAT_B: [str; 5] = [
     ".kkkkkkkkk.",
     "kk..kkk..kk",
     "k....k....k",
-]
-
-// Battle portraits. Only the left half is drawn; the right half is its mirror.
-pub const FACE_VAMPIRE: [str; 28] = [
-    "............",
-    ".......hhhhh",
-    ".....hhhhhhh",
-    "....hhhhhhhh",
-    "....hhhhhhhh",
-    "....hhhhhshh",
-    "....hhssssSh",
-    "....hsssssss",
-    "....hskkkssS",
-    "....sswweesS",
-    "....sssssssS",
-    ".....ssssssS",
-    ".....sssskkk",
-    "......sskwkm",
-    "..rr...sskmm",
-    "..rrr...ssss",
-    "..crrr...SSS",
-    ".ccrrrr.wwwW",
-    ".cccrrrrwwww",
-    "cccccrrrkwww",
-    "cccccrrkkkww",
-    "cccccrrkkkgw",
-    "ccccccrkkkkw",
-    "cCccccrkkkkk",
-    "cCccccrkkkkk",
-    ".CccccrkkkkG",
-    ".CCcccCrkkkk",
-    "..CCccCrkkkk",
-]
-pub const FACE_HUNTER: [str; 28] = [
-    ".......bbbbb",
-    "......bbbbbb",
-    "......bbbbbb",
-    "......bbbbbb",
-    "......gggggg",
-    "..bbbbbbbbbb",
-    ".bbbbbbbbbbb",
-    "..BBBBBBBBBB",
-    ".....SSSSSSS",
-    ".....swweSsS",
-    ".....sssssss",
-    ".....hssssSS",
-    ".....hhssssS",
-    ".....hhhhhhh",
-    ".....hhhhkkk",
-    "......hhhhhh",
-    ".......hhhhh",
-    "....ccc.hhhh",
-    "..cccccc.hhh",
-    ".cccccccWchh",
-    ".ccccccWcccc",
-    "ccccCcccWccc",
-    "cccCcccccWcc",
-    "cccCccccccWc",
-    "cccCccBBBBgg",
-    "ssccCccccccc",
-    "ssS.Cccccccc",
-    "....Cccccccc",
-]
-pub const FACE_SIRE: [str; 28] = [
-    ".......g...g",
-    ".......gg.gg",
-    ".......ggggm",
-    ".......ggggg",
-    "......hsssss",
-    ".....hhsssss",
-    ".....hhssSss",
-    "....hhhkkksS",
-    "....hhhsgesS",
-    "....hhhsssss",
-    "....hhhSssss",
-    "....hhhsssSS",
-    "rr..hhhskkkk",
-    "rrr.hhhskwkm",
-    "crrrhhhsskkm",
-    "crrrrhhhssss",
-    "ccrrrrhhSsss",
-    "ccrrrrrhhsss",
-    "cccrrrrrhgSS",
-    "cccrrrrrkkgg",
-    "ccccrrrkkkkm",
-    "ccccrrrkkkkg",
-    "cccccrrkkkkk",
-    "cccccrrkkkkk",
-    "cCcccrrkkgkk",
-    "cCccccrkkkkk",
-    "cCCcccrkkkkk",
-    "cCCcccrkkkkk",
 ]
 
 // The title, five letters used: T H I R S.

@@ -1,0 +1,350 @@
+/// Ruling the town: the four ways to take a family, the jobs they do, what they bring you every
+/// night, and what goes wrong.
+namespace thirst
+
+@derive(Copy, Eq, std.Json)
+pub enum Rule { Free, Loyal, Fear, Mind, Blood }
+
+@derive(Copy, Eq, std.Json)
+pub enum Job { Idle, Tithe, Mine, Smith, Guard, Spy }
+
+pub const RULES: [Rule; 4] = [.Loyal, .Fear, .Mind, .Blood]
+pub const JOBS: [Job; 6] = [.Idle, .Tithe, .Mine, .Smith, .Guard, .Spy]
+
+pub fn Rule.name(r: Rule) -> str {
+    match r { .Free => "Free", .Loyal => "Loyalty", .Fear => "Fear", .Mind => "Mind control", .Blood => "Turned" }
+}
+
+pub fn Rule.what(r: Rule) -> str {
+    match r {
+        .Free => "",
+        .Loyal => "They serve you gladly. Best income, as long as you stay kind.",
+        .Fear => "Pays at once. Unrest grows nightly until they revolt.",
+        .Mind => "Perfect obedience, but it costs blood every night.",
+        .Blood => "Vampires who guard and fight for you. They do no work.",
+    }
+}
+
+pub fn Job.name(j: Job) -> str {
+    match j { .Idle => "Idle", .Tithe => "Tithe", .Mine => "Mine", .Smith => "Smith", .Guard => "Guard", .Spy => "Spy" }
+}
+
+pub fn Job.what(j: Job) -> str {
+    match j {
+        .Idle => "Nothing. Give them something to do.",
+        .Tithe => "A cup from each of them: blood every night.",
+        .Mine => "Dig under the hills: coins every night.",
+        .Smith => "The peddler's goods cost a quarter less.",
+        .Guard => "Each stops a hunter, and calms the others.",
+        .Spy => "Lowers suspicion nightly, and halves raids.",
+    }
+}
+
+pub fn rule_of(s: State, home: u64) -> Rule { if home >= 1 && home <= s.homes.len() { s.homes[home - 1].rule } else { .Free } }
+
+pub fn ruled(s: State, home: u64) -> bool { rule_of(s, home) != .Free }
+
+priv fn count_rule(s: State, rule: Rule) -> i64 {
+    let n: i64 = 0
+    for h in s.homes { if h.rule == rule { n += 1 } }
+    n
+}
+
+pub fn count_ruled(s: State) -> i64 { s.homes.len().to_i64() - count_rule(s, .Free) }
+
+priv fn count_job(s: State, job: Job) -> i64 {
+    let n: i64 = 0
+    for h in s.homes { if h.rule != .Free && h.rule != .Blood && h.job == job { n += 1 } }
+    n
+}
+
+/// Families who keep watch: guards, and everyone you turned.
+pub fn guards(s: State) -> i64 { count_job(s, .Guard) + count_rule(s, .Blood) }
+
+/// Families you can hold by the mind at once, and the blood each costs a night.
+pub fn mind_limit(s: State) -> i64 { if s.class == .Noble { 3 } else { 1 } }
+priv fn mind_cost(s: State) -> i64 { if s.class == .Noble { 2 } else { 4 } }
+const FEED_COST: i64 = 3
+
+/// The blood it takes each night to hold a family this way.
+priv fn upkeep(s: State, r: Rule) -> i64 { match r { .Mind => mind_cost(s), .Blood => FEED_COST, _ => 0 } }
+
+/// The way most families are held, which sets how the town looks.
+pub fn dominant(s: State) -> Rule {
+    let best: Rule = .Free
+    let most: i64 = 0
+    for r in RULES {
+        let held = count_rule(s, r)
+        if held > most {
+            most = held
+            best = r
+        }
+    }
+    best
+}
+
+/// Whether nobody is left in the town who doesn't answer to you.
+pub fn conquered(s: State) -> bool {
+    for h in s.homes { if h.rule == .Free && !h.silent { return false } }
+    count_ruled(s) > 0
+}
+
+/// How old you must be to turn people. Shades learn it young.
+priv fn turn_level(s: State) -> i64 { if s.class == .Shade { 3 } else { 4 } }
+
+/// What taking a family this way needs, as text for the screen.
+pub fn terms(s: State, rule: Rule) -> str {
+    match rule {
+        .Free => "",
+        .Loyal => "Needs their trust, 50 humanity and 30 coins",
+        .Fear => "Needs true form, level 3. Costs 10 humanity",
+        .Mind => "Needs level 3 and 15 blood. You can hold ${mind_limit(s)}",
+        .Blood => "Needs level ${turn_level(s)} and 20 blood. Costs 8 humanity",
+    }
+}
+
+/// Why a family can't be taken this way now, or nothing if it can.
+pub fn claim_bar(s: State, home: u64, rule: Rule) -> str {
+    if home < 1 || home > s.homes.len() { return "They have no family here." }
+    let h = s.homes[home - 1]
+    if h.rule == rule { return "They're already yours this way." }
+    if h.rule == .Blood { return "There's no way back from being turned." }
+    match rule {
+        .Free => "",
+        .Loyal => if h.bond != .Trusted { "They don't trust you yet." } else if s.humanity < 50 { "You're too cruel to love." } else if s.coins < 30 { "You need 30 coins." } else { "" },
+        .Fear => if s.level < 3 { "You need level 3." } else if !s.fanged { "Show them your true form first (t)." } else { "" },
+        .Mind => if s.level < 3 { "You need level 3." } else if count_rule(s, .Mind) >= mind_limit(s) { "You can't hold any more minds." } else if s.blood < 15 { "You need 15 blood." } else { "" },
+        .Blood => if s.level < turn_level(s) { "You aren't old enough yet." } else if s.blood < 20 { "You need 20 blood." } else { "" },
+    }
+}
+
+/// Takes the family of the villager you're facing.
+priv fn claim(mut s: State, rule: Rule) {
+    let .Some(i) = faced(s) else { return }
+    let m = s.mobs[i]
+    if m.kind != .Villager || rule == .Free { return }
+    let bar = claim_bar(s, m.home, rule)
+    if !bar.is_empty() {
+        say(mut s, bar)
+        return
+    }
+    let at = m.home - 1
+    let family = FAMILIES[m.home]
+    let fresh = s.homes[at].rule == .Free
+    let unrest = s.homes[at].unrest
+    s.homes[at].rule = rule
+    s.homes[at].unrest = 0
+    s.homes[at].cross = false
+    if s.homes[at].job == .Idle { s.homes[at].job = .Tithe }
+    face_you(mut s, i)
+    for k in 0..s.mobs.len() { if s.mobs[k].home == m.home { hush(mut s.mobs[k]) } }
+    match rule {
+        .Loyal => {
+            s.coins -= 30
+            say(mut s, "The $family kneel, one by one. \"Our house is yours, my lord.\"")
+        },
+        .Fear => {
+            s.homes[at].unrest = std.num.max(unrest, if s.class == .Beast { 15 } else { 40 })
+            if fresh {
+                s.coins += 15
+                say(mut s, "The $family fall to their knees. \"Anything. Take anything!\" (+15 coins)")
+            } else {
+                say(mut s, "The $family fall to their knees. They have nothing left to give but fear.")
+            }
+            change_humanity(mut s, -10)
+            if s.class != .Beast { suspect(mut s, 15) }
+        },
+        .Mind => {
+            s.blood -= 15
+            say(mut s, "The $family' eyes turn violet. \"We serve,\" they say, all at once.")
+        },
+        _ => {
+            s.blood -= 20
+            say(mut s, "By midnight the $family are cold. By morning they are hungry, and yours.")
+            change_humanity(mut s, -8)
+            if s.class != .Shade { suspect(mut s, 8) }
+        },
+    }
+    if fresh { gain(mut s, 10) }
+    if count_ruled(s) == 1 && fresh { say(mut s, "Your first family. Press o to give them work.") }
+    last_stand(mut s)
+}
+
+/// Gives a family the next job, or the one before.
+priv fn assign(mut s: State, home: u64, by: i64) {
+    if !ruled(s, home) || rule_of(s, home) == .Blood { return }
+    let now: i64 = 0
+    for i in 0..JOBS.len() { if JOBS[i] == s.homes[home - 1].job { now = i.to_i64() } }
+    // The first is no job at all, which nobody would choose.
+    let next = (std.num.max(now, 1) - 1 + by + 5) % 5 + 1
+    s.homes[home - 1].job = JOBS[next.to_u64()]
+}
+
+/// Once every family is yours or gone, the priest makes his stand in the square.
+priv fn last_stand(mut s: State) {
+    if s.crown || !conquered(s) || living(s, .Priest) > 0 { return }
+    for y in 11i64..14 {
+        for x in 27i64..36 {
+            if free(s, x, y) && in_town(x, y) && dist(x, y, s.x, s.y) >= 3 {
+                spawn(mut s, .Priest, x, y)
+                say(mut s, "Bells! The priest strides into the square. \"This town belongs to God, monster!\"")
+                return
+            }
+        }
+    }
+}
+
+/// The priest is dead, and nobody is left to say no.
+priv fn take_town(mut s: State) {
+    if !conquered(s) { return }
+    s.crown = true
+    s.suspicion = 0
+    s.holy = false
+    s.alarm = 0
+    s.missing = 0
+    s.stolen = 0
+    for m in mut s.mobs { hush(mut m) }
+    say(mut s, "THE TOWN IS YOURS. Walk its streets in any form you like.")
+}
+
+/// What tonight will bring: coins, blood, and the blood it costs.
+pub fn forecast(s: State) -> (i64, i64, i64) {
+    let coins: i64 = 0
+    let blood: i64 = 0
+    let cost: i64 = 0
+    for h in s.homes {
+        if h.rule == .Free { continue }
+        cost += upkeep(s, h.rule)
+        if h.rule == .Blood { continue }
+        let share: i64 = if h.rule == .Loyal { 125 } else { 100 }
+        if h.job == .Tithe { blood += 8 * share / 100 }
+        if h.job == .Mine { coins += 12 * share / 100 }
+    }
+    (coins, blood, cost)
+}
+
+/// How much a family's unrest will change tonight.
+pub fn unrest_change(s: State, home: u64) -> i64 {
+    let by: i64 = match rule_of(s, home) {
+        .Fear => if s.class == .Beast { 10 } else { 18 },
+        .Loyal => if s.humanity < 40 { 25 } else { -10 },
+        _ => -10,
+    }
+    let watch = guards(s)
+    if rule_of(s, home) == .Blood || s.homes[home - 1].job == .Guard { watch -= 1 }
+    by - watch * 8
+}
+
+/// Nightfall: the town pays, and holding it has its price.
+priv fn collect(mut s: State) {
+    for i in 0..s.homes.len() { s.homes[i].awed = false }
+    if count_ruled(s) == 0 { return }
+    let (coins, blood, _) = forecast(s)
+    s.coins += coins
+    s.blood = std.num.min(s.blood + blood, s.max_blood)
+    let paid: i64 = 0
+    for home in 1u64..5 {
+        let r = rule_of(s, home)
+        if r == .Free { continue }
+        let more = unrest_change(s, home)
+        let cost = upkeep(s, r)
+        if cost > 0 {
+            if s.blood >= cost {
+                s.blood -= cost
+                paid += cost
+            } else if r == .Mind {
+                free_family(mut s, home)
+                say(mut s, "You're too thirsty to hold the ${FAMILIES[home]}. They wake up, and remember.")
+                suspect(mut s, 15)
+                continue
+            } else {
+                more = 35
+                say(mut s, "The ${FAMILIES[home]} went hungry tonight, and they blame you.")
+            }
+        }
+        s.homes[home - 1].unrest = std.num.clamp(s.homes[home - 1].unrest + more, 0, 100)
+        if s.homes[home - 1].unrest >= 100 { revolt(mut s, home) }
+    }
+    if coins > 0 || blood > 0 || paid > 0 {
+        let cost = if paid > 0 { ", -$paid blood to hold them" } else { "" }
+        say(mut s, "Your families pay their dues. (+$coins coins, +$blood blood$cost)")
+    }
+    for home in 1u64..5 {
+        if !ruled(s, home) || s.homes[home - 1].unrest < 70 { continue }
+        let cure = match rule_of(s, home) {
+            .Fear => "Show them your true form, or post guards.",
+            .Loyal => "Be kinder, or post guards.",
+            _ => "Keep enough blood to feed them, or post guards.",
+        }
+        say(mut s, "The ${FAMILIES[home]} are close to revolt. $cure")
+    }
+    if !s.crown && count_job(s, .Spy) > 0 { calm(mut s, 12 * count_job(s, .Spy)) }
+}
+
+/// Ends your hold on a family, and whatever they did for you.
+priv fn release(mut s: State, home: u64) {
+    s.homes[home - 1].rule = .Free
+    s.homes[home - 1].unrest = 0
+    s.homes[home - 1].job = .Idle
+}
+
+priv fn free_family(mut s: State, home: u64) {
+    release(mut s, home)
+    s.homes[home - 1].bond = .Enemy
+    if s.crown {
+        s.crown = false
+        say(mut s, "The town is no longer yours.")
+    }
+}
+
+priv fn revolt(mut s: State, home: u64) {
+    say(mut s, "REVOLT! The ${FAMILIES[home]} throw off your rule.")
+    free_family(mut s, home)
+    if s.grade == .Nightmare {
+        // They won't be back. The rules clear away anyone at no health on their next turn.
+        for m in mut s.mobs { if m.home == home { m.hp = 0 } }
+        s.homes[home - 1].silent = true
+        say(mut s, "They flee into the night, and they will never return.")
+    }
+    suspect(mut s, 25)
+}
+
+/// Hunters come for a town that belongs to a vampire.
+priv fn raid(mut s: State) {
+    if living(s, .Hunter) > 0 {
+        for i in 0..s.homes.len() { if s.homes[i].rule != .Free { s.homes[i].unrest = std.num.min(s.homes[i].unrest + 15, 99) } }
+        say(mut s, "Hunters still walk your streets, and your people lose faith.")
+        return
+    }
+    let odds: u64 = match s.grade { .Easy => 35, .Hard => 45, .Nightmare => 55 }
+    if count_job(s, .Spy) > 0 { odds /= 2 }
+    if roll(mut s, 100) >= odds { return }
+    let come: i64 = if s.grade == .Nightmare { 3 } else { 2 }
+    let stopped = std.num.min(guards(s), come)
+    if stopped > 0 { say(mut s, "Hunters raid the town! Your guards stop $stopped of $come.") } else { say(mut s, "$come hunters raid your town, and nobody stands guard!") }
+    call_hunters(mut s, come - stopped)
+}
+
+/// Newcomers fill an empty house in a town that has a master.
+priv fn settlers(mut s: State) {
+    if !s.crown || s.grade == .Nightmare { return }
+    for home in 1u64..5 {
+        if !s.homes[home - 1].silent || roll(mut s, 3) != 0 { continue }
+        let h = HOUSES[home]
+        let came: i64 = 0
+        for y in h.y0 + 1..h.y1 {
+            for x in h.x0 + 1..h.x1 {
+                if came >= 2 || !free(s, x, y) || (x + y) % 2 == 0 { continue }
+                let m = new_mob(.Villager, x, y)
+                m.home = home
+                m.look = roll(mut s, 4)
+                s.mobs.push(m)
+                came += 1
+            }
+        }
+        if came == 0 { continue }
+        s.homes[home - 1] = Home { bond: .Stranger, rule: if dominant(s) == .Loyal { .Loyal } else { .Fear }, job: .Tithe }
+        say(mut s, "Settlers take the empty house. They know whose town this is.")
+        return
+    }
+}

@@ -2,7 +2,9 @@
 /// you reached shelter, which is where you wake up if you die.
 namespace thirst
 
-const SAVE_VERSION: u64 = 3
+const SAVE_VERSION: u64 = 4
+/// The first version in which the town had households.
+const SETTLED: u64 = 3
 
 @derive(std.Json)
 pub struct SaveFile {
@@ -29,6 +31,7 @@ pub fn sound(s: State) -> bool {
     if s.level < 1 || s.vitae < 0 || s.humanity < 0 || s.humanity > 100 { return false }
     if s.max_hp > 1_000_000 || s.max_blood > 1_000_000 || s.level > 10_000 { return false }
     if dist(0, 0, s.dx, s.dy) != 1 { return false }
+    for h in s.homes { if h.unrest < 0 || h.unrest > 100 { return false } }
     for m in s.mobs {
         if !walkable(m.x, m.y) || m.max_hp < 1 || m.max_hp > 1_000_000 || m.hp > m.max_hp { return false }
     }
@@ -57,9 +60,9 @@ pub fn decode_save(text: str) -> Loaded {
     if save.safe is .Some(s) && !sound(s) { return .Broken }
     if save.now is .None && save.safe is .None { return .Nothing }
     for h in [save.now.clone(), save.safe.clone()] {
-        if h is .Some(s) && s.homes.len() != (if save.version < SAVE_VERSION { 0 } else { 4 }) { return .Broken }
+        if h is .Some(s) && s.homes.len() != (if save.version < SETTLED { 0 } else { 4 }) { return .Broken }
     }
-    if save.version < SAVE_VERSION {
+    if save.version < SETTLED {
         if save.now is .Some(s) {
             let t = s.clone()
             if save.version == 1 { modernize(mut t) }
@@ -72,8 +75,8 @@ pub fn decode_save(text: str) -> Loaded {
             settle(mut t)
             save.safe = .Some(move t)
         }
-        save.version = SAVE_VERSION
     }
+    save.version = SAVE_VERSION
     .Found(move save)
 }
 

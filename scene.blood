@@ -7,92 +7,6 @@ pub const CELL: i64 = 12
 /// one pixel each, and drawing faster than 60 frames a second can't make walking any smoother.
 pub const WALK: i64 = 12
 
-/// Your colours, which change with your bloodline and rank.
-pub fn class_look(c: Class, rank: u64) -> Look {
-    match c {
-        .Unsworn => Look { hair: 0x241C34, skin: 0xE6DCE4, cloth: 0x3A2C54, trim: 0xC01C38, eye: 0x5A2038 },
-        .Shade => match rank {
-            1 => Look { hair: 0x2A2A48, skin: 0xD8D4E4, cloth: 0x44446C, trim: 0x7A6AB0, eye: 0x5A2038 },
-            2 => Look { hair: 0x201C38, skin: 0xC0BCDC, cloth: 0x3A3070, trim: 0x8A6AD0, eye: 0x7040E0 },
-            _ => Look { hair: 0x100C24, skin: 0x5A5890, cloth: 0x201A48, trim: 0xB090FF, eye: 0x80F0FF },
-        },
-        .Beast => match rank {
-            1 => Look { hair: 0x6A4428, skin: 0xE0C8B8, cloth: 0x5A4030, trim: 0xA05030, eye: 0xB06010 },
-            2 => Look { hair: 0x9A6438, skin: 0xC8A890, cloth: 0x6A4A34, trim: 0xC0A080, eye: 0xD07010 },
-            _ => Look { hair: 0xC8C4C0, skin: 0xA89C98, cloth: 0x4A4448, trim: 0xE0DCD8, eye: 0xFF2020 },
-        },
-        .Noble => match rank {
-            1 => Look { hair: 0x1A1420, skin: 0xF0E4E8, cloth: 0x7A1838, trim: 0xE0C070, eye: 0x902040 },
-            2 => Look { hair: 0x1A1420, skin: 0xF0E4E8, cloth: 0x3A2440, trim: 0xE0C070, eye: 0xB02040 },
-            _ => Look { hair: 0xF0E8F4, skin: 0xE0D4E0, cloth: 0x5A0C28, trim: 0xF8D860, eye: 0xFF3050 },
-        },
-    }
-}
-
-pub fn you_look(s: State) -> Look {
-    let k = class_look(s.class, rank(s))
-    if s.humanity <= DREADED && rank(s) < 3 { k.eye = 0xF02030 }
-    k
-}
-
-/// Draws you, or any stage of any bloodline, at any size, with the head's top left at `x`, `top`.
-pub fn draw_you(mut c: Canvas, x: i64, top: i64, dx: i64, dy: i64, stride: i64, class: Class, rank: u64, k: Look, d: Draw, tick: i64) {
-    let z = d.scale
-    let side = dx != 0
-    let f = Draw { flip: dx < 0, ..d }
-    let up = !side && dy < 0
-    if class == .Shade && rank == 3 {
-        // Shadow boils off the last form.
-        for i in 0i64..9 {
-            let g = grain(i, tick / 6)
-            c.disc(x + (g % (14 * z).to_u64()).to_i64() - z, top + 10 * z + ((g >> 5) % (7 * z).to_u64()).to_i64(), z, 0x2A2060)
-        }
-    }
-    if side {
-        c.sprite(SIDE, x, top, k, f)
-        if stride % 2 == 0 { c.sprite(LEGS_SIDE, x, top + 14 * z, k, f) } else { c.sprite(LEGS_STRIDE, x, top + 14 * z, k, f) }
-    } else {
-        if up { c.sprite(UP, x, top, k, f) } else { c.sprite(DOWN, x, top, k, f) }
-        if stride == 1 {
-            c.sprite(LEGS_LEFT, x, top + 14 * z, k, f)
-        } else if stride == 3 {
-            c.sprite(LEGS_RIGHT, x, top + 14 * z, k, f)
-        } else {
-            c.sprite(LEGS_STAND, x, top + 14 * z, k, f)
-        }
-    }
-    if rank < 2 { return }
-    match class {
-        .Unsworn => (),
-        .Shade => if side { c.sprite(COWL_SIDE, x, top - z, k, f) } else if up { c.sprite(COWL_BACK, x, top - z, k, f) } else { c.sprite(COWL, x, top - z, k, f) },
-        .Beast => {
-            c.sprite(EARS, x, top - z, k, f)
-            if !up { c.sprite(MANE, x, top + 7 * z, k, f) }
-            if rank == 3 { c.sprite(HORNS, x, top - 4 * z, k, f) }
-        },
-        .Noble => {
-            if side { c.sprite(CAPE_SIDE, x, top + 7 * z, k, f) } else if up { c.sprite(CAPE_BACK, x, top + 7 * z, k, f) } else { c.sprite(CAPE, x, top + 7 * z, k, f) }
-            if rank == 3 { c.sprite(CROWN, x, top - 2 * z, k, f) }
-        },
-    }
-}
-
-priv fn mob_look(m: Mob) -> Look {
-    match m.kind {
-        .Vampire => Look { hair: 0xB8B0C8, skin: 0xB8C4B8, cloth: 0x5A1A50, trim: 0x8A3AA0, eye: 0xF02030 },
-        .Hunter => Look { hair: 0x8A5030, skin: 0xD8A880, cloth: 0x7A5A38, trim: 0xD8D0C0, eye: 0x201828 },
-        .Sire => Look { hair: 0xE8E4F0, skin: 0x9AA898, cloth: 0x400C1C, trim: 0xD02030, eye: 0xFF3020 },
-        .Ghoul => Look { hair: 0x6E7C64, skin: 0x8FA07E, cloth: 0x5A5048, trim: 0x7A7060, eye: 0xF0D040 },
-        .Peddler => Look { hair: 0x201828, skin: 0x201828, cloth: 0x2F6A6A, trim: 0xD8A840, eye: 0xF0C040 },
-        _ => match m.look % 4 {
-            0 => Look { hair: 0x8A4A24, cloth: 0x4A7AB0, trim: 0xE8E0D0 },
-            1 => Look { hair: 0xD8A840, cloth: 0xB05060, trim: 0xF0E0C0 },
-            2 => Look { hair: 0x3A2A20, skin: 0xB07850, cloth: 0x4A8A5A, trim: 0xE0D8A0 },
-            _ => Look { hair: 0xA0A0A8, skin: 0xD8A080, cloth: 0x8A6AA0, trim: 0xE8E0D0 },
-        },
-    }
-}
-
 /// A steady pseudo-random number for a map cell, for scattering detail.
 priv fn grain(x: i64, y: i64) -> u64 {
     let a = (x * 73 + y * 179 + x * y * 31 + 4001).to_u64()
@@ -161,7 +75,7 @@ priv fn draw_water(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, tick: i64) {
 // ---- Buildings ----
 
 /// The front of a building: a door, or a wall with a window.
-priv fn draw_front(mut c: Canvas, x: i64, y: i64, mx: i64, h: House, crypt: bool, door: bool, sign: u64) {
+priv fn draw_front(mut c: Canvas, x: i64, y: i64, mx: i64, h: House, crypt: bool, door: bool, sign: u64, rule: Rule) {
     let wall: u32 = if crypt { 0x6A6880 } else { 0xE0D0B0 }
     let beam: u32 = if crypt { 0x4A4860 } else { 0x7A4E30 }
     c.rect(x, y, CELL, CELL, wall)
@@ -179,7 +93,11 @@ priv fn draw_front(mut c: Canvas, x: i64, y: i64, mx: i64, h: House, crypt: bool
         c.rect(x + 2, y + 2, 8, 10, if crypt { 0x2A2438 } else { 0x9A6038 })
         c.rect(x + 6, y + 2, 1, 10, shade(beam, 140))
         c.put(x + 8, y + 7, 0xF0C040)
-        if sign == 1 {
+        if rule != .Free {
+            c.rect(x + 2, y + 1, 8, 8, 0x181020)
+            c.rect(x + 3, y + 1, 6, 6, rule_color(rule))
+            c.rect(x + 5, y + 3, 2, 2, 0xFFF0D0)
+        } else if sign == 1 {
             // A ribbon: you're welcome here.
             c.rect(x + 3, y + 3, 2, 5, 0x60D070)
         } else if sign == 2 {
@@ -281,30 +199,6 @@ priv fn draw_cave(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64) {
 
 // ---- Figures ----
 
-/// Draws a person with their feet on the cell whose top left is at `x`, `y`.
-priv fn draw_person(mut c: Canvas, x: i64, y: i64, dx: i64, dy: i64, stride: i64, k: Look, kind: Option<Kind>, hair: bool) {
-    let top = y - 4
-    let side = dx != 0
-    let flip = Draw { flip: dx < 0 }
-    if side {
-        c.sprite(SIDE, x, top, k, flip)
-        if stride % 2 == 0 { c.sprite(LEGS_SIDE, x, top + 14, k, flip) } else { c.sprite(LEGS_STRIDE, x, top + 14, k, flip) }
-    } else {
-        if dy < 0 { c.sprite(UP, x, top, k) } else { c.sprite(DOWN, x, top, k) }
-        if stride == 1 {
-            c.sprite(LEGS_LEFT, x, top + 14, k)
-        } else if stride == 3 {
-            c.sprite(LEGS_RIGHT, x, top + 14, k)
-        } else {
-            c.sprite(LEGS_STAND, x, top + 14, k)
-        }
-        if hair { c.sprite(LONG_HAIR, x, top + 5, k) }
-    }
-    if kind is .Some(.Hunter) { c.sprite(HAT, x, top - 1, k) }
-    if kind is .Some(.Peddler) { c.sprite(HOOD, x, top - 1, k) }
-    if kind is .Some(.Sire) { c.sprite(CROWN, x, top - 2, k) }
-}
-
 priv fn draw_shadow(mut c: Canvas, x: i64, y: i64) {
     for (dx, dy, w) in [(2i64, 10i64, 8i64), (1, 11, 10), (2, 12, 8)] {
         for i in 0..w { c.put(x + dx + i, y + dy, shade(c.at(x + dx + i, y + dy), 170)) }
@@ -316,26 +210,61 @@ priv fn slide(from: i64, to: i64, left: i64) -> i64 {
     (from - to) * CELL * left / WALK
 }
 
-priv fn draw_mob(mut c: Canvas, m: Mob, x: i64, y: i64, moving: bool, left: i64, tick: i64) {
-    draw_shadow(mut c, x, y)
-    let k = mob_look(m)
+priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, left: i64, tick: i64, shine: bool) {
+    if !shine { draw_shadow(mut c, x, y) }
     match m.kind {
-        .Rat => c.sprite(RAT, x, y + 4, k, Draw { flip: m.dx < 0, outline: true }),
-        .Deer => {
+        .Rat => if !shine { c.sprite(RAT, x, y + 4, Draw { flip: m.dx < 0, outline: true }) },
+        .Deer => if !shine {
             let bob: i64 = if moving && left % 8 >= 4 { 1 } else { 0 }
-            c.sprite(DEER, x, y - 3 - bob, k, Draw { flip: m.dx < 0, outline: true })
+            c.sprite(DEER, x, y - 3 - bob, Draw { flip: m.dx < 0, outline: true })
+        },
+        .Villager | .Peddler => {
+            let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
+            let rule = rule_of(s, m.home)
+            let d = Show {
+                flip: m.dx < 0, shine,
+                eye: if m.kind == .Peddler { 0xF0C040 } else if rule == .Mind { 0xE060FF } else if rule == .Blood { 0xFF2030 } else { 0x201828 },
+                tint: 0xC8C8E8, tint_by: if rule == .Blood { 90 } else { 0 },
+            }
+            // Only eyes that aren't human any more shine.
+            if shine && rule != .Mind && rule != .Blood { return }
+            c.form(person(if m.kind == .Peddler { PEDDLER_AT } else { villager_at(m.look) }, m.dx, m.dy, stride), x + 6, y + 11, d)
+        },
+        .Sire => {
+            let bob: i64 = if moving && left % 8 >= 4 { 1 } else { 0 }
+            c.form(SIRE_WORLD_AT, x + 6, y + 11 - bob, Show { flip: m.dx > 0, shine })
         },
         _ => {
             let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
-            draw_person(mut c, x, y, m.dx, m.dy, stride, k, .Some(m.kind), m.kind == .Villager && m.look % 2 == 1)
+            c.form(person(foe_walk(m.kind), m.dx, m.dy, stride), x + 6, y + 11, Show { flip: m.dx < 0, shine })
         },
     }
-    if m.dazed > 0 {
+    if m.dazed > 0 && !shine {
         let a: i64 = if tick / 6 % 2 == 0 { 0 } else { 3 }
         c.put(x + 2 + a, y - 7, 0xF8E060)
         c.put(x + 7 - a, y - 8, 0xF8E060)
         c.put(x + 9 - a, y - 7, 0xF8E060)
     }
+}
+
+/// You, in whichever form you're in, with your cell's top left at `x`, `y`.
+priv fn draw_you(mut c: Canvas, s: State, x: i64, y: i64, stride: i64, tick: i64, burst: i64, shine: bool) {
+    let d = Show { flip: s.dx < 0, eye: human_eye(s), tint_by: if burst > 4 { ((burst - 4) * 28).to_u32() } else { 0 }, shine }
+    if !s.fanged {
+        if !shine || starving(s) { c.form(person(human_at(s.class), s.dx, s.dy, stride), x + 6, y + 11, d) }
+        return
+    }
+    if !shine {
+        for (dy, half) in [(8i64, 10i64), (9, 14), (10, 16), (11, 16), (12, 14), (13, 10)] {
+            for i in 0 - half..half { c.put(x + 6 + i, y + dy, shade(c.at(x + 6 + i, y + dy), 150)) }
+        }
+    }
+    c.form(world_form(s.class, rank(s), s.dy < 0, tick), x + 6, y + 11 - (if stride > 0 { 1 } else { 0 }), d)
+}
+
+/// The colour a way of ruling flies on its banners.
+pub fn rule_color(r: Rule) -> u32 {
+    match r { .Loyal => 0x60D070, .Fear => 0xF04028, .Mind => 0xB060FF, .Blood => 0xF070A0, .Free => 0x8890A0 }
 }
 
 const BANG: [str; 5] = [".##.", ".##.", ".##.", "....", ".##."]
@@ -354,6 +283,8 @@ priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, tick: i64) {
         mark(mut c, BANG, x + 2, top, if on { 0xFFFFFF } else { 0xE01030 })
     } else if asleep(s, m) {
         mark(mut c, DOZE, x + 8, top + 4 - tick / 16 % 3 * 2, 0xD8D8FF)
+    } else if ruled(s, m.home) {
+        return
     } else if bond == .Done || (bond == .Stranger && s.humanity > DREADED && alert(s) < 3) {
         c.rect(x, top - 2, 12, 14, 0x181020)
         if bond == .Done { mark(mut c, BANG, x + 2, top, 0xFFD840) } else { mark(mut c, QUERY, x + 2, top, 0xFFD840) }
@@ -395,8 +326,10 @@ priv fn camera(want: i64, from: i64, to: i64, size: i64) -> i64 {
 }
 
 /// `left` and `mobs_left` are how far you and everyone else still have to slide, in half ticks.
+/// `burst` is what's left of a flash around you, and `shift` of changing form.
 /// With `even`, everything moves up and down two pixels at a time, for a picture shown at half size.
-pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64, even: bool = false) {
+pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64, even: bool = false, burst: i64 = 0, shift: i64 = 0) {
+    let flag: Rule = if s.crown { dominant(s) } else { .Free }
     let snap: i64 = if even { 2 } else { 1 }
     let you_x = s.x * CELL + slide(s.px, s.x, left)
     let you_y = (s.y * CELL + slide(s.py, s.y, left)) / snap * snap
@@ -405,7 +338,9 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
     let last: i64 = if s.y >= BELOW { MAP_H } else { BELOW }
     // The camera follows you and stops at the edges of the map. A map smaller than the screen is centred.
     let cam_x = camera(you_x + CELL / 2 - c.w / 2, 0, MAP_W * CELL, c.w)
-    let cam_y = camera(you_y + CELL / 2 - c.h / 2, first * CELL, last * CELL, c.h) / snap * snap
+    // Your true form is tall, so the view rises with it as you change.
+    let tall = (4 + rank(s).to_i64() * 6) * (if s.fanged { 12 - shift } else { shift }) / 12
+    let cam_y = camera(you_y + CELL / 2 - tall - c.h / 2, first * CELL, last * CELL, c.h) / snap * snap
     let x0 = std.num.max(cam_x, 0) / CELL
     let y0 = std.num.max(std.num.max(cam_y, 0) / CELL, first)
     let x1 = std.num.min((cam_x + c.w) / CELL, MAP_W - 1)
@@ -428,7 +363,7 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
                     if t == '+' { c.rect(x + 1, y + 7, 10, 5, 0x8A3040) }
                     if t == 'i' { lamps.push(Lamp { x: x + 6, y: y + 4, r: 44 }) }
                 } else if my == h.y1 {
-                    draw_front(mut c, x, y, mx, h, crypt, t == '+', if trusts(s, n) { 1 } else if warded(s, mx, my) { 2 } else { 0 })
+                    draw_front(mut c, x, y, mx, h, crypt, t == '+', if trusts(s, n) { 1 } else if warded(s, mx, my) { 2 } else { 0 }, rule_of(s, n))
                     if !crypt && t == '#' && (mx - h.x0) % 2 == 1 && mx != h.x1 { lamps.push(Lamp { x: x + 6, y: y + 6, r: 15 }) }
                 } else {
                     draw_roof(mut c, x, y, mx, my, h, n)
@@ -453,7 +388,6 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
     }
 
     // Tall things and figures, back to front. Two extra rows below catch treetops.
-    let plain = Look {}
     for my in y0..std.num.min(y1 + 3, last) {
         for mx in std.num.max(x0 - 1, 0)..x1 + 1 {
             let x = mx * CELL - cam_x
@@ -462,24 +396,29 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
             match tile(mx, my) {
                 'T' => {
                     draw_shadow(mut c, x, y)
-                    c.sprite(TREE, x, y - 8, plain, Draw { outline: true })
+                    c.sprite(TREE, x, y - 8, Draw { outline: true })
                 },
-                'n' => c.sprite(GRAVE, x, y, plain),
+                'n' => c.sprite(GRAVE, x, y),
                 'l' => {
-                    c.sprite(LAMP, x, y - 7, plain)
+                    c.sprite(LAMP, x, y - 7)
+                    if flag != .Free {
+                        c.rect(x + 8, y - 5, 6, 10, 0x181020)
+                        c.rect(x + 8, y - 5, 5, 9, rule_color(flag))
+                        c.rect(x + 9, y - 3, 2, 3, 0xFFF0D0)
+                    }
                     lamps.push(Lamp { x: x + 6, y: y - 2, r: 34 })
                 },
                 'i' => {
                     if my >= BELOW { lamps.push(Lamp { x: x + 6, y: y + 4, r: 46 }) }
-                    if tick / 5 % 2 == 0 { c.sprite(TORCH_A, x, y, plain) } else { c.sprite(TORCH_B, x, y, plain) }
+                    if tick / 5 % 2 == 0 { c.sprite(TORCH_A, x, y) } else { c.sprite(TORCH_B, x, y) }
                 },
-                'b' => c.sprite(BED, x, y, plain),
-                'P' => c.sprite(PILLAR, x, y - 6, plain),
-                'C' | 'c' => c.sprite(COFFIN, x, y, plain),
-                '*' => if is_open(s, mx, my) { c.sprite(CHEST_OPEN, x, y, plain) } else { c.sprite(CHEST, x, y, plain) },
-                '>' => c.sprite(HATCH, x, y, plain),
+                'b' => c.sprite(BED, x, y),
+                'P' => c.sprite(PILLAR, x, y - 6),
+                'C' | 'c' => c.sprite(COFFIN, x, y),
+                '*' => if is_open(s, mx, my) { c.sprite(CHEST_OPEN, x, y) } else { c.sprite(CHEST, x, y) },
+                '>' => c.sprite(HATCH, x, y),
                 '<' => {
-                    c.sprite(LADDER, x, y - 6, plain)
+                    c.sprite(LADDER, x, y - 6)
                     lamps.push(Lamp { x: x + 6, y: y + 2, r: 26 })
                 },
                 _ => (),
@@ -490,13 +429,13 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
             if house_at(m.x, m.y) is .Some(n) && !(inside is .Some(i) && i == n) && tile(m.x, m.y) != '+' { continue }
             let x = m.x * CELL + slide(m.px, m.x, mobs_left) - cam_x
             let y = (m.y * CELL + slide(m.py, m.y, mobs_left)) / snap * snap - cam_y
-            draw_mob(mut c, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick)
+            draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, false)
             marks.push((m, x, y))
         }
         if std.num.max(s.y, s.py) == my {
             let x = you_x - cam_x
             let y = you_y - cam_y
-            draw_shadow(mut c, x, y)
+            if !s.fanged { draw_shadow(mut c, x, y) }
             let far = dist(s.x, s.y, s.px, s.py) > 1
             if far && left > 0 {
                 // Drifting as mist.
@@ -506,7 +445,7 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
                 }
             } else {
                 let stride = if left > 0 && dist(s.x, s.y, s.px, s.py) == 1 { stride_of(s.x + s.y, left) } else { 0 }
-                draw_you(mut c, x, y - 4, s.dx, s.dy, stride, s.class, rank(s), you_look(s), Draw {}, tick)
+                draw_you(mut c, s, x, y, stride, tick, burst, false)
             }
         }
     }
@@ -516,6 +455,7 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
     let indoors: u32 = if inside is .Some(n) && n == CRYPT { 0x5A4C88 } else { 0xD8C0A0 }
     if outdoors == 0xFFFFFF && inside is .None {
         for (m, x, y) in marks { draw_mark(mut c, s, m, x, y, tick) }
+        draw_burst(mut c, s, you_x - cam_x + 6, you_y - cam_y - 8, burst)
         return
     }
     // The open building's edges in the picture, or an empty box when you're outside.
@@ -529,7 +469,7 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
     // How brightly each pixel is lit, in rings, so the light looks drawn and frames stay small.
     let glow: Vec<u8> = Vec.with_capacity(c.px.len())
     for _ in 0..c.px.len() { glow.push(0) }
-    lamps.push(Lamp { x: you_x - cam_x + 6, y: you_y - cam_y + 4, r: 26 })
+    lamps.push(Lamp { x: you_x - cam_x + 6, y: you_y - cam_y + (if s.fanged { -10 } else { 4 }), r: if s.fanged { 34 + rank(s).to_i64() * 10 } else { 26 } })
     let you = lamps.len() - 1
     for i in 0..lamps.len() {
         let l = lamps[i]
@@ -562,168 +502,32 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
             c.px[at] = light(c.px[at], if room { tone_in } else { tone_out })
         }
     }
+    // What shines in the dark goes on top of it.
+    for (m, x, y) in marks { if m.kind != .Rat && m.kind != .Deer { draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, true) } }
+    if left == 0 || dist(s.x, s.y, s.px, s.py) <= 1 {
+        draw_you(mut c, s, you_x - cam_x, you_y - cam_y, if left > 0 { stride_of(s.x + s.y, left) } else { 0 }, tick, burst, true)
+    }
     for (m, x, y) in marks { draw_mark(mut c, s, m, x, y, tick) }
+    draw_burst(mut c, s, you_x - cam_x + 6, you_y - cam_y - 8, burst)
 }
 
-// ---- Fights ----
-
-@derive(Copy)
-pub struct Blow {
-    /// Frames left of the foe flinching, and of you flinching.
-    pub foe: i64 = 0
-    pub you: i64 = 0
-    /// Frames since the foe fell, or 0 while it stands.
-    pub fall: i64 = 0
-}
-
-/// Portraits double in size when there is room.
-priv fn fight_scale(c: Canvas) -> i64 { if c.h >= 76 && c.w >= 110 { 2 } else { 1 } }
-
-pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64) {
-    let crypt = s.y >= BELOW || (house_at(s.x, s.y) is .Some(n) && n == CRYPT)
-    let day = is_day(s)
-    let top: u32 = if crypt { 0x1C1428 } else if day { 0x78B0E0 } else { 0x141838 }
-    let low: u32 = if crypt { 0x3A2848 } else if day { 0xD8E8F0 } else { 0x3A3868 }
-    let ground: u32 = if crypt { 0x4A4460 } else if day { 0x78B058 } else { 0x2E4A48 }
-    let horizon = c.h * 45 / 100
-    for band in 0i64..8 {
-        c.rect(0, horizon * band / 8, c.w, horizon / 8 + 1, mix(top, low, (band * 32).to_u32()))
-    }
-    if crypt {
-        for i in 0..c.w / 28 + 1 {
-            c.rect(i * 28 + 4, 0, 8, horizon, 0x2C2240)
-            c.rect(i * 28 + 4, 0, 2, horizon, 0x3E3258)
-        }
-    } else if !day {
-        for i in 0..c.w / 4 { c.put((grain(i, 3) % c.w.to_u64()).to_i64(), (grain(i, 9) % horizon.to_u64()).to_i64(), 0xC8C8E8) }
-        c.disc(c.w / 5, 12, 6, 0xF0E8D0)
-        c.disc(c.w / 5 + 3, 10, 5, mix(top, low, 64))
-    }
-    c.rect(0, horizon, c.w, c.h - horizon, ground)
-    for i in 0i64..5 { c.rect(0, horizon + i * i * 2 + 1, c.w, 1, shade(ground, 225)) }
-
-    let z = fight_scale(c)
-    let foe_x = c.w * 70 / 100 - 12 * z
-    let foe_y = std.num.max(horizon + 9 * z - 28 * z + 5, 2)
-    for dy in -3i64..4 {
-        let half = (16 - dy * dy) * z
-        c.rect(foe_x + 12 * z - half, foe_y + 27 * z + dy, half * 2, 1, shade(ground, 170))
-    }
-    let sway: i64 = if tick / 16 % 2 == 0 { 0 } else { 1 }
-    let shake: i64 = if b.foe > 0 { if b.foe / 2 % 2 == 0 { 2 } else { -2 } } else { 0 }
-    let look = mob_look(m)
-    let rows = 28 - b.fall * 2
-    if rows > 0 {
-        let d = Draw {
-            mirror: true, outline: true, scale: z, rows,
-            tint: if b.fall > 0 { 0xC01030 } else { 0xFFFFFF },
-            tint_by: if b.fall > 0 { std.num.min(b.fall * 20, 256).to_u32() } else if b.foe > 6 { 190 } else { 0 },
-        }
-        let y = foe_y + (sway + b.fall * 2) * z
-        match m.kind {
-            .Hunter => c.sprite(FACE_HUNTER, foe_x + shake * z, y, look, d),
-            .Sire => c.sprite(FACE_SIRE, foe_x + shake * z, y, look, d),
-            _ => c.sprite(FACE_VAMPIRE, foe_x + shake * z, y, look, d),
-        }
-    }
-    // Claw marks.
-    if b.foe > 5 {
-        for i in 0i64..3 {
-            for t in 0..14 * z { c.rect(foe_x + (4 + i * 6) * z + t / 2, foe_y + 6 * z + t, 2, 1, 0xFFF0F0) }
-        }
-    }
-    // You, from behind.
-    let yz = z + 1
-    let you_x = c.w * 24 / 100 - 6 * yz + (if b.you > 0 { if b.you / 2 % 2 == 0 { 2 } else { -2 } } else { 0 })
-    let you_y = c.h - 10 - 13 * yz
-    let tint = Draw { scale: yz, tint: if s.veiled { 0xB8A8E8 } else { 0xE02040 }, tint_by: if s.veiled { 150 } else if b.you > 6 { 150 } else { 0 } }
-    draw_you(mut c, you_x, you_y, 0, -1, 0, s.class, rank(s), you_look(s), tint, tick)
-    if s.veiled {
-        for i in 0i64..18 {
-            let g = grain(i, tick / 5)
-            c.disc(you_x + (g % (12 * yz).to_u64()).to_i64(), you_y + ((g >> 5) % (13 * yz).to_u64()).to_i64(), 1, 0xC8B8E8)
-        }
-    }
-    if b.you > 7 { c.rect(0, 0, c.w, 2, 0xE02040) }
-}
-
-// ---- The sheet, the choice of bloodline and the pyre ----
-
-priv fn draw_backdrop(mut c: Canvas) {
-    for band in 0i64..12 { c.rect(0, c.h * band / 12, c.w, c.h / 12 + 1, mix(0x181228, 0x3A1430, (band * 18).to_u32())) }
-}
-
-/// You, large, in the middle of the strip `from`..`from + w`.
-pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64) {
-    draw_backdrop(mut c)
-    let z = std.num.clamp(std.num.min(w / 15, (c.h - 16) / 22), 1, 4)
-    let x = from + (w - 12 * z) / 2
-    let y = (c.h - 16 * z) / 2
-    c.rect(x - z, y + 15 * z, 14 * z, 2 * z, 0x100C1C)
-    draw_you(mut c, x, y, 0, 1, 0, s.class, rank(s), you_look(s), Draw { scale: z }, tick)
-}
-
-/// The three forms of a bloodline, side by side.
-pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64) {
-    draw_backdrop(mut c)
-    let z = std.num.clamp(std.num.min(c.w / 60, room / 22), 1, 4)
-    for i in 0i64..3 {
-        let x = c.w / 2 + (i - 1) * 20 * z - 6 * z
-        let y = top + (room - 16 * z) / 2 + z
-        c.rect(x - z, y + 15 * z, 14 * z, 2 * z, 0x100C1C)
-        draw_you(mut c, x, y, 0, 1, 0, class, (i + 1).to_u64(), class_look(class, (i + 1).to_u64()), Draw { scale: z }, tick)
-        if i < 2 {
-            for k in 0i64..3 { c.rect(x + 15 * z + k * z, y + (6 + k) * z, z, (5 - k * 2) * z, 0xF0C050) }
-        }
-    }
-}
-
-pub fn draw_pyre(mut c: Canvas, s: State, tick: i64) {
-    let horizon = c.h * 50 / 100
-    for band in 0i64..8 { c.rect(0, horizon * band / 8, c.w, horizon / 8 + 1, mix(0xE09050, 0xF8D8A0, (band * 32).to_u32())) }
-    // Rooftops.
-    for i in 0..c.w / 26 + 1 {
-        let h = 8 + (grain(i, 2) % 8).to_i64()
-        c.rect(i * 26 + 2, horizon - h, 20, h, 0x6A4038)
-        c.rect(i * 26 + 4, horizon - h - 3, 16, 3, 0x542E2C)
-    }
-    c.rect(0, horizon, c.w, c.h - horizon, 0xA08858)
-    let z: i64 = if c.h >= 76 { 2 } else { 1 }
-    let x = c.w / 2 - 6 * z
-    let y = std.num.max(c.h * 56 / 100 - 16 * z, 14)
-    c.rect(x + 5 * z, y - 7 * z, 2 * z, 26 * z, 0x5A3820)
-    draw_you(mut c, x, y, 0, 1, 0, s.class, rank(s), you_look(s), Draw { scale: z }, tick)
-    for i in 0i64..3 { c.rect(x + z, y + (10 + i * 2) * z, 10 * z, std.num.max(z / 2, 1), 0xD8C090) }
-    for i in 0i64..7 { c.rect(x - 8 * z + i * 4 * z, y + (16 + i % 2) * z, 6 * z, 2 * z, if i % 2 == 0 { 0x6A4424 } else { 0x4A2E18 }) }
-    let high = std.num.min(4 + s.pyre * 3, 18) * z
-    for i in 0i64..14 {
-        let g = (grain(i, tick / 4) % 8).to_i64() * z
-        let h = std.num.max(high - g / 2 - (if i < 3 || i > 10 { 3 * z } else { 0 }), z)
-        let fx = x - 8 * z + i * 2 * z
-        c.rect(fx, y + 17 * z - h, 2 * z, h, 0xE85020)
-        c.rect(fx, y + 17 * z - h * 2 / 3, 2 * z, h * 2 / 3, 0xF8A030)
-        c.rect(fx, y + 17 * z - h / 3, 2 * z, h / 3, 0xF8E080)
-    }
-    // The crowd, from behind, with torches.
-    for i in 0..c.w / 14 + 1 {
-        let bob: i64 = if (tick / 8 + i) % 4 < 2 { 0 } else { 1 }
-        let hx = i * 14 + (grain(i, 7) % 5).to_i64()
-        let hy = c.h * 80 / 100 - 4 + (grain(i, 4) % 5).to_i64() - bob
-        c.rect(hx, hy + 6, 11, c.h, 0x2A2030)
-        c.disc(hx + 5, hy + 3, 4, 0x1C1622)
-        if i % 3 == 0 {
-            c.rect(hx + 11, hy - 6, 1, 14, 0x4A2E18)
-            c.disc(hx + 11, hy - 8, if tick / 5 % 2 == 0 { 2 } else { 1 }, 0xF8A030)
+/// A ring of light flying outward as you change form. `burst` counts down.
+priv fn draw_burst(mut c: Canvas, s: State, x: i64, y: i64, burst: i64) {
+    if burst <= 0 { return }
+    let r = (13 - burst) * 5
+    for (a, b) in [(16i64, 0i64), (15, 6), (11, 11), (6, 15), (0, 16), (-6, 15), (-11, 11), (-15, 6)] {
+        for sign in [-1i64, 1] {
+            c.disc(x + a * sign * r / 16, y + b * sign * r / 16, 1 + burst / 5, if burst % 2 == 0 { 0xFFFFFF } else { aura(s.class) })
         }
     }
 }
 
 // ---- Title ----
 
+priv fn draw_bat(mut c: Canvas, x: i64, y: i64, up: bool) { if up { c.sprite(BAT_A, x, y) } else { c.sprite(BAT_B, x, y) } }
+
 pub fn draw_title(mut c: Canvas, tick: i64) {
-    for band in 0i64..12 {
-        c.rect(0, c.h * band / 12, c.w, c.h / 12 + 1, mix(0x0C0818, 0x501430, (band * 21).to_u32()))
-    }
+    c.fade(c.h, 12, 0x0C0818, 0x501430, 21)
     for i in 0..c.w / 2 {
         let g = grain(i, 5)
         let twinkle = (g + (tick / 12).to_u64()) % 9 == 0
@@ -750,7 +554,7 @@ pub fn draw_title(mut c: Canvas, tick: i64) {
     for i in 0i64..3 {
         let bx = (tick / 2 + i * 47) % (c.w + 30) - 15
         let by = c.h / 4 + i * 6 + (if (tick / 10 + i) % 4 < 2 { 0 } else { 1 })
-        if (tick / 5 + i) % 2 == 0 { c.sprite(BAT_A, bx, by, Look {}) } else { c.sprite(BAT_B, bx, by, Look {}) }
+        draw_bat(mut c, bx, by, (tick / 5 + i) % 2 == 0)
     }
     // The name, dripping.
     let z = std.num.max(std.num.min(c.w / 40, c.h / 22), 1)

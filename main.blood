@@ -9,7 +9,7 @@ pub const MAX_FPS: u64 = 120
 const FALL: i64 = 16
 
 @derive(Copy, Eq)
-pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre }
+pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Rise }
 
 pub struct Ui {
     pub s: State
@@ -27,8 +27,13 @@ pub struct Ui {
     pub grade: Grade = Grade.Easy
     pub class: u64 = 0
     pub page: u64 = 0
-    /// Whether the sheet shows the skill tree instead of the numbers.
-    pub tree: bool = false
+    /// Which page the sheet shows: 0 for you, 1 for the skill tree, 2 for the town.
+    pub sheet: u64 = 0
+    /// Ticks into the scene of rising to a new form, and ticks left of the flash of changing.
+    pub rise: i64 = 0
+    pub burst: i64 = 0
+    /// Whether that flash is you changing, and not a family bowing to you.
+    pub shifting: bool = false
     /// 1 when a frame falls in the second half of a tick, to place walkers in between.
     pub half: i64 = 0
     /// What the pause menu covers, and whether it is showing the help page.
@@ -65,6 +70,8 @@ pub struct Ui {
     pub blow: Blow = Blow {}
     /// Whoever the fight screen shows, kept so it can fall after it dies.
     pub foe: Option<Mob> = Option<Mob>.None
+    /// Whether you struck the last blow in your true form, which stays on screen while they fall.
+    pub proud: bool = false
     /// Frames left of the curtain that opens a fight.
     pub curtain: i64 = 0
     /// How much of the log has been shown, and when it last grew.
@@ -89,15 +96,14 @@ pub fn Ui.offer(mut u: Ui, move save: SaveFile) {
     }
 }
 
-const TALK_MENU: [str; 4] = ["Talk", "Sip (they live)", "Drain (they die)", "Leave"]
-const NOBLE_MENU: [str; 4] = ["Talk", "Sip (they live)", "Drain (they die)", "Mesmerize (5 blood)"]
+const TALK_MENU: [str; 5] = ["Talk", "Sip (they live)", "Drain (they die)", "Rule their family", "Leave"]
+const NOBLE_MENU: [str; 6] = ["Talk", "Sip (they live)", "Drain (they die)", "Rule their family", "Mesmerize (5 blood)", "Leave"]
 const PYRE_MENU: [str; 4] = ["Struggle", "Mist", "Plead", "Wait"]
 const GRADES: [(str, str); 3] = [
     ("Easy", "Forgiving foes, a slow thirst, and you wake after dying."),
     ("Hard", "Tougher foes that hit harder. The town suspects sooner."),
     ("Nightmare", "Brutal foes, a savage sun, and one life. Death erases it."),
 ]
-const FIGHT_MENU: [str; 4] = ["Claw", "Drain", "Mist", "Flee"]
 const TITLE_MENU: [str; 2] = ["Continue", "New game (erases your save)"]
 const PAUSE_ITEMS: u64 = 7
 const QUIT_ITEM: u64 = 6
@@ -118,8 +124,14 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     let y = u.s.y
     let turn = u.s.turn
     let lines = u.s.log.len()
+    let fanged = u.s.fanged
+    let form = rank(u.s)
     let was_in = sheltered(x, y)
     step(mut u.s, cmd)
+    if u.s.fanged != fanged {
+        u.burst = 12
+        u.shifting = true
+    }
     remember(mut u, was_in, fighting is .Some(_), turn)
     if cmd == .Sleep && u.s.turn != turn && u.s.pyre > 0 {
         // The town has you. Too late for a safe moment.
@@ -130,7 +142,11 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.save_due = true
         u.curtain = 14
     }
-    if cmd is .Buy { .. } | .Open | .Learn { .. } { u.save_due = true }
+    if cmd is .Buy { .. } | .Open | .Learn { .. } | .Claim { .. } | .Assign { .. } { u.save_due = true }
+    if rank(u.s) > form {
+        u.mode = .Rise
+        u.rise = 0
+    }
     if u.s.log.len() != lines {
         if cmd == .Beat && u.s.foe is .None && u.heard < lines && u.tick - u.heard_at < 90 {
             // What's still on screen stays there, already typed, above the new line.
@@ -147,9 +163,13 @@ pub fn act(mut u: Ui, cmd: Cmd) {
             let now = u.s.mobs[i]
             if now.hp < before.hp { u.blow.foe = 10 }
             u.foe = .Some(now)
-            if now.hp <= 0 { u.blow.fall = 1 }
+            if now.hp <= 0 {
+                u.blow.fall = 1
+                u.proud = fanged
+            }
         }
-        if u.s.hp < hp { u.blow.you = 10 }
+        // They strike back once your own blow has landed.
+        if u.s.hp < hp { u.blow.you = if u.blow.foe == 10 { 18 } else { 10 } }
         if u.s.foe is .None && u.blow.fall == 0 { leave_fight(mut u) }
         return
     }
@@ -185,9 +205,12 @@ pub fn act(mut u: Ui, cmd: Cmd) {
 priv fn remember(mut u: Ui, was_in: bool, fought: bool, turn: u64) {
     match u.s.phase {
         .Won => {
-            u.safe = .None
-            u.saved = false
-            u.erase_due = true
+            // Whatever happens next, the Sire stays dead.
+            let after = u.s.clone()
+            reign_on(mut after)
+            u.safe = .Some(move after)
+            u.saved = true
+            u.save_due = true
         },
         .Dead => if u.s.grade == .Nightmare {
             // One life.
@@ -242,8 +265,8 @@ priv fn enter(mut u: Ui) {
     }
 }
 
-/// After a death: back to the last shelter, or a new game if there was none.
-priv fn wake(mut u: Ui) {
+/// Back to the last safe moment, or a new game if there was none.
+priv fn wake(mut u: Ui, line: str) {
     let from = u.safe.clone()
     match move from {
         .Some(s) => {
@@ -251,10 +274,15 @@ priv fn wake(mut u: Ui) {
             u.safe = .Some(u.s.clone())
             enter(mut u)
             u.save_due = true
-            say(mut u.s, "You wake in shelter. It was a dream, or a warning.")
+            say(mut u.s, line)
         },
         .None => setup(mut u),
     }
+}
+
+/// After the Sire: back to the night, with a town to rule.
+priv fn carry_on(mut u: Ui) {
+    wake(mut u, if u.s.crown { "The Sire is ash, and the town is yours. Something older has noticed." } else { "The Sire is ash. The town below has no master now. Why not you?" })
 }
 
 priv fn leave_fight(mut u: Ui) {
@@ -271,6 +299,8 @@ pub fn advance(mut u: Ui) {
     if u.mode == .Paused { return }
     u.tick += 1
     if u.curtain > 0 { u.curtain -= 1 }
+    if u.burst > 0 { u.burst -= 1 }
+    if u.mode == .Rise { u.rise += 1 }
     if u.blow.foe > 0 { u.blow.foe -= 1 }
     if u.blow.you > 0 { u.blow.you -= 1 }
     if u.blow.fall > 0 {
@@ -302,17 +332,17 @@ priv fn direction(code: u32) -> Option<Cmd> {
     .None
 }
 
-/// Moves a menu's pointer around its two by two grid, or picks an entry by number.
-priv fn menu_key(mut u: Ui, code: u32) -> Option<u64> {
+/// Moves a menu's pointer around its two columns, or picks one of its `n` entries by number.
+priv fn menu_key(mut u: Ui, code: u32, n: u64) -> Option<u64> {
     if direction(code) is .Some(.Move { dx, dy }) {
+        let slots = (n + 1) / 2 * 2
         if dx != 0 { u.pick = u.pick ^ 1 }
-        if dy != 0 { u.pick = u.pick ^ 2 }
+        if dy != 0 { u.pick = (u.pick + (if dy > 0 { 2 } else { slots - 2 })) % slots }
+        if u.pick >= n { u.pick = n - 1 }
         return .None
     }
-    if code >= '1' && code <= '4' {
-        let first: u32 = '1'
-        return .Some((code - first).to_u64())
-    }
+    let first: u32 = '1'
+    if code >= first && code < first + n.to_u32() { return .Some((code - first).to_u64()) }
     if is_confirm(code) { .Some(u.pick) } else { .None }
 }
 
@@ -422,25 +452,42 @@ priv fn setup_key(mut u: Ui, code: u32) {
     start(mut u)
 }
 
-/// Handles a key on the sheet. In the tree the arrows move around it, and Enter learns.
+priv fn open_page(mut u: Ui, page: u64) {
+    u.mode = .Sheet
+    u.sheet = page
+    u.pick = 0
+    u.held = .None
+}
+
+/// Handles a key on the sheet. In the tree the arrows move around it, and Enter learns. On the
+/// town's page they pick a family and change its job.
 priv fn sheet_key(mut u: Ui, code: u32) {
+    let page = u.sheet
     if code == terminal.KEY_TAB || code == '\t' {
-        u.tree = !u.tree
-        u.pick = 0
+        open_page(mut u, (page + 1) % 3)
         return
     }
-    if code == terminal.KEY_ESCAPE || code == 'c' || code == 'k' {
-        if (code == 'c' && u.tree) || (code == 'k' && !u.tree) {
-            u.tree = !u.tree
-            u.pick = 0
+    if code == terminal.KEY_ESCAPE || code == 'c' || code == 'k' || code == 'o' {
+        let want: u64 = if code == 'c' { 0 } else if code == 'k' { 1 } else if code == 'o' { 2 } else { page }
+        if want != page {
+            open_page(mut u, want)
         } else {
             u.mode = .World
             u.pick = 0
         }
         return
     }
-    if !u.tree {
-        if direction(code) is .Some(.Move { dx, .. }) && dx != 0 { u.tree = true }
+    if page == 0 {
+        if direction(code) is .Some(.Move { dx, .. }) && dx != 0 { open_page(mut u, if dx > 0 { 1 } else { 2 }) }
+        return
+    }
+    if page == 2 {
+        if direction(code) is .Some(.Move { dx, dy }) {
+            move_pick(mut u, dy, u.s.homes.len())
+            if dx != 0 { act(mut u, .Assign { home: u.pick + 1, by: dx }) }
+        } else if is_confirm(code) {
+            act(mut u, .Assign { home: u.pick + 1, by: 1 })
+        }
         return
     }
     if direction(code) is .Some(.Move { dx, dy }) {
@@ -458,15 +505,44 @@ priv fn sheet_key(mut u: Ui, code: u32) {
     }
 }
 
+/// Moves up or down a list of `n`, around its ends.
+priv fn move_pick(mut u: Ui, dy: i64, n: u64) { if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { n - 1 })) % n } }
+
 /// Handles a key in the shop, whose last entry is the way out.
 priv fn shop_key(mut u: Ui, code: u32) {
     let n = WARES.len() + 1
     if direction(code) is .Some(.Move { dy, .. }) {
-        if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { n - 1 })) % n }
+        move_pick(mut u, dy, n)
     } else if code == terminal.KEY_ESCAPE || (is_confirm(code) && u.pick == n - 1) {
         u.mode = .World
     } else if is_confirm(code) {
         act(mut u, .Buy { item: u.pick })
+    }
+}
+
+/// Handles a key on the page of ways to rule a family.
+priv fn claim_key(mut u: Ui, code: u32) {
+    if direction(code) is .Some(.Move { dy, .. }) {
+        move_pick(mut u, dy, RULES.len())
+        return
+    }
+    if code == terminal.KEY_ESCAPE {
+        u.mode = .World
+        u.pick = 0
+        return
+    }
+    if code == 't' {
+        act(mut u, .Shift)
+        return
+    }
+    if !is_confirm(code) { return }
+    let .Some(i) = faced(u.s) else { u.mode = .World; return }
+    let rule = RULES[u.pick]
+    if claim_bar(u.s, u.s.mobs[i].home, rule).is_empty() {
+        u.mode = .World
+        act(mut u, .Claim { rule })
+        u.burst = 12
+        u.shifting = false
     }
 }
 
@@ -485,7 +561,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         pause(mut u, QUIT_ITEM)
         return false
     }
-    if code == terminal.KEY_ESCAPE && u.mode != .Villager && u.mode != .Shop && u.mode != .Setup && u.mode != .Sheet {
+    if code == terminal.KEY_ESCAPE && u.mode != .Villager && u.mode != .Shop && u.mode != .Setup && u.mode != .Sheet && u.mode != .Claim && u.mode != .Rise {
         pause(mut u, 0)
         return false
     }
@@ -494,9 +570,11 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         .Shop => shop_key(mut u, code),
         .Setup => setup_key(mut u, code),
         .Sheet => sheet_key(mut u, code),
+        .Claim => claim_key(mut u, code),
+        .Rise => if u.rise >= RISEN { open_page(mut u, 1) },
         .Pyre => {
             if u.curtain > 0 { return false }
-            if menu_key(mut u, code) is .Some(i) {
+            if menu_key(mut u, code, 4) is .Some(i) {
                 u.pick = i
                 let cmds: [Cmd; 4] = [.Claw, .Mist, .Talk, .Wait]
                 act(mut u, cmds[i])
@@ -506,16 +584,21 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             if u.saved && direction(code) is .Some(_) { u.pick = u.pick ^ 1 }
             if is_confirm(code) { if u.saved && u.pick == 0 { enter(mut u) } else { setup(mut u) } }
         },
-        .Over => if is_confirm(code) { if u.s.phase == .Dead && u.s.grade != .Nightmare { wake(mut u) } else { setup(mut u) } },
+        .Over => if is_confirm(code) { if u.s.phase == .Won { carry_on(mut u) } else if u.s.phase == .Dead && u.s.grade != .Nightmare { wake(mut u, "You wake in shelter. It was a dream, or a warning.") } else { setup(mut u) } },
         .Villager => {
             if code == terminal.KEY_ESCAPE { u.mode = .World }
-            if menu_key(mut u, code) is .Some(i) {
+            let noble = has(u.s, .Noble, 1)
+            if menu_key(mut u, code, if noble { 6 } else { 5 }) is .Some(i) {
                 u.mode = .World
                 match i {
                     0 => act(mut u, .Talk),
                     1 => act(mut u, .Sip),
                     2 => act(mut u, .Feed),
-                    3 if has(u.s, .Noble, 1) => act(mut u, .Mesmerize),
+                    3 => {
+                        u.mode = .Claim
+                        u.pick = 0
+                    },
+                    4 if noble => act(mut u, .Mesmerize),
                     _ => (),
                 }
             }
@@ -523,9 +606,11 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         .Fight => {
             // Wait for the curtain and for blows to land.
             if u.curtain > 0 || u.blow.fall > 0 || u.blow.foe > 3 || u.blow.you > 3 { return false }
-            if menu_key(mut u, code) is .Some(i) {
+            if code == 't' {
+                act(mut u, .Shift)
+            } else if menu_key(mut u, code, 5) is .Some(i) {
                 u.pick = i
-                let cmds: [Cmd; 4] = [.Claw, .Feed, .Mist, .Flee]
+                let cmds: [Cmd; 5] = [.Claw, .Feed, .Mist, .Flee, .Shift]
                 act(mut u, cmds[i])
             }
         },
@@ -554,11 +639,10 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 }
             } else if code == 'm' {
                 act(mut u, .Mist)
-            } else if code == 'c' || code == 'k' {
-                u.mode = .Sheet
-                u.tree = code == 'k'
-                u.pick = 0
-                u.held = .None
+            } else if code == 't' {
+                act(mut u, .Shift)
+            } else if code == 'c' || code == 'k' || code == 'o' {
+                open_page(mut u, if code == 'c' { 0 } else if code == 'k' { 1 } else { 2 })
             } else if code == 'z' {
                 change_zoom(mut u)
             }
@@ -674,14 +758,25 @@ priv fn draw_hud(mut g: terminal.Grid, s: State) {
     x = write(mut g, x + 2, 1, "${s.coins} coins", ink_on(GOLD, PAPER))
     let mood: u32 = if s.humanity >= TRUSTED { 0x80B8F0 } else if s.humanity <= DREADED { RED } else { BONE }
     x = write(mut g, x + 2, 1, "Humanity ${s.humanity}", ink_on(mood, PAPER))
-    let heat = alert_color(s)
-    x = write(mut g, x + 2, 1, "Suspicion ", faint)
-    x = bar(mut g, x, 1, 6, s.suspicion, 100, heat)
-    x = write(mut g, x, 1, " ${alert_name(s)}", ink_on(heat, PAPER, alert(s) >= 2))
+    if s.crown {
+        x = write(mut g, x + 2, 1, "THE TOWN IS YOURS", ink_on(0xE0A0FF, PAPER, true))
+    } else {
+        let heat = alert_color(s)
+        x = write(mut g, x + 2, 1, "Suspicion ", faint)
+        x = bar(mut g, x, 1, 6, s.suspicion, 100, heat)
+        x = write(mut g, x, 1, " ${alert_name(s)}", ink_on(heat, PAPER, alert(s) >= 2))
+    }
     if x + 12 <= w { let _ = write(mut g, w - 10, 1, "Esc: menu", faint) }
 
     // Things that need you now, under the bars.
     let y: i64 = 2
+    if s.fanged {
+        let _ = write(mut g, 1, y, " TRUE FORM burns blood. t: look human ", ink_on(0xFFFFFF, 0x8A1830, true))
+        y += 1
+    } else if starving(s) {
+        let _ = write(mut g, 1, y, if s.crown { " YOU'RE STARVING. Feed soon " } else { " YOUR EYES GLOW. Feed before people notice " }, ink_on(0xFFFFFF, 0xB01020, true))
+        y += 1
+    }
     if points(s) > 0 && s.class != .Unsworn {
         let n = points(s)
         let _ = write(mut g, 1, y, " k: spend $n skill point${if n > 1 { "s" } else { "" }} ", ink_on(PAPER, GOLD, true))
@@ -720,6 +815,7 @@ priv fn hint(s: State) -> str {
         if home > 0 {
             let family = FAMILIES[home]
             if s.homes[home - 1].silent { return "The $family' house. Nobody lives here now." }
+            if ruled(s, home) { return "The $family' home. They're yours (${rule_of(s, home).name().lower()})." }
             if trusts(s, home) { return "The $family' home. You're welcome here." }
             return if warded(s, s.x + s.dx, s.y + s.dy) { "The $family' home. Garlic keeps you out." } else { "The $family' home. Go in uninvited and you may be seen." }
         }
@@ -763,13 +859,17 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     let w = std.num.min(cols - 4, 76)
     let x = (cols - w) / 2
     if u.mode == .Villager {
-        panel(mut g, x, rows - 4, w, 4)
-        draw_menu(mut g, x + 3, rows - 3, 24, if has(u.s, .Noble, 1) { NOBLE_MENU } else { TALK_MENU }, u.pick)
+        panel(mut g, x, rows - 5, w, 5)
+        if has(u.s, .Noble, 1) { draw_menu(mut g, x + 3, rows - 4, 24, NOBLE_MENU, u.pick) } else { draw_menu(mut g, x + 3, rows - 4, 24, TALK_MENU, u.pick) }
         if w >= 70 { let _ = write(mut g, x + w - 13, rows - 2, "Esc: leave", ink_on(FAINT, PAPER)) }
         return
     }
     if u.mode == .Shop {
         draw_shop(mut g, u)
+        return
+    }
+    if u.mode == .Claim {
+        draw_claim(mut g, u)
         return
     }
     let since = u.tick - u.heard_at
@@ -783,8 +883,31 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     if u.left == 0 && !line.is_empty() {
         centered(mut g, rows - 2, " $line ", ink_on(0xFFFFFF, 0x8A1830, true))
     } else if u.s.turn < 60 {
-        centered(mut g, rows - 1, " arrows/WASD: walk   Enter: act   c: character   k: skills   Esc: menu ", ink_on(FAINT, PAPER))
+        centered(mut g, rows - 1, " WASD: walk  Enter: act  t: true form  c: you  k: skills  Esc: menu ", ink_on(FAINT, PAPER))
     }
+}
+
+priv fn draw_claim(mut g: terminal.Grid, u: Ui) {
+    let .Some(i) = faced(u.s) else { return }
+    let home = u.s.mobs[i].home
+    let x = g.cols.to_i64() / 2 - 34
+    let y = g.rows.to_i64() / 2 - 7
+    panel(mut g, x, y, 68, 16)
+    let _ = write(mut g, x + 3, y + 1, "HOW WILL YOU RULE THE ${if home > 0 { FAMILIES[home].upper() } else { "STRANGERS" }}?", ink_on(GOLD, PAPER, true))
+    for k in 0..RULES.len() {
+        let rule = RULES[k]
+        let on = k == u.pick
+        let at = y + 3 + k.to_i64() * 2
+        let bar = claim_bar(u.s, home, rule)
+        let st = if on { ink_on(0xFFFFFF, 0x8A1830, true) } else if bar.is_empty() { ink_on(BONE, PAPER) } else { ink_on(FAINT, PAPER) }
+        let _ = write(mut g, x + 2, at, "${if on { ">" } else { " " }} ${rule.name()} ", st)
+        let _ = write(mut g, x + 18, at, terms(u.s, rule), ink_on(if bar.is_empty() { 0x60D070 } else { FAINT }, PAPER))
+    }
+    let rule = RULES[u.pick]
+    let bar = claim_bar(u.s, home, rule)
+    let _ = write(mut g, x + 3, y + 11, rule.what(), ink_on(BONE, PAPER, true))
+    let _ = write(mut g, x + 3, y + 12, if bar.is_empty() { "Enter: make them yours" } else { bar }, if bar.is_empty() { ink_on(GOLD, PAPER, true) } else { ink_on(RED, PAPER) })
+    let _ = write(mut g, x + 3, y + 14, "up/down, Enter    t: ${if u.s.fanged { "look human" } else { "true form" }}    Esc: leave", ink_on(FAINT, PAPER))
 }
 
 priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
@@ -815,33 +938,39 @@ priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
     let _ = write(mut g, x + 3, y + 13, "up/down, Enter: buy    Esc: leave", ink_on(FAINT, PAPER))
 }
 
+/// Whether a fight shows your true form, which stays on screen while a foe it killed falls.
+priv fn seen_fanged(u: Ui) -> bool { u.s.fanged || (u.blow.fall > 0 && u.proud) }
+
 priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
+    let fanged = seen_fanged(u)
+    // Two slim rows, so nothing covers anyone's head: you on the left, your foe on the right.
+    for y in 0i64..2 { for x in 0..cols { let _ = write(mut g, x, y, " ", ink_on(BONE, PAPER)) } }
+    let _ = write(mut g, 1, 0, if fanged { title(u.s) } else { "HUMAN FORM" }, if fanged { ink_on(GOLD, PAPER, true) } else { ink_on(BONE, PAPER) })
+    let _ = write(mut g, 14, 0, "Blood ${u.s.blood}/${u.s.max_blood}", ink_on(0xF07088, PAPER))
+    let x = bar(mut g, 1, 1, 20, u.s.hp, u.s.max_hp, health_color(u.s.hp, u.s.max_hp))
+    let _ = write(mut g, x + 1, 1, "${u.s.hp}/${u.s.max_hp}", ink_on(BONE, PAPER))
     if u.foe is .Some(m) {
-        panel(mut g, 2, 1, 30, 4)
+        let fx = cols - 31
         let title = match m.kind {
             .Vampire => "RIVAL VAMPIRE",
             .Hunter => "VAMPIRE HUNTER",
             .Ghoul => "GHOUL",
+            .Priest => "THE PRIEST",
             _ => "THE SIRE",
         }
-        let _ = write(mut g, 4, 2, title, ink_on(BONE, PAPER, true))
-        if drainable(u.s, m) && m.hp > 0 { let _ = write(mut g, 21, 2, "STAGGERED", ink_on(0xFF90B0, PAPER, true)) }
-        let x = bar(mut g, 4, 3, 18, m.hp, m.max_hp, health_color(m.hp, m.max_hp))
-        let _ = write(mut g, x + 1, 3, "${m.hp}/${m.max_hp}", ink_on(BONE, PAPER))
+        let _ = write(mut g, fx, 0, title, ink_on(BONE, PAPER, true))
+        if drainable(u.s, m) && m.hp > 0 { let _ = write(mut g, fx + 16, 0, " STAGGERED ", ink_on(PAPER, 0xFF90B0, true)) }
+        let to = bar(mut g, fx, 1, 20, m.hp, m.max_hp, health_color(m.hp, m.max_hp))
+        let _ = write(mut g, to + 1, 1, "${m.hp}/${m.max_hp}", ink_on(BONE, PAPER))
     }
-    let bx = cols - 34
-    panel(mut g, bx, rows - 8, 32, 4)
-    let _ = write(mut g, bx + 2, rows - 7, "${title(u.s)}", ink_on(GOLD, PAPER, true))
-    let _ = write(mut g, bx + 15, rows - 7, "Blood ${u.s.blood}/${u.s.max_blood}", ink_on(0xF07088, PAPER))
-    let x = bar(mut g, bx + 2, rows - 6, 18, u.s.hp, u.s.max_hp, health_color(u.s.hp, u.s.max_hp))
-    let _ = write(mut g, x + 1, rows - 6, "${u.s.hp}/${u.s.max_hp}", ink_on(BONE, PAPER))
     let split = cols - 24
-    panel(mut g, 0, rows - 4, split, 4)
-    draw_lines(mut g, u, 2, rows - 3, split - 4, 2)
-    panel(mut g, split, rows - 4, 24, 4)
-    draw_menu(mut g, split + 2, rows - 3, 10, FIGHT_MENU, u.pick)
+    panel(mut g, 0, rows - 5, split, 5)
+    draw_lines(mut g, u, 2, rows - 4, split - 4, 3)
+    panel(mut g, split, rows - 5, 24, 5)
+    let items: [str; 5] = [strike(u.s), "Drain", "Mist", "Flee", if u.s.fanged { "Look human" } else { "True form!" }]
+    draw_menu(mut g, split + 2, rows - 4, 10, items, u.pick)
 }
 
 priv fn draw_pyre_text(mut g: terminal.Grid, u: Ui) {
@@ -879,14 +1008,21 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     let _ = write(mut g, x - left + std.num.max((left - name.len().to_i64()) / 2, 0), g.rows.to_i64() - 2, name, gold)
     panel(mut g, x, y, 50, 22)
     let on = ink_on(0xFFFFFF, 0x8A1830, true)
-    let _ = write(mut g, x + 2, y + 1, " CHARACTER ", if u.tree { faint } else { on })
-    let _ = write(mut g, x + 14, y + 1, " SKILLS ", if u.tree { on } else { faint })
-    let _ = write(mut g, x + 36, y + 1, "Tab: switch", faint)
-    if u.tree {
+    let page = u.sheet
+    let _ = write(mut g, x + 2, y + 1, " CHARACTER ", if page == 0 { on } else { faint })
+    let _ = write(mut g, x + 14, y + 1, " SKILLS ", if page == 1 { on } else { faint })
+    let _ = write(mut g, x + 23, y + 1, " TOWN ", if page == 2 { on } else { faint })
+    let _ = write(mut g, x + 37, y + 1, "Tab: next", faint)
+    if page == 1 {
         draw_tree(mut g, u, x, y)
         return
     }
-    let (low, high) = claw_power(s)
+    if page == 2 {
+        draw_town(mut g, u, x, y)
+        return
+    }
+    // What you're capable of is what you are in your true form.
+    let (low, high) = claw_power(s, true)
     let mist = if can_mist(s) { "${mist_cost(s)} blood, ${mist_reach(s)} cells" } else { "at level 2" }
     let rows = [
         ("Bloodline", "${s.class.name()}, rank ${rank(s)} of 3"),
@@ -894,8 +1030,8 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         ("Level", "${s.level}   (${s.vitae}/${next_level(s)} XP to the next)"),
         ("Health", "${s.hp}/${s.max_hp}"),
         ("Blood", "${s.blood}/${s.max_blood}"),
-        ("Claws", "$low to $high damage"),
-        ("Armor", "-${armor(s)} from every blow"),
+        ("True form", "$low to $high damage, less as a human"),
+        ("Armor", "-${armor(s, true)} from every blow, as a human -${armor(s, false)}"),
         ("Mist", mist),
         ("Humanity", "${s.humanity}   (${path_name(s)})"),
         ("Suspicion", "${s.suspicion}   (${alert_name(s)})"),
@@ -913,7 +1049,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         let h = s.homes[home - 1]
         let at = y + 16 + home.to_i64()
         let _ = write(mut g, x + 3, at, FAMILIES[home], faint)
-        let (line, color): (str, u32) = if h.silent { ("Dead, all of them", RED) } else { match h.bond {
+        let (line, color): (str, u32) = if h.silent { ("Gone, all of them", RED) } else if h.rule != .Free { ("Yours (${h.rule.name().lower()})", rule_color(h.rule)) } else { match h.bond {
             .Stranger => ("Strangers. Talk to them.", BONE),
             .Asked => (if need(home) > 1 { "${DEEDS[home]}: ${h.count} of ${need(home)}" } else { DEEDS[home].clone() }, GOLD),
             .Done => ("Favour done. Go and tell them!", GOLD),
@@ -922,6 +1058,43 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         } }
         let _ = write(mut g, x + 14, at, line, ink_on(color, PAPER))
     }
+}
+
+/// The families you rule, their work and what tonight brings.
+priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
+    let s = u.s
+    let faint = ink_on(FAINT, PAPER)
+    let head = if s.crown { "YOUR TOWN" } else { "You rule ${count_ruled(s)} of 4 families" }
+    let _ = write(mut g, x + 3, y + 3, head, ink_on(GOLD, PAPER, true))
+    if s.homes.len() < 4 { return }
+    for i in 0u64..4 {
+        let h = s.homes[i]
+        let at = y + 5 + i.to_i64() * 3
+        let on = i == u.pick
+        let _ = write(mut g, x + 2, at, "${if on { ">" } else { " " }} ${FAMILIES[i + 1]} ", if on { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER, true) })
+        if h.silent {
+            let _ = write(mut g, x + 15, at, "The house is empty.", faint)
+            continue
+        }
+        if h.rule == .Free {
+            let _ = write(mut g, x + 15, at, "Not yours. Approach one of them", faint)
+            let _ = write(mut g, x + 15, at + 1, "and choose Rule.", faint)
+            continue
+        }
+        let _ = write(mut g, x + 15, at, h.rule.name(), ink_on(rule_color(h.rule), PAPER, true))
+        let job = if h.rule == .Blood { "Guards the town" } else if on { "< ${h.job.name()} >" } else { h.job.name() }
+        let _ = write(mut g, x + 31, at, job, ink_on(if on { GOLD } else { BONE }, PAPER))
+        let to = write(mut g, x + 15, at + 1, "Unrest ", faint)
+        to = bar(mut g, to, at + 1, 8, h.unrest, 100, health_color(100 - h.unrest, 100))
+        let change = unrest_change(s, i + 1)
+        let _ = write(mut g, to, at + 1, " ${h.unrest} (${if change > 0 { "+" } else { "" }}$change a night)", faint)
+    }
+    let at = u.pick + 1
+    let what = if !ruled(s, at) { "" } else if rule_of(s, at) == .Blood { "The turned guard, and fight beside you in town." } else { s.homes[u.pick].job.what() }
+    let _ = write(mut g, x + 2, y + 17, what, ink_on(BONE, PAPER, true))
+    let (coins, blood, cost) = forecast(s)
+    let _ = write(mut g, x + 2, y + 18, "Tonight: +$coins coins, +$blood blood, -$cost to hold them", ink_on(GOLD, PAPER))
+    let _ = write(mut g, x + 2, y + 20, "up/down: family  left/right: job  Esc: close", faint)
 }
 
 priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
@@ -995,28 +1168,30 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     if u.help {
         let lines = [
             ("arrows / WASD", "walk; walk into an enemy to fight it"),
-            ("Enter", "feed, talk, open, sleep or shop: whatever you face"),
+            ("Enter", "feed, talk, open, sleep, shop: whatever you face"),
+            ("t", "change form. Your true form is far stronger, but"),
+            ("", "it burns blood, and whoever sees it runs to tell"),
             ("m", "turn to mist and pass through walls (level 2)"),
-            ("c / k", "character sheet / skill tree"),
-            ("z / r", "zoom in or out / start or stop recording a video"),
-            ("XP", "comes from feeding. Each level gives a skill point"),
+            ("c / k / o", "you / your skills / the town you rule"),
+            ("z / r", "zoom / record a video"),
+            ("Blood", "nearly out of it, your eyes glow and people notice"),
             ("Day", "sleep in a bed or coffin, or climb down a hatch"),
-            ("Homes", "do a family's favour (?) and their home is yours too."),
-            ("", "Uninvited, stay out of sight. Witnesses (!) run to tell."),
-            ("Suspicion", "brings garlic, hunters, holy ground and the stake."),
-            ("", "It fades each day. Favours and dead rivals help."),
-            ("Goal", "grow strong, then kill the Sire in the crypt, far east"),
+            ("Homes", "do a family's favour (?) and they let you in"),
+            ("Suspicion", "brings garlic, hunters, holy ground and the stake"),
+            ("Rule", "approach someone to take their family: by love,"),
+            ("", "fear, mind control or turning. Then give them jobs"),
+            ("Goal", "rule all four families, and kill the Sire"),
         ]
-        let x = std.num.max(w / 2 - 37, 0)
-        let y = rows / 2 - 9
-        panel(mut g, x, y, 74, 18)
+        let x = w / 2 - 35
+        let y = rows / 2 - 10
+        panel(mut g, x, y, 70, 20)
         centered(mut g, y + 1, "HOW TO PLAY", ink_on(GOLD, PAPER, true))
         for i in 0..lines.len() {
             let (key, what) = lines[i]
             let _ = write(mut g, x + 3, y + 3 + i.to_i64(), key, ink_on(0xF07088, PAPER, true))
             let _ = write(mut g, x + 18, y + 3 + i.to_i64(), what, ink_on(BONE, PAPER))
         }
-        centered(mut g, y + 16, "any key: back", faint)
+        centered(mut g, y + 18, "any key: back", faint)
         return
     }
     let items = [
@@ -1045,19 +1220,22 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         return
     }
     let mode = if u.mode == .Paused { u.back } else { u.mode }
-    let small = u.far && (mode == .World || mode == .Villager || mode == .Shop || mode == .Over)
-    let z: i64 = if small { 2 } else { 1 }
+    let small = u.far && (mode == .World || mode == .Villager || mode == .Shop || mode == .Over || mode == .Claim)
+    // The big scenes always get the finer picture.
+    let fine = small || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || (mode == .Setup && u.page == 1)
+    let z: i64 = if fine { 2 } else { 1 }
     if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
     match mode {
         .Title => draw_title(mut c, u.tick),
-        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { draw_forms(mut c, CLASSES[u.class], 4, h - 20, u.tick) },
+        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { draw_forms(mut c, CLASSES[u.class], 8, c.h - 40, u.tick) },
         .Sheet => {
             let (x, left) = sheet_split(w)
-            draw_sheet(mut c, u.s, x - left, left, u.tick)
+            draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick)
         },
         .Pyre => draw_pyre(mut c, u.s, u.tick),
-        .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick) },
-        _ => draw_world(mut c, u.s, std.num.max(u.left * 2 - u.half, 0), std.num.max(u.mobs_left * 2 - u.half, 0), u.tick, small),
+        .Rise => draw_rise(mut c, u.s, u.rise, u.tick),
+        .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick, seen_fanged(u)) },
+        _ => draw_world(mut c, u.s, std.num.max(u.left * 2 - u.half, 0), std.num.max(u.mobs_left * 2 - u.half, 0), u.tick, small, u.burst, if u.shifting { u.burst } else { 0 }),
     }
     if u.curtain > 0 {
         // Bars sweep in from both sides to open a fight.
@@ -1073,7 +1251,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         let tone: u32 = if u.s.phase == .Won { 0x201808 } else { 0x300008 }
         for i in 0..c.px.len() { c.px[i] = mix(c.px[i], tone, 170) }
     }
-    if small { c.show_small(mut g) } else { c.show(mut g) }
+    if fine { c.show_small(mut g) } else { c.show(mut g) }
     let rows = g.rows.to_i64()
     match u.mode {
         .Paused => draw_pause(mut g, u),
@@ -1091,20 +1269,25 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Fight => if u.curtain == 0 { draw_fight_text(mut g, u) },
         .Setup => draw_setup(mut g, u),
         .Sheet => draw_sheet_text(mut g, u),
+        .Rise => if u.rise > 36 {
+            centered(mut g, rows - 3, " YOU ARE THE ${title(u.s)} ", ink_on(0xFFFFFF, 0x8A1830, true))
+            if u.rise >= RISEN { centered(mut g, rows - 1, " any key ", ink_on(FAINT, PAPER)) }
+        },
         .Pyre => if u.curtain == 0 { draw_pyre_text(mut g, u) },
         .Over => {
             let y = rows / 2 - 4
-            panel(mut g, w / 2 - 28, y, 56, 8)
+            panel(mut g, w / 2 - 28, y, 56, 9)
             if u.s.phase == .Won {
                 centered(mut g, y + 1, "THE SIRE IS DEAD", ink_on(GOLD, PAPER, true))
                 let lines = ending(u.s).lines()
                 for i in 0..lines.len() { centered(mut g, y + 3 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
+                centered(mut g, y + 5, "But he was only a servant. Of whom?", ink_on(0xE0A0FF, PAPER))
             } else {
                 centered(mut g, y + 1, "YOU DIED", ink_on(RED, PAPER, true))
                 centered(mut g, y + 3, if u.s.grade == .Nightmare { "One life, and it is spent." } else { "The thirst outlives you." }, ink_on(BONE, PAPER))
             }
-            let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    q: quit" } else { "Enter: play again    q: quit" }
-            centered(mut g, y + 6, again, ink_on(FAINT, PAPER))
+            let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    q: quit" } else if u.s.phase == .Won { "Enter: the night goes on    q: save and quit" } else { "Enter: play again    q: quit" }
+            centered(mut g, y + 7, again, ink_on(FAINT, PAPER))
         },
         _ => draw_world_text(mut g, u),
     }

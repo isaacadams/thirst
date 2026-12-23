@@ -1,0 +1,60 @@
+/// Builds the browser demo. Run it from the project folder, with or without a folder to build into:
+///     blood run --release tools/web.blood [-- FOLDER]
+/// Needs wasm-ld (on Ubuntu: sudo apt install lld).
+namespace thirst_web
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let args = std.os.args()
+    let out: str = if args.is_empty() { "web/dist" } else { args[0].clone() }
+    try {
+        build(out)?
+        std.sys.Stdio.eprintln("Built the browser demo into $out.")
+        0
+    } catch {
+        std.sys.Nonzero { output, .. } => {
+            std.sys.Stdio.eprintln("The game didn't build:\n${output.stdout}${output.stderr}")
+            1
+        },
+        std.sys.IoError { kind, path } => {
+            let what = std.sys.IoError { kind, path }
+            std.sys.Stdio.eprintln("Couldn't build the demo: $what. Are you in the project folder?")
+            1
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("font.blood isn't valid text.")
+            1
+        },
+    }
+}
+
+priv fn build(out: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero, std.Malformed } {
+    std.sys.Fs.make_dir_all(out)?
+    let cmd = std.sys.command("blood")
+    cmd.args = [
+        "build", "thirst", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "-o", "$out/thirst.wasm",
+    ]
+    let _ = std.sys.Process.run(cmd)?
+    for name in ["index.html", "thirst.js"] { std.sys.Fs.write("$out/$name", std.sys.Fs.read("web/$name")?)? }
+    std.sys.write_text("$out/font-license.txt", license(std.sys.Fs.read_text("font.blood")?))?
+    // Keeps GitHub Pages from running the files through Jekyll.
+    std.sys.write_text("$out/.nojekyll", "")?
+}
+
+/// The comment at the top of the font. Its license asks to travel with it.
+priv fn license(font: str) -> str {
+    let out: str = ""
+    for line in font.lines() {
+        if line.starts_with("namespace") { break }
+        if !line.starts_with("//") { continue }
+        let from: u64 = 0
+        while from < line.len() && line.byte(from) == '/' { from += 1 }
+        while from < line.len() && line.byte(from) == ' ' { from += 1 }
+        out.push(line[from..line.len()])
+        out.push("\n")
+    }
+    out
+}
+
+test "the font's license is copied without comment marks" {
+    assert license("/// A font\n//\n// By someone\nnamespace x\n// no") == "A font\n\nBy someone\n"
+}

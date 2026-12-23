@@ -32,7 +32,7 @@ pub const RANK_THREE: u64 = 7
 const SHADE: [Skill; 8] = [
     Skill { name: "Soft Step", what: "People notice you half as fast." },
     Skill { name: "Thin Air", what: "Mist from level 1, for 2 less blood." },
-    Skill { name: "Ambush", what: "Your first claw in a fight hits twice as hard." },
+    Skill { name: "Ambush", what: "True form: your first claw hits twice as hard." },
     Skill { name: "PHANTOM", what: "New form. +6 HP, and mist goes 1 further." },
     Skill { name: "Unseen Hand", what: "Chests give half again; thefts go unnoticed." },
     Skill { name: "Nightmist", what: "You always get away from a fight." },
@@ -40,11 +40,11 @@ const SHADE: [Skill; 8] = [
     Skill { name: "UMBRA", what: "Final form. +6 HP; the sun burns half as fast." },
 ]
 const BEAST: [Skill; 8] = [
-    Skill { name: "Rending Claws", what: "+3 claw damage." },
-    Skill { name: "Thick Hide", what: "-1 damage from every blow." },
+    Skill { name: "Rending Claws", what: "True form: +3 claw damage." },
+    Skill { name: "Thick Hide", what: "True form: -1 damage from every blow." },
     Skill { name: "Bloodscent", what: "+2 XP every time you feed." },
     Skill { name: "RAVAGER", what: "New form. +10 HP." },
-    Skill { name: "Frenzy", what: "Below half HP, claws hit half again as hard." },
+    Skill { name: "Frenzy", what: "True form: +50% damage below half HP." },
     Skill { name: "Regrowth", what: "Heal 1 HP every 4 seconds at night." },
     Skill { name: "Carrion", what: "Killing by claw still gives half blood and XP." },
     Skill { name: "DIREWOLF", what: "Final form. +10 HP, +3 claw damage." },
@@ -52,11 +52,11 @@ const BEAST: [Skill; 8] = [
 const NOBLE: [Skill; 8] = [
     Skill { name: "Silver Tongue", what: "Less suspicion; favours pay half again." },
     Skill { name: "Mesmerize", what: "Make someone forget what they saw (5 blood)." },
-    Skill { name: "Blood Ward", what: "Every claw that lands heals you 2 HP." },
+    Skill { name: "Blood Ward", what: "True form: every claw that lands heals 2 HP." },
     Skill { name: "REGENT", what: "New form. +4 HP, +15 most blood." },
     Skill { name: "Patron", what: "Suspicion fades twice as fast." },
     Skill { name: "Enthrall", what: "Sips go unnoticed, and renew every dawn." },
-    Skill { name: "Crimson Lance", what: "Claws spend 2 blood to hit for 5 more." },
+    Skill { name: "Crimson Lance", what: "True form: claws use 2 blood, hit 5 harder." },
     Skill { name: "SOVEREIGN", what: "Final form. +8 HP; foes start at 3/4 health." },
 ]
 
@@ -135,10 +135,18 @@ priv fn learn(mut s: State, i: u64) {
     say(mut s, if i == RANK_TWO || i == RANK_THREE { "Your body changes. You are $name now." } else { "You learn $name." })
 }
 
-/// The least and most a claw does right now.
-pub fn claw_power(s: State) -> (i64, i64) {
+/// What your attack is called: every bloodline has its own, in its true form.
+pub fn strike(s: State) -> str {
+    if !s.fanged { return "Claw" }
+    match s.class { .Shade => "Reap", .Beast => "Rend", _ => "Slash" }
+}
+
+/// The least and most a claw does right now. In human form, without `fanged`, it's two thirds, and
+/// your bloodline's gifts for fighting stay hidden.
+pub fn claw_power(s: State, fanged: bool) -> (i64, i64) {
     let low = 2 + s.level + s.claws * 2
     if s.humanity <= DREADED { low += 2 }
+    if !fanged { return (std.num.max(low * 2 / 3, 1), std.num.max((low + 2) * 2 / 3, 2)) }
     if has(s, .Beast, 0) { low += 3 }
     if has(s, .Beast, RANK_THREE) { low += 3 }
     if has(s, .Noble, 6) && s.blood >= 2 { low += 5 }
@@ -147,7 +155,7 @@ pub fn claw_power(s: State) -> (i64, i64) {
 }
 
 /// Taken off every blow you suffer.
-pub fn armor(s: State) -> i64 { s.leather + (if has(s, .Beast, 1) { 1 } else { 0 }) }
+pub fn armor(s: State, fanged: bool) -> i64 { s.leather + (if fanged && has(s, .Beast, 1) { 1 } else { 0 }) }
 
 /// Beats between bites of the sun.
 pub fn sun_bite(s: State) -> u64 {
