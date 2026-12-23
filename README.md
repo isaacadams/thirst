@@ -83,7 +83,7 @@ Where the game is going is in [VISION.md](VISION.md).
 The demo is the same game built for WebAssembly: `web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `lld` and run:
 
 ```sh
-web/build.sh
+blood run --release tools/web.blood
 python3 -m http.server -d web/dist
 ```
 
