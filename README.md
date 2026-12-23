@@ -70,10 +70,10 @@ blood test
 
 The rules live in `game.blood`, `town.blood`, `reign.blood` and `skills.blood`, and do no drawing, so the tests can play whole games. `scene.blood` draws the world, `stage.blood` the fights and other big scenes, and `main.blood` has the screens, keys and main loop.
 
-The large figures in `forms.blood` are generated. Change `tools/forms.py`, then run:
+The large figures in `forms.blood` are generated. Change `tools/forms.blood`, then run:
 
 ```sh
-uv run --with pillow --with numpy --with scipy python tools/forms.py
+blood run --release tools/forms.blood
 ```
 
 Where the game is going is in [VISION.md](VISION.md).
