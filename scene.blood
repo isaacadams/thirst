@@ -1,0 +1,797 @@
+/// Draws the world, the fights and the title into a `Canvas`.
+namespace thirst
+
+/// The width and height of a map cell, in pixels.
+pub const CELL: i64 = 12
+/// How long a step takes, in half ticks (60ths of a second). A step is `CELL` pixels, so that is
+/// one pixel each, and drawing faster than 60 frames a second can't make walking any smoother.
+pub const WALK: i64 = 12
+
+/// Your colours, which change with your bloodline and rank.
+pub fn class_look(c: Class, rank: u64) -> Look {
+    match c {
+        .Unsworn => Look { hair: 0x241C34, skin: 0xE6DCE4, cloth: 0x3A2C54, trim: 0xC01C38, eye: 0x5A2038 },
+        .Shade => match rank {
+            1 => Look { hair: 0x2A2A48, skin: 0xD8D4E4, cloth: 0x44446C, trim: 0x7A6AB0, eye: 0x5A2038 },
+            2 => Look { hair: 0x201C38, skin: 0xC0BCDC, cloth: 0x3A3070, trim: 0x8A6AD0, eye: 0x7040E0 },
+            _ => Look { hair: 0x100C24, skin: 0x5A5890, cloth: 0x201A48, trim: 0xB090FF, eye: 0x80F0FF },
+        },
+        .Beast => match rank {
+            1 => Look { hair: 0x6A4428, skin: 0xE0C8B8, cloth: 0x5A4030, trim: 0xA05030, eye: 0xB06010 },
+            2 => Look { hair: 0x9A6438, skin: 0xC8A890, cloth: 0x6A4A34, trim: 0xC0A080, eye: 0xD07010 },
+            _ => Look { hair: 0xC8C4C0, skin: 0xA89C98, cloth: 0x4A4448, trim: 0xE0DCD8, eye: 0xFF2020 },
+        },
+        .Noble => match rank {
+            1 => Look { hair: 0x1A1420, skin: 0xF0E4E8, cloth: 0x7A1838, trim: 0xE0C070, eye: 0x902040 },
+            2 => Look { hair: 0x1A1420, skin: 0xF0E4E8, cloth: 0x3A2440, trim: 0xE0C070, eye: 0xB02040 },
+            _ => Look { hair: 0xF0E8F4, skin: 0xE0D4E0, cloth: 0x5A0C28, trim: 0xF8D860, eye: 0xFF3050 },
+        },
+    }
+}
+
+pub fn you_look(s: State) -> Look {
+    let k = class_look(s.class, rank(s))
+    if s.humanity <= DREADED && rank(s) < 3 { k.eye = 0xF02030 }
+    k
+}
+
+/// Draws you, or any stage of any bloodline, at any size, with the head's top left at `x`, `top`.
+pub fn draw_you(mut c: Canvas, x: i64, top: i64, dx: i64, dy: i64, stride: i64, class: Class, rank: u64, k: Look, d: Draw, tick: i64) {
+    let z = d.scale
+    let side = dx != 0
+    let f = Draw { flip: dx < 0, ..d }
+    let up = !side && dy < 0
+    if class == .Shade && rank == 3 {
+        // Shadow boils off the last form.
+        for i in 0i64..9 {
+            let g = grain(i, tick / 6)
+            c.disc(x + (g % (14 * z).to_u64()).to_i64() - z, top + 10 * z + ((g >> 5) % (7 * z).to_u64()).to_i64(), z, 0x2A2060)
+        }
+    }
+    if side {
+        c.sprite(SIDE, x, top, k, f)
+        if stride % 2 == 0 { c.sprite(LEGS_SIDE, x, top + 14 * z, k, f) } else { c.sprite(LEGS_STRIDE, x, top + 14 * z, k, f) }
+    } else {
+        if up { c.sprite(UP, x, top, k, f) } else { c.sprite(DOWN, x, top, k, f) }
+        if stride == 1 {
+            c.sprite(LEGS_LEFT, x, top + 14 * z, k, f)
+        } else if stride == 3 {
+            c.sprite(LEGS_RIGHT, x, top + 14 * z, k, f)
+        } else {
+            c.sprite(LEGS_STAND, x, top + 14 * z, k, f)
+        }
+    }
+    if rank < 2 { return }
+    match class {
+        .Unsworn => (),
+        .Shade => if side { c.sprite(COWL_SIDE, x, top - z, k, f) } else if up { c.sprite(COWL_BACK, x, top - z, k, f) } else { c.sprite(COWL, x, top - z, k, f) },
+        .Beast => {
+            c.sprite(EARS, x, top - z, k, f)
+            if !up { c.sprite(MANE, x, top + 7 * z, k, f) }
+            if rank == 3 { c.sprite(HORNS, x, top - 4 * z, k, f) }
+        },
+        .Noble => {
+            if side { c.sprite(CAPE_SIDE, x, top + 7 * z, k, f) } else if up { c.sprite(CAPE_BACK, x, top + 7 * z, k, f) } else { c.sprite(CAPE, x, top + 7 * z, k, f) }
+            if rank == 3 { c.sprite(CROWN, x, top - 2 * z, k, f) }
+        },
+    }
+}
+
+priv fn mob_look(m: Mob) -> Look {
+    match m.kind {
+        .Vampire => Look { hair: 0xB8B0C8, skin: 0xB8C4B8, cloth: 0x5A1A50, trim: 0x8A3AA0, eye: 0xF02030 },
+        .Hunter => Look { hair: 0x8A5030, skin: 0xD8A880, cloth: 0x7A5A38, trim: 0xD8D0C0, eye: 0x201828 },
+        .Sire => Look { hair: 0xE8E4F0, skin: 0x9AA898, cloth: 0x400C1C, trim: 0xD02030, eye: 0xFF3020 },
+        .Ghoul => Look { hair: 0x6E7C64, skin: 0x8FA07E, cloth: 0x5A5048, trim: 0x7A7060, eye: 0xF0D040 },
+        .Peddler => Look { hair: 0x201828, skin: 0x201828, cloth: 0x2F6A6A, trim: 0xD8A840, eye: 0xF0C040 },
+        _ => match m.look % 4 {
+            0 => Look { hair: 0x8A4A24, cloth: 0x4A7AB0, trim: 0xE8E0D0 },
+            1 => Look { hair: 0xD8A840, cloth: 0xB05060, trim: 0xF0E0C0 },
+            2 => Look { hair: 0x3A2A20, skin: 0xB07850, cloth: 0x4A8A5A, trim: 0xE0D8A0 },
+            _ => Look { hair: 0xA0A0A8, skin: 0xD8A080, cloth: 0x8A6AA0, trim: 0xE8E0D0 },
+        },
+    }
+}
+
+/// A steady pseudo-random number for a map cell, for scattering detail.
+priv fn grain(x: i64, y: i64) -> u64 {
+    let a = (x * 73 + y * 179 + x * y * 31 + 4001).to_u64()
+    (a * 2654435 + 12345) >> 7
+}
+
+// ---- Ground ----
+
+priv fn draw_grass(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64) {
+    c.rect(x, y, CELL, CELL, 0x5C9A48)
+    let g = grain(mx, my)
+    for i in 0u64..2 {
+        let gx = x + 1 + ((g >> (i * 5)) % 9).to_i64()
+        let gy = y + 2 + ((g >> (i * 5 + 3)) % 8).to_i64()
+        c.put(gx, gy, 0x76B858)
+        c.put(gx + 1, gy + 1, 0x4A8440)
+        c.put(gx + 2, gy, 0x76B858)
+    }
+}
+
+priv fn draw_flowers(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64) {
+    let petal: u32 = match grain(mx, my) % 3 {
+        0 => 0xE85068,
+        1 => 0xF0D050,
+        _ => 0xE8E0F8,
+    }
+    for (fx, fy) in [(3i64, 3i64), (8, 6), (4, 9)] {
+        c.put(x + fx, y + fy - 1, petal)
+        c.put(x + fx - 1, y + fy, petal)
+        c.put(x + fx + 1, y + fy, petal)
+        c.put(x + fx, y + fy + 1, petal)
+        c.put(x + fx, y + fy, 0xF8F0A0)
+    }
+}
+
+priv fn is_path(x: i64, y: i64) -> bool {
+    let t = tile(x, y)
+    t == '.' || t == 'l' || t == '+' || t == '~' || t == '>'
+}
+
+priv fn draw_path(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64) {
+    c.rect(x, y, CELL, CELL, 0xC8A870)
+    let g = grain(mx, my)
+    c.rect(x + (g % 8).to_i64() + 1, y + ((g >> 4) % 8).to_i64() + 1, 2, 1, 0xB09058)
+    c.put(x + ((g >> 7) % 10).to_i64(), y + ((g >> 9) % 10).to_i64(), 0xDCC08C)
+    // Grass creeps over the edges.
+    let edge: u32 = 0x4A8440
+    if !is_path(mx, my - 1) && house_at(mx, my - 1) is .None { c.rect(x, y, CELL, 1, edge) }
+    if !is_path(mx, my + 1) && house_at(mx, my + 1) is .None { c.rect(x, y + CELL - 1, CELL, 1, edge) }
+    if !is_path(mx - 1, my) && house_at(mx - 1, my) is .None { c.rect(x, y, 1, CELL, edge) }
+    if !is_path(mx + 1, my) && house_at(mx + 1, my) is .None { c.rect(x + CELL - 1, y, 1, CELL, edge) }
+}
+
+priv fn draw_water(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, tick: i64) {
+    c.rect(x, y, CELL, CELL, 0x3A78C0)
+    let slide = (tick / 14 + (grain(mx, my) % 5).to_i64()) % 6
+    c.rect(x + 1 + slide, y + 3, 4, 1, 0x78B0E8)
+    c.rect(x + 6 - slide, y + 8, 4, 1, 0x78B0E8)
+    let bank: u32 = 0x8A7048
+    if tile(mx, my - 1) != '~' { c.rect(x, y, CELL, 2, bank) }
+    if tile(mx, my + 1) != '~' { c.rect(x, y + CELL - 1, CELL, 1, bank) }
+    if tile(mx - 1, my) != '~' { c.rect(x, y, 1, CELL, bank) }
+    if tile(mx + 1, my) != '~' { c.rect(x + CELL - 1, y, 1, CELL, bank) }
+}
+
+// ---- Buildings ----
+
+/// The front of a building: a door, or a wall with a window.
+priv fn draw_front(mut c: Canvas, x: i64, y: i64, mx: i64, h: House, crypt: bool, door: bool, sign: u64) {
+    let wall: u32 = if crypt { 0x6A6880 } else { 0xE0D0B0 }
+    let beam: u32 = if crypt { 0x4A4860 } else { 0x7A4E30 }
+    c.rect(x, y, CELL, CELL, wall)
+    c.rect(x, y, CELL, 1, shade(beam, 150))
+    c.rect(x, y + CELL - 1, CELL, 1, beam)
+    if crypt {
+        c.rect(x, y + 5, CELL, 1, beam)
+        c.rect(x + 5, y + 1, 1, 4, beam)
+        c.rect(x + 9, y + 6, 1, 5, beam)
+    }
+    if mx == h.x0 { c.rect(x, y, 2, CELL, beam) }
+    if mx == h.x1 { c.rect(x + CELL - 2, y, 2, CELL, beam) }
+    if door {
+        c.rect(x + 1, y + 1, 10, 11, shade(beam, 140))
+        c.rect(x + 2, y + 2, 8, 10, if crypt { 0x2A2438 } else { 0x9A6038 })
+        c.rect(x + 6, y + 2, 1, 10, shade(beam, 140))
+        c.put(x + 8, y + 7, 0xF0C040)
+        if sign == 1 {
+            // A ribbon: you're welcome here.
+            c.rect(x + 3, y + 3, 2, 5, 0x60D070)
+        } else if sign == 2 {
+            // Strings of garlic.
+            for i in 0i64..4 { c.rect(x + i * 3, y + 1 + i % 2, 2, 2, 0xF4F0E0) }
+        }
+    } else if mx != h.x0 && mx != h.x1 && (mx - h.x0) % 2 == 1 {
+        c.rect(x + 2, y + 2, 8, 7, beam)
+        c.rect(x + 3, y + 3, 6, 5, if crypt { 0x5A2A80 } else { 0xF8D870 })
+        c.rect(x + 6, y + 3, 1, 5, beam)
+        c.rect(x + 3, y + 5, 6, 1, beam)
+    }
+}
+
+priv fn draw_roof(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, h: House, n: u64) {
+    let base: u32 = match n {
+        0 => 0x8A6A40,
+        1 => 0xB04A3C,
+        2 => 0x4A6A9A,
+        3 => 0x5A8A5A,
+        4 => 0xA8643C,
+        _ => 0x48465E,
+    }
+    c.rect(x, y, CELL, CELL, base)
+    for row in 0i64..3 {
+        c.rect(x, y + row * 4 + 3, CELL, 1, shade(base, 190))
+        let notch: i64 = if (row + my) % 2 == 0 { 2 } else { 8 }
+        c.rect(x + notch, y + row * 4, 1, 3, shade(base, 210))
+    }
+    if my == h.y0 { c.rect(x, y, CELL, 3, mix(base, 0xFFFFFF, 70)) }
+    if mx == h.x0 { c.rect(x, y, 2, CELL, mix(base, 0xFFFFFF, 40)) }
+    if mx == h.x1 { c.rect(x + CELL - 2, y, 2, CELL, shade(base, 160)) }
+    // A chimney.
+    if n != CRYPT && mx == h.x1 - 1 && my == h.y0 + 1 {
+        c.rect(x + 2, y, 7, 8, 0x6A5048)
+        c.rect(x + 2, y, 7, 2, 0x8A7068)
+        c.rect(x + 4, y + 2, 3, 2, 0x2A2028)
+    }
+}
+
+priv fn draw_floor(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, crypt: bool) {
+    if crypt {
+        c.rect(x, y, CELL, CELL, 0x5C5870)
+        c.rect(x, y + CELL - 1, CELL, 1, 0x46425A)
+        c.rect(x + CELL - 1, y, 1, CELL, 0x46425A)
+        if grain(mx, my) % 4 == 0 { c.rect(x + 3, y + 4, 4, 1, 0x4C4862) }
+        // A red carpet from the door to the coffin.
+        if mx == 48 {
+            c.rect(x, y, CELL, CELL, 0x7A1428)
+            c.rect(x, y, 1, CELL, 0xC09030)
+            c.rect(x + CELL - 1, y, 1, CELL, 0xC09030)
+        }
+    } else {
+        c.rect(x, y, CELL, CELL, 0xB08050)
+        c.rect(x, y + 3, CELL, 1, 0x946840)
+        c.rect(x, y + 7, CELL, 1, 0x946840)
+        c.rect(x, y + 11, CELL, 1, 0x946840)
+        c.rect(x + (grain(mx, my) % 10).to_i64(), y + 4, 1, 3, 0x946840)
+    }
+}
+
+/// A wall seen from inside, once the roof is lifted off.
+priv fn draw_inner_wall(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, h: House, crypt: bool) {
+    c.rect(x, y, CELL, CELL, if crypt { 0x24202E } else { 0x4A3428 })
+    if my == h.y0 && mx != h.x0 && mx != h.x1 {
+        c.rect(x, y + 3, CELL, 9, if crypt { 0x6A6880 } else { 0xD8B890 })
+        c.rect(x, y + 10, CELL, 2, if crypt { 0x4A4860 } else { 0x7A4E30 })
+        if crypt { c.rect(x, y + 6, CELL, 1, 0x4A4860) }
+    }
+}
+
+/// Rock, with a cut face where it meets the floor of the catacombs.
+priv fn draw_rock(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64) {
+    c.rect(x, y, CELL, CELL, 0x1A1622)
+    if my + 1 < MAP_H && tile(mx, my + 1) != 'X' {
+        c.rect(x, y, CELL, CELL, 0x6A6478)
+        c.rect(x, y, CELL, 2, 0x2C2638)
+        c.rect(x, y + 6, CELL, 1, 0x4C465C)
+        c.rect(x, y + 11, CELL, 1, 0x3A3448)
+        c.rect(x + 3 + (mx % 2) * 4, y + 2, 1, 4, 0x4C465C)
+        c.rect(x + 8 - (mx % 2) * 6, y + 7, 1, 4, 0x4C465C)
+    }
+}
+
+priv fn draw_cave(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64) {
+    c.rect(x, y, CELL, CELL, 0x5E5568)
+    let g = grain(mx, my)
+    c.rect(x + (g % 8).to_i64() + 1, y + ((g >> 4) % 9).to_i64() + 1, 3, 1, 0x4E4658)
+    c.put(x + ((g >> 7) % 10).to_i64(), y + ((g >> 9) % 10).to_i64(), 0x7A7086)
+    if g % 23 == 0 {
+        // Old bones.
+        c.rect(x + 3, y + 6, 6, 1, 0xC8C0B0)
+        c.put(x + 2, y + 5, 0xC8C0B0)
+        c.put(x + 9, y + 7, 0xC8C0B0)
+    }
+    if tile(mx - 1, my) == 'X' { c.rect(x, y, 2, CELL, 0x3E3648) }
+    if tile(mx + 1, my) == 'X' { c.rect(x + CELL - 1, y, 1, CELL, 0x3E3648) }
+}
+
+// ---- Figures ----
+
+/// Draws a person with their feet on the cell whose top left is at `x`, `y`.
+priv fn draw_person(mut c: Canvas, x: i64, y: i64, dx: i64, dy: i64, stride: i64, k: Look, kind: Option<Kind>, hair: bool) {
+    let top = y - 4
+    let side = dx != 0
+    let flip = Draw { flip: dx < 0 }
+    if side {
+        c.sprite(SIDE, x, top, k, flip)
+        if stride % 2 == 0 { c.sprite(LEGS_SIDE, x, top + 14, k, flip) } else { c.sprite(LEGS_STRIDE, x, top + 14, k, flip) }
+    } else {
+        if dy < 0 { c.sprite(UP, x, top, k) } else { c.sprite(DOWN, x, top, k) }
+        if stride == 1 {
+            c.sprite(LEGS_LEFT, x, top + 14, k)
+        } else if stride == 3 {
+            c.sprite(LEGS_RIGHT, x, top + 14, k)
+        } else {
+            c.sprite(LEGS_STAND, x, top + 14, k)
+        }
+        if hair { c.sprite(LONG_HAIR, x, top + 5, k) }
+    }
+    if kind is .Some(.Hunter) { c.sprite(HAT, x, top - 1, k) }
+    if kind is .Some(.Peddler) { c.sprite(HOOD, x, top - 1, k) }
+    if kind is .Some(.Sire) { c.sprite(CROWN, x, top - 2, k) }
+}
+
+priv fn draw_shadow(mut c: Canvas, x: i64, y: i64) {
+    for (dx, dy, w) in [(2i64, 10i64, 8i64), (1, 11, 10), (2, 12, 8)] {
+        for i in 0..w { c.put(x + dx + i, y + dy, shade(c.at(x + dx + i, y + dy), 170)) }
+    }
+}
+
+/// How far, in pixels, a figure still has to slide to reach its cell.
+priv fn slide(from: i64, to: i64, left: i64) -> i64 {
+    (from - to) * CELL * left / WALK
+}
+
+priv fn draw_mob(mut c: Canvas, m: Mob, x: i64, y: i64, moving: bool, left: i64, tick: i64) {
+    draw_shadow(mut c, x, y)
+    let k = mob_look(m)
+    match m.kind {
+        .Rat => c.sprite(RAT, x, y + 4, k, Draw { flip: m.dx < 0, outline: true }),
+        .Deer => {
+            let bob: i64 = if moving && left % 8 >= 4 { 1 } else { 0 }
+            c.sprite(DEER, x, y - 3 - bob, k, Draw { flip: m.dx < 0, outline: true })
+        },
+        _ => {
+            let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
+            draw_person(mut c, x, y, m.dx, m.dy, stride, k, .Some(m.kind), m.kind == .Villager && m.look % 2 == 1)
+        },
+    }
+    if m.dazed > 0 {
+        let a: i64 = if tick / 6 % 2 == 0 { 0 } else { 3 }
+        c.put(x + 2 + a, y - 7, 0xF8E060)
+        c.put(x + 7 - a, y - 8, 0xF8E060)
+        c.put(x + 9 - a, y - 7, 0xF8E060)
+    }
+}
+
+const BANG: [str; 5] = [".##.", ".##.", ".##.", "....", ".##."]
+const QUERY: [str; 5] = ["###.", "..##", ".##.", "....", ".##."]
+const DOZE: [str; 5] = ["....", "###.", ".#..", "###.", "...."]
+
+/// What floats over someone's head: `!` for a witness or a favour done, `?` for a favour to ask,
+/// `z` for sleep. It is drawn after the lighting, in blocks of two pixels, so it can always be read.
+priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, tick: i64) {
+    if m.kind != .Villager || m.dazed > 0 { return }
+    let bond: Bond = if m.home >= 1 && m.home <= s.homes.len() { s.homes[m.home - 1].bond } else { .Enemy }
+    let top = y - 18
+    if m.tale > 0 {
+        let on = tick / 4 % 2 == 0
+        c.rect(x, top - 2, 12, 14, if on { 0xE01030 } else { 0xFFFFFF })
+        mark(mut c, BANG, x + 2, top, if on { 0xFFFFFF } else { 0xE01030 })
+    } else if asleep(s, m) {
+        mark(mut c, DOZE, x + 8, top + 4 - tick / 16 % 3 * 2, 0xD8D8FF)
+    } else if bond == .Done || (bond == .Stranger && s.humanity > DREADED && alert(s) < 3) {
+        c.rect(x, top - 2, 12, 14, 0x181020)
+        if bond == .Done { mark(mut c, BANG, x + 2, top, 0xFFD840) } else { mark(mut c, QUERY, x + 2, top, 0xFFD840) }
+    }
+}
+
+priv fn mark(mut c: Canvas, art: [str], x: i64, y: i64, color: u32) {
+    for ay in 0i64..5 {
+        for ax in 0i64..4 { if art[ay.to_u64()].byte(ax.to_u64()) == '#' { c.rect(x + ax * 2, y + ay * 2, 2, 2, color) } }
+    }
+}
+
+/// Which leg is forward, alternating from cell to cell.
+priv fn stride_of(cell: i64, left: i64) -> i64 {
+    if left > WALK / 3 { if cell % 2 == 0 { 1 } else { 3 } } else { 0 }
+}
+
+// ---- The world ----
+
+/// The colour of the sky's light at this turn, or the dark of the catacombs.
+priv fn sky(s: State) -> u32 {
+    if s.y >= BELOW { return 0x8E82B4 }
+    let hour = s.turn % DAY_LENGTH
+    let night: u32 = 0x5A68B0
+    let dawn: u32 = 0xF0B090
+    let day: u32 = 0xFFFFFF
+    if hour < DAWN - PALING { return night }
+    if hour < DAWN { return mix(night, dawn, ((hour - (DAWN - PALING)) * 256 / PALING).to_u32()) }
+    if hour < DAWN + 32 { return mix(dawn, day, ((hour - DAWN) * 8).to_u32()) }
+    if hour >= DAY_LENGTH - 32 { return mix(day, night, ((hour - (DAY_LENGTH - 32)) * 8).to_u32()) }
+    day
+}
+
+@derive(Copy)
+struct Lamp { x: i64, y: i64, r: i64 }
+
+priv fn camera(want: i64, from: i64, to: i64, size: i64) -> i64 {
+    if to - from <= size { from - (size - (to - from)) / 2 } else { std.num.clamp(want, from, to - size) }
+}
+
+/// `left` and `mobs_left` are how far you and everyone else still have to slide, in half ticks.
+/// With `even`, everything moves up and down two pixels at a time, for a picture shown at half size.
+pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64, even: bool = false) {
+    let snap: i64 = if even { 2 } else { 1 }
+    let you_x = s.x * CELL + slide(s.px, s.x, left)
+    let you_y = (s.y * CELL + slide(s.py, s.y, left)) / snap * snap
+    // The catacombs are drawn on their own, as if nothing were above them.
+    let first: i64 = if s.y >= BELOW { BELOW } else { 0 }
+    let last: i64 = if s.y >= BELOW { MAP_H } else { BELOW }
+    // The camera follows you and stops at the edges of the map. A map smaller than the screen is centred.
+    let cam_x = camera(you_x + CELL / 2 - c.w / 2, 0, MAP_W * CELL, c.w)
+    let cam_y = camera(you_y + CELL / 2 - c.h / 2, first * CELL, last * CELL, c.h) / snap * snap
+    let x0 = std.num.max(cam_x, 0) / CELL
+    let y0 = std.num.max(std.num.max(cam_y, 0) / CELL, first)
+    let x1 = std.num.min((cam_x + c.w) / CELL, MAP_W - 1)
+    let y1 = std.num.min((cam_y + c.h) / CELL, last - 1)
+    let inside = house_at(s.x, s.y)
+    let lamps: Vec<Lamp> = []
+    let marks: Vec<(Mob, i64, i64)> = []
+    c.rect(0, 0, c.w, c.h, 0x101018)
+
+    for my in y0..y1 + 1 {
+        for mx in x0..x1 + 1 {
+            let x = mx * CELL - cam_x
+            let y = my * CELL - cam_y
+            let t = tile(mx, my)
+            if house_at(mx, my) is .Some(n) {
+                let h = HOUSES[n]
+                let crypt = n == CRYPT
+                if inside is .Some(i) && i == n {
+                    if t == '#' { draw_inner_wall(mut c, x, y, mx, my, h, crypt) } else { draw_floor(mut c, x, y, mx, my, crypt) }
+                    if t == '+' { c.rect(x + 1, y + 7, 10, 5, 0x8A3040) }
+                    if t == 'i' { lamps.push(Lamp { x: x + 6, y: y + 4, r: 44 }) }
+                } else if my == h.y1 {
+                    draw_front(mut c, x, y, mx, h, crypt, t == '+', if trusts(s, n) { 1 } else if warded(s, mx, my) { 2 } else { 0 })
+                    if !crypt && t == '#' && (mx - h.x0) % 2 == 1 && mx != h.x1 { lamps.push(Lamp { x: x + 6, y: y + 6, r: 15 }) }
+                } else {
+                    draw_roof(mut c, x, y, mx, my, h, n)
+                }
+            } else {
+                match t {
+                    'X' => draw_rock(mut c, x, y, mx, my),
+                    '.' | 'l' => draw_path(mut c, x, y, mx, my),
+                    '~' => draw_water(mut c, x, y, mx, my, tick),
+                    '>' => draw_path(mut c, x, y, mx, my),
+                    _ if my >= BELOW => draw_cave(mut c, x, y, mx, my),
+                    _ => draw_grass(mut c, x, y, mx, my),
+                }
+                if t == 'f' { draw_flowers(mut c, x, y, mx, my) }
+                if s.holy && in_town(mx, my) {
+                    // Salt.
+                    let g = grain(mx, my)
+                    for i in 0u64..3 { c.rect(x + ((g >> (i * 4)) % 11).to_i64(), y + ((g >> (i * 4 + 2)) % 11).to_i64(), 2, 1, 0xF8F8FF) }
+                }
+            }
+        }
+    }
+
+    // Tall things and figures, back to front. Two extra rows below catch treetops.
+    let plain = Look {}
+    for my in y0..std.num.min(y1 + 3, last) {
+        for mx in std.num.max(x0 - 1, 0)..x1 + 1 {
+            let x = mx * CELL - cam_x
+            let y = my * CELL - cam_y
+            if house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n) { continue }
+            match tile(mx, my) {
+                'T' => {
+                    draw_shadow(mut c, x, y)
+                    c.sprite(TREE, x, y - 8, plain, Draw { outline: true })
+                },
+                'n' => c.sprite(GRAVE, x, y, plain),
+                'l' => {
+                    c.sprite(LAMP, x, y - 7, plain)
+                    lamps.push(Lamp { x: x + 6, y: y - 2, r: 34 })
+                },
+                'i' => {
+                    if my >= BELOW { lamps.push(Lamp { x: x + 6, y: y + 4, r: 46 }) }
+                    if tick / 5 % 2 == 0 { c.sprite(TORCH_A, x, y, plain) } else { c.sprite(TORCH_B, x, y, plain) }
+                },
+                'b' => c.sprite(BED, x, y, plain),
+                'P' => c.sprite(PILLAR, x, y - 6, plain),
+                'C' | 'c' => c.sprite(COFFIN, x, y, plain),
+                '*' => if is_open(s, mx, my) { c.sprite(CHEST_OPEN, x, y, plain) } else { c.sprite(CHEST, x, y, plain) },
+                '>' => c.sprite(HATCH, x, y, plain),
+                '<' => {
+                    c.sprite(LADDER, x, y - 6, plain)
+                    lamps.push(Lamp { x: x + 6, y: y + 2, r: 26 })
+                },
+                _ => (),
+            }
+        }
+        for m in s.mobs {
+            if m.hp <= 0 || std.num.max(m.y, m.py) != my || m.x < x0 - 2 || m.x > x1 + 2 { continue }
+            if house_at(m.x, m.y) is .Some(n) && !(inside is .Some(i) && i == n) && tile(m.x, m.y) != '+' { continue }
+            let x = m.x * CELL + slide(m.px, m.x, mobs_left) - cam_x
+            let y = (m.y * CELL + slide(m.py, m.y, mobs_left)) / snap * snap - cam_y
+            draw_mob(mut c, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick)
+            marks.push((m, x, y))
+        }
+        if std.num.max(s.y, s.py) == my {
+            let x = you_x - cam_x
+            let y = you_y - cam_y
+            draw_shadow(mut c, x, y)
+            let far = dist(s.x, s.y, s.px, s.py) > 1
+            if far && left > 0 {
+                // Drifting as mist.
+                for i in 0i64..14 {
+                    let g = grain(i, left)
+                    c.disc(x + (g % 14).to_i64() - 1, y + ((g >> 5) % 14).to_i64() - 3, 1, 0xB8A8D8)
+                }
+            } else {
+                let stride = if left > 0 && dist(s.x, s.y, s.px, s.py) == 1 { stride_of(s.x + s.y, left) } else { 0 }
+                draw_you(mut c, x, y - 4, s.dx, s.dy, stride, s.class, rank(s), you_look(s), Draw {}, tick)
+            }
+        }
+    }
+
+    // Lighting: the sky's colour, pushed back by lamps, torches and your own night eyes.
+    let outdoors = sky(s)
+    let indoors: u32 = if inside is .Some(n) && n == CRYPT { 0x5A4C88 } else { 0xD8C0A0 }
+    if outdoors == 0xFFFFFF && inside is .None {
+        for (m, x, y) in marks { draw_mark(mut c, s, m, x, y, tick) }
+        return
+    }
+    // The open building's edges in the picture, or an empty box when you're outside.
+    let (rx0, ry0, rx1, ry1): (i64, i64, i64, i64) = match inside {
+        .Some(n) => {
+            let h = HOUSES[n]
+            (h.x0 * CELL - cam_x, h.y0 * CELL - cam_y, (h.x1 + 1) * CELL - cam_x, (h.y1 + 1) * CELL - cam_y)
+        },
+        .None => (0, 0, 0, 0),
+    }
+    // How brightly each pixel is lit, in rings, so the light looks drawn and frames stay small.
+    let glow: Vec<u8> = Vec.with_capacity(c.px.len())
+    for _ in 0..c.px.len() { glow.push(0) }
+    lamps.push(Lamp { x: you_x - cam_x + 6, y: you_y - cam_y + 4, r: 26 })
+    let you = lamps.len() - 1
+    for i in 0..lamps.len() {
+        let l = lamps[i]
+        let r2 = l.r * l.r
+        for y in std.num.max(l.y - l.r, 0)..std.num.max(std.num.min(l.y + l.r, c.h), 0) {
+            for x in std.num.max(l.x - l.r, 0)..std.num.max(std.num.min(l.x + l.r, c.w), 0) {
+                let dx = x - l.x
+                let dy = y - l.y
+                let d2 = dx * dx + dy * dy
+                if d2 >= r2 { continue }
+                let ring = (r2 - d2) * 5 / r2 + 1
+                let power = std.num.min(if i == you { ring * 22 } else { ring * 50 }, 255).to_u8()
+                let at = (y * c.w + x).to_u64()
+                if power > glow[at] { glow[at] = power }
+            }
+        }
+    }
+    let was: u8 = 0
+    let tone_out = outdoors
+    let tone_in = indoors
+    for y in 0..c.h {
+        for x in 0..c.w {
+            let at = (y * c.w + x).to_u64()
+            if glow[at] != was {
+                was = glow[at]
+                tone_out = mix(outdoors, 0xFFECC0, was.to_u32())
+                tone_in = mix(indoors, 0xFFECC0, was.to_u32())
+            }
+            let room = x >= rx0 && x < rx1 && y >= ry0 && y < ry1
+            c.px[at] = light(c.px[at], if room { tone_in } else { tone_out })
+        }
+    }
+    for (m, x, y) in marks { draw_mark(mut c, s, m, x, y, tick) }
+}
+
+// ---- Fights ----
+
+@derive(Copy)
+pub struct Blow {
+    /// Frames left of the foe flinching, and of you flinching.
+    pub foe: i64 = 0
+    pub you: i64 = 0
+    /// Frames since the foe fell, or 0 while it stands.
+    pub fall: i64 = 0
+}
+
+/// Portraits double in size when there is room.
+priv fn fight_scale(c: Canvas) -> i64 { if c.h >= 76 && c.w >= 110 { 2 } else { 1 } }
+
+pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64) {
+    let crypt = s.y >= BELOW || (house_at(s.x, s.y) is .Some(n) && n == CRYPT)
+    let day = is_day(s)
+    let top: u32 = if crypt { 0x1C1428 } else if day { 0x78B0E0 } else { 0x141838 }
+    let low: u32 = if crypt { 0x3A2848 } else if day { 0xD8E8F0 } else { 0x3A3868 }
+    let ground: u32 = if crypt { 0x4A4460 } else if day { 0x78B058 } else { 0x2E4A48 }
+    let horizon = c.h * 45 / 100
+    for band in 0i64..8 {
+        c.rect(0, horizon * band / 8, c.w, horizon / 8 + 1, mix(top, low, (band * 32).to_u32()))
+    }
+    if crypt {
+        for i in 0..c.w / 28 + 1 {
+            c.rect(i * 28 + 4, 0, 8, horizon, 0x2C2240)
+            c.rect(i * 28 + 4, 0, 2, horizon, 0x3E3258)
+        }
+    } else if !day {
+        for i in 0..c.w / 4 { c.put((grain(i, 3) % c.w.to_u64()).to_i64(), (grain(i, 9) % horizon.to_u64()).to_i64(), 0xC8C8E8) }
+        c.disc(c.w / 5, 12, 6, 0xF0E8D0)
+        c.disc(c.w / 5 + 3, 10, 5, mix(top, low, 64))
+    }
+    c.rect(0, horizon, c.w, c.h - horizon, ground)
+    for i in 0i64..5 { c.rect(0, horizon + i * i * 2 + 1, c.w, 1, shade(ground, 225)) }
+
+    let z = fight_scale(c)
+    let foe_x = c.w * 70 / 100 - 12 * z
+    let foe_y = std.num.max(horizon + 9 * z - 28 * z + 5, 2)
+    for dy in -3i64..4 {
+        let half = (16 - dy * dy) * z
+        c.rect(foe_x + 12 * z - half, foe_y + 27 * z + dy, half * 2, 1, shade(ground, 170))
+    }
+    let sway: i64 = if tick / 16 % 2 == 0 { 0 } else { 1 }
+    let shake: i64 = if b.foe > 0 { if b.foe / 2 % 2 == 0 { 2 } else { -2 } } else { 0 }
+    let look = mob_look(m)
+    let rows = 28 - b.fall * 2
+    if rows > 0 {
+        let d = Draw {
+            mirror: true, outline: true, scale: z, rows,
+            tint: if b.fall > 0 { 0xC01030 } else { 0xFFFFFF },
+            tint_by: if b.fall > 0 { std.num.min(b.fall * 20, 256).to_u32() } else if b.foe > 6 { 190 } else { 0 },
+        }
+        let y = foe_y + (sway + b.fall * 2) * z
+        match m.kind {
+            .Hunter => c.sprite(FACE_HUNTER, foe_x + shake * z, y, look, d),
+            .Sire => c.sprite(FACE_SIRE, foe_x + shake * z, y, look, d),
+            _ => c.sprite(FACE_VAMPIRE, foe_x + shake * z, y, look, d),
+        }
+    }
+    // Claw marks.
+    if b.foe > 5 {
+        for i in 0i64..3 {
+            for t in 0..14 * z { c.rect(foe_x + (4 + i * 6) * z + t / 2, foe_y + 6 * z + t, 2, 1, 0xFFF0F0) }
+        }
+    }
+    // You, from behind.
+    let yz = z + 1
+    let you_x = c.w * 24 / 100 - 6 * yz + (if b.you > 0 { if b.you / 2 % 2 == 0 { 2 } else { -2 } } else { 0 })
+    let you_y = c.h - 10 - 13 * yz
+    let tint = Draw { scale: yz, tint: if s.veiled { 0xB8A8E8 } else { 0xE02040 }, tint_by: if s.veiled { 150 } else if b.you > 6 { 150 } else { 0 } }
+    draw_you(mut c, you_x, you_y, 0, -1, 0, s.class, rank(s), you_look(s), tint, tick)
+    if s.veiled {
+        for i in 0i64..18 {
+            let g = grain(i, tick / 5)
+            c.disc(you_x + (g % (12 * yz).to_u64()).to_i64(), you_y + ((g >> 5) % (13 * yz).to_u64()).to_i64(), 1, 0xC8B8E8)
+        }
+    }
+    if b.you > 7 { c.rect(0, 0, c.w, 2, 0xE02040) }
+}
+
+// ---- The sheet, the choice of bloodline and the pyre ----
+
+priv fn draw_backdrop(mut c: Canvas) {
+    for band in 0i64..12 { c.rect(0, c.h * band / 12, c.w, c.h / 12 + 1, mix(0x181228, 0x3A1430, (band * 18).to_u32())) }
+}
+
+/// You, large, in the middle of the strip `from`..`from + w`.
+pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64) {
+    draw_backdrop(mut c)
+    let z = std.num.clamp(std.num.min(w / 15, (c.h - 16) / 22), 1, 4)
+    let x = from + (w - 12 * z) / 2
+    let y = (c.h - 16 * z) / 2
+    c.rect(x - z, y + 15 * z, 14 * z, 2 * z, 0x100C1C)
+    draw_you(mut c, x, y, 0, 1, 0, s.class, rank(s), you_look(s), Draw { scale: z }, tick)
+}
+
+/// The three forms of a bloodline, side by side.
+pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64) {
+    draw_backdrop(mut c)
+    let z = std.num.clamp(std.num.min(c.w / 60, room / 22), 1, 4)
+    for i in 0i64..3 {
+        let x = c.w / 2 + (i - 1) * 20 * z - 6 * z
+        let y = top + (room - 16 * z) / 2 + z
+        c.rect(x - z, y + 15 * z, 14 * z, 2 * z, 0x100C1C)
+        draw_you(mut c, x, y, 0, 1, 0, class, (i + 1).to_u64(), class_look(class, (i + 1).to_u64()), Draw { scale: z }, tick)
+        if i < 2 {
+            for k in 0i64..3 { c.rect(x + 15 * z + k * z, y + (6 + k) * z, z, (5 - k * 2) * z, 0xF0C050) }
+        }
+    }
+}
+
+pub fn draw_pyre(mut c: Canvas, s: State, tick: i64) {
+    let horizon = c.h * 50 / 100
+    for band in 0i64..8 { c.rect(0, horizon * band / 8, c.w, horizon / 8 + 1, mix(0xE09050, 0xF8D8A0, (band * 32).to_u32())) }
+    // Rooftops.
+    for i in 0..c.w / 26 + 1 {
+        let h = 8 + (grain(i, 2) % 8).to_i64()
+        c.rect(i * 26 + 2, horizon - h, 20, h, 0x6A4038)
+        c.rect(i * 26 + 4, horizon - h - 3, 16, 3, 0x542E2C)
+    }
+    c.rect(0, horizon, c.w, c.h - horizon, 0xA08858)
+    let z: i64 = if c.h >= 76 { 2 } else { 1 }
+    let x = c.w / 2 - 6 * z
+    let y = std.num.max(c.h * 56 / 100 - 16 * z, 14)
+    c.rect(x + 5 * z, y - 7 * z, 2 * z, 26 * z, 0x5A3820)
+    draw_you(mut c, x, y, 0, 1, 0, s.class, rank(s), you_look(s), Draw { scale: z }, tick)
+    for i in 0i64..3 { c.rect(x + z, y + (10 + i * 2) * z, 10 * z, std.num.max(z / 2, 1), 0xD8C090) }
+    for i in 0i64..7 { c.rect(x - 8 * z + i * 4 * z, y + (16 + i % 2) * z, 6 * z, 2 * z, if i % 2 == 0 { 0x6A4424 } else { 0x4A2E18 }) }
+    let high = std.num.min(4 + s.pyre * 3, 18) * z
+    for i in 0i64..14 {
+        let g = (grain(i, tick / 4) % 8).to_i64() * z
+        let h = std.num.max(high - g / 2 - (if i < 3 || i > 10 { 3 * z } else { 0 }), z)
+        let fx = x - 8 * z + i * 2 * z
+        c.rect(fx, y + 17 * z - h, 2 * z, h, 0xE85020)
+        c.rect(fx, y + 17 * z - h * 2 / 3, 2 * z, h * 2 / 3, 0xF8A030)
+        c.rect(fx, y + 17 * z - h / 3, 2 * z, h / 3, 0xF8E080)
+    }
+    // The crowd, from behind, with torches.
+    for i in 0..c.w / 14 + 1 {
+        let bob: i64 = if (tick / 8 + i) % 4 < 2 { 0 } else { 1 }
+        let hx = i * 14 + (grain(i, 7) % 5).to_i64()
+        let hy = c.h * 80 / 100 - 4 + (grain(i, 4) % 5).to_i64() - bob
+        c.rect(hx, hy + 6, 11, c.h, 0x2A2030)
+        c.disc(hx + 5, hy + 3, 4, 0x1C1622)
+        if i % 3 == 0 {
+            c.rect(hx + 11, hy - 6, 1, 14, 0x4A2E18)
+            c.disc(hx + 11, hy - 8, if tick / 5 % 2 == 0 { 2 } else { 1 }, 0xF8A030)
+        }
+    }
+}
+
+// ---- Title ----
+
+pub fn draw_title(mut c: Canvas, tick: i64) {
+    for band in 0i64..12 {
+        c.rect(0, c.h * band / 12, c.w, c.h / 12 + 1, mix(0x0C0818, 0x501430, (band * 21).to_u32()))
+    }
+    for i in 0..c.w / 2 {
+        let g = grain(i, 5)
+        let twinkle = (g + (tick / 12).to_u64()) % 9 == 0
+        c.put((g % c.w.to_u64()).to_i64(), (grain(i, 11) % (c.h * 6 / 10).to_u64()).to_i64(), if twinkle { 0xFFFFFF } else { 0x8078A0 })
+    }
+    let r = c.h / 5
+    let moon_x = c.w * 80 / 100
+    let moon_y = c.h * 34 / 100
+    c.disc(moon_x, moon_y, r + 2, 0x7A2038)
+    c.disc(moon_x, moon_y, r, 0xE8D8C0)
+    c.disc(moon_x - r / 3, moon_y - r / 4, r / 5, 0xD0BCA4)
+    c.disc(moon_x + r / 4, moon_y + r / 3, r / 6, 0xD0BCA4)
+    c.disc(moon_x + r / 3, moon_y - r / 3, r / 8, 0xD0BCA4)
+    // A castle on a hill.
+    let hill: u32 = 0x140A18
+    for x in 0..c.w {
+        let from = x - c.w * 80 / 100
+        let rise = std.num.max(c.h / 4 - from * from * 2 / c.w, c.h / 9)
+        c.rect(x, c.h - rise, 1, rise, hill)
+    }
+    let base = c.h - c.h / 4
+    // Short screens have no room for it under the name.
+    if c.h >= 60 { draw_castle(mut c, moon_x, base, hill) }
+    for i in 0i64..3 {
+        let bx = (tick / 2 + i * 47) % (c.w + 30) - 15
+        let by = c.h / 4 + i * 6 + (if (tick / 10 + i) % 4 < 2 { 0 } else { 1 })
+        if (tick / 5 + i) % 2 == 0 { c.sprite(BAT_A, bx, by, Look {}) } else { c.sprite(BAT_B, bx, by, Look {}) }
+    }
+    // The name, dripping.
+    let z = std.num.max(std.num.min(c.w / 40, c.h / 22), 1)
+    let lx = std.num.max((c.w * 38 / 100) - 18 * z, 2)
+    let ly = c.h / 5
+    let letters = 6i64
+    for i in 0..letters {
+        let x = lx + i * 6 * z
+        letter_at(mut c, i, x + 1, ly + 1, z, 0x180410)
+        letter_at(mut c, i, x, ly, z, 0xD01830)
+        let drip = (tick / 6 + i * 13) % 34
+        let col = x + (if i % 2 == 0 { 2 } else { 0 }) * z
+        c.rect(col, ly + 7 * z, z, std.num.min(drip / 3, 5 * z), 0xD01830)
+    }
+}
+
+priv fn draw_castle(mut c: Canvas, moon_x: i64, base: i64, hill: u32) {
+    for (dx, w, h) in [(-13i64, 5i64, 15i64), (-8, 16, 5), (-3, 6, 22), (8, 5, 12)] {
+        c.rect(moon_x + dx, base - h, w, h + 4, hill)
+        for i in 0..w / 2 { c.put(moon_x + dx + i * 2, base - h - 1, hill) }
+    }
+    c.rect(moon_x - 1, base - 14, 2, 3, 0xF0B040)
+    c.rect(moon_x + 9, base - 8, 2, 2, 0xF0B040)
+    c.rect(moon_x - 12, base - 11, 2, 2, 0xF0B040)
+}
+
+priv fn letter_at(mut c: Canvas, i: i64, x: i64, y: i64, z: i64, color: u32) {
+    match i {
+        0 => stamp(mut c, LETTER_T, x, y, z, color),
+        1 => stamp(mut c, LETTER_H, x, y, z, color),
+        2 => stamp(mut c, LETTER_I, x, y, z, color),
+        3 => stamp(mut c, LETTER_R, x, y, z, color),
+        4 => stamp(mut c, LETTER_S, x, y, z, color),
+        _ => stamp(mut c, LETTER_T, x, y, z, color),
+    }
+}
+
+priv fn stamp(mut c: Canvas, art: [str], x: i64, y: i64, z: i64, color: u32) {
+    for ay in 0i64..7 {
+        for ax in 0i64..5 {
+            if art[ay.to_u64()].byte(ax.to_u64()) == '#' { c.rect(x + ax * z, y + ay * z, z, z, color) }
+        }
+    }
+}

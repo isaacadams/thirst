@@ -1,0 +1,1317 @@
+/// Thirst: a pixel-art vampire RPG for the terminal. This file holds the screens, the text on
+/// top of the picture, the keys, the settings and the main loop.
+namespace thirst
+
+/// The game itself always runs at 30 ticks a second; only drawing follows the frame rate.
+const TICK_NS: u64 = 33_333_333
+pub const MIN_FPS: u64 = 10
+pub const MAX_FPS: u64 = 120
+const FALL: i64 = 16
+
+@derive(Copy, Eq)
+pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre }
+
+pub struct Ui {
+    pub s: State
+    pub mode: Mode = Mode.Title
+    pub tick: i64 = 0
+    /// Ticks left in the current step.
+    pub left: i64 = 0
+    /// The same for everyone else, who move on the beat, and ticks since the last beat.
+    pub mobs_left: i64 = 0
+    pub beat: i64 = 0
+    /// Ticks since you last did anything.
+    pub idle: i64 = 0
+    /// What's been picked on the way into a new game, and which page of that is showing. A game from
+    /// before there were bloodlines only needs one of those, so it starts at the second page.
+    pub grade: Grade = Grade.Easy
+    pub class: u64 = 0
+    pub page: u64 = 0
+    /// Whether the sheet shows the skill tree instead of the numbers.
+    pub tree: bool = false
+    /// 1 when a frame falls in the second half of a tick, to place walkers in between.
+    pub half: i64 = 0
+    /// What the pause menu covers, and whether it is showing the help page.
+    pub back: Mode = Mode.Title
+    pub help: bool = false
+    pub fps: u64 = 60
+    /// Whether the world is drawn at half size, so you see twice as far.
+    pub far: bool = true
+    /// Whether the frame rate or the zoom was changed, and so should be saved.
+    pub fps_changed: bool = false
+    pub far_changed: bool = false
+    /// Whether a game is under way, or saved and waiting on the title screen.
+    pub playing: bool = false
+    pub saved: bool = false
+    /// The last time you reached shelter in good shape.
+    pub safe: Option<State> = Option<State>.None
+    /// Set when the main loop should write the game to disk, or remove it.
+    pub save_due: bool = false
+    pub erase_due: bool = false
+    /// Whether you want to be recording, and for how many seconds you have been.
+    pub record: bool = false
+    /// Ticks until `r` works again, so holding it down doesn't start and stop over and over.
+    pub record_wait: i64 = 0
+    pub filmed: Option<u64> = Option<u64>.None
+    /// A message about the program rather than the story, and how long it still shows.
+    pub note: str = ""
+    pub note_left: i64 = 0
+    /// The step to take once this one ends.
+    pub next: Option<Cmd> = Option<Cmd>.None
+    /// The direction being held, on terminals that say when a key is let go.
+    pub held: Option<Cmd> = Option<Cmd>.None
+    pub releases: bool = false
+    pub pick: u64 = 0
+    pub blow: Blow = Blow {}
+    /// Whoever the fight screen shows, kept so it can fall after it dies.
+    pub foe: Option<Mob> = Option<Mob>.None
+    /// Frames left of the curtain that opens a fight.
+    pub curtain: i64 = 0
+    /// How much of the log has been shown, and when it last grew.
+    pub heard: u64 = 0
+    pub heard_at: i64 = 0
+}
+
+pub fn Ui.new(seed: u64) -> Ui { Ui { s: new_game(seed) } }
+
+pub fn Ui.tell(mut u: Ui, note: str) {
+    u.note = note.clone()
+    u.note_left = 150
+}
+
+/// Puts a loaded game behind the title screen, ready to continue.
+pub fn Ui.offer(mut u: Ui, move save: SaveFile) {
+    u.safe = save.safe.clone()
+    let from = if save.now is .Some(_) { save.now } else { save.safe }
+    if from is .Some(s) {
+        u.s = s.clone()
+        u.saved = true
+    }
+}
+
+const TALK_MENU: [str; 4] = ["Talk", "Sip (they live)", "Drain (they die)", "Leave"]
+const NOBLE_MENU: [str; 4] = ["Talk", "Sip (they live)", "Drain (they die)", "Mesmerize (5 blood)"]
+const PYRE_MENU: [str; 4] = ["Struggle", "Mist", "Plead", "Wait"]
+const GRADES: [(str, str); 3] = [
+    ("Easy", "Forgiving foes, a slow thirst, and you wake after dying."),
+    ("Hard", "Tougher foes that hit harder. The town suspects sooner."),
+    ("Nightmare", "Brutal foes, a savage sun, and one life. Death erases it."),
+]
+const FIGHT_MENU: [str; 4] = ["Claw", "Drain", "Mist", "Flee"]
+const TITLE_MENU: [str; 2] = ["Continue", "New game (erases your save)"]
+const PAUSE_ITEMS: u64 = 7
+const QUIT_ITEM: u64 = 6
+/// Beats between saves while nothing else causes one.
+const SAVE_EVERY: u64 = 90
+/// Ticks in a beat of the world's clock.
+const BEAT: i64 = 10
+/// Ticks without a key before the game pauses itself. Longer than a day, so you can wait one out.
+const IDLE: i64 = 30 * 90
+
+// ---- Playing ----
+
+/// Sends a command to the rules, then starts whatever the screen should show for it.
+pub fn act(mut u: Ui, cmd: Cmd) {
+    let hp = u.s.hp
+    let fighting = u.s.foe
+    let x = u.s.x
+    let y = u.s.y
+    let turn = u.s.turn
+    let lines = u.s.log.len()
+    let was_in = sheltered(x, y)
+    step(mut u.s, cmd)
+    remember(mut u, was_in, fighting is .Some(_), turn)
+    if cmd == .Sleep && u.s.turn != turn && u.s.pyre > 0 {
+        // The town has you. Too late for a safe moment.
+        u.save_due = true
+        u.curtain = 14
+    } else if cmd == .Sleep && u.s.turn != turn {
+        u.safe = .Some(u.s.clone())
+        u.save_due = true
+        u.curtain = 14
+    }
+    if cmd is .Buy { .. } | .Open | .Learn { .. } { u.save_due = true }
+    if u.s.log.len() != lines {
+        if cmd == .Beat && u.s.foe is .None && u.heard < lines && u.tick - u.heard_at < 90 {
+            // What's still on screen stays there, already typed, above the new line.
+            let typed: i64 = 0
+            for i in std.num.max(u.heard, u.s.log.len() - std.num.min(u.s.log.len(), 3))..lines { typed += u.s.log[i].len().to_i64() }
+            u.heard_at = u.tick - typed / 3
+        } else {
+            u.heard = lines
+            u.heard_at = u.tick
+        }
+    }
+    if fighting is .Some(i) {
+        if u.foe is .Some(before) && i < u.s.mobs.len() {
+            let now = u.s.mobs[i]
+            if now.hp < before.hp { u.blow.foe = 10 }
+            u.foe = .Some(now)
+            if now.hp <= 0 { u.blow.fall = 1 }
+        }
+        if u.s.hp < hp { u.blow.you = 10 }
+        if u.s.foe is .None && u.blow.fall == 0 { leave_fight(mut u) }
+        return
+    }
+    if u.s.foe is .Some(i) {
+        u.foe = .Some(u.s.mobs[i])
+        u.mode = .Fight
+        u.pick = 0
+        u.blow = Blow {}
+        u.curtain = 14
+        u.next = .None
+        u.held = .None
+    } else if u.s.phase != .Playing {
+        u.mode = .Over
+    } else if u.s.pyre > 0 {
+        if u.mode != .Pyre { u.pick = 0 }
+        u.mode = .Pyre
+        u.held = .None
+        u.next = .None
+    } else if u.mode == .Pyre {
+        u.mode = .World
+        u.curtain = 14
+    }
+    if cmd == .Beat { u.mobs_left = WALK / 2 } else if x != u.s.x || y != u.s.y { u.left = WALK / 2 }
+    // Changing layer jumps, so hide it.
+    if (y >= BELOW) != (u.s.y >= BELOW) {
+        u.curtain = 14
+        u.held = .None
+        u.next = .None
+    }
+}
+
+/// Decides whether what just happened is worth saving.
+priv fn remember(mut u: Ui, was_in: bool, fought: bool, turn: u64) {
+    match u.s.phase {
+        .Won => {
+            u.safe = .None
+            u.saved = false
+            u.erase_due = true
+        },
+        .Dead => if u.s.grade == .Nightmare {
+            // One life.
+            u.safe = .None
+            u.saved = false
+            u.erase_due = true
+        } else {
+            u.save_due = true
+        },
+        .Playing => {
+            if u.s.foe is .Some(_) || u.s.pyre > 0 { return }
+            // Never keep a moment you'd only wake up in to die.
+            if !was_in && sheltered(u.s.x, u.s.y) && u.s.hp * 3 >= u.s.max_hp {
+                u.safe = .Some(u.s.clone())
+                u.save_due = true
+            }
+            if fought || (u.s.turn != turn && u.s.turn % SAVE_EVERY == 0) { u.save_due = true }
+        },
+    }
+}
+
+/// Picks up the game in `u.s`, in the middle of a fight if it was saved in one.
+priv fn enter(mut u: Ui) {
+    u.s.px = u.s.x
+    u.s.py = u.s.y
+    for m in mut u.s.mobs {
+        m.px = m.x
+        m.py = m.y
+    }
+    u.playing = true
+    u.saved = true
+    u.left = 0
+    u.mobs_left = 0
+    u.idle = 0
+    u.pick = 0
+    u.held = .None
+    u.next = .None
+    u.blow = Blow {}
+    u.heard = u.s.log.len()
+    u.heard_at = u.tick
+    u.foe = .None
+    u.mode = .World
+    if u.s.foe is .Some(i) {
+        u.foe = .Some(u.s.mobs[i])
+        u.mode = .Fight
+        u.curtain = 14
+    }
+    if u.s.pyre > 0 { u.mode = .Pyre }
+    if u.s.class == .Unsworn {
+        u.mode = .Setup
+        u.page = 1
+    }
+}
+
+/// After a death: back to the last shelter, or a new game if there was none.
+priv fn wake(mut u: Ui) {
+    let from = u.safe.clone()
+    match move from {
+        .Some(s) => {
+            u.s = move s
+            u.safe = .Some(u.s.clone())
+            enter(mut u)
+            u.save_due = true
+            say(mut u.s, "You wake in shelter. It was a dream, or a warning.")
+        },
+        .None => setup(mut u),
+    }
+}
+
+priv fn leave_fight(mut u: Ui) {
+    u.foe = .None
+    u.blow = Blow {}
+    u.left = 0
+    u.mode = if u.s.phase == .Playing { .World } else { .Over }
+}
+
+/// Moves every animation on by one tick. Nothing moves while the game is paused.
+pub fn advance(mut u: Ui) {
+    if u.note_left > 0 { u.note_left -= 1 }
+    if u.record_wait > 0 { u.record_wait -= 1 }
+    if u.mode == .Paused { return }
+    u.tick += 1
+    if u.curtain > 0 { u.curtain -= 1 }
+    if u.blow.foe > 0 { u.blow.foe -= 1 }
+    if u.blow.you > 0 { u.blow.you -= 1 }
+    if u.blow.fall > 0 {
+        u.blow.fall += 1
+        if u.blow.fall > FALL { leave_fight(mut u) }
+    }
+    if u.left > 0 { u.left -= 1 }
+    if u.left == 0 && u.mode == .World {
+        let go = if u.next is .Some(_) { u.next } else { u.held }
+        u.next = .None
+        if go is .Some(c) { act(mut u, c) }
+    }
+    if u.mobs_left > 0 { u.mobs_left -= 1 }
+    if u.mode != .World { return }
+    u.idle = if u.held is .Some(_) { 0 } else { u.idle + 1 }
+    u.beat += 1
+    if u.beat >= BEAT {
+        u.beat = 0
+        act(mut u, .Beat)
+    }
+    if u.idle > IDLE && u.mode == .World { pause(mut u, 0) }
+}
+
+priv fn direction(code: u32) -> Option<Cmd> {
+    if code == terminal.KEY_UP || code == 'w' { return .Some(.Move { dx: 0, dy: -1 }) }
+    if code == terminal.KEY_DOWN || code == 's' { return .Some(.Move { dx: 0, dy: 1 }) }
+    if code == terminal.KEY_LEFT || code == 'a' { return .Some(.Move { dx: -1, dy: 0 }) }
+    if code == terminal.KEY_RIGHT || code == 'd' { return .Some(.Move { dx: 1, dy: 0 }) }
+    .None
+}
+
+/// Moves a menu's pointer around its two by two grid, or picks an entry by number.
+priv fn menu_key(mut u: Ui, code: u32) -> Option<u64> {
+    if direction(code) is .Some(.Move { dx, dy }) {
+        if dx != 0 { u.pick = u.pick ^ 1 }
+        if dy != 0 { u.pick = u.pick ^ 2 }
+        return .None
+    }
+    if code >= '1' && code <= '4' {
+        let first: u32 = '1'
+        return .Some((code - first).to_u64())
+    }
+    if is_confirm(code) { .Some(u.pick) } else { .None }
+}
+
+priv fn is_confirm(code: u32) -> bool { code == terminal.KEY_ENTER || code == ' ' || code == 'e' }
+
+priv fn pause(mut u: Ui, item: u64) {
+    u.back = u.mode
+    u.mode = .Paused
+    u.help = false
+    u.pick = item
+    u.held = .None
+    u.next = .None
+}
+
+/// The next frame rate the menu offers.
+pub fn next_fps(fps: u64) -> u64 { if fps < 30 { 30 } else if fps < 60 { 60 } else { 15 } }
+
+/// Handles a key in the pause menu. Returns true to quit.
+priv fn pause_key(mut u: Ui, code: u32) -> bool {
+    if u.help {
+        u.help = false
+        return false
+    }
+    if code == terminal.KEY_ESCAPE {
+        resume(mut u)
+        return false
+    }
+    if direction(code) is .Some(.Move { dx, dy }) {
+        if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { PAUSE_ITEMS - 1 })) % PAUSE_ITEMS }
+        if dx != 0 && u.pick == 1 { change_fps(mut u) }
+        if dx != 0 && u.pick == 2 { change_zoom(mut u) }
+        return false
+    }
+    if !is_confirm(code) { return false }
+    match u.pick {
+        0 => resume(mut u),
+        1 => change_fps(mut u),
+        2 => change_zoom(mut u),
+        3 => {
+            u.record = !u.record
+            resume(mut u)
+        },
+        4 => u.help = true,
+        5 => setup(mut u),
+        _ => return true,
+    }
+    false
+}
+
+priv fn resume(mut u: Ui) {
+    u.mode = u.back
+    u.pick = 0
+}
+
+priv fn change_fps(mut u: Ui) {
+    u.fps = next_fps(u.fps)
+    u.fps_changed = true
+}
+
+priv fn change_zoom(mut u: Ui) {
+    u.far = !u.far
+    u.far_changed = true
+}
+
+/// Opens the pages that lead into a new game. The old one stays until the last choice is made.
+priv fn setup(mut u: Ui) {
+    u.mode = .Setup
+    u.page = 0
+    u.pick = 0
+}
+
+/// Whether these pages are only giving a bloodline to a game from before there were any.
+priv fn adopting(u: Ui) -> bool { u.playing && u.page == 1 && u.s.class == .Unsworn && u.s.phase == .Playing }
+
+priv fn setup_key(mut u: Ui, code: u32) {
+    if direction(code) is .Some(.Move { dx, dy }) {
+        let by: u64 = if dx + dy > 0 { 1 } else { 2 }
+        if u.page == 0 { u.pick = (u.pick + by) % 3 } else { u.class = (u.class + by) % 3 }
+        return
+    }
+    if code == terminal.KEY_ESCAPE {
+        if u.page == 1 && !adopting(u) {
+            u.page = 0
+        } else if u.playing && u.s.phase == .Playing && u.s.class != .Unsworn {
+            u.mode = if u.s.foe is .Some(_) { .Fight } else if u.s.pyre > 0 { .Pyre } else { .World }
+        } else {
+            u.mode = .Title
+            u.playing = false
+        }
+        u.pick = 0
+        return
+    }
+    if !is_confirm(code) { return }
+    if u.page == 0 {
+        let grades: [Grade; 3] = [.Easy, .Hard, .Nightmare]
+        u.grade = grades[u.pick]
+        u.page = 1
+        return
+    }
+    if adopting(u) {
+        u.s.class = CLASSES[u.class]
+        enter(mut u)
+        u.save_due = true
+        say(mut u.s, "Old blood wakes in you. Press k: you have ${points(u.s)} skill points to spend.")
+        return
+    }
+    start(mut u)
+}
+
+/// Handles a key on the sheet. In the tree the arrows move around it, and Enter learns.
+priv fn sheet_key(mut u: Ui, code: u32) {
+    if code == terminal.KEY_TAB || code == '\t' {
+        u.tree = !u.tree
+        u.pick = 0
+        return
+    }
+    if code == terminal.KEY_ESCAPE || code == 'c' || code == 'k' {
+        if (code == 'c' && u.tree) || (code == 'k' && !u.tree) {
+            u.tree = !u.tree
+            u.pick = 0
+        } else {
+            u.mode = .World
+            u.pick = 0
+        }
+        return
+    }
+    if !u.tree {
+        if direction(code) is .Some(.Move { dx, .. }) && dx != 0 { u.tree = true }
+        return
+    }
+    if direction(code) is .Some(.Move { dx, dy }) {
+        let p = u.pick
+        if dy > 0 {
+            u.pick = if p < 3 { 3 } else if p == 3 { 5 } else { 7 }
+        } else if dy < 0 {
+            u.pick = if p == 7 { 5 } else if p > 3 { 3 } else if p == 3 { 1 } else { p }
+        } else if p != 3 && p != 7 {
+            let row: u64 = if p > 3 { 4 } else { 0 }
+            u.pick = row + (p - row + (if dx > 0 { 1 } else { 2 })) % 3
+        }
+    } else if is_confirm(code) {
+        act(mut u, .Learn { skill: u.pick })
+    }
+}
+
+/// Handles a key in the shop, whose last entry is the way out.
+priv fn shop_key(mut u: Ui, code: u32) {
+    let n = WARES.len() + 1
+    if direction(code) is .Some(.Move { dy, .. }) {
+        if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { n - 1 })) % n }
+    } else if code == terminal.KEY_ESCAPE || (is_confirm(code) && u.pick == n - 1) {
+        u.mode = .World
+    } else if is_confirm(code) {
+        act(mut u, .Buy { item: u.pick })
+    }
+}
+
+/// Handles a key press. Returns true to quit.
+pub fn press(mut u: Ui, code: u32) -> bool {
+    u.idle = 0
+    if code == 'r' {
+        if u.record_wait == 0 { u.record = !u.record }
+        u.record_wait = 20
+        return false
+    }
+    if u.mode == .Paused { return pause_key(mut u, code) }
+    if code == 'q' {
+        // Mid-game, a stray q shouldn't close the window.
+        if u.mode == .Title || u.mode == .Over { return true }
+        pause(mut u, QUIT_ITEM)
+        return false
+    }
+    if code == terminal.KEY_ESCAPE && u.mode != .Villager && u.mode != .Shop && u.mode != .Setup && u.mode != .Sheet {
+        pause(mut u, 0)
+        return false
+    }
+    match u.mode {
+        .Paused => (),
+        .Shop => shop_key(mut u, code),
+        .Setup => setup_key(mut u, code),
+        .Sheet => sheet_key(mut u, code),
+        .Pyre => {
+            if u.curtain > 0 { return false }
+            if menu_key(mut u, code) is .Some(i) {
+                u.pick = i
+                let cmds: [Cmd; 4] = [.Claw, .Mist, .Talk, .Wait]
+                act(mut u, cmds[i])
+            }
+        },
+        .Title => {
+            if u.saved && direction(code) is .Some(_) { u.pick = u.pick ^ 1 }
+            if is_confirm(code) { if u.saved && u.pick == 0 { enter(mut u) } else { setup(mut u) } }
+        },
+        .Over => if is_confirm(code) { if u.s.phase == .Dead && u.s.grade != .Nightmare { wake(mut u) } else { setup(mut u) } },
+        .Villager => {
+            if code == terminal.KEY_ESCAPE { u.mode = .World }
+            if menu_key(mut u, code) is .Some(i) {
+                u.mode = .World
+                match i {
+                    0 => act(mut u, .Talk),
+                    1 => act(mut u, .Sip),
+                    2 => act(mut u, .Feed),
+                    3 if has(u.s, .Noble, 1) => act(mut u, .Mesmerize),
+                    _ => (),
+                }
+            }
+        },
+        .Fight => {
+            // Wait for the curtain and for blows to land.
+            if u.curtain > 0 || u.blow.fall > 0 || u.blow.foe > 3 || u.blow.you > 3 { return false }
+            if menu_key(mut u, code) is .Some(i) {
+                u.pick = i
+                let cmds: [Cmd; 4] = [.Claw, .Feed, .Mist, .Flee]
+                act(mut u, cmds[i])
+            }
+        },
+        .World => {
+            if direction(code) is .Some(c) {
+                if u.releases { u.held = .Some(c) }
+                if u.left == 0 { act(mut u, c) } else if u.left <= 3 || !u.releases { u.next = .Some(c) }
+                return false
+            }
+            if u.left > 0 { return false }
+            if is_confirm(code) || code == 'f' {
+                if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Villager {
+                    u.mode = .Villager
+                    u.pick = 0
+                    u.held = .None
+                } else if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Peddler {
+                    u.mode = .Shop
+                    u.pick = 0
+                    u.held = .None
+                } else if faced(u.s) is .Some(_) {
+                    act(mut u, .Feed)
+                } else if faces_chest(u.s) {
+                    act(mut u, .Open)
+                } else if faces_bed(u.s) {
+                    act(mut u, .Sleep)
+                }
+            } else if code == 'm' {
+                act(mut u, .Mist)
+            } else if code == 'c' || code == 'k' {
+                u.mode = .Sheet
+                u.tree = code == 'k'
+                u.pick = 0
+                u.held = .None
+            } else if code == 'z' {
+                change_zoom(mut u)
+            }
+        },
+    }
+    false
+}
+
+priv fn start(mut u: Ui) {
+    u.s = begin(u.s.rng + u.tick.to_u64(), CLASSES[u.class], u.grade)
+    enter(mut u)
+    u.heard = 0
+    u.safe = .Some(u.s.clone())
+    u.save_due = true
+    u.erase_due = false
+}
+
+/// Handles anything the terminal sends. Returns true to quit.
+pub fn on_event(mut u: Ui, ev: terminal.Event) -> bool {
+    match ev {
+        terminal.Event.KittyFlags { flags } => {
+            u.releases = flags & 2 != 0
+            false
+        },
+        terminal.Event.Key { code, mods, kind, key, .. } => {
+            if kind == terminal.KEY_RELEASE {
+                // Only the key you're walking with ends the walk, so changing direction is smooth.
+                let let_go = direction(if key != 0 { key } else { code })
+                if u.held is .Some(a) && let_go is .Some(b) && a == b { u.held = .None }
+                return false
+            }
+            if mods & terminal.MOD_CTRL != 0 { return code == 'c' }
+            if kind == terminal.KEY_REPEAT && (u.releases || u.mode != .World) { return false }
+            press(mut u, code)
+        },
+        terminal.Event.Focus { gained } => {
+            // Nobody hears a release while another window is in front.
+            if !gained { u.held = .None }
+            // The world doesn't wait, so stop it while you're away.
+            if !gained && u.mode == .World { pause(mut u, 0) }
+            false
+        },
+        _ => false,
+    }
+}
+
+// ---- Text over the picture ----
+
+const PAPER: u32 = 0x181228
+const BONE: u32 = 0xF0E8D8
+const FAINT: u32 = 0x9890A8
+const GOLD: u32 = 0xF0C050
+const RED: u32 = 0xE03048
+
+priv fn ink_on(fg: u32, bg: u32, bold: bool = false) -> terminal.Style {
+    terminal.style_full(ink_of(fg), ink_of(bg), if bold { terminal.ATTR_BOLD } else { terminal.ATTR_NONE })
+}
+
+priv fn write(mut g: terminal.Grid, x: i64, y: i64, s: str, st: terminal.Style) -> i64 {
+    if x < 0 || y < 0 { return x }
+    terminal.put_str(mut g, x.to_u64(), y.to_u64(), s, st).to_i64()
+    x + s.len().to_i64()
+}
+
+priv fn panel(mut g: terminal.Grid, x: i64, y: i64, w: i64, h: i64) {
+    let r = ui.tokens.Area.new(x.to_u16(), y.to_u16(), w.to_u16(), h.to_u16())
+    terminal.fill_rect(mut g, r, std.text.Char(' '), ink_on(BONE, PAPER))
+    terminal.draw_box(mut g, r, .Rounded, ink_on(0xB8A8C8, PAPER))
+}
+
+/// Draws a bar and returns the column after it.
+priv fn bar(mut g: terminal.Grid, x: i64, y: i64, cells: i64, value: i64, max: i64, color: u32) -> i64 {
+    // Never show an empty bar while something is left.
+    let full = std.num.clamp((value * cells + max - 1) / max, 0, cells)
+    for i in 0..cells {
+        let _ = write(mut g, x + i, y, " ", ink_on(0, if i < full { color } else { 0x443A54 }))
+    }
+    x + cells
+}
+
+priv fn health_color(value: i64, max: i64) -> u32 {
+    if value * 4 <= max { RED } else if value * 2 <= max { 0xE8B030 } else { 0x58C068 }
+}
+
+/// Beats as minutes and seconds.
+priv fn clock_text(beats: u64) -> str {
+    let sec = (beats + BEATS - 1) / BEATS
+    let pad = if sec % 60 < 10 { "0" } else { "" }
+    "${sec / 60}:$pad${sec % 60}"
+}
+
+/// Two rows: how you are, then where you stand.
+priv fn draw_hud(mut g: terminal.Grid, s: State) {
+    let plain = ink_on(BONE, PAPER)
+    let faint = ink_on(FAINT, PAPER)
+    let w = g.cols.to_i64()
+    for y in 0i64..2 { for x in 0..w { let _ = write(mut g, x, y, " ", plain) } }
+    let x = write(mut g, 1, 0, "HP ", faint)
+    x = bar(mut g, x, 0, 8, s.hp, s.max_hp, health_color(s.hp, s.max_hp))
+    x = write(mut g, x, 0, " ${s.hp}/${s.max_hp}  ", plain)
+    x = write(mut g, x, 0, "BLOOD ", faint)
+    x = bar(mut g, x, 0, 8, s.blood, s.max_blood, 0xC01830)
+    x = write(mut g, x, 0, " ${s.blood}/${s.max_blood}  ", plain)
+    x = write(mut g, x, 0, "LV${s.level} ", ink_on(GOLD, PAPER, true))
+    x = bar(mut g, x, 0, 8, s.vitae, next_level(s), GOLD)
+    let _ = write(mut g, x, 0, " ${s.vitae}/${next_level(s)} XP", plain)
+
+    let hour = s.turn % DAY_LENGTH
+    let night = hour < DAWN
+    let hot = hour >= DAWN - PALING
+    x = write(mut g, 1, 1, if night { "NIGHT " } else { "DAY " }, ink_on(if hot { GOLD } else { 0x9098E0 }, PAPER, true))
+    x = write(mut g, x, 1, if night { clock_text(DAWN - hour) } else { clock_text(DAY_LENGTH - hour) }, ink_on(if hot { GOLD } else { BONE }, PAPER))
+    x = write(mut g, x + 2, 1, "${s.coins} coins", ink_on(GOLD, PAPER))
+    let mood: u32 = if s.humanity >= TRUSTED { 0x80B8F0 } else if s.humanity <= DREADED { RED } else { BONE }
+    x = write(mut g, x + 2, 1, "Humanity ${s.humanity}", ink_on(mood, PAPER))
+    let heat = alert_color(s)
+    x = write(mut g, x + 2, 1, "Suspicion ", faint)
+    x = bar(mut g, x, 1, 6, s.suspicion, 100, heat)
+    x = write(mut g, x, 1, " ${alert_name(s)}", ink_on(heat, PAPER, alert(s) >= 2))
+    if x + 12 <= w { let _ = write(mut g, w - 10, 1, "Esc: menu", faint) }
+
+    // Things that need you now, under the bars.
+    let y: i64 = 2
+    if points(s) > 0 && s.class != .Unsworn {
+        let n = points(s)
+        let _ = write(mut g, 1, y, " k: spend $n skill point${if n > 1 { "s" } else { "" }} ", ink_on(PAPER, GOLD, true))
+        y += 1
+    }
+    if s.alarm > 0 {
+        let to = write(mut g, 1, y, " NOTICED ", ink_on(0xFFFFFF, 0xB01020, true))
+        let _ = bar(mut g, to, y, 9, s.alarm, CAUGHT, RED)
+        y += 1
+    }
+    let soon: i64 = 0
+    for m in s.mobs { if m.tale > 0 && m.hp > 0 && (soon == 0 || m.tell < soon) { soon = m.tell } }
+    if soon > 0 { let _ = write(mut g, 1, y, " WITNESS tells the town in ${clock_text(soon.to_u64())} ", ink_on(0xFFFFFF, 0xB01020, true)) }
+}
+
+priv fn alert_color(s: State) -> u32 {
+    match alert(s) { 0 => 0x80A890, 1 => 0xE8D060, 2 => 0xF0A040, _ => RED }
+}
+
+/// What Enter would do to what you're facing, or nothing.
+priv fn hint(s: State) -> str {
+    if faced(s) is .Some(i) {
+        let kind = s.mobs[i].kind
+        if kind == .Villager { return "Enter: approach" }
+        if kind == .Peddler { return "Enter: see what the peddler sells" }
+        if kind.hostile() { return "" }
+        let p = kind.prey()
+        return "Enter: feed on the ${kind.name()} (+${p.blood} blood, +${p.vitae} XP)"
+    }
+    if faces_chest(s) {
+        let home = home_at(s.x + s.dx, s.y + s.dy)
+        return if home == 0 { "Enter: open the chest" } else if trusts(s, home) { "Enter: see what they left you" } else { "Enter: steal their savings" }
+    }
+    if ahead(s) == '+' && home_at(s.x, s.y) == 0 {
+        let home = home_at(s.x + s.dx, s.y + s.dy)
+        if home > 0 {
+            let family = FAMILIES[home]
+            if s.homes[home - 1].silent { return "The $family' house. Nobody lives here now." }
+            if trusts(s, home) { return "The $family' home. You're welcome here." }
+            return if warded(s, s.x + s.dx, s.y + s.dy) { "The $family' home. Garlic keeps you out." } else { "The $family' home. Go in uninvited and you may be seen." }
+        }
+    }
+    if faces_bed(s) { return if is_bedtime(s) { "Enter: sleep until nightfall" } else { "You can sleep here once dawn is near" } }
+    ""
+}
+
+/// The lines said since your last action, up to `most`, typed out letter by letter.
+priv fn draw_lines(mut g: terminal.Grid, u: Ui, x: i64, y: i64, w: i64, most: u64) {
+    let n = u.s.log.len()
+    let from = std.num.max(u.heard, if n > most { n - most } else { 0 })
+    let typed = std.num.max(u.tick - u.heard_at, 0) * 3
+    for i in from..n {
+        let line = u.s.log[i]
+        let len = std.num.min(std.num.min(line.len().to_i64(), w), typed)
+        if len > 0 { let _ = write(mut g, x, y + (i - from).to_i64(), line[0..len.to_u64()], ink_on(BONE, PAPER)) }
+        typed -= line.len().to_i64()
+        if typed <= 0 { break }
+    }
+}
+
+priv fn draw_menu(mut g: terminal.Grid, x: i64, y: i64, gap: i64, items: [str], pick: u64) {
+    for i in 0..items.len() {
+        let at_x = x + (i % 2).to_i64() * gap
+        let at_y = y + (i / 2).to_i64()
+        let on = i == pick
+        let st = if on { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) }
+        let _ = write(mut g, at_x, at_y, "${if on { ">" } else { " " }}${items[i]} ", st)
+    }
+}
+
+priv fn centered(mut g: terminal.Grid, y: i64, s: str, st: terminal.Style) {
+    let _ = write(mut g, std.num.max((g.cols.to_i64() - s.len().to_i64()) / 2, 0), y, s, st)
+}
+
+priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
+    let cols = g.cols.to_i64()
+    let rows = g.rows.to_i64()
+    draw_hud(mut g, u.s)
+    let w = std.num.min(cols - 4, 76)
+    let x = (cols - w) / 2
+    if u.mode == .Villager {
+        panel(mut g, x, rows - 4, w, 4)
+        draw_menu(mut g, x + 3, rows - 3, 24, if has(u.s, .Noble, 1) { NOBLE_MENU } else { TALK_MENU }, u.pick)
+        if w >= 70 { let _ = write(mut g, x + w - 13, rows - 2, "Esc: leave", ink_on(FAINT, PAPER)) }
+        return
+    }
+    if u.mode == .Shop {
+        draw_shop(mut g, u)
+        return
+    }
+    let since = u.tick - u.heard_at
+    if u.heard < u.s.log.len() && since < 150 {
+        let shown = std.num.min(u.s.log.len() - u.heard, 3).to_i64()
+        panel(mut g, x, rows - shown - 2, w, shown + 2)
+        draw_lines(mut g, u, x + 2, rows - shown - 1, w - 4, 3)
+        return
+    }
+    let line = hint(u.s)
+    if u.left == 0 && !line.is_empty() {
+        centered(mut g, rows - 2, " $line ", ink_on(0xFFFFFF, 0x8A1830, true))
+    } else if u.s.turn < 60 {
+        centered(mut g, rows - 1, " arrows/WASD: walk   Enter: act   c: character   k: skills   Esc: menu ", ink_on(FAINT, PAPER))
+    }
+}
+
+priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
+    let x = g.cols.to_i64() / 2 - 33
+    let y = g.rows.to_i64() / 2 - 7
+    panel(mut g, x, y, 66, 15)
+    let _ = write(mut g, x + 3, y + 1, "THE PEDDLER", ink_on(GOLD, PAPER, true))
+    let purse = "You have ${u.s.coins} coins"
+    let _ = write(mut g, x + 63 - purse.len().to_i64(), y + 1, purse, ink_on(GOLD, PAPER))
+    for i in 0..WARES.len() + 1 {
+        let on = i == u.pick
+        let at = y + 3 + i.to_i64()
+        let st = if on { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) }
+        let mark = if on { ">" } else { " " }
+        if i == WARES.len() {
+            let _ = write(mut g, x + 2, at, "$mark Leave ", st)
+            continue
+        }
+        let ware = WARES[i]
+        let have = if ware.most > 0 { " ${owned(u.s, i)}/${ware.most}" } else { "" }
+        let _ = write(mut g, x + 2, at, "$mark ${ware.name}$have ", st)
+        let _ = write(mut g, x + 23, at, ware.what, ink_on(FAINT, PAPER))
+        let gone = sold_out(u.s, i)
+        let cost = if gone { "all yours" } else { "${price(u.s, i)} coins" }
+        let _ = write(mut g, x + 63 - cost.len().to_i64(), at, cost, ink_on(if gone || price(u.s, i) > u.s.coins { FAINT } else { GOLD }, PAPER))
+    }
+    if u.heard < u.s.log.len() { draw_lines(mut g, u, x + 3, y + 12, 60, 1) }
+    let _ = write(mut g, x + 3, y + 13, "up/down, Enter: buy    Esc: leave", ink_on(FAINT, PAPER))
+}
+
+priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
+    let cols = g.cols.to_i64()
+    let rows = g.rows.to_i64()
+    if u.foe is .Some(m) {
+        panel(mut g, 2, 1, 30, 4)
+        let title = match m.kind {
+            .Vampire => "RIVAL VAMPIRE",
+            .Hunter => "VAMPIRE HUNTER",
+            .Ghoul => "GHOUL",
+            _ => "THE SIRE",
+        }
+        let _ = write(mut g, 4, 2, title, ink_on(BONE, PAPER, true))
+        if drainable(u.s, m) && m.hp > 0 { let _ = write(mut g, 21, 2, "STAGGERED", ink_on(0xFF90B0, PAPER, true)) }
+        let x = bar(mut g, 4, 3, 18, m.hp, m.max_hp, health_color(m.hp, m.max_hp))
+        let _ = write(mut g, x + 1, 3, "${m.hp}/${m.max_hp}", ink_on(BONE, PAPER))
+    }
+    let bx = cols - 34
+    panel(mut g, bx, rows - 8, 32, 4)
+    let _ = write(mut g, bx + 2, rows - 7, "${title(u.s)}", ink_on(GOLD, PAPER, true))
+    let _ = write(mut g, bx + 15, rows - 7, "Blood ${u.s.blood}/${u.s.max_blood}", ink_on(0xF07088, PAPER))
+    let x = bar(mut g, bx + 2, rows - 6, 18, u.s.hp, u.s.max_hp, health_color(u.s.hp, u.s.max_hp))
+    let _ = write(mut g, x + 1, rows - 6, "${u.s.hp}/${u.s.max_hp}", ink_on(BONE, PAPER))
+    let split = cols - 24
+    panel(mut g, 0, rows - 4, split, 4)
+    draw_lines(mut g, u, 2, rows - 3, split - 4, 2)
+    panel(mut g, split, rows - 4, 24, 4)
+    draw_menu(mut g, split + 2, rows - 3, 10, FIGHT_MENU, u.pick)
+}
+
+priv fn draw_pyre_text(mut g: terminal.Grid, u: Ui) {
+    let cols = g.cols.to_i64()
+    let rows = g.rows.to_i64()
+    draw_hud(mut g, u.s)
+    let split = cols - 32
+    panel(mut g, 0, rows - 5, split, 5)
+    draw_lines(mut g, u, 2, rows - 4, split - 4, 3)
+    panel(mut g, split, rows - 5, 32, 5)
+    draw_menu(mut g, split + 2, rows - 4, 14, PYRE_MENU, u.pick)
+    let odds = match u.pick {
+        0 => "${struggle_odds(u.s)}% to break the ropes",
+        1 => if can_mist(u.s) { "certain, for ${mist_cost(u.s)} blood" } else { "you can't become mist yet" },
+        2 => "${plead_odds(u.s)}% someone helps you",
+        _ => "the fire won't wait",
+    }
+    let _ = write(mut g, split + 3, rows - 2, odds, ink_on(FAINT, PAPER))
+}
+
+/// Where the sheet's words start, and the width of the strip to their left where you stand.
+priv fn sheet_split(cols: i64) -> (i64, i64) {
+    let left = std.num.min(cols - 50, 50)
+    ((cols - 50 - left) / 2 + left, left)
+}
+
+priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let (x, left) = sheet_split(g.cols.to_i64())
+    let y = std.num.max((g.rows.to_i64() - 22) / 2, 0)
+    let gold = ink_on(GOLD, PAPER, true)
+    let plain = ink_on(BONE, PAPER)
+    let faint = ink_on(FAINT, PAPER)
+    let name = title(s)
+    let _ = write(mut g, x - left + std.num.max((left - name.len().to_i64()) / 2, 0), g.rows.to_i64() - 2, name, gold)
+    panel(mut g, x, y, 50, 22)
+    let on = ink_on(0xFFFFFF, 0x8A1830, true)
+    let _ = write(mut g, x + 2, y + 1, " CHARACTER ", if u.tree { faint } else { on })
+    let _ = write(mut g, x + 14, y + 1, " SKILLS ", if u.tree { on } else { faint })
+    let _ = write(mut g, x + 36, y + 1, "Tab: switch", faint)
+    if u.tree {
+        draw_tree(mut g, u, x, y)
+        return
+    }
+    let (low, high) = claw_power(s)
+    let mist = if can_mist(s) { "${mist_cost(s)} blood, ${mist_reach(s)} cells" } else { "at level 2" }
+    let rows = [
+        ("Bloodline", "${s.class.name()}, rank ${rank(s)} of 3"),
+        ("Difficulty", s.grade.name()),
+        ("Level", "${s.level}   (${s.vitae}/${next_level(s)} XP to the next)"),
+        ("Health", "${s.hp}/${s.max_hp}"),
+        ("Blood", "${s.blood}/${s.max_blood}"),
+        ("Claws", "$low to $high damage"),
+        ("Armor", "-${armor(s)} from every blow"),
+        ("Mist", mist),
+        ("Humanity", "${s.humanity}   (${path_name(s)})"),
+        ("Suspicion", "${s.suspicion}   (${alert_name(s)})"),
+        ("Night", "${s.turn / DAY_LENGTH + 1}   with ${s.coins} coins"),
+        ("Kills", "${s.killed} people, ${s.hunters} hunters, ${s.rivals} rivals,"),
+        ("", "${s.ghouls} ghouls, ${s.beasts} animals"),
+    ]
+    for i in 0..rows.len() {
+        let (what, value) = rows[i]
+        let _ = write(mut g, x + 3, y + 3 + i.to_i64(), what, faint)
+        let _ = write(mut g, x + 14, y + 3 + i.to_i64(), value, plain)
+    }
+    for home in 1u64..5 {
+        if home > s.homes.len() { break }
+        let h = s.homes[home - 1]
+        let at = y + 16 + home.to_i64()
+        let _ = write(mut g, x + 3, at, FAMILIES[home], faint)
+        let (line, color): (str, u32) = if h.silent { ("Dead, all of them", RED) } else { match h.bond {
+            .Stranger => ("Strangers. Talk to them.", BONE),
+            .Asked => (if need(home) > 1 { "${DEEDS[home]}: ${h.count} of ${need(home)}" } else { DEEDS[home].clone() }, GOLD),
+            .Done => ("Favour done. Go and tell them!", GOLD),
+            .Trusted => ("Trust you. Sleep there any day.", 0x60D070),
+            .Enemy => ("Will never forgive you", RED),
+        } }
+        let _ = write(mut g, x + 14, at, line, ink_on(color, PAPER))
+    }
+}
+
+priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
+    let s = u.s
+    let faint = ink_on(FAINT, PAPER)
+    let n = points(s)
+    let _ = write(mut g, x + 3, y + 3, "$n skill point${if n == 1 { "" } else { "s" }} to spend, one per level", ink_on(if n > 0 { GOLD } else { FAINT }, PAPER))
+    // Branches first, so the names cover their ends.
+    let line = ink_on(0x6A5A80, PAPER)
+    for (at, all) in [(6i64, true), (9, false), (11, true), (13, true)] {
+        for k in 0i64..3 { if all || k == 1 { terminal.put_char(mut g, (x + 9 + k * 16).to_u64(), (y + at).to_u64(), std.text.Char(0x2502), line) } }
+    }
+    for at in [7i64, 10, 14] { for k in 9i64..42 { terminal.put_char(mut g, (x + k).to_u64(), (y + at).to_u64(), std.text.Char(0x2500), line) } }
+    for i in 0..SKILLS {
+        let col: i64 = if i == RANK_TWO || i == RANK_THREE { 1 } else if i < 3 { i.to_i64() } else { i.to_i64() - 4 }
+        let row: i64 = if i < 3 { 5 } else if i == RANK_TWO { 8 } else if i < 7 { 12 } else { 15 }
+        let name = s.class.skill(i).name
+        let mine = learned(s, i)
+        let open = can_learn(s, i)
+        let text = "${if mine { "*" } else { " " }}$name "
+        let st = if i == u.pick { ink_on(0xFFFFFF, 0x8A1830, true) } else if mine { ink_on(PAPER, GOLD, true) } else if open { ink_on(BONE, 0x443A54, true) } else { ink_on(FAINT, 0x2A2238) }
+        let _ = write(mut g, x + 9 + col * 16 - text.len().to_i64() / 2, y + row, text, st)
+    }
+    let _ = write(mut g, x + 2, y + 18, s.class.skill(u.pick).what, ink_on(BONE, PAPER, true))
+    let need = barred(s, u.pick)
+    let state = if learned(s, u.pick) { "Learned." } else if !need.is_empty() { need } else if n > 0 { "Enter: learn it" } else { "You have no skill points left." }
+    let _ = write(mut g, x + 2, y + 19, state, if can_learn(s, u.pick) { ink_on(GOLD, PAPER, true) } else { faint })
+    let _ = write(mut g, x + 38, y + 20, "Esc: close", faint)
+}
+
+priv fn draw_setup(mut g: terminal.Grid, u: Ui) {
+    let w = g.cols.to_i64()
+    let rows = g.rows.to_i64()
+    let faint = ink_on(FAINT, PAPER)
+    if u.page == 0 {
+        let x = w / 2 - 33
+        let y = rows / 2 - 5
+        panel(mut g, x, y, 66, 11)
+        centered(mut g, y + 1, "HOW CRUEL IS THE NIGHT?", ink_on(GOLD, PAPER, true))
+        for i in 0..GRADES.len() {
+            let (name, what) = GRADES[i]
+            let on = i == u.pick
+            let _ = write(mut g, x + 3, y + 3 + i.to_i64() * 2, "${if on { ">" } else { " " }} $name ", if on { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) })
+            let _ = write(mut g, x + 3, y + 4 + i.to_i64() * 2, "    $what", faint)
+        }
+        centered(mut g, y + 9, "up/down, Enter    Esc: back", faint)
+        return
+    }
+    let class = CLASSES[u.class]
+    centered(mut g, 0, if adopting(u) { " Your save is from before bloodlines. Choose yours: " } else { " CHOOSE YOUR BLOODLINE " }, ink_on(GOLD, PAPER, true))
+    for i in 0..CLASSES.len() {
+        let name = CLASSES[i].name()
+        let _ = write(mut g, w / 2 - 15 + i.to_i64() * 11, 1, " $name ", if i == u.class { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) })
+    }
+    let x = w / 2 - 35
+    let y = rows - 8
+    panel(mut g, x, y, 70, 8)
+    centered(mut g, y + 1, class.what(), ink_on(BONE, PAPER, true))
+    for i in 0u64..3 {
+        let a = class.skill(i)
+        let _ = write(mut g, x + 3, y + 3 + i.to_i64(), a.name, ink_on(0xF07088, PAPER, true))
+        let _ = write(mut g, x + 18, y + 3 + i.to_i64(), a.what, ink_on(BONE, PAPER))
+    }
+    centered(mut g, y + 6, "left/right, Enter: begin    Esc: back", faint)
+}
+
+priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
+    let w = g.cols.to_i64()
+    let rows = g.rows.to_i64()
+    let faint = ink_on(FAINT, PAPER)
+    if u.help {
+        let lines = [
+            ("arrows / WASD", "walk; walk into an enemy to fight it"),
+            ("Enter", "feed, talk, open, sleep or shop: whatever you face"),
+            ("m", "turn to mist and pass through walls (level 2)"),
+            ("c / k", "character sheet / skill tree"),
+            ("z / r", "zoom in or out / start or stop recording a video"),
+            ("XP", "comes from feeding. Each level gives a skill point"),
+            ("Day", "sleep in a bed or coffin, or climb down a hatch"),
+            ("Homes", "do a family's favour (?) and their home is yours too."),
+            ("", "Uninvited, stay out of sight. Witnesses (!) run to tell."),
+            ("Suspicion", "brings garlic, hunters, holy ground and the stake."),
+            ("", "It fades each day. Favours and dead rivals help."),
+            ("Goal", "grow strong, then kill the Sire in the crypt, far east"),
+        ]
+        let x = std.num.max(w / 2 - 37, 0)
+        let y = rows / 2 - 9
+        panel(mut g, x, y, 74, 18)
+        centered(mut g, y + 1, "HOW TO PLAY", ink_on(GOLD, PAPER, true))
+        for i in 0..lines.len() {
+            let (key, what) = lines[i]
+            let _ = write(mut g, x + 3, y + 3 + i.to_i64(), key, ink_on(0xF07088, PAPER, true))
+            let _ = write(mut g, x + 18, y + 3 + i.to_i64(), what, ink_on(BONE, PAPER))
+        }
+        centered(mut g, y + 16, "any key: back", faint)
+        return
+    }
+    let items = [
+        "Resume", "Frame rate: ${u.fps} fps", if u.far { "View: far" } else { "View: close" }, if u.record { "Stop recording" } else { "Record a video" },
+        "How to play", if u.saved { "New game (erases save)" } else { "New game" }, if u.playing { "Save and quit" } else { "Quit" },
+    ]
+    let x = w / 2 - 18
+    let y = rows / 2 - 5
+    panel(mut g, x, y, 36, 13)
+    centered(mut g, y + 1, "PAUSED", ink_on(GOLD, PAPER, true))
+    for i in 0..items.len() {
+        let on = i == u.pick
+        let st = if on { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) }
+        let _ = write(mut g, x + 6, y + 3 + i.to_i64(), "${if on { ">" } else { " " }} ${items[i]} ", st)
+    }
+    centered(mut g, y + 11, "up/down, Enter    Esc: resume", faint)
+}
+
+/// Draws one whole frame.
+pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64() * 2
+    if w < 70 || h < 44 {
+        terminal.clear(mut g)
+        let _ = write(mut g, 0, 0, "Thirst needs 70 x 22. This is $w x ${h / 2}.", ink_on(BONE, PAPER))
+        return
+    }
+    let mode = if u.mode == .Paused { u.back } else { u.mode }
+    let small = u.far && (mode == .World || mode == .Villager || mode == .Shop || mode == .Over)
+    let z: i64 = if small { 2 } else { 1 }
+    if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
+    match mode {
+        .Title => draw_title(mut c, u.tick),
+        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { draw_forms(mut c, CLASSES[u.class], 4, h - 20, u.tick) },
+        .Sheet => {
+            let (x, left) = sheet_split(w)
+            draw_sheet(mut c, u.s, x - left, left, u.tick)
+        },
+        .Pyre => draw_pyre(mut c, u.s, u.tick),
+        .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick) },
+        _ => draw_world(mut c, u.s, std.num.max(u.left * 2 - u.half, 0), std.num.max(u.mobs_left * 2 - u.half, 0), u.tick, small),
+    }
+    if u.curtain > 0 {
+        // Bars sweep in from both sides to open a fight.
+        let cover = c.w * u.curtain / 14
+        for band in 0..c.h / 6 + 1 {
+            c.rect(if band % 2 == 0 { 0 } else { c.w - cover }, band * 6, cover, 6, 0x100818)
+        }
+    }
+    if u.mode == .Paused {
+        for i in 0..c.px.len() { c.px[i] = mix(c.px[i], 0x100818, 150) }
+    }
+    if mode == .Over {
+        let tone: u32 = if u.s.phase == .Won { 0x201808 } else { 0x300008 }
+        for i in 0..c.px.len() { c.px[i] = mix(c.px[i], tone, 170) }
+    }
+    if small { c.show_small(mut g) } else { c.show(mut g) }
+    let rows = g.rows.to_i64()
+    match u.mode {
+        .Paused => draw_pause(mut g, u),
+        .Title => {
+            if u.saved {
+                for i in 0..TITLE_MENU.len() {
+                    let st = if i == u.pick { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) }
+                    centered(mut g, rows - 5 + i.to_i64(), "${if i == u.pick { ">" } else { " " }} ${TITLE_MENU[i]} ", st)
+                }
+            } else if u.tick / 16 % 3 != 2 {
+                centered(mut g, rows - 4, " Press Enter ", ink_on(0xFFFFFF, 0x8A1830, true))
+            }
+            centered(mut g, rows - 2, " Esc: menu and help    q: quit ", ink_on(BONE, PAPER))
+        },
+        .Fight => if u.curtain == 0 { draw_fight_text(mut g, u) },
+        .Setup => draw_setup(mut g, u),
+        .Sheet => draw_sheet_text(mut g, u),
+        .Pyre => if u.curtain == 0 { draw_pyre_text(mut g, u) },
+        .Over => {
+            let y = rows / 2 - 4
+            panel(mut g, w / 2 - 28, y, 56, 8)
+            if u.s.phase == .Won {
+                centered(mut g, y + 1, "THE SIRE IS DEAD", ink_on(GOLD, PAPER, true))
+                let lines = ending(u.s).lines()
+                for i in 0..lines.len() { centered(mut g, y + 3 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
+            } else {
+                centered(mut g, y + 1, "YOU DIED", ink_on(RED, PAPER, true))
+                centered(mut g, y + 3, if u.s.grade == .Nightmare { "One life, and it is spent." } else { "The thirst outlives you." }, ink_on(BONE, PAPER))
+            }
+            let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    q: quit" } else { "Enter: play again    q: quit" }
+            centered(mut g, y + 6, again, ink_on(FAINT, PAPER))
+        },
+        _ => draw_world_text(mut g, u),
+    }
+}
+
+/// Draws what a recording should leave out: the recording light and messages about the program.
+pub fn draw_notes(mut g: terminal.Grid, u: Ui) {
+    let w = g.cols.to_i64()
+    if g.rows < 22 || w < 70 { return }
+    if u.filmed is .Some(sec) {
+        let pad = if sec % 60 < 10 { "0" } else { "" }
+        let dot = if sec % 2 == 0 { "REC" } else { "   " }
+        let _ = write(mut g, w - 22, 2, " $dot ${sec / 60}:$pad${sec % 60}  r: stop ", ink_on(0xFFFFFF, 0xB01020, true))
+    }
+    if u.note_left > 0 {
+        let room = (w - 4).to_u64()
+        let line = if u.note.len() > room { u.note[0..u.note.floor_char_boundary(room)] } else { u.note[0..] }
+        centered(mut g, 3, " $line ", ink_on(PAPER, GOLD, true))
+    }
+}
+
+// ---- Time ----
+
+/// Frame gaps are rounded to whole nanoseconds, so a tick due this soon counts as due now.
+const SLACK_NS: u64 = 1_000_000
+
+/// When the next frame and the next tick are due.
+pub struct Pace {
+    pub due: u64
+    pub tick_due: u64
+}
+
+/// Starts the frame that is due: returns the ticks to play first, and whether the frame falls in
+/// the second half of a tick. Then sets when the next frame is due.
+pub fn Pace.frame(mut p: Pace, now: u64, fps: u64) -> (u64, bool) {
+    // After a long stall, carry on from now instead of racing to catch up.
+    if now > p.due + TICK_NS * 8 {
+        p.due = now
+        p.tick_due = now
+    }
+    let ticks: u64 = 0
+    while p.tick_due <= p.due + SLACK_NS {
+        ticks += 1
+        p.tick_due += TICK_NS
+    }
+    let half = p.tick_due - p.due <= TICK_NS / 2 + SLACK_NS
+    // Skip frames there was no time for.
+    p.due = std.num.max(p.due + 1_000_000_000 / fps, now)
+    (ticks, half)
+}
+
+// ---- Settings ----
+
+/// Reads a frame rate, or nothing if it isn't a sensible number.
+pub fn parse_fps(text: str) -> Option<u64> {
+    let n = std.num.parse_u64(text.trim()) ?? 0
+    if n >= MIN_FPS && n <= MAX_FPS { .Some(n) } else { .None }
+}
+
+priv fn settings_dir() -> Option<str> needs { std.sys.Env } { user_dir("XDG_CONFIG_HOME", ".config") }
+
+/// The saved frame rate; without one, 60, or 30 over SSH where frames cost bandwidth.
+priv fn saved_fps() -> u64 needs { std.sys.Env, std.sys.Fs } {
+    if settings_dir() is .Some(dir) {
+        let text = std.sys.Fs.read_text("$dir/fps") ?? ""
+        if parse_fps(text) is .Some(fps) { return fps }
+    }
+    if std.sys.Env.var("SSH_CONNECTION") is .Some(_) { 30 } else { 60 }
+}
+
+/// Whether the world was last seen from far away. It is unless you zoomed in.
+priv fn saved_far() -> bool needs { std.sys.Env, std.sys.Fs } {
+    if settings_dir() is .Some(dir) { (std.sys.Fs.read_text("$dir/view") ?? "").trim() != "close" } else { true }
+}
+
+priv fn save_setting(name: str, value: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let .Some(dir) = settings_dir() else { return }
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text("$dir/$name", "$value\n")?
+    } catch {
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("Thirst couldn't save its settings in $dir."),
+    }
+}
+
+/// Finishes a video. Returns what to tell the player.
+priv fn wrap_up(move pipe: std.sys.PipeChild, reel: Reel) -> str needs { std.sys.Process } {
+    let ok = try { pipe.close()?.status is .Code { code: 0 } } catch { std.sys.IoError { .. } => false }
+    if ok { "Saved ${reel.path}" } else { "ffmpeg couldn't finish ${reel.path}" }
+}
+
+const NO_FFMPEG: str = "Recording needs ffmpeg. On Ubuntu: sudo apt install ffmpeg"
+
+const USAGE: str = "usage: thirst [--record] [--fps N]\n\n  --record  start recording a video right away. Press r in the game to stop.\n  --fps N   frames drawn per second, 10 to 120. You can also set it in the Esc menu,\n            which remembers it. 60 is as smooth as it gets; 15 or 30 suit slow links."
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+        let args = std.os.args()
+        let fps = saved_fps()
+        let record = false
+        let at: u64 = 0
+        while at < args.len() {
+            if args[at] == "--record" {
+                record = true
+            } else if args[at] == "--fps" && at + 1 < args.len() && parse_fps(args[at + 1]) is .Some(n) {
+                fps = n
+                at += 1
+            } else {
+                std.sys.Stdio.eprintln(USAGE)
+                return if args[at] == "--help" || args[at] == "-h" { 0 } else { 2 }
+            }
+            at += 1
+        }
+        let h = terminal.Host.open_options(terminal.HostOptions { mouse: false })
+        if !h.is_tty() {
+            let _ = terminal.Host.close(move h)
+            std.sys.Stdio.eprintln("Thirst needs a terminal.")
+            return 1
+        }
+        let ws = h.size()
+        let scr = terminal.Screen.from_caps(terminal.caps_from_env(), .Dark, ws.ws_col, ws.ws_row)
+        scr.modes.mouse = false
+        let u = Ui.new(std.sys.Clock.now())
+        u.fps = fps
+        u.far = saved_far()
+        u.record = record
+        match load_game() {
+            .Found(save) => u.offer(save.clone()),
+            .Broken => u.tell("Your save couldn't be read. It was kept as save-unreadable.json."),
+            .Nothing => (),
+        }
+        // Without this, ffmpeg dying would take the game with it.
+        std.sys.Process.ignore_sigpipe()
+        let reels: Vec<Reel> = []
+        let pipes = Vec.new_linear<std.sys.PipeChild>()
+        let parting = ""
+        let c = Canvas.new(1, 1)
+        let input: [u8; 4096] = [0; 4096]
+        let start = h.now()
+        let pace = Pace { due: start, tick_due: start }
+        let frame: u64 = 0
+        let quit = false
+        while !quit && h.is_tty() {
+            let now = h.now()
+            if now >= pace.due {
+                let (ticks, half) = pace.frame(now, u.fps)
+                for _ in 0..ticks { advance(mut u) }
+                u.half = if half { 1 } else { 0 }
+                draw(mut scr.grid, mut c, u)
+                if u.record && reels.is_empty() {
+                    let reel = Reel.new(video_path(), scr.grid.cols, scr.grid.rows, if u.fps >= 60 { 60 } else { 30 }, now)
+                    match (try std.sys.spawn_stdin(reel.command())) {
+                        .Ok(pipe) => {
+                            pipes.push_linear(move pipe)
+                            reels.push(move reel)
+                        },
+                        .Err(_) => {
+                            u.record = false
+                            u.tell(NO_FFMPEG)
+                        },
+                    }
+                }
+                if !reels.is_empty() {
+                    let owed = reels[0].owed(now, u.mode == .Paused)
+                    if owed > 0 && u.record {
+                        reels[0].shoot(scr.grid)
+                        for _ in 0..owed {
+                            if (try pipes[0].write_all(reels[0].picture)) is .Err(_) { u.record = false }
+                        }
+                    }
+                    u.filmed = .Some(reels[0].elapsed / 1_000_000_000)
+                    if !u.record {
+                        while (try pipes.pop_linear()).ok() is .Some(pipe) { parting = wrap_up(move pipe, reels[0]) }
+                        reels.clear()
+                        u.filmed = .None
+                        u.tell(parting)
+                    }
+                }
+                draw_notes(mut scr.grid, u)
+                if u.erase_due {
+                    erase_game()
+                } else if u.save_due && !store_game(if u.s.phase == .Playing { .Some(u.s.clone()) } else { .None }, u.safe) {
+                    u.tell("The game couldn't be saved. Is the disk full?")
+                }
+                u.erase_due = false
+                u.save_due = false
+                frame += 1
+            }
+            let bytes = scr.present(frame)
+            if !h.show(mut scr, bytes) { break }
+            let n = h.read(scr.wait_deadline(pace.due), mut input)
+            scr.keys_from_host(h)
+            let got: u64 = if n > 0 { n.to_u64() } else { 0 }
+            while true {
+                let ev = scr.read_event(input[0..got])
+                if ev is terminal.Event.None { break }
+                if on_event(mut u, ev) { quit = true }
+            }
+        }
+        let _ = terminal.Host.close(move h)
+        for pipe in move pipes { parting = wrap_up(move pipe, reels[0]) }
+        if u.fps_changed { save_setting("fps", "${u.fps}") }
+        if u.far_changed { save_setting("view", if u.far { "far" } else { "close" }) }
+        if u.playing && u.s.phase == .Playing && !store_game(.Some(u.s.clone()), u.safe) {
+            std.sys.Stdio.eprintln("Thirst couldn't save your game.")
+        }
+        if !parting.is_empty() { std.sys.Stdio.eprintln(parting) }
+        0
+    }
+}

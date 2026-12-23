@@ -1,0 +1,793 @@
+namespace thirst
+
+/// The first step of a shortest path to a cell next to (or, with `reach` 0, on) the goal.
+priv fn route(s: State, gx: i64, gy: i64, reach: i64) -> Option<Cmd> {
+    let cells = (MAP_W * MAP_H).to_u64()
+    let seen: Vec<bool> = []
+    for _ in 0..cells { seen.push(false) }
+    // Each entry: x, y, first dx, first dy.
+    let queue: Vec<(i64, i64, i64, i64)> = [(s.x, s.y, 0, 0)]
+    seen[(s.y * MAP_W + s.x).to_u64()] = true
+    let dirs: [(i64, i64); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    let head: u64 = 0
+    while head < queue.len() {
+        let (x, y, fx, fy) = queue[head]
+        head += 1
+        if dist(x, y, gx, gy) <= reach {
+            if fx == 0 && fy == 0 { return .None }
+            return .Some(.Move { dx: fx, dy: fy })
+        }
+        for (dx, dy) in dirs {
+            let nx = x + dx
+            let ny = y + dy
+            if !walkable(nx, ny) || is_ladder(tile(nx, ny)) || mob_at(s, nx, ny) is .Some(_) { continue }
+            let at = (ny * MAP_W + nx).to_u64()
+            if seen[at] { continue }
+            seen[at] = true
+            if fx == 0 && fy == 0 { queue.push((nx, ny, dx, dy)) } else { queue.push((nx, ny, fx, fy)) }
+        }
+    }
+    .None
+}
+
+/// A simple player: hide by day, hunt its chosen prey to a good level, then go for the Sire.
+priv fn bot(s: State, evil: bool) -> Cmd {
+    if s.foe is .Some(i) {
+        let m = s.mobs[i]
+        if can_drain(m) { return .Feed }
+        if s.level >= 2 && !s.veiled && s.blood >= mist_cost(s) + 8 && m.kind == .Sire { return .Mist }
+        if s.hp * 4 < s.max_hp && m.kind != .Sire { return .Flee }
+        return .Claw
+    }
+    let hour = s.turn % DAY_LENGTH
+    if hour >= DAWN - PALING {
+        if tile(s.x, s.y) == '_' { return .Wait }
+        return route(s, 5, 5, 0) ?? .Wait
+    }
+    let best: i64 = 1000
+    let pick: Option<Mob> = .None
+    for m in s.mobs {
+        let wanted = match m.kind {
+            .Villager => evil,
+            .Rat | .Deer => true,
+            .Vampire => s.level >= 3 && s.hp * 3 >= s.max_hp * 2,
+            .Hunter | .Ghoul | .Peddler => false,
+            .Sire => s.level >= (if s.claws > 0 { 8 } else { 6 }) && s.hp * 5 >= s.max_hp * 4 && s.blood >= 30,
+        }
+        let d = if m.kind == .Sire { 0 } else { dist(m.x, m.y, s.x, s.y) }
+        if wanted && d < best {
+            best = d
+            pick = .Some(m)
+        }
+    }
+    let .Some(m) = pick else { return .Wait }
+    if dist(m.x, m.y, s.x, s.y) == 1 {
+        if s.x + s.dx == m.x && s.y + s.dy == m.y { return .Feed }
+        return .Move { dx: m.x - s.x, dy: m.y - s.y }
+    }
+    route(s, m.x, m.y, 1) ?? .Wait
+}
+
+/// Plays one command and lets a moment pass.
+priv fn play(mut s: State, cmd: Cmd) {
+    let free = s.foe is .None
+    step(mut s, cmd)
+    if free { step(mut s, .Beat) }
+}
+
+/// Plays a whole game for each seed in `from..to`, and counts the wins.
+priv fn wins(from: u64, to: u64, evil: bool, class: Class = Class.Beast, grade: Grade = Grade.Easy, ready: i64 = 0) -> u64 {
+    let won: u64 = 0
+    for seed in from..to {
+        let s = begin(seed * 7919 + 3, class, grade)
+        // What a player could buy with a few days' coins. The bot doesn't shop.
+        s.claws = ready
+        s.leather = ready
+        for _ in 0..8000 {
+            if s.phase != .Playing { break }
+            let c = bot(s, evil)
+            if s.pyre > 0 { c = .Claw }
+            play(mut s, c)
+            for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
+        }
+        dbg("${grade.name()} ${class.name()} ${if evil { "evil" } else { "good" }} seed $seed won ${s.phase == .Won} turn ${s.turn} level ${s.level} humanity ${s.humanity} suspicion ${s.suspicion} hp ${s.hp}/${s.max_hp} blood ${s.blood} foe ${s.log[s.log.len() - 2]}")
+        if s.phase == .Won { won += 1 }
+    }
+    won
+}
+
+test "the good path can win" { assert wins(0, 12, false) >= 5 }
+
+test "the evil path can win" { assert wins(0, 12, true) >= 5 }
+
+test "the map is a full rectangle and buildings match it" {
+    for row in MAP { assert row.len() == MAP_W.to_u64() }
+    for h in HOUSES {
+        for x in h.x0..h.x1 + 1 {
+            assert tile(x, h.y0) == '#'
+            assert tile(x, h.y1) == '#' || tile(x, h.y1) == '+'
+        }
+    }
+}
+
+test "every building and the Sire can be reached on foot" {
+    let s = new_game(1)
+    s.mobs.clear()
+    assert route(s, 48, 6, 0) is .Some(_)
+    for (x, y) in [(23i64, 5i64), (34, 5), (23, 16), (34, 16)] { assert route(s, x, y, 0) is .Some(_) }
+}
+
+test "walking moves you and furniture stops you" {
+    let s = new_game(1)
+    let y = s.y
+    step(mut s, .Move { dx: 0, dy: 1 })
+    assert s.y == y + 1
+    s.x = 4
+    s.y = 5
+    step(mut s, .Move { dx: 0, dy: -1 })
+    assert s.y == 5
+}
+
+/// Goes from the title into a new game, on Easy and as a Shade.
+priv fn begin_game(mut u: Ui) { for _ in 0..3 { let _ = press(mut u, terminal.KEY_ENTER) } }
+
+/// You in the hut, facing right at one mob.
+priv fn facing(kind: Kind) -> State {
+    let s = new_game(1)
+    s.dx = 1
+    s.dy = 0
+    s.mobs = [new_mob(kind, s.x + 1, s.y)]
+    s
+}
+
+test "draining a villager costs more humanity than a sip, and a deer costs none" {
+    let a = facing(.Villager)
+    step(mut a, .Feed)
+    assert a.humanity == 35 && a.level == 2 && a.mobs.is_empty()
+    let b = facing(.Villager)
+    step(mut b, .Sip)
+    assert b.humanity >= 43 && b.humanity < 50 && b.mobs.len() == 1
+    let c = facing(.Deer)
+    step(mut c, .Feed)
+    assert c.humanity == 51
+}
+
+test "a villager can only be sipped once" {
+    let s = facing(.Villager)
+    step(mut s, .Sip)
+    let vitae = s.vitae
+    s.mobs = [Mob { sipped: true, ..new_mob(.Villager, s.x + s.dx, s.y + s.dy) }]
+    step(mut s, .Sip)
+    assert s.vitae == vitae
+}
+
+test "a healthy vampire can't be drained but a staggered one can" {
+    let s = facing(.Vampire)
+    step(mut s, .Feed)
+    assert s.foe is .Some(_)
+    step(mut s, .Feed)
+    assert s.foe is .Some(_) && s.hp < s.max_hp
+    s.mobs[0].hp = 6
+    step(mut s, .Feed)
+    assert s.foe is .None && s.humanity == 58
+}
+
+test "mist makes the next blow miss" {
+    let s = facing(.Hunter)
+    s.level = 2
+    step(mut s, .Feed)
+    step(mut s, .Mist)
+    assert s.hp == s.max_hp && s.veiled && s.blood == 30 - mist_cost(s)
+}
+
+test "the sun burns outdoors and not under a roof" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.turn = DAWN
+    for _ in 0..16 { step(mut s, .Beat) }
+    assert s.hp == s.max_hp
+    s.x = 28
+    s.y = 9
+    let burnt = s.clone()
+    for _ in 0..16 { step(mut burnt, .Beat) }
+    assert burnt.hp == s.max_hp - 8
+    s.parasol = 2
+    for _ in 0..16 { step(mut s, .Beat) }
+    assert s.hp == s.max_hp - 2
+}
+
+test "random play keeps the world valid" (seed: u64) {
+    let s = new_game(seed)
+    let r = seed * 31 + 17
+    for _ in 0..800 {
+        r = (r * 1103 + 12345) % 1000003
+        let c: Cmd = match r % 11 {
+            0 | 1 => .Move { dx: 1, dy: 0 },
+            2 => .Move { dx: -1, dy: 0 },
+            3 => .Move { dx: 0, dy: 1 },
+            4 => .Move { dx: 0, dy: -1 },
+            5 => .Feed,
+            6 => .Mist,
+            7 => .Claw,
+            8 => .Flee,
+            9 => .Sip,
+            _ => .Sleep,
+        }
+        play(mut s, c)
+        assert walkable(s.x, s.y)
+        assert s.blood >= 0 && s.blood <= s.max_blood && s.hp <= s.max_hp
+        assert mob_at(s, s.x, s.y) is .None
+        if s.foe is .Some(i) { assert s.mobs[i].kind.hostile() && s.mobs[i].hp > 0 }
+    }
+}
+
+test "every screen draws at every size" {
+    for (w, h) in [(70u64, 22u64), (80, 24), (131, 41), (30, 8)] {
+        let g = terminal.new_grid(w, h)
+        let c = Canvas.new(1, 1)
+        let u = Ui.new(3)
+        draw(mut g, mut c, u)
+        begin_game(mut u)
+        assert u.mode == .World
+        draw(mut g, mut c, u)
+        u.mode = .Villager
+        draw(mut g, mut c, u)
+        u.mode = .World
+        for kind in [Kind.Vampire, Kind.Hunter, Kind.Sire] {
+            u.s = facing(kind)
+            u.s.phase = .Playing
+            u.mode = .World
+            act(mut u, .Feed)
+            assert u.mode == .Fight
+            for _ in 0..20 { advance(mut u) }
+            draw(mut g, mut c, u)
+            u.s.veiled = true
+            u.blow = Blow { foe: 8, you: 8, fall: 9 }
+            draw(mut g, mut c, u)
+        }
+        u.mode = .Over
+        u.s.phase = .Won
+        draw(mut g, mut c, u)
+        u.s.phase = .Dead
+        draw(mut g, mut c, u)
+    }
+}
+
+test "a fight won on screen returns to the world" {
+    let u = Ui.new(3)
+    u.s = facing(.Vampire)
+    u.mode = .World
+    act(mut u, .Feed)
+    u.s.mobs[0].hp = 1
+    for _ in 0..20 { advance(mut u) }
+    let _ = press(mut u, '1')
+    assert u.blow.fall > 0
+    for _ in 0..30 { advance(mut u) }
+    assert u.mode == .World && u.foe is .None
+}
+
+test "holding a key walks until that key is let go" {
+    let u = Ui.new(3)
+    u.s.mobs.clear()
+    u.s.x = 22
+    u.s.y = 11
+    u.mode = .World
+    let _ = on_event(mut u, terminal.Event.KittyFlags { flags: 31 })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'a', mods: 0, kind: terminal.KEY_PRESS, key: 'a' })
+    for _ in 0..13 { advance(mut u) }
+    assert u.s.x == 19
+    // Turning: the new key goes down before the old one comes up.
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_PRESS, key: 'd' })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'a', mods: 0, kind: terminal.KEY_RELEASE, key: 'a' })
+    for _ in 0..13 { advance(mut u) }
+    assert u.s.x > 19
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_RELEASE, key: 'd' })
+    for _ in 0..13 { advance(mut u) }
+    let x = u.s.x
+    for _ in 0..13 { advance(mut u) }
+    assert u.s.x == x
+}
+
+test "Esc pauses, resumes and quits from the menu" {
+    let u = Ui.new(3)
+    begin_game(mut u)
+    let tick = u.tick
+    assert !press(mut u, terminal.KEY_ESCAPE) && u.mode == .Paused
+    advance(mut u)
+    assert u.tick == tick
+    assert !press(mut u, terminal.KEY_ESCAPE) && u.mode == .World
+    // q asks first, with Quit already chosen.
+    assert !press(mut u, 'q') && u.mode == .Paused
+    assert press(mut u, terminal.KEY_ENTER)
+}
+
+test "the menu works over a fight and goes back to it" {
+    let u = Ui.new(3)
+    u.s = facing(.Vampire)
+    u.mode = .World
+    act(mut u, .Feed)
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    for (w, h) in [(70u64, 22u64), (130, 40)] {
+        let g = terminal.new_grid(w, h)
+        let c = Canvas.new(1, 1)
+        u.help = false
+        draw(mut g, mut c, u)
+        u.help = true
+        draw(mut g, mut c, u)
+    }
+    u.help = false
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .Fight && u.s.foe is .Some(_)
+}
+
+test "the menu changes the frame rate" {
+    let u = Ui.new(3)
+    u.fps = 60
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let _ = press(mut u, terminal.KEY_DOWN)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.fps == 15 && u.fps_changed && u.mode == .Paused
+    assert parse_fps("60\n") is .Some(_) && parse_fps("0") is .None && parse_fps("fast") is .None
+}
+
+test "the game keeps its speed at every frame rate, and 60 fps draws between ticks" {
+    for fps in [10u64, 15, 30, 45, 60, 120] {
+        let p = Pace { due: 0, tick_due: 0 }
+        let ticks: u64 = 0
+        let halves: u64 = 0
+        for _ in 0..fps * 20 {
+            // Wake a little late, as a real timer does.
+            let now = p.due + 80_000
+            let (n, half) = p.frame(now, fps)
+            ticks += n
+            if half { halves += 1 }
+        }
+        assert ticks >= 597 && ticks <= 603
+        if fps == 30 { assert halves == 0 }
+        if fps == 60 { assert halves >= 598 && halves <= 602 }
+    }
+}
+
+test "a saved game comes back the same" (seed: u64) {
+    let s = new_game(seed)
+    for _ in 0..200 {
+        let after = s.clone()
+        play(mut after, bot(s, seed % 2 == 0))
+        if after.phase != .Playing { break }
+        s = move after
+    }
+    let text = encode_save(.Some(s.clone()), .None)
+    let .Found(save) = decode_save(text) else { assert false; return }
+    let .Some(back) = save.now else { assert false; return }
+    assert encode_save(.Some(back.clone()), .None) == text
+    // And it plays on exactly as it would have.
+    step(mut s, .Beat)
+    step(mut back, .Beat)
+    assert back.rng == s.rng && back.hp == s.hp && back.blood == s.blood && back.mobs.len() == s.mobs.len()
+}
+
+test "a save that makes no sense is refused" {
+    assert decode_save("") is .Broken && decode_save("{}") is .Broken && decode_save("[1") is .Broken
+    let s = new_game(3)
+    s.x = 0
+    s.y = 0
+    assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
+    s = new_game(3)
+    s.foe = .Some(9999)
+    assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
+    let good = encode_save(.Some(new_game(3)), .None)
+    assert decode_save(good) is .Found { .. }
+    assert decode_save(good.replace("\"version\":3", "\"version\":4")) is .Broken
+    assert decode_save(encode_save(.None, .None)) is .Nothing
+}
+
+test "death goes back to the last shelter and a win ends the save" {
+    let u = Ui.new(3)
+    begin_game(mut u)
+    assert u.playing && u.save_due && u.safe is .Some(_)
+    let x = u.s.x
+    let y = u.s.y
+    u.s.phase = .Dead
+    remember(mut u, false, false, 0)
+    u.mode = .Over
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World && u.s.phase == .Playing && u.s.x == x && u.s.y == y
+    u.s.phase = .Won
+    u.save_due = false
+    remember(mut u, false, true, 0)
+    assert u.erase_due && u.safe is .None && !u.save_due
+}
+
+test "the title offers a saved game, even one saved mid-fight" {
+    let s = facing(.Vampire)
+    s.class = .Beast
+    step(mut s, .Feed)
+    assert s.foe is .Some(_)
+    let u = Ui.new(3)
+    u.offer(SaveFile { version: 3, now: .Some(s), safe: .None })
+    let g = terminal.new_grid(80, 24)
+    let c = Canvas.new(1, 1)
+    draw(mut g, mut c, u)
+    // Looking at the title and leaving must not touch the save.
+    assert !u.playing && !u.save_due
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Fight && u.foe is .Some(_)
+    draw(mut g, mut c, u)
+}
+
+test "r starts and stops recording, once per press" {
+    let u = Ui.new(3)
+    for _ in 0..10 { let _ = press(mut u, 'r') }
+    assert u.record && u.mode == .Title
+    for _ in 0..25 { advance(mut u) }
+    let _ = press(mut u, 'r')
+    assert !u.record
+}
+
+test "a video keeps real time at any frame rate and leaves out pauses" {
+    for fps in [15u64, 30, 45, 60, 120] {
+        let r = Reel.new("x", 2, 2, 60, 0)
+        let made: u64 = 0
+        for i in 0..fps * 5 + 1 { made += r.owed(i * 1_000_000_000 / fps, false) }
+        assert made >= 300 && made <= 302
+        assert r.owed(90_000_000_000, true) == 0
+        assert r.owed(90_020_000_000, false) <= 2
+    }
+}
+
+test "a picture has the screen's colours and letters" {
+    let g = terminal.new_grid(4, 2)
+    let _ = write(mut g, 0, 0, "▀", ink_on(0xFF0000, 0x0000FF))
+    let _ = write(mut g, 1, 0, "I", ink_on(0x00FF00, 0x000000))
+    // One column wider than the grid, as when the window shrinks.
+    let r = Reel.new("x", 5, 2, 30, 0)
+    r.shoot(g)
+    assert r.picture.len() == 5 * 8 * 2 * 16 * 3
+    let row: u64 = 5 * 8 * 3
+    assert r.picture[0] == 255 && r.picture[2] == 0
+    assert r.picture[row * 8] == 0 && r.picture[row * 8 + 2] == 255
+    let green: u64 = 0
+    for y in 0..16u64 { for x in 8..16u64 { if r.picture[y * row + x * 3 + 1] == 255 { green += 1 } } }
+    assert green > 8 && green < 64
+    assert r.picture[4 * 8 * 3] == 0
+}
+
+test "every way down comes out in the catacombs and back" {
+    for l in LADDERS {
+        assert tile(l.x, l.y) == '>' && tile(l.to_x, l.to_y) == '<'
+        let s = new_game(1)
+        s.mobs.clear()
+        // Come at it from any open side.
+        let done = false
+        for (dx, dy) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+            if done || !walkable(l.x - dx, l.y - dy) { continue }
+            s.x = l.x - dx
+            s.y = l.y - dy
+            step(mut s, .Move { dx, dy })
+            done = true
+        }
+        assert done && s.x == l.to_x && s.y == l.to_y && sheltered(s.x, s.y)
+        // From there you can walk to the peddler and to every chest.
+        for y in BELOW..MAP_H { for x in 0..MAP_W { if tile(x, y) == '*' { assert route(s, x, y, 1) is .Some(_) } } }
+        assert route(s, 7, 27, 1) is .Some(_)
+    }
+}
+
+test "the clock runs without you, and thirst can't kill you under a roof" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.blood = 0
+    for _ in 0..DAY_LENGTH * 5 { step(mut s, .Beat) }
+    assert s.turn == DAY_LENGTH * 5 && s.phase == .Playing && s.hp == 1
+}
+
+test "you can sleep through the day but not at night" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.x = 4
+    s.y = 5
+    s.dy = -1
+    s.hp = 5
+    assert faces_bed(s)
+    step(mut s, .Sleep)
+    assert s.turn == 0 && s.hp == 5
+    s.turn = DAWN + 3
+    step(mut s, .Sleep)
+    assert s.turn == DAY_LENGTH && !is_day(s) && s.hp == 17 && s.blood == 24
+}
+
+test "a chest opens once a day" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.x = 39
+    s.y = 27
+    s.dy = -1
+    step(mut s, .Open)
+    let coins = s.coins
+    assert coins >= 10
+    step(mut s, .Open)
+    assert s.coins == coins
+    s.turn = DAWN - 1
+    step(mut s, .Beat)
+    step(mut s, .Open)
+    assert s.coins > coins
+}
+
+test "the peddler sells each upgrade up to its limit" {
+    let s = new_game(1)
+    step(mut s, .Buy { item: 0 })
+    assert s.claws == 0 && s.coins == 0
+    s.coins = 10_000
+    for i in 0..WARES.len() { for _ in 0..5 { step(mut s, .Buy { item: i }) } }
+    assert s.claws == 3 && s.leather == 3 && s.veins == 3 && s.parasol == 2 && s.mist == 2
+    assert s.max_blood == 85 && mist_cost(s) == 2 && s.blood == 85
+    assert sound(s)
+}
+
+test "a save from before the catacombs still works" {
+    let old = "{\"version\":1,\"now\":{\"rng\":99,\"x\":7,\"y\":6,\"px\":7,\"py\":6,\"dx\":0,\"dy\":1,\"hp\":20,\"max_hp\":30,\"blood\":30,\"max_blood\":45,\"level\":2,\"vitae\":4,\"humanity\":50,\"turn\":410,\"killed\":0,\"phase\":\"Playing\",\"foe\":null,\"veiled\":false,\"mobs\":[{\"kind\":\"Deer\",\"x\":11,\"y\":4,\"px\":11,\"py\":4,\"dx\":-1,\"dy\":0,\"hp\":6,\"max_hp\":6,\"look\":0,\"gave\":false,\"sipped\":false,\"dazed\":0}],\"log\":[]},\"safe\":null}"
+    let .Found(save) = decode_save(old) else { assert false; return }
+    let .Some(s) = save.now else { assert false; return }
+    assert s.level == 2 && s.vitae == 4 && s.x == 7 && s.turn == DAWN && s.coins == 0 && sound(s)
+    let peddlers: u64 = 0
+    for m in s.mobs { if m.kind == .Peddler { peddlers += 1 } }
+    assert peddlers == 1 && s.mobs[0].kind == .Deer && s.homes.len() == 4 && s.class == .Unsworn && points(s) == 2
+}
+
+test "standing still lets the day pass on screen, and leaving pauses it" {
+    let u = Ui.new(3)
+    begin_game(mut u)
+    let turn = u.s.turn
+    for _ in 0..300 { advance(mut u) }
+    assert u.s.turn == turn + 30
+    let _ = on_event(mut u, terminal.Event.Focus { gained: false })
+    assert u.mode == .Paused
+    for _ in 0..300 { advance(mut u) }
+    assert u.s.turn == turn + 30
+}
+
+test "Enter shops with the peddler and Esc leaves" {
+    let u = Ui.new(3)
+    u.s = facing(.Peddler)
+    u.s.coins = 25
+    u.mode = .World
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Shop
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.claws == 1 && u.s.coins == 5 && u.mode == .Shop
+    for (w, h) in [(70u64, 22u64), (200, 60)] {
+        let g = terminal.new_grid(w, h)
+        let c = Canvas.new(1, 1)
+        draw(mut g, mut c, u)
+    }
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World
+}
+
+test "the far view picks the right quarters" {
+    let c = Canvas.new(2, 4)
+    for y in 0i64..4 { for x in 0i64..2 { c.put(x, y, if (y < 2) == (x == 0) { 0xFF0000 } else { 0x0000FF }) } }
+    let g = terminal.new_grid(1, 1)
+    c.show_small(mut g)
+    let r = Reel.new("x", 1, 1, 30, 0)
+    r.shoot(g)
+    // Top left red, top right blue, bottom left blue.
+    assert r.picture[0] == 255 && r.picture[7 * 3 + 2] == 255 && r.picture[8 * 24 + 2] == 255
+}
+
+/// Inside the Millers' home by day, with one Miller three steps away looking at you.
+priv fn trespass() -> State {
+    let s = new_game(1)
+    s.turn = DAWN + 10
+    s.x = 22
+    s.y = 6
+    s.mobs = [Mob { home: 1, dx: -1, dy: 0, dazed: 0, ..new_mob(.Villager, 25, 6) }, Mob { home: 1, ..new_mob(.Villager, 25, 11) }]
+    s
+}
+
+test "being seen in a home makes a witness, who tells the town" {
+    let s = trespass()
+    for _ in 0..CAUGHT { step(mut s, .Beat) }
+    assert s.homes[0].cross && s.mobs[0].tale > 0 && s.suspicion == 0
+    // Out of reach, they get to tell it.
+    s.x = 5
+    s.y = 5
+    for _ in 0..40 { step(mut s, .Beat) }
+    assert s.suspicion > 0 && s.mobs[0].tale == 0
+}
+
+test "a silenced witness tells nobody, but the town counts its dead at dawn" {
+    let s = trespass()
+    s.turn = DAWN - 20
+    for _ in 0..CAUGHT { step(mut s, .Beat) }
+    assert s.mobs[0].tale > 0
+    s.x = s.mobs[0].x - 1
+    s.y = s.mobs[0].y
+    s.dx = 1
+    s.dy = 0
+    step(mut s, .Feed)
+    assert s.missing == 1 && s.homes[0].bond == .Enemy && s.suspicion == 0
+    for _ in 0..30 { step(mut s, .Beat) }
+    assert s.suspicion > 0 && s.missing == 0
+}
+
+test "a favour done opens a home, and sleeping there is best" {
+    let s = facing(.Villager)
+    s.mobs[0].home = 1
+    step(mut s, .Talk)
+    assert s.homes[0].bond == .Asked
+    for _ in 0..3 { credit(mut s, 1) }
+    assert s.homes[0].bond == .Done
+    step(mut s, .Talk)
+    assert trusts(s, 1) && s.coins == 25
+    // The bed in the Millers' corner, watched and in full daylight.
+    s.mobs = [Mob { home: 1, ..new_mob(.Villager, 25, 6) }]
+    s.x = 21
+    s.y = 5
+    s.dx = 0
+    s.dy = -1
+    s.hp = 3
+    s.turn = DAWN + 5
+    s.suspicion = 100
+    for _ in 0..30 { step(mut s, .Beat) }
+    assert s.alarm == 0
+    step(mut s, .Sleep)
+    assert s.pyre == 0 && s.turn == DAY_LENGTH && s.hp == s.max_hp
+}
+
+test "garlic stops you at the door but not as mist" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.x = 23
+    s.y = 8
+    s.suspicion = 50
+    s.level = 2
+    step(mut s, .Move { dx: 0, dy: -1 })
+    assert s.y == 8
+    step(mut s, .Mist)
+    assert home_at(s.x, s.y) == 1
+    // And it never keeps you in.
+    s.y = 6
+    step(mut s, .Move { dx: 0, dy: 1 })
+    step(mut s, .Move { dx: 0, dy: 1 })
+    assert s.y == 8
+}
+
+test "a town that knows takes you in your sleep, and each way off the stake works" {
+    let s = new_game(1)
+    s.x = 4
+    s.y = 5
+    s.dy = -1
+    s.turn = DAWN + 3
+    s.suspicion = 100
+    step(mut s, .Sleep)
+    assert s.pyre == 1 && s.y == 12 && is_day(s) && sound(s)
+    let mist = s.clone()
+    mist.level = 2
+    step(mut mist, .Mist)
+    assert mist.pyre == 0 && mist.holy && mist.suspicion == 70
+    let friend = s.clone()
+    friend.homes[2].bond = .Trusted
+    step(mut friend, .Talk)
+    assert friend.pyre == 0
+    // Struggling is a gamble that always ends, one way or the other.
+    for _ in 0..40 { if s.pyre > 0 { step(mut s, .Claw) } }
+    assert s.pyre == 0 || s.phase == .Dead
+}
+
+test "holy ground burns until the town calms down" {
+    let s = new_game(1)
+    s.mobs = [Mob { home: 1, ..new_mob(.Villager, 25, 5) }]
+    s.x = 28
+    s.y = 9
+    s.suspicion = 60
+    s.holy = true
+    for _ in 0..12 { step(mut s, .Beat) }
+    assert s.hp == s.max_hp - 2
+    s.coins = 30
+    step(mut s, .Buy { item: 6 })
+    assert !s.holy && s.suspicion == 40
+}
+
+test "every tree can be filled, in order, and changes your rank twice" {
+    for class in CLASSES {
+        let s = begin(1, class, .Hard)
+        assert points(s) == 1
+        step(mut s, .Learn { skill: 7 })
+        step(mut s, .Learn { skill: 3 })
+        step(mut s, .Learn { skill: 4 })
+        assert s.skills == 0
+        s.level = 8
+        for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
+        assert s.skills == 255 && points(s) == 0 && rank(s) == 3
+        step(mut s, .Learn { skill: 0 })
+        assert points(s) == 0
+        for i in 0..SKILLS { assert class.skill(i).name.len() <= 13 && class.skill(i).what.len() <= 47 }
+    }
+}
+
+test "harder nights have tougher foes" {
+    let easy = begin(1, .Beast, .Easy)
+    let cruel = begin(1, .Beast, .Nightmare)
+    for i in 0..easy.mobs.len() {
+        if easy.mobs[i].kind.hostile() { assert cruel.mobs[i].max_hp > easy.mobs[i].max_hp } else { assert cruel.mobs[i].max_hp == easy.mobs[i].max_hp }
+    }
+    assert sun_bite(cruel) < sun_bite(easy)
+}
+
+test "death ends a nightmare for good" {
+    let u = Ui.new(3)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    for _ in 0..2 { let _ = press(mut u, terminal.KEY_DOWN) }
+    for _ in 0..2 { let _ = press(mut u, terminal.KEY_ENTER) }
+    assert u.mode == .World && u.s.grade == .Nightmare
+    u.s.phase = .Dead
+    remember(mut u, false, false, 0)
+    assert u.erase_due && u.safe is .None
+    u.mode = .Over
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Setup
+}
+
+test "backing out of a new game keeps the old one" {
+    let u = Ui.new(3)
+    begin_game(mut u)
+    u.s.coins = 77
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    u.pick = 5
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Setup
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World && u.s.coins == 77
+}
+
+test "an old save picks a bloodline and keeps everything" {
+    let u = Ui.new(3)
+    let s = new_game(5)
+    s.level = 4
+    s.coins = 50
+    u.offer(SaveFile { version: 3, now: .Some(s), safe: .None })
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Setup && u.page == 1
+    let _ = press(mut u, terminal.KEY_RIGHT)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World && u.s.class == .Beast && u.s.coins == 50 && points(u.s) == 4
+}
+
+test "skills are learned from the sheet" {
+    let u = Ui.new(3)
+    begin_game(mut u)
+    let _ = press(mut u, 'k')
+    assert u.mode == .Sheet && u.tree
+    let _ = press(mut u, terminal.KEY_RIGHT)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert learned(u.s, 1) && can_mist(u.s) && u.mode == .Sheet
+    for class in CLASSES { for skills in [0u64, 11, 255] { for tree in [false, true] { for (w, h) in [(70u64, 22u64), (130, 40)] {
+        u.s.class = class
+        u.s.skills = skills
+        u.tree = tree
+        let g = terminal.new_grid(w, h)
+        let c = Canvas.new(1, 1)
+        draw(mut g, mut c, u)
+        u.mode = .Pyre
+        draw(mut g, mut c, u)
+        u.mode = .Setup
+        u.page = 1
+        draw(mut g, mut c, u)
+        u.mode = .Sheet
+    } } } }
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World
+}
+
+test "bots on Hard as a Shade" { assert wins(0, 8, false, .Shade, .Hard) + wins(0, 8, true, .Shade, .Hard) >= 1 }
+
+test "bots on Hard as a Beast" { assert wins(0, 8, false, .Beast, .Hard) + wins(0, 8, true, .Beast, .Hard) >= 1 }
+
+test "bots on Hard as a Noble" { assert wins(0, 8, false, .Noble, .Hard) + wins(0, 8, true, .Noble, .Hard) >= 1 }
+
+test "bots on Nightmare as a Shade" { assert wins(0, 8, false, .Shade, .Nightmare, 2) >= 1 }
+
+test "bots on Nightmare as a Beast" { assert wins(0, 8, false, .Beast, .Nightmare, 2) >= 1 }
+
+test "bots on Nightmare as a Noble" { assert wins(0, 8, false, .Noble, .Nightmare, 2) >= 1 }

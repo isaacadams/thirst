@@ -1,0 +1,187 @@
+/// A picture made of coloured pixels, shown in a terminal two pixels to a cell.
+namespace thirst
+
+pub struct Canvas {
+    pub w: i64
+    pub h: i64
+    pub px: Vec<u32>
+}
+
+pub fn Canvas.new(w: i64, h: i64) -> Canvas {
+    let px: Vec<u32> = Vec.with_capacity((w * h).to_u64())
+    for _ in 0..w * h { px.push(0) }
+    Canvas { w, h, px }
+}
+
+pub fn Canvas.put(mut c: Canvas, x: i64, y: i64, color: u32) {
+    if x >= 0 && y >= 0 && x < c.w && y < c.h { c.px[(y * c.w + x).to_u64()] = color }
+}
+
+pub fn Canvas.at(c: Canvas, x: i64, y: i64) -> u32 {
+    if x >= 0 && y >= 0 && x < c.w && y < c.h { c.px[(y * c.w + x).to_u64()] } else { 0 }
+}
+
+pub fn Canvas.rect(mut c: Canvas, x: i64, y: i64, w: i64, h: i64, color: u32) {
+    for yy in std.num.max(y, 0)..std.num.max(std.num.min(y + h, c.h), 0) {
+        for xx in std.num.max(x, 0)..std.num.max(std.num.min(x + w, c.w), 0) {
+            c.px[(yy * c.w + xx).to_u64()] = color
+        }
+    }
+}
+
+pub fn Canvas.disc(mut c: Canvas, cx: i64, cy: i64, r: i64, color: u32) {
+    for y in 0 - r..r + 1 {
+        for x in 0 - r..r + 1 {
+            if x * x + y * y <= r * r + r / 2 { c.put(cx + x, cy + y, color) }
+        }
+    }
+}
+
+/// Blends `b` over `a`; `t` runs from 0 (all `a`) to 256 (all `b`).
+pub fn mix(a: u32, b: u32, t: u32) -> u32 {
+    let u: u32 = 256 - t
+    let r = (((a >> 16) & 255) * u + ((b >> 16) & 255) * t) / 256
+    let g = (((a >> 8) & 255) * u + ((b >> 8) & 255) * t) / 256
+    let v = ((a & 255) * u + (b & 255) * t) / 256
+    (r << 16) | (g << 8) | v
+}
+
+/// Multiplies a colour by a light, where 0xFF in a channel leaves it alone.
+pub fn light(c: u32, l: u32) -> u32 {
+    let r = ((c >> 16) & 255) * ((l >> 16) & 255) / 255
+    let g = ((c >> 8) & 255) * ((l >> 8) & 255) / 255
+    let b = (c & 255) * (l & 255) / 255
+    (r << 16) | (g << 8) | b
+}
+
+@derive(Copy)
+pub struct Draw {
+    pub flip: bool = false
+    /// Draws the missing right half as a mirror of the left.
+    pub mirror: bool = false
+    pub scale: i64 = 1
+    /// Adds a dark edge around the drawing.
+    pub outline: bool = false
+    /// Mixes every pixel toward `tint` by this much, out of 256.
+    pub tint: u32 = 0xFFFFFF
+    pub tint_by: u32 = 0
+    /// Draws only the first rows, for things sinking out of sight. 0 draws all.
+    pub rows: i64 = 0
+}
+
+pub fn Canvas.sprite(mut c: Canvas, art: [str], x: i64, y: i64, k: Look, d: Draw = Draw {}) {
+    let half = art[0].len().to_i64()
+    let w = if d.mirror { half * 2 } else { half }
+    let h = if d.rows > 0 { std.num.min(d.rows, art.len().to_i64()) } else { art.len().to_i64() }
+    if d.outline {
+        for ay in 0..h {
+            for ax in 0..w {
+                if letter(art, ax, ay, half, d) == '.' { continue }
+                for (dx, dy) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+                    let nx = ax + dx
+                    let ny = ay + dy
+                    let empty = nx < 0 || ny < 0 || nx >= w || ny >= h || letter(art, nx, ny, half, d) == '.'
+                    if empty { c.rect(x + nx * d.scale, y + ny * d.scale, d.scale, d.scale, 0x181020) }
+                }
+            }
+        }
+    }
+    for ay in 0..h {
+        for ax in 0..w {
+            let color = ink(letter(art, ax, ay, half, d), k)
+            if color == CLEAR { continue }
+            let out = if d.tint_by > 0 { mix(color, d.tint, d.tint_by) } else { color }
+            c.rect(x + ax * d.scale, y + ay * d.scale, d.scale, d.scale, out)
+        }
+    }
+}
+
+priv fn letter(art: [str], ax: i64, ay: i64, half: i64, d: Draw) -> u8 {
+    let col = if d.mirror && ax >= half { 2 * half - 1 - ax } else if d.flip { half - 1 - ax } else { ax }
+    art[ay.to_u64()].byte(col.to_u64())
+}
+
+pub fn ink_of(c: u32) -> terminal.Color {
+    terminal.rgb((c >> 16).to_u8(), (c >> 8).to_u8(), c.to_u8())
+}
+
+/// Copies the picture into the terminal's cells: the top pixel is the ink of a `▀`, the bottom
+/// one its background.
+pub fn Canvas.show(c: Canvas, mut g: terminal.Grid) {
+    for row in 0..c.h / 2 {
+        for col in 0..c.w {
+            let top = c.at(col, row * 2)
+            let low = c.at(col, row * 2 + 1)
+            let ch = if top == low { std.text.Char(0x20) } else { std.text.Char(0x2580) }
+            let style = terminal.style_fg_bg(ink_of(if top == low { 0 } else { top }), ink_of(low))
+            terminal.put_char(mut g, col.to_u64(), row.to_u64(), ch, style)
+        }
+    }
+}
+
+/// The quarter-block letters, by which quarters are ink: 1 top left, 2 top right, 4 bottom left
+/// and 8 bottom right.
+pub const QUARTERS: [u32; 16] = [
+    0x20, 0x2598, 0x259D, 0x2580, 0x2596, 0x258C, 0x259E, 0x259B,
+    0x2597, 0x259A, 0x2590, 0x259C, 0x2584, 0x2599, 0x259F, 0x2588,
+]
+
+priv fn halfway(a: u32, b: u32) -> u32 { (a & b) + (((a ^ b) & 0xFEFEFE) >> 1) }
+
+/// How different two colours are.
+priv fn apart(a: u32, b: u32) -> u64 {
+    let r = ((a >> 16) & 255).to_i64() - ((b >> 16) & 255).to_i64()
+    let g = ((a >> 8) & 255).to_i64() - ((b >> 8) & 255).to_i64()
+    let v = (a & 255).to_i64() - (b & 255).to_i64()
+    (r * r * 2 + g * g * 4 + v * v).to_u64()
+}
+
+/// The average of the quarters in `mask`.
+priv fn blend(q: [u32; 4], mask: u64) -> u32 {
+    let n: u32 = 0
+    let r: u32 = 0
+    let g: u32 = 0
+    let b: u32 = 0
+    for i in 0u64..4 {
+        if (mask >> i) & 1 == 0 { continue }
+        n += 1
+        r += (q[i] >> 16) & 255
+        g += (q[i] >> 8) & 255
+        b += q[i] & 255
+    }
+    if n == 0 { 0 } else { (r / n) << 16 | (g / n) << 8 | (b / n) }
+}
+
+/// Like `show`, for a picture twice the size: each cell stands for two pixels by four. A cell has
+/// only two colours, so its quarters are split into the two groups that lose the least.
+pub fn Canvas.show_small(c: Canvas, mut g: terminal.Grid) {
+    for row in 0..c.h / 4 {
+        for col in 0..c.w / 2 {
+            let at = (row * 4 * c.w + col * 2).to_u64()
+            let w = c.w.to_u64()
+            let q: [u32; 4] = [
+                halfway(c.px[at], c.px[at + w]),
+                halfway(c.px[at + 1], c.px[at + w + 1]),
+                halfway(c.px[at + w * 2], c.px[at + w * 3]),
+                halfway(c.px[at + w * 2 + 1], c.px[at + w * 3 + 1]),
+            ]
+            let mask: u64 = 0
+            if q[0] != q[1] || q[0] != q[2] || q[0] != q[3] {
+                let least: u64 = 0xFFFFFFFF
+                for m in 1u64..8 {
+                    let a = blend(q, m)
+                    let b = blend(q, 15 - m)
+                    let lost: u64 = 0
+                    for i in 0u64..4 { lost += apart(q[i], if (m >> i) & 1 == 1 { a } else { b }) }
+                    if lost < least {
+                        least = lost
+                        mask = m
+                    }
+                    if lost == 0 { break }
+                }
+            }
+            let style = terminal.style_fg_bg(ink_of(if mask == 0 { 0 } else { blend(q, mask) }), ink_of(blend(q, 15 - mask)))
+            terminal.put_char(mut g, col.to_u64(), row.to_u64(), std.text.Char(QUARTERS[mask]), style)
+        }
+    }
+}

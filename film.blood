@@ -1,0 +1,120 @@
+/// Turns the terminal's cells back into a picture and hands the pictures to `ffmpeg`, which makes
+/// them into an MP4.
+namespace thirst
+
+const CELL_W: u64 = 8
+const CELL_H: u64 = 16
+/// The most copies of one picture used to fill in for frames there was no time to draw.
+const MOST_COPIES: u64 = 8
+
+/// A recording in progress. Its size is fixed when it starts, even if the window changes.
+pub struct Reel {
+    pub path: str
+    pub cols: u64
+    pub rows: u64
+    pub rate: u64
+    /// Playing time so far, and when it was last added to. Pauses aren't filmed.
+    pub elapsed: u64 = 0
+    pub last: u64
+    pub frames: u64 = 0
+    pub picture: Vec<u8>
+}
+
+pub fn Reel.new(path: str, cols: u64, rows: u64, rate: u64, now: u64) -> Reel {
+    Reel { path: path.clone(), cols, rows, rate, last: now, picture: [] }
+}
+
+/// Counts the time since the last call, and returns how many frames the video is short of.
+pub fn Reel.owed(mut r: Reel, now: u64, paused: bool) -> u64 {
+    if !paused { r.elapsed += now - r.last }
+    r.last = now
+    let want = r.elapsed * r.rate / 1_000_000_000 + 1
+    let owed = if want > r.frames { want - r.frames } else { 0 }
+    // The count always catches up, so one long stall can't snowball.
+    r.frames = std.num.max(want, r.frames)
+    std.num.min(owed, MOST_COPIES)
+}
+
+priv fn rgb_of(raw: u32) -> u32 { if raw >> 24 == ui.tokens.COLOR_TAG_RGB { raw & 0xFFFFFF } else { 0 } }
+
+/// Which letter of `FONT` draws a character; anything it lacks is a space.
+priv fn letter_index(ch: u32) -> u64 {
+    if ch >= 32 && ch < 127 { return (ch - 32).to_u64() }
+    match ch {
+        0x256D => 95,
+        0x256E => 96,
+        0x2570 => 97,
+        0x256F => 98,
+        0x2500 => 99,
+        0x2502 => 100,
+        _ => 0,
+    }
+}
+
+/// Draws the grid into `r.picture`, three bytes a pixel. Cells the grid doesn't have are black.
+pub fn Reel.shoot(mut r: Reel, g: terminal.Grid) {
+    let stride = r.cols * CELL_W * 3
+    let size = stride * r.rows * CELL_H
+    if r.picture.len() != size {
+        r.picture = Vec.with_capacity(size)
+        for _ in 0..size { r.picture.push(0) }
+    }
+    for row in 0..r.rows {
+        for col in 0..r.cols {
+            let ch: u32 = ' '
+            let fg: u32 = 0
+            let bg: u32 = 0
+            if row < g.rows && col < g.cols {
+                let at = row * g.cols + col
+                ch = terminal.unpack_glyph(g.next_a.get(at))
+                fg = rgb_of(terminal.unpack_fg_raw(g.next_b.get(at)))
+                bg = rgb_of(terminal.unpack_bg_raw(g.next_b.get(at)))
+            }
+            let letter = letter_index(ch) * 2
+            let quarters: u64 = 0
+            if ch >= 0x2580 && ch < 0x25A0 { for i in 1u64..16 { if QUARTERS[i] == ch { quarters = i } } }
+            for y in 0..CELL_H {
+                let bits: u64 = if quarters > 0 {
+                    let pair = if y < 8 { quarters & 3 } else { quarters >> 2 }
+                    (if pair & 1 == 1 { 0xF0 } else { 0 }) | (if pair & 2 == 2 { 0x0F } else { 0 })
+                } else {
+                    (FONT[letter + y / 8] >> (56 - (y % 8) * 8)) & 255
+                }
+                let out = (row * CELL_H + y) * stride + col * CELL_W * 3
+                for x in 0..CELL_W {
+                    let c = if (bits >> (7 - x)) & 1 == 1 { fg } else { bg }
+                    r.picture[out + x * 3] = (c >> 16).to_u8()
+                    r.picture[out + x * 3 + 1] = (c >> 8).to_u8()
+                    r.picture[out + x * 3 + 2] = c.to_u8()
+                }
+            }
+        }
+    }
+}
+
+/// The command that turns raw pictures on its input into a video that plays anywhere.
+pub fn Reel.command(r: Reel) -> std.sys.Command {
+    let cmd = std.sys.command("ffmpeg")
+    cmd.args = [
+        "-hide_banner", "-loglevel", "error", "-n",
+        "-f", "rawvideo", "-pixel_format", "rgb24",
+        "-video_size", "${r.cols * CELL_W}x${r.rows * CELL_H}",
+        "-framerate", "${r.rate}", "-i", "pipe:0",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+        r.path.clone(),
+    ]
+    cmd.stdout = .Null
+    cmd.stderr = .Null
+    cmd
+}
+
+/// A new file for a recording: in `~/Videos` if there is one, or else your home folder.
+pub fn video_path() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Clock } {
+    let home = std.sys.Env.var("HOME") ?? "."
+    let dir = if std.sys.Fs.exists("$home/Videos") ?? false { "$home/Videos" } else { home }
+    let now = std.time.Timestamp { ns: std.time.wall_ns() }
+    let when = std.time.local(now) ?? std.time.utc(now)
+    let stamp = std.time.format_civil(when, "%Y-%m-%d-%H%M%S")
+    "$dir/thirst-$stamp.mp4"
+}
