@@ -54,10 +54,26 @@ Several towns, each a different problem:
 
 The Sire is only the first lord you topple. He was a servant of something older. The ending depends on how you ruled.
 
-## Build order
+## Roadmap
 
-1. **Two forms,** with the new art, transformations and full-body fights. *Built.*
-2. **Taking the first town:** four ways to rule, jobs, income, unrest, raids, the priest. *Built.*
-3. *Stop and play. We are here.* If owning one town isn't fun, more towns won't fix it.
-4. **A second town** and travel between them, then the rest of the map.
-5. **The lords above the Sire,** and endings shaped by how you ruled.
+In order. If owning one town isn't fun, more towns won't fix it, so the first town gets finished and played before the second is started.
+
+### Next: finish the first town
+
+Promised as part of taking the first town, but missing or only partly there.
+
+- [ ] **Rival vampires attack your town.** Today only hunters raid it.
+- [ ] **Turned families fight beside you.** Today they only stop hunters automatically, like guards.
+- [ ] **The town changes with how you rule.** Today you only get colored banners. Still to come: empty streets under fear, and a thriving night market.
+
+### Later
+
+- [ ] **A second town,** and travel between towns.
+- [ ] **The rest of the map:** a church town on holy ground, a walled city full of hunters, and a town already ruled by another vampire.
+- [ ] **The lords above the Sire.**
+- [ ] **Endings** that depend on how you ruled.
+
+### Done
+
+- [x] **Two forms:** human and true form, transformations and full-body fights.
+- [x] **Taking the first town:** four ways to rule, jobs, income, unrest, hunter raids and the priest's last stand, apart from the gaps above.
