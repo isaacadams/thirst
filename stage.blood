@@ -27,6 +27,12 @@ pub fn world_form(class: Class, rank: u64, back: bool, tick: i64, lost: bool = f
     at + (rank - 1) * 6 + (if back { 3 } else { 0 }) + SWAY[(tick / 7 % 4).to_u64()]
 }
 
+/// The sick colour that creeps into the true form of someone who is only marked so far.
+pub const SICKLY: u32 = 0x60705C
+
+/// How strongly that shows.
+pub fn sickness(s: State) -> u32 { if s.fanged && form_of(s) == .Marked { 46 } else { 0 } }
+
 /// Your true form up close, in one of two sizes.
 priv fn hero_form(class: Class, rank: u64, size: u64, tick: i64, lost: bool = false) -> u64 {
     let at = if lost { match class { .Shade => LOST_SHADE_HERO_AT, .Beast => LOST_BEAST_HERO_AT, _ => LOST_NOBLE_HERO_AT } } else { match class { .Shade => SHADE_HERO_AT, .Beast => BEAST_HERO_AT, _ => NOBLE_HERO_AT } }
@@ -206,8 +212,8 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     let d = Show {
         scale: z, eye: human_eye(s),
         gone: if s.veiled { 6 + tick / 4 % 3 } else { 0 },
-        tint: if s.veiled { 0xC8B8F0 } else { 0xE02040 },
-        tint_by: if s.veiled { 110 } else if hurt >= 0 && hurt < 4 { 150 } else { 0 },
+        tint: if s.veiled { 0xC8B8F0 } else if hurt >= 0 && hurt < 4 { 0xE02040 } else { SICKLY },
+        tint_by: if s.veiled { 110 } else if hurt >= 0 && hurt < 4 { 150 } else { sickness(s) },
     }
     if fanged {
         let r = rank(s)
@@ -255,7 +261,7 @@ pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64) {
     c.disc(x, feet - (if big { 44 } else { 30 }), if big { 34 } else { 24 }, 0x4A1838)
     draw_pool(mut c, x, feet, if big { 30 } else { 20 }, 110)
     draw_aura(mut c, auras(s), x, feet, if big { 80 } else { 44 }, if big { 76 } else { 50 }, tick)
-    c.form(if big { hero_form(s.class, r, 0, tick, form_of(s) == .Horror) } else { world_form(s.class, r, false, tick, form_of(s) == .Horror) }, x, feet, Show {})
+    c.form(if big { hero_form(s.class, r, 0, tick, form_of(s) == .Horror) } else { world_form(s.class, r, false, tick, form_of(s) == .Horror) }, x, feet, Show { tint: SICKLY, tint_by: if form_of(s) == .Marked { 46 } else { 0 } })
     if w >= 80 { c.form(person(human_at(s), 0, 1, 0), from + 14, feet + c.h / 14, Show { scale: if big { 2 } else { 1 }, eye: human_eye(s) }) }
 }
 

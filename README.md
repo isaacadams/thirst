@@ -16,6 +16,9 @@ You wake in a woodcutter's hut, newly turned and very thirsty. Hide among people
 - **Three bloodlines.** Shade (stealth and mist), Beast (claws and healing) and Noble (charm and blood magic). Each has its own skill tree, and a true form that grows into a giant.
 - **A town to rule.** Take each family by loyalty, fear, mind control or by turning them. Give them jobs, collect coins and blood every night, and stop the revolts and raids.
 - **A town that notices.** Do a family's favour and their home is yours to sleep in. Get caught trespassing and you have seconds to silence the witness.
+- **You outlive everyone.** The town ages by the real calendar, even while the game is closed: eight hours is a year. People marry, have children, grow old and die, and they remember what you said to them.
+- **Bloodline powers.** Something sleeps in a few families' blood and wakes in their descendants. Feed too early and it's gone. The longer you wait, the stronger it is.
+- **Depravity and devotion.** Feeding on the unwilling is quick power, and it rots you into something hideous. Or be worth loving, and someone may offer you their life.
 - **Suspicion.** They can't catch a vampire who's awake, so they hang garlic, hire hunters, bless the streets, and come for you while you sleep.
 - **Day and night.** Hunt after dark. By day, sleep in a coffin or fight ghouls in the catacombs.
 - **A shop,** run by a peddler under your hut.
@@ -55,6 +58,7 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 | `t` | Change between your human and true form |
 | `m` | Turn to mist and pass through walls |
 | `c` / `k` / `o` | Character sheet / skill tree / the town you rule |
+| `l` | The families: who lives, who you remember, and the powers you've gained |
 | `z` | Zoom in or out |
 | `r` | Start or stop recording (needs `ffmpeg`) |
 | Esc | Menu and help |
@@ -68,7 +72,7 @@ blood check
 blood test
 ```
 
-The rules live in `game.blood`, `town.blood`, `reign.blood` and `skills.blood`, and do no drawing, so the tests can play whole games. `scene.blood` draws the world, `stage.blood` the fights and other big scenes, and `main.blood` has the screens, keys and main loop.
+The rules live in `game.blood`, `town.blood`, `reign.blood`, `skills.blood`, `lineage.blood` (families and years), `tales.blood` (their stories) and `depravity.blood`, and do no drawing, so the tests can play whole games. `scene.blood` draws the world, `stage.blood` the fights and other big scenes, and `main.blood` has the screens, keys and main loop.
 
 The large figures in `forms.blood` are generated. Change `tools/forms.blood`, then run:
 

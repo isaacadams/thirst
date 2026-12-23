@@ -1163,7 +1163,7 @@ priv fn draw_families(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let _ = write(mut g, x + 3, at, "Remembered", ink_on(GOLD, PAPER, true))
     for k in 0..s.people.len() {
         let p = s.people[s.people.len() - 1 - k]
-        if p.lives() || p.end == .Gone || p.home != home || !(p.chapter > 0 || p.tasted || p.end == .Killed) || at >= y + 18 { continue }
+        if p.lives() || p.end == .Gone || p.home != home || !(p.chapter > 0 || p.tasted || p.end == .Killed) || at >= y + 17 { continue }
         at += 1
         let how = match p.end { .Killed => "killed by you", .Given => "gave you everything", _ => "died" }
         let _ = write(mut g, x + 3, at, "${p.called()}, $how at ${age_of(s, p)}", if p.end == .Killed { ink_on(RED, PAPER) } else { plain })
@@ -1171,8 +1171,11 @@ priv fn draw_families(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     if at == y + 14 { let _ = write(mut g, x + 3, at + 1, "Nobody yet.", faint) }
     let gifts: Vec<str> = []
     for w in POWERS { if gift(s, w) > 0 { gifts.push("${w.name()} ${numeral(gift(s, w))}") } }
-    let yours = if gifts.is_empty() { "No power has woken in you yet. Taste, and wait." } else { std.text.join(gifts, ", ") }
-    let _ = write(mut g, x + 3, y + 19, yours[0..std.num.min(yours.len(), 46)], ink_on(0xE0A0FF, PAPER))
+    if gifts.is_empty() { gifts.push("No power has woken in you. Taste, and wait.") }
+    // Three to a line: with all six, one line is too short.
+    for k in 0..gifts.len() {
+        let _ = write(mut g, x + 3 + (k % 3).to_i64() * 15, y + (if gifts.len() > 3 { 18 } else { 19 }) + (k / 3).to_i64(), gifts[k], ink_on(0xE0A0FF, PAPER))
+    }
     let _ = write(mut g, x + 2, y + 20, "left/right: family    Year ${s.year}    Esc: close", faint)
 }
 
@@ -1347,8 +1350,8 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
             ("Suspicion", "brings garlic, hunters, holy ground and the stake"),
             ("Rule", "approach someone to take their family: by love,"),
             ("", "fear, mind control or turning. Then give them jobs"),
-            ("Years", "pass in real time: 8 hours is a year. Befriend people"),
-            ("Blood", "a sip may find a power asleep. It wakes in descendants"),
+            ("Years", "run in real time: 8 hours is a year. Make friends"),
+            ("Blood", "a sip may find a sleeping power. Wait for an heir"),
             ("Goal", "rule all four families, and kill the Sire"),
         ]
         let x = w / 2 - 35
