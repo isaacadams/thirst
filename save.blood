@@ -2,9 +2,11 @@
 /// you reached shelter, which is where you wake up if you die.
 namespace thirst
 
-const SAVE_VERSION: u64 = 4
+const SAVE_VERSION: u64 = 5
 /// The first version in which the town had households.
 const SETTLED: u64 = 3
+/// The first in which the people had names and years.
+const NAMED: u64 = 5
 
 @derive(std.Json)
 pub struct SaveFile {
@@ -32,6 +34,13 @@ pub fn sound(s: State) -> bool {
     if s.max_hp > 1_000_000 || s.max_blood > 1_000_000 || s.level > 10_000 { return false }
     if dist(0, 0, s.dx, s.dy) != 1 { return false }
     for h in s.homes { if h.unrest < 0 || h.unrest > 100 { return false } }
+    if s.year < 1 || s.year > 1_000_000 || s.births > 1_000_000 || s.people.len() > 5_000 || s.date < 0 { return false }
+    if s.depravity < 0 || s.worst > 100 || s.depravity > s.worst || (!s.gifts.is_empty() && s.gifts.len() != POWERS.len()) { return false }
+    for g in s.gifts { if g < 0 || g > STRONGEST { return false } }
+    for p in s.people {
+        if p.id < 1 || p.id > s.births || p.name >= NAMES.len() || p.home < 1 || p.home > 4 || p.tale > TALES.len() || p.chapter > CHAPTERS { return false }
+        if p.born > s.year || p.born < -1000 || p.span < 1 || p.span > 1000 || p.died > s.year || p.vigil < 0 || p.vigil > 10 || p.waited < 0 || p.waited > 1000 { return false }
+    }
     for m in s.mobs {
         if !walkable(m.x, m.y) || m.max_hp < 1 || m.max_hp > 1_000_000 || m.hp > m.max_hp { return false }
     }
@@ -53,6 +62,16 @@ pub fn encode_save(now: Option<State>, safe: Option<State>) -> str {
     std.json.encode(SaveFile { version: SAVE_VERSION, now: move a, safe: move b })
 }
 
+/// Brings a state from an older version up to date.
+priv fn renew(from: Option<State>, version: u64) -> Option<State> {
+    let .Some(s) = from else { return .None }
+    let t = s.clone()
+    if version == 1 { modernize(mut t) }
+    if version < SETTLED { settle(mut t) }
+    found(mut t)
+    .Some(move t)
+}
+
 pub fn decode_save(text: str) -> Loaded {
     let save = try { std.json.decode<SaveFile>(text)? } catch { std.json.Bad { .. } => { return .Broken } }
     if save.version < 1 || save.version > SAVE_VERSION { return .Broken }
@@ -62,19 +81,9 @@ pub fn decode_save(text: str) -> Loaded {
     for h in [save.now.clone(), save.safe.clone()] {
         if h is .Some(s) && s.homes.len() != (if save.version < SETTLED { 0 } else { 4 }) { return .Broken }
     }
-    if save.version < SETTLED {
-        if save.now is .Some(s) {
-            let t = s.clone()
-            if save.version == 1 { modernize(mut t) }
-            settle(mut t)
-            save.now = .Some(move t)
-        }
-        if save.safe is .Some(s) {
-            let t = s.clone()
-            if save.version == 1 { modernize(mut t) }
-            settle(mut t)
-            save.safe = .Some(move t)
-        }
+    if save.version < NAMED {
+        save.now = renew(save.now, save.version)
+        save.safe = renew(save.safe, save.version)
     }
     save.version = SAVE_VERSION
     .Found(move save)

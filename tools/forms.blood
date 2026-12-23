@@ -386,6 +386,23 @@ priv fn Pic.dot(mut p: Pic, x: f64, y: f64, c: u32, w: f64, h: f64) {
     let foot = std.num.min(top + std.num.max(round(h * p.scale), 1), p.h)
     for py in std.num.max(top, 0)..foot { for px in std.num.max(left, 0)..right { p.set(px, py, rgb(c)) } }
 }
+/// Rips a ragged hole that can be seen through.
+priv fn Pic.tear(mut p: Pic, x: f64, y: f64, r: f64) {
+    let (cx, cy) = p.place(at(x, y))
+    let size = r * p.scale
+    for py in 0..p.h {
+        for px in 0..p.w {
+            let (dx, dy) = ((px.to_f64() - cx).abs(), (py.to_f64() - cy).abs())
+            let i = (py * p.w + px).to_u64()
+            if dx * 1.7 + dy * 0.8 < size {
+                p.seen[i] = false
+                p.shine[i] = rgb(0)
+            } else if dx * 1.7 + dy * 0.8 < size + 1.6 && p.seen[i] {
+                p.ink[i] = rgb(0x2A060A)
+            }
+        }
+    }
+}
 /// A dot with light around it.
 priv fn Pic.gem(mut p: Pic, x: f64, y: f64, c: u32, w: f64, h: f64, light: u32, reach: f64) {
     p.dot(x, y, c, w, h)
@@ -862,7 +879,7 @@ priv fn draw_beast(mut p: Pic, t: f64) {
 
 // ---- Who is drawn from which parts
 
-@derive(Copy) pub enum Who { Shade, Beast, Noble, Rival, Hunter, Ghoul, Sire, Priest }
+@derive(Copy) pub enum Who { Shade, Beast, Noble, LostShade, LostBeast, LostNoble, Rival, Hunter, Ghoul, Sire, Priest }
 
 /// Both sides of something drawn twice, mirrored.
 const SIDES: [f64; 2] = [1.0, -1.0]
@@ -968,6 +985,74 @@ priv fn beast(mut p: Pic, t: f64, rank: u64, back: bool) {
         let grown: [u32; 5] = [0x160E0C, 0x40302A, 0x806450, 0xC8A884, 0xF8ECD0]
         p.repaint(if rank == 1 { young } else { grown }, grey)
     }
+}
+
+// ---- What feeding on the unwilling makes of you
+
+/// Turns a true form into a horror: sick flesh, torn wings, bones that grew too far, a chest that
+/// opened, and more eyes than anyone needs.
+priv fn ruin(mut p: Pic, t: f64, rank: u64, back: bool, flesh: [u32; 5], eye: u32) {
+    let dull = [c.spread() < 62.0 && c.bright() < 235.0 for c in p.ink]
+    p.repaint(flesh, dull)
+    let sway = sin(t)
+    let bone: [u32; 4] = [0x3A3020, 0x8C7C5C, 0xD8CCA4, 0xFFF8DC]
+    if rank == 3 {
+        for side in SIDES { for (x, y, r) in [(31.0f64, -42.0f64, 6.0f64), (42.0, -57.0, 7.0), (48.0, -36.0, 6.0), (38.0, -26.0, 5.0), (55.0, -48.0, 5.0), (26.0, -61.0, 4.0)] { p.tear(side * x, y, r) } }
+    }
+    // Bones out of the shoulders, more and longer with every rank.
+    let look = Look { light: at(-0.7, -0.8), rim: 0xFFF8DC }
+    for side in SIDES {
+        for k in 0..rank + 1 {
+            let n = k.to_f64()
+            let far = 19.0 + n * 5.0 + rank.to_f64() * 2.0
+            p.fill([
+                tip(side * (7.0 + n * 2.5), -51.0 + n * 3.0), at(side * (far * 0.55), -64.0 + n * 8.0 + sway), at(side * (far * 0.86), -69.0 + n * 10.0 + sway),
+                tip(side * (far + 3.0), -79.0 + n * 12.0 + sway), at(side * (far * 0.92), -65.5 + n * 10.0 + sway), at(side * (far * 0.62), -60.5 + n * 8.0 + sway),
+                tip(side * (8.6 + n * 2.5), -47.5 + n * 3.0),
+            ], bone, look)
+        }
+    }
+    if back {
+        // The spine has come through.
+        for k in 0..8 {
+            let y = -50.0 + k.to_f64() * 3.6
+            p.fill([tip(-3.4, y), tip(0.0, y - 2.4), tip(3.4, y), at(0.0, y + 1.8)], bone, look)
+        }
+        return
+    }
+    // The chest hangs open around something that still beats.
+    p.fill([at(-6.5, -45.0), at(-7.5, -37.0), at(-4.0, -27.0), tip(0.0, -23.0), at(4.0, -27.0), at(7.5, -37.0), at(6.5, -45.0), at(0.0, -47.0)], [0x0C0204, 0x24060A, 0x40101A], Look { light: at(0.0, 1.0) })
+    p.gem(-2.0, -39.0, eye, 4.0 + sway * 0.6, 4.6 + sway * 0.6, eye, 11.0)
+    for side in SIDES {
+        for k in 0..5 {
+            let y = -44.0 + k.to_f64() * 4.0
+            let wide = 7.6 - (k.to_f64() - 1.5).abs() * 0.9
+            p.curve([at(side * wide, y - 1.0), at(side * wide * 0.7, y + 1.6), at(side * 1.6, y + 0.6)], 0xE8DCB4, 1.3)
+        }
+    }
+    // The jaw has split, and kept going.
+    p.fill([tip(-4.6, -53.5), tip(4.6, -53.5), at(3.6, -47.0), tip(0.0, -41.5), at(-3.6, -47.0)], [0x100204, 0x3C0810], Look {})
+    for side in SIDES {
+        for (x, y) in [(3.6f64, -53.5f64), (1.4, -53.5)] { p.fill([tip(side * (x - 1.0), y), tip(side * (x + 0.8), y), tip(side * x, y + 4.6)], [0xE8DCB4, 0xFFFFF0], Look { smooth: false, edge: false }) }
+        p.fill([tip(side * 3.6, -47.4), tip(side * 1.6, -45.0), tip(side * 1.9, -49.6)], [0xE8DCB4, 0xFFFFF0], Look { smooth: false, edge: false })
+    }
+    // Eyes where there were none, blinking in turn.
+    let eyes: [(f64, f64, f64); 9] = [(-1.4, -64.0, 2.8), (6.0, -62.0, 1.9), (-8.4, -61.0, 1.9), (12.0, -46.0, 2.6), (-15.0, -44.0, 2.4), (-11.0, -36.0, 1.8), (17.0, -39.0, 1.8), (9.0, -28.0, 2.0), (-8.0, -22.0, 1.8)]
+    for k in 0..3 + rank * 2 {
+        let (x, y, size) = eyes[k]
+        let shut = k % 3 == (if t > 1.0 { 1 } else if t < -1.0 { 2 } else { 0 }) && k > 2
+        if shut {
+            p.line([at(x - 0.6, y + size * 0.4), at(x + size + 0.6, y + size * 0.6)], 0x0C0204, 1.0)
+            continue
+        }
+        let r = size * 0.62
+        let (cx, cy) = (x + size / 2.0, y + size / 2.0)
+        p.fill([tip(cx - r * 2.0, cy), at(cx, cy - r * 1.5), tip(cx + r * 2.0, cy), at(cx, cy + r * 1.5)], [0x0C0204, 0x1C0608], Look { edge: false })
+        p.gem(cx - r, cy - r * 0.8, eye, r * 2.0, r * 1.6, eye, 4.0)
+        p.dot(cx - r * 0.25, cy - r * 0.8, 0x0C0204, r * 0.5, r * 1.6)
+    }
+    // It drips.
+    for (x, y, long) in [(-13.0f64, -20.0f64, 7.0f64), (14.0, -24.0, 9.0), (1.0, -23.0, 8.0)] { p.line([at(x, y), at(x + sway * 0.4, y + long)], 0x8A1028, 0.9) }
 }
 
 // ---- The people you fight
@@ -1077,6 +1162,18 @@ priv fn big(who: Who, scale: f64, t: f64, rank: u64, back: bool) -> Pic {
         .Shade => shade(mut p, t, rank, back),
         .Beast => beast(mut p, t, rank, back),
         .Noble => noble(mut p, t, rank, back),
+        .LostShade => {
+            shade(mut p, t, rank, back)
+            ruin(mut p, t, rank, back, [0x060A08, 0x14261E, 0x34584A, 0x84A894, 0xDCF0DC], 0x60FFA0)
+        },
+        .LostBeast => {
+            beast(mut p, t, rank, back)
+            ruin(mut p, t, rank, back, [0x180606, 0x4A1A1A, 0x8C3E36, 0xC47C62, 0xF0CCA8], 0xFFE040)
+        },
+        .LostNoble => {
+            noble(mut p, t, rank, back)
+            ruin(mut p, t, rank, back, [0x0A0C08, 0x2A3024, 0x5E6650, 0xA0A880, 0xE4E8C4], 0xFF2040)
+        },
         .Rival => rival(mut p, t),
         .Hunter => hunter(mut p, t),
         .Ghoul => ghoul(mut p, t),
@@ -1097,6 +1194,20 @@ const LEGS_LEFT: str = "..kbbkkkk... ..kkk......."
 const LEGS_RIGHT: str = "...kkkkbbk.. .......kkk.."
 const LEGS_SIDE: str = "...kbbbbk... ...kkkkkk..."
 const LEGS_STRIDE: str = ".kbbkkkbbk.. .kkk...kkkk."
+const CHILD_DOWN: str = "....kkkk.... ...khhhhk... ..khhhhhhk.. ..khshhshk.. ..ksessesk.. ..ksessesk.. ...kssssk... ...krrrrk... ..kccccCCk.. ..ksccCCsk.."
+const CHILD_UP: str = "....kkkk.... ...khhhhk... ..khhhhhhk.. ..khhhhhhk.. ..khhhhhhk.. ..khhhhhhk.. ...khhhhk... ...krrrrk... ..kccccCCk.. ..ksccCCsk.."
+const CHILD_SIDE: str = "....kkkk.... ...khhhhk... ..khhhhhhk.. ..khhhhssk.. ..khhhsesk.. ..khhhsesk.. ...kssssk... ...kcrrk.... ...kccCCk... ...kcsCCk..."
+const CHILD_STAND: str = "...kbkkbk... ...kk..kk..."
+const CHILD_LEFT: str = "...kbkkk.... ...kk......."
+const CHILD_RIGHT: str = "....kkkbk... .......kk..."
+const CHILD_STILL: str = "....kbbk.... ....kkkk...."
+const PIGTAILS: str = ".hh......hh. .kh......hk. .kk......kk."
+const CANE: str = "...........k ...........b ...........b ...........b ...........b ...........b ...........b"
+/// What your human face becomes: first sunken eyes, then horns, teeth, claws and a third eye.
+const SUNKEN: str = "..dd....dd.. ..d.d..d.d.. ..ddd..ddd.. ....d..d...."
+const RUIN: str = "..w......w.. ..ww....ww.. ............ ............ .....e...... .....d...... ..dd....dd.. ..d.d..d.d.. ..ddkkkkdd.. ...kwkwkwk.. ....wkwkw... .....kk..... ..k..mk..... ww..kk.m..ww w.w..k....w. w.........w."
+const RUIN_SIDE: str = "....w....... ....ww...... ............ ............ ............ ............ ......ddd... ......d.d... ......kkkkk. ......kwkwk. .......wkw.. ............ ....mk..k... ....kk.ww... ........w.w. ........w..."
+const RUIN_BACK: str = "..w......w.. ..ww....ww.. ............ ............ ....kk...... ....kd...... ............ ............ .....ww..... .....kk..... .....ww..... .....kk..... ..k..ww..... ww...kk...ww w.w..ww...w. w.........w."
 const LONG_HAIR: str = "khh......hhk khh......hhk khh......hhk .khk....khk. ..k......k.."
 const HAT: str = "...BBBBBB... ..BbbbbbbB.. ..BbbbbbbB.. ..BggggggB.. BBBBBBBBBBBB"
 const HOOD: str = "...CCCCCC... ..CccccccC.. .CccccccccC. .CcckkkkccC. .CckkkkkkcC. .CckkkkkkcC. .CckgkkgkcC. .CckkkkkkcC. ..CckkkkcC.."
@@ -1124,7 +1235,11 @@ const EYE: u32 = 0xFE01FE
     pub over: Over = .Nothing
     /// Set for eyes that shine in the dark.
     pub eye: u32 = EYE
+    /// How far along in life, and how far gone.
+    pub age: Age = .Grown
+    pub decay: u64 = 0
 }
+@derive(Copy, Eq) pub enum Age { Child, Grown, Elder }
 
 /// `part` of 256 of a colour.
 priv fn dim(c: u32, part: u32) -> u32 { (c >> 16) * part / 256 << 16 | (c >> 8 & 255) * part / 256 << 8 | (c & 255) * part / 256 }
@@ -1143,6 +1258,8 @@ priv fn Person.ink(k: Person, letter: u8) -> u32 {
         'B' => 0x35241A,
         'g' => 0xF0C040,
         'm' => 0x8A1028,
+        'd' => dim(k.skin, 110),
+        'w' => 0xF0E8D0,
         _ => 0x181020,
     }
 }
@@ -1158,23 +1275,34 @@ priv fn Person.lay(k: Person, mut p: Pic, art: str, top: i64) {
 /// Someone walking. Step 0 stands still, 1 and 3 put a foot forward.
 priv fn Person.draw(k: Person, way: Way, step: u64) -> Pic {
     let p = Pic.new(18, 26, 1.0, 9, 22)
-    k.lay(mut p, match way { .Down => DOWN, .Up => UP, .Side => SIDE }, 0)
+    if k.age == .Child {
+        k.lay(mut p, match way { .Down => CHILD_DOWN, .Up => CHILD_UP, .Side => CHILD_SIDE }, 4)
+        k.lay(mut p, match step { 0 => if way == .Side { CHILD_STILL } else { CHILD_STAND }, 1 => CHILD_LEFT, _ => CHILD_RIGHT }, 14)
+        if k.over == .LongHair && way != .Side { k.lay(mut p, PIGTAILS, 9) }
+        return p
+    }
+    // The old stoop, which hides a little of their legs.
+    let low: i64 = if k.age == .Elder { 1 } else { 0 }
     let legs = if way == .Side {
         if step > 0 { LEGS_STRIDE } else { LEGS_SIDE }
     } else {
         match step { 0 => LEGS_STAND, 1 => LEGS_LEFT, _ => LEGS_RIGHT }
     }
     k.lay(mut p, legs, 14)
+    k.lay(mut p, match way { .Down => DOWN, .Up => UP, .Side => SIDE }, low)
+    if low > 0 { k.lay(mut p, CANE, 9) }
     match k.over {
         .Cape => k.lay(mut p, match way { .Down => CAPE, .Side => CAPE_SIDE, .Up => CAPE_BACK }, 7),
         .Cowl => k.lay(mut p, match way { .Down => COWL, .Side => COWL_SIDE, .Up => COWL_BACK }, -1),
         .Mane => if way != .Up { k.lay(mut p, MANE, 7) },
-        .LongHair => if way != .Side { k.lay(mut p, LONG_HAIR, 5) },
+        .LongHair => if way != .Side { k.lay(mut p, LONG_HAIR, 5 + low) },
         .Hat => k.lay(mut p, HAT, -1),
         .Hood => k.lay(mut p, HOOD, -1),
         .Mitre => k.lay(mut p, MITRE, -3),
         .Nothing => (),
     }
+    if k.decay == 1 && way == .Down { k.lay(mut p, SUNKEN, 5) }
+    if k.decay == 2 { k.lay(mut p, match way { .Down => RUIN, .Side => RUIN_SIDE, .Up => RUIN_BACK }, -1) }
     p
 }
 
@@ -1443,16 +1571,40 @@ priv fn Sheet.enemy(mut s: Sheet, name: str, who: Who) {
     s.add(name, pics, 0)
 }
 
+priv fn Sheet.has_name(s: Sheet, name: str) -> bool {
+    for (n, _) in s.names { if n == name { return true } }
+    false
+}
+
+/// A hair colour, after sixty years.
+priv fn greyed(c: u32) -> u32 {
+    let k = rgb(c)
+    Rgb { r: k.r * 0.2 + 150.0, g: k.g * 0.2 + 148.0, b: k.b * 0.2 + 154.0 }.packed()
+}
+
 priv fn bake() -> Sheet {
     let s = Sheet {}
     s.person("CLASS", Person { hair: 0x241C34, skin: 0xE6DCE4, cloth: 0x3A2C54, trim: 0xC01C38 })
     s.person("", Person { hair: 0x2A2A48, skin: 0xD8D4E4, cloth: 0x44446C, trim: 0x7A6AB0, over: .Cowl }) // shade
     s.person("", Person { hair: 0x6A4428, skin: 0xE0C8B8, cloth: 0x5A4030, trim: 0xA05030, over: .Mane }) // beast
     s.person("", Person { hair: 0x1A1420, skin: 0xF0E4E8, cloth: 0x7A1838, trim: 0xE0C070, over: .Cape }) // noble
-    s.person("VILLAGER", Person { hair: 0x8A4A24, skin: 0xE8B890, cloth: 0x4A7AB0, trim: 0xE8E0D0 })
-    s.person("", Person { hair: 0xD8A840, skin: 0xE8B890, cloth: 0xB05060, trim: 0xF0E0C0, over: .LongHair }) // v1
-    s.person("", Person { hair: 0x3A2A20, skin: 0xB07850, cloth: 0x4A8A5A, trim: 0xE0D8A0 }) // v2
-    s.person("", Person { hair: 0xA0A0A8, skin: 0xD8A080, cloth: 0x8A6AA0, trim: 0xE8E0D0, over: .LongHair }) // v3
+    // Hair, skin and clothes run in families. Each has a man and a woman, as a child, grown and old.
+    let kin: [(u32, u32, u32, u32); 4] = [(0x8A4A24, 0xE8B890, 0x4A7AB0, 0xE8E0D0), (0xD8A840, 0xE8B890, 0xB05060, 0xF0E0C0), (0x3A2A20, 0xB07850, 0x4A8A5A, 0xE0D8A0), (0xB04A28, 0xF0CCB0, 0x8A6AA0, 0xE8E0D0)]
+    for (hair, skin, cloth, trim) in kin {
+        for over in [Over.Nothing, .LongHair] {
+            for age in [Age.Child, .Grown, .Elder] {
+                let first = s.names.is_empty() || !s.has_name("VILLAGER")
+                s.person(if first { "VILLAGER" } else { "" }, Person { hair: if age == .Elder { greyed(hair) } else { hair }, skin, cloth, trim, over, age })
+            }
+        }
+    }
+    for decay in 1u64..3 {
+        let skins: [u32; 4] = if decay == 1 { [0xB4B4B0, 0xACB0B8, 0xB4A898, 0xB8B4B0] } else { [0x8C9C7C, 0x88A094, 0xA88470, 0x9CA484] }
+        s.person(if decay == 1 { "MARKED" } else { "RUINED" }, Person { hair: 0x241C34, skin: skins[0], cloth: 0x3A2C54, trim: 0xC01C38, decay })
+        s.person("", Person { hair: 0x2A2A48, skin: skins[1], cloth: 0x3A3A58, trim: 0x6A5C98, over: .Cowl, decay })
+        s.person("", Person { hair: 0x5A3C28, skin: skins[2], cloth: 0x4C382C, trim: 0x84482C, over: .Mane, decay })
+        s.person("", Person { hair: 0x1A1420, skin: skins[3], cloth: 0x601834, trim: 0xB8A064, over: .Cape, decay })
+    }
     s.person("PEDDLER", Person { hair: 0x201828, skin: 0x201828, cloth: 0x2F6A6A, trim: 0xD8A840, over: .Hood })
     s.person("RIVAL_WALK", Person { hair: 0xB8B0C8, skin: 0xB8C4B8, cloth: 0x5A1A50, trim: 0x8A3AA0, eye: 0xF02030 })
     s.person("HUNTER_WALK", Person { hair: 0x8A5030, skin: 0xD8A880, cloth: 0x7A5A38, trim: 0xD8D0C0, over: .Hat })
@@ -1461,6 +1613,9 @@ priv fn bake() -> Sheet {
     s.hero("SHADE", .Shade)
     s.hero("BEAST", .Beast)
     s.hero("NOBLE", .Noble)
+    s.hero("LOST_SHADE", .LostShade)
+    s.hero("LOST_BEAST", .LostBeast)
+    s.hero("LOST_NOBLE", .LostNoble)
     let sire = big(.Sire, 0.54, 0.0, 1, false)
     sire.outline()
     s.add("SIRE_WORLD", [move sire], 0)

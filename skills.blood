@@ -147,6 +147,7 @@ pub fn claw_power(s: State, fanged: bool) -> (i64, i64) {
     let low = 2 + s.level + s.claws * 2
     if s.humanity <= DREADED { low += 2 }
     if !fanged { return (std.num.max(low * 2 / 3, 1), std.num.max((low + 2) * 2 / 3, 2)) }
+    if form_of(s) == .Horror { low += 3 }
     if has(s, .Beast, 0) { low += 3 }
     if has(s, .Beast, RANK_THREE) { low += 3 }
     if has(s, .Noble, 6) && s.blood >= 2 { low += 5 }
@@ -162,7 +163,9 @@ pub fn sun_bite(s: State) -> u64 {
     let every: u64 = if s.grade == .Nightmare { 1 } else { 2 }
     for _ in 0..s.parasol { every *= 2 }
     if has(s, .Shade, RANK_THREE) { every *= 2 }
-    every
+    let sun = gift(s, .Sunblood)
+    if sun >= STRONGEST { return 1 << 40 }
+    every * (sun + 1).to_u64()
 }
 
 /// Hostile prey fights off a bite until it is weak enough.

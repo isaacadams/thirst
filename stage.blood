@@ -8,8 +8,10 @@ const SWAY: [u64; 4] = [0, 1, 2, 1]
 pub fn aura(c: Class) -> u32 { match c { .Shade => 0x50C8FF, .Beast => 0xFF7820, _ => 0xF02848 } }
 
 // Where the pictures of someone on foot start. Each has 9: three ways to face, in three steps.
-pub fn human_at(c: Class) -> u64 { CLASS_AT + (match c { .Unsworn => 0, .Shade => 1, .Beast => 2, .Noble => 3 }) * 9 }
-pub fn villager_at(look: u64) -> u64 { VILLAGER_AT + look % 4 * 9 }
+pub fn human_at(s: State) -> u64 { human_look(s.class, form_of(s)) }
+pub fn human_look(c: Class, d: Decay) -> u64 { (match d { .Clean => CLASS_AT, .Marked => MARKED_AT, .Horror => RUINED_AT }) + (match c { .Unsworn => 0, .Shade => 1, .Beast => 2, .Noble => 3 }) * 9 }
+/// By family likeness, and as a man or a woman, as a child (0), grown (1) or old (2).
+pub fn villager_at(look: u64, woman: bool, age: u64) -> u64 { VILLAGER_AT + (look % 4 * 6 + (if woman { 3 } else { 0 }) + age) * 9 }
 /// The Sire has none: it towers over everyone.
 pub fn foe_walk(k: Kind) -> u64 { match k { .Hunter => HUNTER_WALK_AT, .Ghoul => GHOUL_WALK_AT, .Priest => PRIEST_WALK_AT, _ => RIVAL_WALK_AT } }
 
@@ -20,14 +22,14 @@ pub fn person(at: u64, dx: i64, dy: i64, stride: i64) -> u64 {
 }
 
 /// Your true form as it walks the map.
-pub fn world_form(class: Class, rank: u64, back: bool, tick: i64) -> u64 {
-    let at = match class { .Shade => SHADE_WORLD_AT, .Beast => BEAST_WORLD_AT, _ => NOBLE_WORLD_AT }
+pub fn world_form(class: Class, rank: u64, back: bool, tick: i64, lost: bool = false) -> u64 {
+    let at = if lost { match class { .Shade => LOST_SHADE_WORLD_AT, .Beast => LOST_BEAST_WORLD_AT, _ => LOST_NOBLE_WORLD_AT } } else { match class { .Shade => SHADE_WORLD_AT, .Beast => BEAST_WORLD_AT, _ => NOBLE_WORLD_AT } }
     at + (rank - 1) * 6 + (if back { 3 } else { 0 }) + SWAY[(tick / 7 % 4).to_u64()]
 }
 
 /// Your true form up close, in one of two sizes.
-priv fn hero_form(class: Class, rank: u64, size: u64, tick: i64) -> u64 {
-    let at = match class { .Shade => SHADE_HERO_AT, .Beast => BEAST_HERO_AT, _ => NOBLE_HERO_AT }
+priv fn hero_form(class: Class, rank: u64, size: u64, tick: i64, lost: bool = false) -> u64 {
+    let at = if lost { match class { .Shade => LOST_SHADE_HERO_AT, .Beast => LOST_BEAST_HERO_AT, _ => LOST_NOBLE_HERO_AT } } else { match class { .Shade => SHADE_HERO_AT, .Beast => BEAST_HERO_AT, _ => NOBLE_HERO_AT } }
     at + size * 9 + (rank - 1) * 3 + SWAY[(tick / 7 % 4).to_u64()]
 }
 
@@ -42,10 +44,17 @@ pub fn human_eye(s: State) -> u32 {
     match s.class { .Shade => 0x304080, .Beast => 0x603010, .Noble => 0x701830, .Unsworn => 0x5A2038 }
 }
 
+/// The colours of your power: your bloodline's, and one for each that has woken in you.
+pub fn auras(s: State) -> Vec<u32> {
+    let out: Vec<u32> = [aura(s.class)]
+    for p in POWERS { if gift(s, p) > 0 { out.push(p.color()) } }
+    out
+}
+
 /// Sparks of power rising around someone whose feet are at `x`, `y`.
-priv fn draw_aura(mut c: Canvas, class: Class, x: i64, y: i64, w: i64, h: i64, tick: i64) {
-    let color = aura(class)
+priv fn draw_aura(mut c: Canvas, colors: [u32], x: i64, y: i64, w: i64, h: i64, tick: i64) {
     for i in 0..w / 3 {
+        let color = colors[i.to_u64() % colors.len()]
         let g = grain(i, 17)
         let life = (tick * 2 + (g % 48).to_i64()) % 48
         let sx = x - w / 2 + ((g >> 6) % w.to_u64()).to_i64() + (if (tick / 6 + i) % 4 < 2 { 0 } else { 1 })
@@ -203,11 +212,11 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     if fanged {
         let r = rank(s)
         draw_pool(mut c, you_x, feet, 26 * tenths / 10, 140)
-        draw_aura(mut c, s.class, you_x, feet, (30 + r.to_i64() * 14) * tenths / 10, 80 * tenths / 10, tick)
-        c.form(hero_form(s.class, r, size, tick), you_x, feet, d)
+        draw_aura(mut c, auras(s), you_x, feet, (30 + r.to_i64() * 14) * tenths / 10, 80 * tenths / 10, tick)
+        c.form(hero_form(s.class, r, size, tick, form_of(s) == .Horror), you_x, feet, d)
     } else {
         draw_pool(mut c, you_x, feet, 12 * tenths / 10, 140)
-        c.form(person(human_at(s.class), 1, 0, if hit >= 0 && hit < 6 { 1 } else { 0 }), you_x, feet, Show { scale: if tenths == 16 { 6 } else if tenths == 12 { 4 } else { 3 }, ..d })
+        c.form(person(human_at(s), 1, 0, if hit >= 0 && hit < 6 { 1 } else { 0 }), you_x, feet, Show { scale: if tenths == 16 { 6 } else if tenths == 12 { 4 } else { 3 }, ..d })
     }
     if s.veiled {
         for i in 0i64..26 {
@@ -245,9 +254,9 @@ pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64) {
     let big = w >= 96 && c.h >= 120
     c.disc(x, feet - (if big { 44 } else { 30 }), if big { 34 } else { 24 }, 0x4A1838)
     draw_pool(mut c, x, feet, if big { 30 } else { 20 }, 110)
-    draw_aura(mut c, s.class, x, feet, if big { 80 } else { 44 }, if big { 76 } else { 50 }, tick)
-    c.form(if big { hero_form(s.class, r, 0, tick) } else { world_form(s.class, r, false, tick) }, x, feet, Show {})
-    if w >= 80 { c.form(person(human_at(s.class), 0, 1, 0), from + 14, feet + c.h / 14, Show { scale: if big { 2 } else { 1 }, eye: human_eye(s) }) }
+    draw_aura(mut c, auras(s), x, feet, if big { 80 } else { 44 }, if big { 76 } else { 50 }, tick)
+    c.form(if big { hero_form(s.class, r, 0, tick, form_of(s) == .Horror) } else { world_form(s.class, r, false, tick, form_of(s) == .Horror) }, x, feet, Show {})
+    if w >= 80 { c.form(person(human_at(s), 0, 1, 0), from + 14, feet + c.h / 14, Show { scale: if big { 2 } else { 1 }, eye: human_eye(s) }) }
 }
 
 /// A bloodline's human face and its three true forms, side by side.
@@ -259,7 +268,7 @@ pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64) {
     let feet = top + room - 6 - (if k > 0 { std.num.max(room - 90 * tenths / 10, 0) / 3 } else { 0 })
     let last = c.w * 76 / 100
     c.disc(last, feet - 57 * tenths / 10, 50 * tenths / 10, 0x5A1838)
-    draw_aura(mut c, class, last, feet, 120 * tenths / 10, 90 * tenths / 10, tick)
+    draw_aura(mut c, [aura(class)], last, feet, 120 * tenths / 10, 90 * tenths / 10, tick)
     // The final form first, so its wings are behind the others.
     for (rank, at) in [(3u64, 76i64), (1, 27), (2, 47)] {
         let x = c.w * at / 100
@@ -267,7 +276,7 @@ pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64) {
         c.form(if k > 0 { hero_form(class, rank, k - 1, tick) } else { world_form(class, rank, false, tick) }, x, feet, Show {})
     }
     draw_pool(mut c, c.w * 10 / 100, feet, 14 * tenths / 10, 110)
-    c.form(person(human_at(class), 0, 1, 0), c.w * 10 / 100, feet, Show { scale: k.to_i64() + 1, eye: 0x201828 })
+    c.form(person(human_look(class, .Clean), 0, 1, 0), c.w * 10 / 100, feet, Show { scale: k.to_i64() + 1, eye: 0x201828 })
 }
 
 // ---- Rising to a new form ----
@@ -275,7 +284,8 @@ pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64) {
 /// How long the scene takes to show everything, in ticks.
 pub const RISEN: i64 = 56
 
-pub fn draw_rise(mut c: Canvas, s: State, t: i64, tick: i64) {
+pub fn draw_rise(mut c: Canvas, s: State, t: i64, tick: i64, gained: Power = Power.Nothing) {
+    let glow = if gained == .Nothing { aura(s.class) } else { gained.color() }
     c.fade(c.h, 24, 0x06030C, 0x701020, 10)
     for i in 0..c.w / 3 {
         let g = grain(i, 5)
@@ -287,7 +297,7 @@ pub fn draw_rise(mut c: Canvas, s: State, t: i64, tick: i64) {
     let r = c.h * 38 / 100
     let up = std.num.min(t, 28)
     let moon_y = c.h * 44 / 100 + (28 - up) * (28 - up) * c.h / 900
-    let moon = mix(0xF4E4D0, aura(s.class), std.num.min(std.num.max(t - 20, 0) * 6, 120).to_u32())
+    let moon = mix(0xF4E4D0, glow, std.num.min(std.num.max(t - 20, 0) * 6, 120).to_u32())
     c.disc(x, moon_y, r + 5, mix(moon, 0x300818, 190))
     c.disc(x, moon_y, r, moon)
     for (dx, dy, k) in [(-3i64, -2i64, 5i64), (3, 3, 6), (4, -3, 8), (-4, 4, 9)] { c.disc(x + dx * r / 7, moon_y + dy * r / 7, r / k, shade(moon, 225)) }
@@ -299,15 +309,15 @@ pub fn draw_rise(mut c: Canvas, s: State, t: i64, tick: i64) {
     if t < 26 {
         // Still human, and shaking.
         let shake: i64 = if t > 12 && t % 4 < 2 { 1 } else { 0 }
-        c.form(person(human_at(s.class), 0, 1, 0), x + shake, feet, Show { scale: 3, eye: 0xFF2040, tint: 0x0C0610, tint_by: 256 })
+        c.form(person(human_at(s), 0, 1, 0), x + shake, feet, Show { scale: 3, eye: 0xFF2040, tint: 0x0C0610, tint_by: 256 })
         for dx in [-9i64, 6] { c.rect(x + shake + dx, feet - 27, 3, 6, aura(s.class)) }
         return
     }
     let (size, z): (u64, i64) = if c.h >= 200 && c.w >= 200 { (0, 2) } else if c.h >= 140 && c.w >= 200 { (1, 1) } else { (0, 1) }
-    draw_aura(mut c, s.class, x, feet, c.w / 2, c.h * 80 / 100, tick)
+    draw_aura(mut c, auras(s), x, feet, c.w / 2, c.h * 80 / 100, tick)
     let dark = std.num.clamp((44 - t) * 18, 0, 256).to_u32()
-    c.form(hero_form(s.class, rank(s), size, tick), x, feet, Show { scale: z, tint: 0x0C0610, tint_by: dark })
-    if dark > 0 { c.form(hero_form(s.class, rank(s), size, tick), x, feet, Show { scale: z, shine: true }) }
+    c.form(hero_form(s.class, rank(s), size, tick, form_of(s) == .Horror), x, feet, Show { scale: z, tint: 0x0C0610, tint_by: dark })
+    if dark > 0 { c.form(hero_form(s.class, rank(s), size, tick, form_of(s) == .Horror), x, feet, Show { scale: z, shine: true }) }
     for i in 0i64..12 {
         // Bats burst out of you.
         let g = grain(i, 41)
@@ -336,7 +346,7 @@ pub fn draw_pyre(mut c: Canvas, s: State, tick: i64) {
     let x = c.w / 2 - 6 * z
     let y = std.num.max(c.h * 60 / 100 - 16 * z, 14)
     c.rect(x + 5 * z, y - 4 * z, 2 * z, 22 * z, 0x5A3820)
-    c.form(person(human_at(s.class), 0, 1, 0), x + 6 * z, y + 16 * z, Show { scale: z, eye: human_eye(s) })
+    c.form(person(human_at(s), 0, 1, 0), x + 6 * z, y + 16 * z, Show { scale: z, eye: human_eye(s) })
     for i in 0i64..3 { c.rect(x + 2 * z, y + (9 + i * 2) * z, 8 * z, std.num.max(z / 3, 1), 0xD8C090) }
     for i in 0i64..7 { c.rect(x - 8 * z + i * 4 * z, y + (16 + i % 2) * z, 6 * z, 2 * z, if i % 2 == 0 { 0x6A4424 } else { 0x4A2E18 }) }
     let high = std.num.min(3 + s.pyre * 2, 16) * z
@@ -353,7 +363,7 @@ pub fn draw_pyre(mut c: Canvas, s: State, tick: i64) {
         let bob: i64 = if (tick / 8 + i) % 4 < 2 { 0 } else { 1 }
         let hx = i * 22 + (grain(i, 7) % 9).to_i64()
         let hy = c.h * 96 / 100 + (grain(i, 4) % 7).to_i64() - bob
-        c.form(person(villager_at(grain(i, 6)), 0, -1, 0), hx, hy, Show { scale: 2, tint: 0x301820, tint_by: 120 })
+        c.form(person(villager_at(grain(i, 6), grain(i, 9) % 2 == 0, 1), 0, -1, 0), hx, hy, Show { scale: 2, tint: 0x301820, tint_by: 120 })
         if i % 3 == 0 {
             c.rect(hx + 13, hy - 36, 2, 28, 0x4A2E18)
             c.disc(hx + 13, hy - 38, if tick / 5 % 2 == 0 { 4 } else { 3 }, 0xF07020)

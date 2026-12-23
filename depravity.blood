@@ -1,0 +1,35 @@
+/// What feeding on the unwilling does to you. The town's opinion is `humanity`; this is your body's.
+namespace thirst
+
+/// From here it shows, and from here it can't be hidden.
+pub const MARKED: i64 = 25
+pub const HORROR: i64 = 60
+/// What each deed costs you.
+const MURDER: i64 = 12
+const TURNING: i64 = 6
+
+@derive(Copy, Eq)
+pub enum Decay { Clean, Marked, Horror }
+
+pub fn form_of(s: State) -> Decay { if s.depravity >= HORROR { .Horror } else if s.depravity >= MARKED { .Marked } else { .Clean } }
+
+pub fn Decay.name(d: Decay) -> str { match d { .Clean => "Clean", .Marked => "Marked", .Horror => "Depraved" } }
+
+/// The least your depravity can ever be again: half of the worst it has been.
+pub fn scar(s: State) -> i64 { s.worst / 2 }
+
+priv fn sully(mut s: State, by: i64) {
+    let before = form_of(s)
+    s.depravity = std.num.min(s.depravity + by, 100)
+    s.worst = std.num.max(s.worst, s.depravity)
+    if form_of(s) == before { return }
+    say(mut s, if form_of(s) == .Marked { "Your skin greys, and your eyes sink. What you do is starting to show." } else { "Something tears. You'll never pass for human like this. You feel WONDERFUL." })
+}
+
+/// A year without a murder lets a little of it fade.
+priv fn heal_self(mut s: State) {
+    if s.slew == s.year - 1 || s.depravity <= scar(s) { return }
+    let before = form_of(s)
+    s.depravity = std.num.max(s.depravity - 2, scar(s))
+    if form_of(s) != before { tell_news(mut s, if form_of(s) == .Clean { "There's colour in your face again. Almost." } else { "Your face has closed over. You could pass for human, in the dark." }, true) }
+}

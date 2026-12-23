@@ -48,7 +48,7 @@ priv fn bot(s: State, evil: bool) -> Cmd {
     let pick: Option<Mob> = .None
     for m in s.mobs {
         let wanted = match m.kind {
-            .Villager => evil,
+            .Villager => evil && !is_child(s, m),
             .Rat | .Deer => true,
             .Vampire => s.level >= 3 && s.hp * 3 >= s.max_hp * 2,
             .Hunter | .Ghoul | .Peddler | .Priest => false,
@@ -377,7 +377,7 @@ test "a save that makes no sense is refused" {
     assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
     let good = encode_save(.Some(new_game(3)), .None)
     assert decode_save(good) is .Found { .. }
-    assert decode_save(good.replace("\"version\":4", "\"version\":5")) is .Broken
+    assert decode_save(good.replace("\"version\":5", "\"version\":6")) is .Broken
     assert decode_save(encode_save(.None, .None)) is .Nothing
 }
 
@@ -1076,15 +1076,17 @@ test "a new rank plays its scene, then shows the tree" {
 test "a save from before you could rule still works" {
     let s = new_game(5)
     s.class = .Noble
+    // There were no children then.
+    s.mobs.retain { m => m.who != 3 }
     s.homes[1].bond = .Trusted
-    let text = encode_save(.Some(s), .None).replace("\"version\":4", "\"version\":3")
+    let text = encode_save(.Some(s), .None).replace("\"version\":5", "\"version\":3")
     for gone in ["\"fanged\":false,", "\"masked\":false,", "\"crown\":false,", "\"sire_dead\":false,", ",\"rule\":\"Free\",\"job\":\"Idle\",\"unrest\":0,\"awed\":false"] {
         assert text.contains(gone)
         text = text.replace(gone, "")
     }
     let .Found(save) = decode_save(text) else { assert false; return }
     let .Some(t) = save.now else { assert false; return }
-    assert t.homes[1].bond == .Trusted && !t.fanged && count_ruled(t) == 0 && save.version == 4
+    assert t.homes[1].bond == .Trusted && !t.fanged && count_ruled(t) == 0 && save.version == 5 && t.people.len() == 9
 }
 
 test "every figure is well formed" {
@@ -1148,7 +1150,7 @@ priv fn conquer(s: State) -> Cmd {
     let best: i64 = 1000
     let pick: Option<Mob> = .None
     for m in s.mobs {
-        if !(m.kind == .Priest || (m.kind == .Villager && !ruled(s, m.home) && m.tale == 0)) || m.hp <= 0 { continue }
+        if !(m.kind == .Priest || (m.kind == .Villager && !ruled(s, m.home) && m.tale == 0 && !is_child(s, m))) || m.hp <= 0 { continue }
         let d = dist(m.x, m.y, s.x, s.y)
         if d < best && (route(s, m.x, m.y, 1) is .Some(_) || d == 1) {
             best = d

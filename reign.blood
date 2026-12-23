@@ -106,6 +106,7 @@ pub fn terms(s: State, rule: Rule) -> str {
 /// Why a family can't be taken this way now, or nothing if it can.
 pub fn claim_bar(s: State, home: u64, rule: Rule) -> str {
     if home < 1 || home > s.homes.len() { return "They have no family here." }
+    if form_of(s) == .Horror && rule == .Loyal { return "Nobody could love that face." }
     let h = s.homes[home - 1]
     if h.rule == rule { return "They're already yours this way." }
     if h.rule == .Blood { return "There's no way back from being turned." }
@@ -123,6 +124,7 @@ priv fn claim(mut s: State, rule: Rule) {
     let .Some(i) = faced(s) else { return }
     let m = s.mobs[i]
     if m.kind != .Villager || rule == .Free { return }
+    if spared(mut s, i) { return }
     let bar = claim_bar(s, m.home, rule)
     if !bar.is_empty() {
         say(mut s, bar)
@@ -162,6 +164,8 @@ priv fn claim(mut s: State, rule: Rule) {
             s.blood -= 20
             say(mut s, "By midnight the $family are cold. By morning they are hungry, and yours.")
             change_humanity(mut s, -8)
+            sully(mut s, TURNING)
+            turn_home(mut s, m.home)
             if s.class != .Shade { suspect(mut s, 8) }
         },
     }
@@ -291,6 +295,7 @@ priv fn release(mut s: State, home: u64) {
 priv fn free_family(mut s: State, home: u64) {
     release(mut s, home)
     s.homes[home - 1].bond = .Enemy
+    s.homes[home - 1].grudge = s.year
     if s.crown {
         s.crown = false
         say(mut s, "The town is no longer yours.")
@@ -303,7 +308,9 @@ priv fn revolt(mut s: State, home: u64) {
     if s.grade == .Nightmare {
         // They won't be back. The rules clear away anyone at no health on their next turn.
         for m in mut s.mobs { if m.home == home { m.hp = 0 } }
+        for i in 0..s.people.len() { if s.people[i].lives() && s.people[i].home == home { bury(mut s, i, .Gone) } }
         s.homes[home - 1].silent = true
+        s.homes[home - 1].shunned = true
         say(mut s, "They flee into the night, and they will never return.")
     }
     suspect(mut s, 25)
@@ -330,20 +337,7 @@ priv fn settlers(mut s: State) {
     if !s.crown || s.grade == .Nightmare { return }
     for home in 1u64..5 {
         if !s.homes[home - 1].silent || roll(mut s, 3) != 0 { continue }
-        let h = HOUSES[home]
-        let came: i64 = 0
-        for y in h.y0 + 1..h.y1 {
-            for x in h.x0 + 1..h.x1 {
-                if came >= 2 || !free(s, x, y) || (x + y) % 2 == 0 { continue }
-                let m = new_mob(.Villager, x, y)
-                m.home = home
-                m.look = roll(mut s, 4)
-                s.mobs.push(m)
-                came += 1
-            }
-        }
-        if came == 0 { continue }
-        s.homes[home - 1] = Home { bond: .Stranger, rule: if dominant(s) == .Loyal { .Loyal } else { .Fear }, job: .Tithe }
+        if !settle_home(mut s, home) { continue }
         say(mut s, "Settlers take the empty house. They know whose town this is.")
         return
     }

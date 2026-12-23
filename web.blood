@@ -19,6 +19,8 @@ struct Page {
     canvas: Canvas
     pace: Pace
     broken: bool
+    /// The real time in seconds less the page's own clock, or 0 if it's unknown.
+    epoch: i64
 }
 
 /// Starts the game at the title screen. `save` is what `web_save` gave earlier, or empty.
@@ -41,6 +43,8 @@ pub fn web_open(now: u64, seed: u64, fps: u32, far: bool, save: [u8]) -> u64 {
     std.hot.box_new<Page>(Page {
         u: move u, grid: terminal.new_grid(1, 1), canvas: Canvas.new(1, 1),
         pace: Pace { due: now, tick_due: now }, broken,
+        // The page seeds the game with the real time in milliseconds.
+        epoch: if seed > 1_000_000_000_000 { (seed / 1000).to_i64() - (now / 1_000_000_000).to_i64() } else { 0 },
     })
 }
 
@@ -78,6 +82,7 @@ pub fn web_frame(page: u64, now: u64, cols: u32, rows: u32, mut out: [u32]) -> u
     defer { std.hot.box_put<Page>(page, move p) }
     if now < p.pace.due { return 0 }
     let (ticks, half) = p.pace.frame(now, p.u.fps)
+    if p.epoch > 0 { p.u.wall = p.epoch + (now / 1_000_000_000).to_i64() }
     for _ in 0..ticks { advance(mut p.u) }
     p.u.half = if half { 1 } else { 0 }
     if p.grid.cols != cols.to_u64() || p.grid.rows != rows.to_u64() { p.grid = terminal.new_grid(cols.to_u64(), rows.to_u64()) }
