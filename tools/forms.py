@@ -295,108 +295,60 @@ def ghoul(p,t):
     for sg in(1,-1): p.part([(sg*2,-58,1),(sg*8,-60),(sg*7.5,-54),(sg*3,-54)],[0x10140C,0x1C2414],line=False); p.dot(sg*5-1.4,-58,0xFFE840,2.8,2.6,0xF0D020,6)
     p.part([(-5.5,-50.5,1),(5.5,-50.5,1),(4,-43.5),(-4,-43.5)],[0x200808,0x501010]); 
     for x in(-4.6,-1.4,2.4): p.part([(x,-50.5,1),(x+2,-50.5,1),(x+1,-46.5,1)],[0xE8E0B8,0xFFFFFF],smooth=False,line=False)
-# ---- your human shape: small, with every direction and step
-HUMAN={'noble':dict(h=[0x120C1A,0x2C2238,0x54466C],s=[0xB48C9C,0xF0DCE0,0xFFF4F4],c=[0x240A18,0x5A1030,0x8E1C44],l=[0x140C16,0x2C2030],trim=0xF0C860,neck=0xF8F0F0,eye=0x701830),
- 'shade':dict(h=[0x5C5C7C,0x9C9CBC,0xDCDCF0],s=[0xA898B4,0xE4D8E8,0xFFF8FF],c=[0x14142C,0x2A2C58,0x44488C],l=[0x101020,0x24243C],trim=0x8C80E0,neck=0x5C50B0,eye=0x304080),
- 'beast':dict(h=[0x3A1C0C,0x74401C,0xB0703A],s=[0xA06C50,0xE4B494,0xFFDCBC],c=[0x20140C,0x4A3020,0x745034],l=[0x1C1814,0x3C342C],trim=0xD8C8A8,neck=0xB89C78,eye=0x603010),
- 'unsworn':dict(h=[0x120C1A,0x241C34,0x44385C],s=[0xA898A4,0xE6DCE4,0xFFFFFF],c=[0x1C1430,0x3A2C54,0x584684],l=[0x100C1C,0x241C30],trim=0xC01C38,neck=0xC01C38,eye=0x5A2038)}
-HUMAN.update({
- 'v0':dict(h=[0x4A2410,0x8A4A24,0xB87040],s=[0xB07850,0xE8B890,0xFFDCB8],c=[0x24406A,0x4A7AB0,0x78A8D8],l=[0x3A2C24,0x5C4838],trim=0xE8E0D0,neck=0xE8E0D0,coat=7),
- 'v1':dict(h=[0x9A6C20,0xD8A840,0xF8D880],s=[0xB88060,0xF0C4A0,0xFFE4CC],c=[0x6A2438,0xB05060,0xDC8088],l=[0x3A2C24,0x5C4838],trim=0xF0E0C0,neck=0xF0E0C0,coat=11,long=6),
- 'v2':dict(h=[0x181210,0x3A2A20,0x5C4434],s=[0x6A4028,0xA06C48,0xC89068],c=[0x24502C,0x4A8A5A,0x78B880],l=[0x2C2824,0x4C443C],trim=0xE0D8A0,neck=0xE0D8A0,coat=7),
- 'v3':dict(h=[0x707078,0xA8A8B0,0xDCDCE4],s=[0xA06C50,0xD8A080,0xF0C8AC],c=[0x4A3460,0x8A6AA0,0xB898D0],l=[0x3A2C24,0x5C4838],trim=0xE8E0D0,neck=0xE8E0D0,coat=11,long=4),
- 'peddler':dict(h=[0x143838,0x2F6A6A,0x509898],s=[0x100C14,0x181020,0x201828],c=[0x143838,0x2F6A6A,0x509898],l=[0x201820,0x342830],trim=0xD8A840,neck=0xD8A840,coat=11,long=3)})
+# ---- people: small and chunky, drawn as text, 12 by 16. One letter is one pixel
+ART={
+    'DOWN':'....kkkk.... ..kkhhhhkk.. .khhhhhhhhk. .khhhhhhhhk. .khhshhshhk. .khsssssshk. .ksessssesk. .ksessssesk. ..kssssssk.. ..kkrrrrkk.. .kccrrrrcck. .kcccrrccck. .kscccccCsk. ..kccccCCk..',
+    'UP':'....kkkk.... ..kkhhhhkk.. .khhhhhhhhk. .khhhhhhhhk. .khhhhhhhhk. .khhhhhhhhk. .khhhhhhhhk. .kshhhhhhsk. ..khhhhhhk.. ..kkrrrrkk.. .kccccccCck. .kccccccCck. .ksccccCCsk. ..kccccCCk..',
+    'SIDE':'....kkkk.... ..kkhhhhkk.. .khhhhhhhhk. .khhhhhhhhk. .khhhhhhssk. .khhhhhsssk. .khhhssesk.. .khhsssessk. ..kssssssk.. ...krrrrk... ..kccccrrk.. ..kcccccck.. ..kccsscck.. ..kccccCCk..',
+    'LEGS_STAND':'..kbbkkbbk.. ..kkk..kkk..',
+    'LEGS_LEFT':'..kbbkkkk... ..kkk.......',
+    'LEGS_RIGHT':'...kkkkbbk.. .......kkk..',
+    'LEGS_SIDE':'...kbbbbk... ...kkkkkk...',
+    'LEGS_STRIDE':'.kbbkkkbbk.. .kkk...kkkk.',
+    'LONG_HAIR':'khh......hhk khh......hhk khh......hhk .khk....khk. ..k......k..',
+    'HAT':'...BBBBBB... ..BbbbbbbB.. ..BbbbbbbB.. ..BggggggB.. BBBBBBBBBBBB',
+    'HOOD':'...CCCCCC... ..CccccccC.. .CccccccccC. .CcckkkkccC. .CckkkkkkcC. .CckkkkkkcC. .CckgkkgkcC. .CckkkkkkcC. ..CckkkkcC..',
+    'COWL':'...CCCCCC... ..CccccccC.. .CccccccccC. .CccccccccC. .Cc......cC. .Cc......cC. .Cc......cC. .Cc......cC. ..C......C..',
+    'COWL_SIDE':'...CCCCCC... ..CccccccC.. .CccccccccC. .CccccccccC. .Ccccccc.C.. .Cccccc..... .Ccccc...... .Cccccc..... ..Cccc......',
+    'COWL_BACK':'...CCCCCC... ..CccccccC.. .CccccccccC. .CccccccccC. .CccccccccC. .CccccccccC. .CccccccccC. .CccccccccC. ..CccccccC..',
+    'MANE':'h.h......h.h hhhh....hhhh .hhhhhhhhhh. ..h.hh.h.h..',
+    'CAPE':'rr........rr mrr......rrm mmr......rmm mm........mm mm........mm mm........mm mm........mm .m........m.',
+    'CAPE_SIDE':'rr.......... mrr......... mmm......... mmmm........ mmmm........ mmmm........ mmmm........ .mmm........',
+    'CAPE_BACK':'rr.rrrrrr.rr mrrmmmmmmrrm mmmmmmmmmmmm mmmmmmmmmmmm mmmmmmmmmmmm mmmmmmmmmmmm mmmmmmmmmmmm .mmmmmmmmmm.',
+    'MITRE':'.....rr..... ....rggr.... ...rrggrr... ...rggggr... ...rrggrr... ..kkkkkkkk..',
+}
 EYE=0xFE01FE
-def human(cls,way,step):
-    k=HUMAN[cls]; p=Pic(26,30,1,13,27); q={}
-    def span(y,l,r,ramp):
-        for x in range(l,r): 
-            u=(x-l+.5)/(r-l); q[(x,y)]=ramp[2 if u<.3 else 1 if u<.72 else 0] if len(ramp)>2 else ramp[1 if u<.6 else 0]
-    side=way=='side'; bob=1 if step in(1,3) else 0; folk='coat' in k; Y=(-21 if folk else -24)+bob; arm=6 if folk else 8; hand=Y+(16 if folk else 18)
-    # legs
-    a,b={0:(0,0),1:(0,2),2:(0,0),3:(2,0)}[step]
-    if side:
-        s0={0:(0,0),1:(-3,2),2:(0,0),3:(2,-3)}[step]
-        for o in s0:
-            for y in range(-6,0): span(y,-1+round(o*(y+6)/6),2+round(o*(y+6)/6),k['l'])
-            span(-1,-1+o,3+o,[0x0C080C,0x241C20])
-    else:
-        for x,cut in((-3,a),(1,b)):
-            for y in range(-6,-cut): span(y,x,x+2,k['l'])
-            span(-1-cut,x-(1 if x<0 else 0),x+2+(0 if x<0 else 1),[0x0C080C,0x241C20])
-    # long coat, flared and split
-    for i in range(k.get('coat',12)):
-        y=Y+9+i; w=([3,4,4,4,4,4,4] if k.get('coat')==7 else [3,4,4,4,3,3,4,4,5,5,5,6])[i]; sw=(1 if step==1 else -1 if step==3 else 0) if i>7 else 0
-        if side: span(y,-w+1-(1 if i>8 else 0)-abs(sw),max(2,w-2)+(0 if i<8 else -1),k['c'])
-        else: span(y,-w+min(sw,0),w+max(sw,0),k['c'])
-        if way=='down' and i>6 and not folk:
-            for x in(-1,0): q.pop((x,y),None) if i>8 else q.update({(x,y):k['c'][0]})
-            if i>8:
-                for x in(-1,0): q[(x,y)]=k['l'][0]
-    for i in range(arm):
-        y=Y+10+i
-        if side: q[(0 if step in(0,2) else (1 if step==1 else -1)*(i//4),y)]=k['c'][0]; q[(1,y)]=k['c'][0]
-        else: q[(-5,y)]=k['c'][1]; q[(4,y)]=k['c'][0]
-    if side: q[(1,hand)]=k['s'][1]
-    else: q[(-5,hand)]=k['s'][1]; q[(4,hand)]=k['s'][1]
-    if way=='down':
-        for i,w in enumerate((2,2,1,1)): 
-            for x in range(-w,w): q[(x,Y+9+i)]=k['neck']
-        if not folk:
-            for i in range(9): q[(-2 if i<4 else -1,Y+9+i)]=k['trim'] if i>1 else k['neck']
-        for x in range(-3,3): q[(x,Y+14)]=k['trim'] if x in(-1,0) else k['c'][0]
-    # collar
-    C={'noble':[k['c'][2],k['trim']],'shade':[k['c'][2],k['trim']],'beast':[0xB09878,0xE4D4B4],'unsworn':[k['c'][2],k['trim']]}.get(cls)
-    if cls=='beast':
-        for x in range(-6,6): 
-            if not(side and x>3): q[(x,Y+9)]=C[(x+Y)%2]; q[(x,Y+8 if x%2 else Y+10)]=C[1]
-    elif not folk:
-        for i in range(4): 
-            q[(-4-(i<2),Y+6+i)]=C[0]; 
-            if not side: q[(3+(i<2),Y+6+i)]=C[0]
-        q[(-5,Y+5)]=C[1]; 
-        if not side: q[(4,Y+5)]=C[1]
-    if way=='up':
-        for x in range(-4,4): q[(x,Y+9)]=C[0] if C else k['trim']
-    # head
-    for i in range(9):
-        w=[3,4,4,4,4,4,4,3,2][i]; span(Y+i,-w,w,k['s'] if not(way=='up') else k['h'])
-    top=[3,4,4,4]
-    for i in range(3): span(Y-1+i,-top[i],top[i],k['h'])
-    if way=='down':
-        for y in range(2,7 if cls!='shade' else 8): q[(-4,Y+y)]=k['h'][1]; q[(3,Y+y)]=k['h'][0]
-        for x,y in{'noble':((-1,2),(0,2),(0,3),(-3,2),(2,2)),'shade':((-3,2),(-2,2),(-2,3),(-1,2),(-3,3),(1,2)),'beast':((-3,2),(-1,2),(1,2),(-2,3),(2,3),(0,2)),'unsworn':((-3,2),(0,2),(2,2))}.get(cls,((-3,2),(-2,2),(1,2),(2,2))): q[(x,Y+y)]=k['h'][1]
-        for x in(-3,1): q[(x+(1 if x<0 else 0)-1+(0 if x<0 else 1),Y+4)]=k['h'][0]
-        for x in(-2,1): q[(x,Y+5)]=EYE; q[(x,Y+4)]=k['h'][0]
-        q[(-1,Y+7)]=k['s'][0]; q[(0,Y+7)]=k['s'][0]
-    if side:
-        for y in range(2,8): 
-            for x in range(-4,0 if y<5 else -1): q[(x,Y+y)]=k['h'][1 if x>-4 else 2]
-        for x in range(-1,3): q[(x,Y+2)]=k['h'][1]
-        q[(2,Y+5)]=EYE; q[(2,Y+4)]=k['h'][0]; q[(4,Y+6)]=k['s'][2]; q[(3,Y+7)]=k['s'][0]
-    if cls=='beast':
-        for x,d in((-4,1),(-2,2),(0,1),(1,2),(3,1)):
-            for j in range(d): q[(x,Y-2-j)]=k['h'][1]
-        q[(-5,Y+2)]=k['h'][1]; 
-        if not side: q[(4,Y+3)]=k['h'][0]
-    if folk and k.get('long'):
-        for i in range(k['long']):
-            if way=='up':
-                for x in range(-4,4): q[(x,Y+7+i)]=k['h'][1 if x<1 else 0]
-            elif way=='side':
-                for x in range(-5,-2): q[(x,Y+6+i)]=k['h'][1]
-            else:
-                q[(-5,Y+4+i)]=k['h'][1]; q[(4,Y+4+i)]=k['h'][0]
-    if cls=='shade' and way!='down':
-        for i in range(5): 
-            for x in range(-3 if not side else -5,3 if not side else -3): q[(x,Y+7+i)]=k['h'][1]
-    if cls=='shade':
-        for i in range(6): q[(-6-(i+step)%2,Y+10+i)]=k['neck']; q[(-5,Y+10+i//2)]=k['neck']
-    n=dict(q)
-    for (x,y) in q:
-        for dx,dy in((1,0),(-1,0),(0,1),(0,-1)): n.setdefault((x+dx,y+dy),0x120C18)
-    for (x,y),c in n.items():
-        if 0<=x+13<26 and 0<=y+27<30: p.c[y+27,x+13]=rgb(c); p.a[y+27,x+13]=True
+# hair, skin, cloth, trim, then what is worn over it. An `eye` shines in the dark; without one the game colours the eyes.
+PEOPLE={
+    'unsworn':dict(h=0x241C34,s=0xE6DCE4,c=0x3A2C54,r=0xC01C38),
+    'shade':dict(h=0x2A2A48,s=0xD8D4E4,c=0x44446C,r=0x7A6AB0,over='COWL'),
+    'beast':dict(h=0x6A4428,s=0xE0C8B8,c=0x5A4030,r=0xA05030,over='MANE'),
+    'noble':dict(h=0x1A1420,s=0xF0E4E8,c=0x7A1838,r=0xE0C070,over='CAPE'),
+    'v0':dict(h=0x8A4A24,s=0xE8B890,c=0x4A7AB0,r=0xE8E0D0),
+    'v1':dict(h=0xD8A840,s=0xE8B890,c=0xB05060,r=0xF0E0C0,over='LONG_HAIR'),
+    'v2':dict(h=0x3A2A20,s=0xB07850,c=0x4A8A5A,r=0xE0D8A0),
+    'v3':dict(h=0xA0A0A8,s=0xD8A080,c=0x8A6AA0,r=0xE8E0D0,over='LONG_HAIR'),
+    'peddler':dict(h=0x201828,s=0x201828,c=0x2F6A6A,r=0xD8A840,over='HOOD'),
+    'rival':dict(h=0xB8B0C8,s=0xB8C4B8,c=0x5A1A50,r=0x8A3AA0,eye=0xF02030),
+    'hunter':dict(h=0x8A5030,s=0xD8A880,c=0x7A5A38,r=0xD8D0C0,over='HAT'),
+    'ghoul':dict(h=0x6E7C64,s=0x8FA07E,c=0x5A5048,r=0x7A7060,eye=0xF0D040),
+    'priest':dict(h=0xC8C0C8,s=0xE8C0A0,c=0xD8D4DC,r=0xF4F0F8,over='MITRE')}
+FIXED=dict(k=0x181020,b=0x4A3424,B=0x35241A,g=0xF0C040,m=0x8A1028)
+def human(who,way,step):
+    k=PEOPLE[who]; p=Pic(18,26,1,9,22); dim=lambda c,n:(c>>16)*n//256<<16|(c>>8&255)*n//256<<8|(c&255)*n//256
+    ink=dict(FIXED,h=k['h'],s=k['s'],S=dim(k['s'],195),c=k['c'],C=dim(k['c'],175),r=k['r'],R=dim(k['r'],175),e=k.get('eye',EYE))
+    def lay(name,top):
+        for y,row in enumerate(ART[name].split(),top):
+            for x,ch in enumerate(row):
+                if ch!='.': p.c[y+7,x+3]=rgb(ink[ch]); p.a[y+7,x+3]=True
+    lay({'down':'DOWN','up':'UP','side':'SIDE'}[way],0)
+    lay(('LEGS_STRIDE' if step else 'LEGS_SIDE') if way=='side' else {0:'LEGS_STAND',1:'LEGS_LEFT',3:'LEGS_RIGHT'}[step],14)
+    o=k.get('over')
+    if o in('CAPE','COWL'): lay(o+{'down':'','side':'_SIDE','up':'_BACK'}[way],7 if o=='CAPE' else -1)
+    elif o=='MANE' and way!='up': lay(o,7)
+    elif o=='LONG_HAIR' and way!='side': lay(o,5)
+    elif o in('HAT','HOOD'): lay(o,-1)
+    elif o=='MITRE': lay(o,-3)
     return p
 LET='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 def big(fn,S,t,*a):
@@ -431,25 +383,27 @@ def edged(p):
     a=np.pad(p.a,1); near=(a[:-2,1:-1]|a[2:,1:-1]|a[1:-1,:-2]|a[1:-1,2:])&~p.a
     p.c[near]=rgb(0x120C18); p.a|=near
     return p
-def flag(c):
+def flag(c,plain=()):
     """Marks colours that shine in the dark, and the eyes, which the game colours itself."""
     c=[int(v) for v in c]; n=c[0]<<16|c[1]<<8|c[2]
     if n==EYE: return 0x2000000
+    if plain: return n|(0x1000000 if n in plain else 0)
     return n|(0x1000000 if max(c)>=215 and max(c)-min(c)>=70 else 0)
 def bake():
     inks=[];pics=[];at={}
-    def add(name,ps):
+    def add(name,ps,plain=()):
         pal,out=pack(ps); at[name]=len(pics); i=len(inks)
-        inks.append([flag(c) for c in pal]+[0]*(52-len(pal)))
+        inks.append([flag(c,plain) for c in pal]+[0]*(52-len(pal)))
         pics.extend((i,)+o for o in out)
-    for c in('unsworn','shade','beast','noble','v0','v1','v2','v3','peddler'):
-        add('PEOPLE' if c=='unsworn' else c,[human(c,w,s) for w in('down','side','up') for s in(0,1,3)])
+    for c,k in PEOPLE.items():
+        add('PEOPLE' if c=='unsworn' else c,[human(c,w,s) for w in('down','side','up') for s in(0,1,3)],plain=(k.get('eye',EYE),))
     for n,f in(('SHADE',shade),('BEAST',beast),('NOBLE',noble)):
         add(n+'_WORLD',[big(f,WORLD[r],t,r,b) for r in(1,2,3) for b in(0,1) for t in SWAY])
         add(n+'_HERO',[big(f,S,t,r,0) for S in HERO for r in(1,2,3) for t in SWAY])
-    for n,f,w in(('RIVAL',rival,.36),('HUNTER',hunter,.36),('GHOUL',ghoul,.33),('SIRE',sire,.54),('PRIEST',priest,.38)):
-        add(n,[edged(big(f,w,0))]+[big(f,S,t) for S in HERO for t in SWAY[::2]])
-    o=['/// Every large figure, drawn by `tools/forms.py`. Do not edit: change that and run it again.','/// `runs` is a count and a letter for each run of pixels, `.` for see-through ones, `/` between rows.','namespace thirst','',
+    add('SIRE_WORLD',[edged(big(sire,.54,0))])
+    for n,f in(('RIVAL',rival),('HUNTER',hunter),('GHOUL',ghoul),('SIRE',sire),('PRIEST',priest)):
+        add(n,[big(f,S,t) for S in HERO for t in SWAY[::2]])
+    o=['/// Every figure, drawn by `tools/forms.py`. Do not edit: change that and run it again.','/// `runs` is a count and a letter for each run of pixels, `.` for see-through ones, `/` between rows.','namespace thirst','',
        'pub struct Form { pub ink: u64, pub w: i64, pub h: i64, pub ox: i64, pub oy: i64, pub runs: str }','',
        '/// 0x1000000 marks a colour that shines in the dark, 0x2000000 the eyes.',f'pub const INKS: [[u32; 52]; {len(inks)}] = [']
     for i in inks: o.append('    ['+', '.join('0x%X'%c for c in i)+'],')

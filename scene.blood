@@ -230,16 +230,20 @@ priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, 
             if shine && rule != .Mind && rule != .Blood { return }
             c.form(person(if m.kind == .Peddler { 8 } else { 4 + m.look % 4 }, m.dx, m.dy, stride), x + 6, y + 11, d)
         },
-        _ => {
+        .Sire => {
             let bob: i64 = if moving && left % 8 >= 4 { 1 } else { 0 }
-            c.form(foe_at(m.kind), x + 6, y + 11 - bob, Show { flip: m.dx > 0, shine })
+            c.form(SIRE_WORLD_AT, x + 6, y + 11 - bob, Show { flip: m.dx > 0, shine })
+        },
+        _ => {
+            let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
+            c.form(person(foe_no(m.kind), m.dx, m.dy, stride), x + 6, y + 11, Show { flip: m.dx < 0, shine })
         },
     }
     if m.dazed > 0 && !shine {
         let a: i64 = if tick / 6 % 2 == 0 { 0 } else { 3 }
-        c.put(x + 2 + a, y - 13, 0xF8E060)
-        c.put(x + 7 - a, y - 14, 0xF8E060)
-        c.put(x + 9 - a, y - 13, 0xF8E060)
+        c.put(x + 2 + a, y - 7, 0xF8E060)
+        c.put(x + 7 - a, y - 8, 0xF8E060)
+        c.put(x + 9 - a, y - 7, 0xF8E060)
     }
 }
 
@@ -272,7 +276,7 @@ const DOZE: [str; 5] = ["....", "###.", ".#..", "###.", "...."]
 priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, tick: i64) {
     if m.kind != .Villager || m.dazed > 0 { return }
     let bond: Bond = if m.home >= 1 && m.home <= s.homes.len() { s.homes[m.home - 1].bond } else { .Enemy }
-    let top = y - 26
+    let top = y - 18
     if m.tale > 0 {
         let on = tick / 4 % 2 == 0
         c.rect(x, top - 2, 12, 14, if on { 0xE01030 } else { 0xFFFFFF })
