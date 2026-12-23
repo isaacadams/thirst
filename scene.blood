@@ -326,8 +326,9 @@ priv fn camera(want: i64, from: i64, to: i64, size: i64) -> i64 {
 }
 
 /// `left` and `mobs_left` are how far you and everyone else still have to slide, in half ticks.
+/// `burst` is what's left of a flash around you, and `shift` of changing form.
 /// With `even`, everything moves up and down two pixels at a time, for a picture shown at half size.
-pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64, even: bool = false, burst: i64 = 0) {
+pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64, even: bool = false, burst: i64 = 0, shift: i64 = 0) {
     let flag: Rule = if s.crown { dominant(s) } else { .Free }
     let snap: i64 = if even { 2 } else { 1 }
     let you_x = s.x * CELL + slide(s.px, s.x, left)
@@ -338,7 +339,7 @@ pub fn draw_world(mut c: Canvas, s: State, left: i64, mobs_left: i64, tick: i64,
     // The camera follows you and stops at the edges of the map. A map smaller than the screen is centred.
     let cam_x = camera(you_x + CELL / 2 - c.w / 2, 0, MAP_W * CELL, c.w)
     // Your true form is tall, so the view rises with it as you change.
-    let tall = (4 + rank(s).to_i64() * 6) * (if s.fanged { 12 - burst } else { burst }) / 12
+    let tall = (4 + rank(s).to_i64() * 6) * (if s.fanged { 12 - shift } else { shift }) / 12
     let cam_y = camera(you_y + CELL / 2 - tall - c.h / 2, first * CELL, last * CELL, c.h) / snap * snap
     let x0 = std.num.max(cam_x, 0) / CELL
     let y0 = std.num.max(std.num.max(cam_y, 0) / CELL, first)

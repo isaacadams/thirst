@@ -1185,3 +1185,57 @@ test "a Shade can take the town" { assert conquests(.Shade, .Easy, 6, 12) >= 4 }
 test "a town can be taken on Hard" { assert conquests(.Beast, .Hard, 4, 12) >= 2 }
 
 test "a prepared Noble can take the town on Nightmare" { assert conquests(.Noble, .Nightmare, 4, 14, 8, 2) >= 2 }
+
+test "a favour done before you take a family can still be collected" {
+    let s = ruler(.Noble)
+    s.homes[0].bond = .Asked
+    s.homes[0].rule = .Fear
+    for _ in 0..NEEDED[1] { credit(mut s, 1) }
+    assert s.homes[0].bond == .Done
+    step(mut s, .Talk)
+    assert s.homes[0].bond == .Trusted && s.coins == 125
+}
+
+test "loyal settlers share their blood, and ask for nothing" {
+    let s = ruler(.Noble)
+    s.humanity = 90
+    s.blood = 50
+    s.homes[0].rule = .Loyal
+    step(mut s, .Talk)
+    assert s.homes[0].bond == .Stranger && s.mobs[0].gave && s.coins == 110
+    step(mut s, .Talk)
+    assert s.homes[0].bond == .Stranger && s.coins == 110
+}
+
+test "a family you wipe out pays nothing and can't revolt" {
+    let s = ruler(.Beast)
+    s.homes[0].rule = .Fear
+    s.homes[0].job = .Mine
+    s.homes[0].unrest = 90
+    step(mut s, .Feed)
+    assert !ruled(s, 1)
+    let lines = s.log.len()
+    let coins = s.coins
+    town_dusk(mut s)
+    assert s.coins == coins
+    for i in lines..s.log.len() { assert !s.log[i].starts_with("REVOLT") }
+}
+
+test "fear pays only the first time" {
+    let s = ruler(.Noble)
+    s.fanged = true
+    step(mut s, .Claim { rule: .Fear })
+    let coins = s.coins
+    s.homes[0].unrest = 80
+    step(mut s, .Claim { rule: .Mind })
+    step(mut s, .Claim { rule: .Fear })
+    assert rule_of(s, 1) == .Fear && s.coins == coins
+}
+
+test "a family bowing to you doesn't move the view" {
+    let u = Ui { s: ruler(.Noble), mode: .Claim, pick: 2 }
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert ruled(u.s, 1) && u.burst > 0 && !u.shifting
+    act(mut u, .Shift)
+    assert u.shifting
+}

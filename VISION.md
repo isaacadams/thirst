@@ -63,7 +63,7 @@ In order. If owning one town isn't fun, more towns won't fix it, so the first to
 Promised as part of taking the first town, but missing or only partly there.
 
 - [ ] **Rival vampires attack your town.** Today only hunters raid it.
-- [ ] **Turned families fight beside you.** Today they only stop hunters automatically, like guards.
+- [ ] **Turned families fight beside you.** Today they stop hunters like guards do, and now and then one bites your foe for 4 when you fight in town.
 - [ ] **The town changes with how you rule.** Today you only get colored banners. Still to come: empty streets under fear, and a thriving night market.
 
 ### Later

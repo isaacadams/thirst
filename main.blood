@@ -32,6 +32,8 @@ pub struct Ui {
     /// Ticks into the scene of rising to a new form, and ticks left of the flash of changing.
     pub rise: i64 = 0
     pub burst: i64 = 0
+    /// Whether that flash is you changing, and not a family bowing to you.
+    pub shifting: bool = false
     /// 1 when a frame falls in the second half of a tick, to place walkers in between.
     pub half: i64 = 0
     /// What the pause menu covers, and whether it is showing the help page.
@@ -126,7 +128,10 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     let form = rank(u.s)
     let was_in = sheltered(x, y)
     step(mut u.s, cmd)
-    if u.s.fanged != fanged { u.burst = 12 }
+    if u.s.fanged != fanged {
+        u.burst = 12
+        u.shifting = true
+    }
     remember(mut u, was_in, fighting is .Some(_), turn)
     if cmd == .Sleep && u.s.turn != turn && u.s.pyre > 0 {
         // The town has you. Too late for a safe moment.
@@ -537,6 +542,7 @@ priv fn claim_key(mut u: Ui, code: u32) {
         u.mode = .World
         act(mut u, .Claim { rule })
         u.burst = 12
+        u.shifting = false
     }
 }
 
@@ -768,7 +774,7 @@ priv fn draw_hud(mut g: terminal.Grid, s: State) {
         let _ = write(mut g, 1, y, " TRUE FORM burns blood. t: look human ", ink_on(0xFFFFFF, 0x8A1830, true))
         y += 1
     } else if starving(s) {
-        let _ = write(mut g, 1, y, " YOUR EYES GLOW. Feed before people notice ", ink_on(0xFFFFFF, 0xB01020, true))
+        let _ = write(mut g, 1, y, if s.crown { " YOU'RE STARVING. Feed soon " } else { " YOUR EYES GLOW. Feed before people notice " }, ink_on(0xFFFFFF, 0xB01020, true))
         y += 1
     }
     if points(s) > 0 && s.class != .Unsworn {
@@ -1025,7 +1031,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         ("Health", "${s.hp}/${s.max_hp}"),
         ("Blood", "${s.blood}/${s.max_blood}"),
         ("True form", "$low to $high damage, less as a human"),
-        ("Armor", "-${armor(s, true)} from every blow"),
+        ("Armor", "-${armor(s, true)} from every blow, as a human -${armor(s, false)}"),
         ("Mist", mist),
         ("Humanity", "${s.humanity}   (${path_name(s)})"),
         ("Suspicion", "${s.suspicion}   (${alert_name(s)})"),
@@ -1229,7 +1235,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Pyre => draw_pyre(mut c, u.s, u.tick),
         .Rise => draw_rise(mut c, u.s, u.rise, u.tick),
         .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick, seen_fanged(u)) },
-        _ => draw_world(mut c, u.s, std.num.max(u.left * 2 - u.half, 0), std.num.max(u.mobs_left * 2 - u.half, 0), u.tick, small, u.burst),
+        _ => draw_world(mut c, u.s, std.num.max(u.left * 2 - u.half, 0), std.num.max(u.mobs_left * 2 - u.half, 0), u.tick, small, u.burst, if u.shifting { u.burst } else { 0 }),
     }
     if u.curtain > 0 {
         // Bars sweep in from both sides to open a fight.

@@ -199,7 +199,7 @@ priv fn watch(mut s: State) {
 
 /// Counts a deed toward whichever household asked for it.
 priv fn credit(mut s: State, home: u64) {
-    if s.homes[home - 1].bond != .Asked || ruled(s, home) { return }
+    if s.homes[home - 1].bond != .Asked { return }
     s.homes[home - 1].count += 1
     let n = s.homes[home - 1].count
     if n >= NEEDED[home] {
@@ -236,6 +236,17 @@ priv fn count_death(mut s: State, m: Mob) {
     }
 }
 
+/// Whether someone thinks enough of you to share their blood. They do it once.
+priv fn offers(s: State, m: Mob) -> bool { s.humanity >= TRUSTED && !m.gave }
+
+priv fn accept(mut s: State, i: u64) {
+    s.mobs[i].gave = true
+    s.blood = std.num.min(s.blood + 12, s.max_blood)
+    s.hp = std.num.min(s.hp + 6, s.max_hp)
+    s.coins += 10
+    say(mut s, "\"You protect us. Take a little of mine, and this.\" (+12 blood, +10 coins)")
+}
+
 priv fn talk(mut s: State) {
     let .Some(i) = faced(s) else { return }
     let m = s.mobs[i]
@@ -249,8 +260,12 @@ priv fn talk(mut s: State) {
         say(mut s, "They're screaming too loudly to talk.")
         return
     }
-    let gift = s.humanity >= TRUSTED && !m.gave && rule_of(s, m.home) == .Loyal
-    if ruled(s, m.home) && !gift {
+    if rule_of(s, m.home) == .Loyal && offers(s, m) {
+        accept(mut s, i)
+        return
+    }
+    let owed = m.home >= 1 && m.home <= 4 && s.homes[m.home - 1].bond == .Done && s.humanity > DREADED
+    if ruled(s, m.home) && !owed {
         say(mut s, match rule_of(s, m.home) {
             .Loyal => "\"Good evening, my lord. All is well in your town.\"",
             .Fear => "\"P-please. We did everything you asked. Everything!\"",
@@ -300,7 +315,8 @@ priv fn talk(mut s: State) {
                 s.homes[m.home - 1].bond = .Trusted
                 let coins: i64 = if has(s, .Noble, 0) { 38 } else { 25 }
                 s.coins += coins
-                say(mut s, "\"You're one of us now. Our door is always open.\" (+$coins coins, +8 XP)")
+                let thanks = if ruled(s, m.home) { "You kept your word, my lord." } else { "You're one of us now. Our door is always open." }
+                say(mut s, "\"$thanks\" (+$coins coins, +8 XP)")
                 change_humanity(mut s, 5)
                 calm(mut s, 15)
                 gain(mut s, 8)
@@ -310,12 +326,8 @@ priv fn talk(mut s: State) {
             .Trusted => (),
         }
     }
-    if s.humanity >= TRUSTED && !m.gave {
-        s.mobs[i].gave = true
-        s.blood = std.num.min(s.blood + 12, s.max_blood)
-        s.hp = std.num.min(s.hp + 6, s.max_hp)
-        s.coins += 10
-        say(mut s, "\"You protect us. Take a little of mine, and this.\" (+12 blood, +10 coins)")
+    if offers(s, m) {
+        accept(mut s, i)
         return
     }
     say(mut s, match (m.look + s.turn / 30) % 5 {
@@ -372,9 +384,7 @@ priv fn town_dawn(mut s: State) {
         s.homes[home - 1].cross = false
         if !alive && !s.homes[home - 1].silent {
             s.homes[home - 1].silent = true
-            s.homes[home - 1].rule = .Free
-            s.homes[home - 1].job = .Idle
-            s.homes[home - 1].unrest = 0
+            release(mut s, home)
             crimes = true
             say(mut s, "The ${FAMILIES[home]}' house stands silent. People are afraid.")
             suspect(mut s, 12)

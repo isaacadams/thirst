@@ -131,6 +131,7 @@ priv fn claim(mut s: State, rule: Rule) {
     let at = m.home - 1
     let family = FAMILIES[m.home]
     let fresh = s.homes[at].rule == .Free
+    let unrest = s.homes[at].unrest
     s.homes[at].rule = rule
     s.homes[at].unrest = 0
     s.homes[at].cross = false
@@ -143,9 +144,13 @@ priv fn claim(mut s: State, rule: Rule) {
             say(mut s, "The $family kneel, one by one. \"Our house is yours, my lord.\"")
         },
         .Fear => {
-            s.coins += 15
-            s.homes[at].unrest = if s.class == .Beast { 15 } else { 40 }
-            say(mut s, "The $family fall to their knees. \"Anything. Take anything!\" (+15 coins)")
+            s.homes[at].unrest = std.num.max(unrest, if s.class == .Beast { 15 } else { 40 })
+            if fresh {
+                s.coins += 15
+                say(mut s, "The $family fall to their knees. \"Anything. Take anything!\" (+15 coins)")
+            } else {
+                say(mut s, "The $family fall to their knees. They have nothing left to give but fear.")
+            }
             change_humanity(mut s, -10)
             if s.class != .Beast { suspect(mut s, 15) }
         },
@@ -265,16 +270,27 @@ priv fn collect(mut s: State) {
         say(mut s, "Your families pay their dues. (+$coins coins, +$blood blood$cost)")
     }
     for home in 1u64..5 {
-        if ruled(s, home) && s.homes[home - 1].unrest >= 70 { say(mut s, "The ${FAMILIES[home]} are close to revolt. Show them your true form, or post guards.") }
+        if !ruled(s, home) || s.homes[home - 1].unrest < 70 { continue }
+        let cure = match rule_of(s, home) {
+            .Fear => "Show them your true form, or post guards.",
+            .Loyal => "Be kinder, or post guards.",
+            _ => "Keep enough blood to feed them, or post guards.",
+        }
+        say(mut s, "The ${FAMILIES[home]} are close to revolt. $cure")
     }
     if !s.crown && count_job(s, .Spy) > 0 { calm(mut s, 12 * count_job(s, .Spy)) }
 }
 
-priv fn free_family(mut s: State, home: u64) {
+/// Ends your hold on a family, and whatever they did for you.
+priv fn release(mut s: State, home: u64) {
     s.homes[home - 1].rule = .Free
-    s.homes[home - 1].bond = .Enemy
     s.homes[home - 1].unrest = 0
     s.homes[home - 1].job = .Idle
+}
+
+priv fn free_family(mut s: State, home: u64) {
+    release(mut s, home)
+    s.homes[home - 1].bond = .Enemy
     if s.crown {
         s.crown = false
         say(mut s, "The town is no longer yours.")
