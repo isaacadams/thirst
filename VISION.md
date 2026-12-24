@@ -116,6 +116,12 @@ Promised as part of taking the first town, but missing or only partly there.
 - [x] **Two forms:** human and true form, transformations and full-body fights.
 - [x] **Taking the first town:** four ways to rule, jobs, income, unrest, hunter raids and the priest's last stand, apart from the gaps above.
 
+## Open questions
+
+To settle soon.
+
+- **What should happen when a family you turned revolts?** They stay vampires, but the game lets you win them back by any method, even though it says there's "no way back from being turned". That rule has been left alone so far (`claim_bar` in `reign.blood`). Suggested: only turning them again should work.
+
 ## Review backlog
 
 Tidying that code reviews suggested and nobody has done yet.
