@@ -31,16 +31,22 @@ priv fn grimoire(mut c: Canvas,u: Ui) {
     let homes = quest_list(u.s)
     let mid = binding(w)+w-inset(w)
     if u.quests && u.pick < homes.len() {
-        let work = favour(u.s, homes[u.pick])
+        let home = homes[u.pick]
+        let h = u.s.homes[home-1]
         c.disc(mid, (y+7)*4, 11, 0xDFB884)
         let show = Show { fit: (43, 20) }
         let feet = (y + 10) * 4 - 2
-        match work {
+        if on_watch(h) {
+            if h.patrols == 2 {
+                c.piece(CHEST_TILE, mid-CELL/2, (y+7)*4-CELL/2)
+            } else { c.form(foe_at(patrol_quarry(home, h.patrols == 1)), mid, feet, show) }
+        } else { match favour(u.s, home) {
+            .Trail => c.piece(LAMP_TILE, mid-CELL/2, (y+7)*4-CELL/2),
             .Grain | .BurialCloth => c.form(RAT_AT, mid, feet, show),
             .Graves => c.form(GHOUL_AT, mid, feet, show),
             .Rival => c.form(RIVAL_AT, mid, feet, show),
             .Locket => c.piece(CHEST_TILE, mid-CELL/2, (y+7)*4-CELL/2),
-        }
+        } }
     }
     if edge-l>=64 && u.sheet!=PAST {
         let cx = (l+edge)/2

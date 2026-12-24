@@ -204,7 +204,11 @@ test "the practice chooser pauses and starts a clean scene even in a fight" {
     let _ = press(mut u, 'i')
     let menu = screen(u, 70, 22)
     assert menu.contains("NO SAVES") && menu.contains("Each start resets practice")
-    for (_, description, _) in SCENARIOS { assert menu.contains(description) }
+    for i in 0..SCENARIOS.len() {
+        u.chooser = .Some(i)
+        assert screen(u, 70, 22).contains(SCENARIOS[i].1)
+    }
+    u.chooser = .Some(8)
     let turn = u.s.turn
     for _ in 0..50 { advance(mut u) }
     assert u.s.turn == turn

@@ -244,7 +244,7 @@ const HEIR: Scene = Scene {
 
 /// What a scene is for.
 @derive(Copy, Eq)
-pub enum Moment { Chapter, Farewell, Offer }
+pub enum Moment { Chapter, Farewell, Offer, Protection }
 
 /// A scene with its words filled in, ready to show.
 pub struct Shown { pub beat: Moment, pub title: str, pub lines: Vec<str>, pub a: str, pub b: str }
@@ -319,6 +319,12 @@ pub fn scene_with(s: State, id: u64) -> Option<Shown> {
         let lines: Vec<str> = ["${p.called()} is very small in the bed, and very old.", "\"You came. Look at you. You haven't changed at all.", if mem.is_empty() { "I wish I'd known you better.\"" } else { "Do you remember? ${upper_first(mem)}.\"" }]
         return .Some(Shown { beat: .Farewell, title: "${p.full().upper()}, AGED ${age_of(s, p)}", lines: move lines, a: "Hold ${p.hers()} hand until it's over.", b: "\"I'll remember you when nobody else does.\"" })
     }
+    let h = s.homes[p.home-1]
+    // Hand in the family's work before beginning a personal chapter.
+    if h.bond == .Done { return .None }
+    if wants_watch(h) && !h.cross && is_grown(s,p) && !before_favours(s) && s.humanity > DREADED {
+        return .Some(protection(s, p))
+    }
     let .Some(c) = next_chapter(s, p) else { return .None }
     .Some(Shown { beat: .Chapter, title: "${p.full().upper()}, AGED ${age_of(s, p)}", lines: [fill(s, p, l) for l in c.lines], a: fill(s, p, c.a), b: fill(s, p, c.b) })
 }
@@ -332,6 +338,7 @@ priv fn answer(mut s: State, pick: u64) {
     let .Some(i) = find(s, who) else { return }
     let p = s.people[i]
     match shown.beat {
+        .Protection => answer_watch(mut s, p.home, pick == 0),
         .Chapter => {
             let .Some(c) = next_chapter(s, p) else { return }
             s.people[i].choices = p.choices | (pick + 1) << (p.chapter * 2)

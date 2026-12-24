@@ -1,0 +1,59 @@
+/// Each household knows a different part of the grave robber's route.
+/// Let the player put the pieces together in any order.
+namespace thirst
+
+priv fn request(s: State, home: u64) -> str {
+    match home {
+        1 => "Someone took our seed grain. Without it we can't sow in spring. Look under the lamp northwest of the pool. There's flour on the post.",
+        2 => if s.homes[0].grain_trail && trusts(s, 1) {
+            "That red cord is ours. We tied it round a locket we buried with our mother. Try the far east chest below town."
+        } else { "Someone dug up our mother for her locket. Look in the far east chest below town. You'll know it by the red cord." },
+        DIGGERS => "Four graves torn open. Red cord all over the ground. Lay four ghouls to rest below the square.",
+        _ => if s.rivals > 0 {
+            "Another vampire waits by the eastern graves. Hunt it down. We can't keep the forge burning all night."
+        } else { "A vampire followed me home from the eastern graves. It had red cord wound round one wrist. Kill it before it comes back." },
+    }
+}
+
+priv fn discovery(s: State, home: u64) -> str {
+    match home {
+        1 => if s.homes[0].grain_trail {
+            "Grave dirt in our seed sacks? I'll burn the sacks myself. I'll go gather what grain I can."
+        } else { "That'll keep the rats out of our winter grain." },
+        2 => if trusts(s, DIGGERS) && s.homes[DIGGERS-1].bram == .Finished {
+            "Mother's locket. You put her back to rest, too. Will you sit with us a minute?"
+        } else { "Mother's locket. See the little tooth inside? She kept the first one I lost." },
+        DIGGERS => "Four graves, all quiet. Someone carried the earth away in grain sacks. Even the dead get robbed here.",
+        _ => if s.homes[1].bond == .Trusted {
+            "That cord came from the Weavers' locket. The thief knew we'd seen it digging."
+        } else { "We saw that thing digging up graves with its bare hands. Tonight we can let the forge go dark." },
+    }
+}
+
+const NORTH_LAMPS: [i64; 2] = [26, 32]
+const LAMP_ROW: i64 = 9
+
+priv fn grain_lamp(s: State, x: i64, y: i64) -> bool {
+    if y != LAMP_ROW || s.homes.is_empty() { return false }
+    let h = s.homes[0]
+    h.grain_trail && h.bond == .Asked && !h.silent && h.rule != .Blood && x == trail_lamp(h)
+}
+
+priv fn trail_lamp(h: Home) -> i64 {
+    if h.count == 0 { NORTH_LAMPS[0] } else { NORTH_LAMPS[1] }
+}
+
+priv fn faces_grain(s: State) -> bool { grain_lamp(s, s.x + s.dx, s.y + s.dy) }
+
+priv fn grain_hint(s: State) -> str {
+    if s.homes[0].count == 0 { "Search the lamp northwest of the pool." }
+    else { "Follow the flour to the lamp northeast of the pool." }
+}
+
+priv fn inspect_grain(mut s: State) {
+    let first = s.homes[0].count == 0
+    let line = if first { "A sack split here. White footprints lead east to the other lamp." }
+        else { "Seed grain lies in a heap. A sack of grave dirt hangs from the post by a red cord." }
+    note(mut s, line)
+    credit(mut s, 1)
+}

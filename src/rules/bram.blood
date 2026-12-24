@@ -225,7 +225,7 @@ priv fn bram_conversation(mut s: State, m: Mob) -> bool {
         s.homes[DIGGERS - 1].bram = .Ghouls
         s.homes[DIGGERS - 1].count = 0
         s.homes[DIGGERS - 1].new_quest = true
-        note(mut s, "I buried those four myself. Now I hear them scratching under the square.")
+        note(mut s, "I buried four people in cloth tied with red cord. Now I hear them scratching under the square.")
         note(mut s, "Lay four ghouls to rest below the ladder. Come back to us when it's quiet.")
         return true
     }
@@ -234,7 +234,8 @@ priv fn bram_conversation(mut s: State, m: Mob) -> bool {
         s.homes[DIGGERS - 1].new_quest = false
         s.coins += 20
         gain(mut s, 12)
-        note(mut s, "Four graves, all quiet. You've given us a night's peace.")
+        note(mut s, discovery(s, DIGGERS))
+        ask_for_watch(mut s, DIGGERS)
         note(mut s, "The Diggers gave you 20 coins. You earned 12 XP.")
         return true
     }

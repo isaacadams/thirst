@@ -1,0 +1,125 @@
+namespace thirst
+
+priv fn inspect_lamp(mut s: State, at: u64) {
+    let (x,y,dx,dy) = (s.x,s.y,s.dx,s.dy)
+    s.x = NORTH_LAMPS[at]
+    s.y = LAMP_ROW + 1
+    s.dx = 0
+    s.dy = -1
+    assert walkable(s.x,s.y) && ahead(s) == 'l'
+    step(mut s, .Read)
+    s.x = x
+    s.y = y
+    s.dx = dx
+    s.dy = dy
+}
+
+test "out of order and repeated lamps do nothing, saved grain survives" {
+    let s = practice_start(.Miller)
+    step(mut s,.Talk)
+    inspect_lamp(mut s,1)
+    assert s.homes[0].count == 0
+    inspect_lamp(mut s,0)
+    inspect_lamp(mut s,0)
+    let .Found(file) = decode_save(encode_save(.Some(s),.None)) else { assert false; return }
+    let .Some(t) = file.now else { assert false; return }
+    assert t.homes[0].count == 1 && favour(t,1) == .Trail
+    inspect_lamp(mut t,1)
+    let before = t.coins
+    step(mut t,.Talk)
+    assert t.coins == before + 25 && trusts(t,1) && wants_watch(t.homes[0])
+}
+
+test "the old Miller contract still counts rats after loading a prior save" {
+    let s = practice_start(.Miller)
+    s.homes[0].bond = .Asked
+    s.homes[0].count = 2
+    let old = encode_save(.Some(s),.None).replace("\"grain_trail\":false,","").replace("\"watch\":\"None\",","")
+    let .Found(file) = decode_save(old) else { assert false; return }
+    let .Some(t) = file.now else { assert false; return }
+    assert favour(t,1) == .Grain
+    count_death(mut t,new_mob(.Rat,8,11))
+    assert t.homes[0].bond == .Done && t.homes[0].count == 3
+}
+
+test "each practice conversation begins its own request and leads to protection" {
+    for home in 1u64..5 {
+        let u = a_ui()
+        let .Some(id) = scenario_id(["miller","weaver","digger","smith"][home-1]) else { assert false; return }
+        sample(mut u,id)
+        assert u.mode == .Villager && family_faced(u.s) == home
+        assert quest_list(u.s) == [home]
+        match home {
+            1 => { inspect_lamp(mut u.s,0); inspect_lamp(mut u.s,1) },
+            2 => {
+                let t = u.s.clone()
+                t.x = LOCKET_X - 1
+                t.y = LOCKET_Y
+                t.dx = 1
+                t.dy = 0
+                step(mut t,.Open)
+                assert t.homes[1].bond == .Done
+                u.s = State { x: u.s.x, y: u.s.y, dx: u.s.dx, dy: u.s.dy, ..t }
+            },
+            DIGGERS => for _ in 0..4 { count_death(mut u.s,new_mob(.Ghoul,10,32)) },
+            _ => count_death(mut u.s,new_mob(.Vampire,42,17)),
+        }
+        step(mut u.s,.Talk)
+        assert wants_watch(u.s.homes[home-1])
+        let _ = press(mut u,'1')
+        assert u.mode == .Story && screen(u,70,22).contains("REQUEST FOR PROTECTION")
+        let _ = press(mut u,'1')
+        assert on_watch(u.s.homes[home-1]) && !ruled(u.s,home)
+        assert quest_list(u.s) == [home] && u.quest_home == home
+    }
+}
+
+test "protection is optional, persists and never grants an early pledge" {
+    for pick in 0u64..2 {
+        let s = practice_start(.Protection)
+        step(mut s,.Answer { pick })
+        let .Found(file) = decode_save(encode_save(.Some(s),.None)) else { assert false; return }
+        let .Some(t) = file.now else { assert false; return }
+        assert !wants_watch(t.homes[0]) && trusts(t,1) && !ruled(t,1)
+        assert word_of_you(t,2).contains(if pick == 0 { "took the night watch" } else { "own watch" })
+        if pick == 1 { assert quest_list(t).is_empty(); continue }
+        assert on_watch(t.homes[0])
+        step(mut t,.Claim { rule: .Loyal })
+        assert !ruled(t,1)
+        t.turn += DAY_LENGTH
+        count_death(mut t,new_mob(.Rat,10,9))
+        count_death(mut t,new_mob(.Wolf,10,19))
+        assert t.homes[0].patrols == 1
+        t.turn += DAY_LENGTH
+        count_death(mut t,new_mob(.Wolf,10,19))
+        step(mut t,.Claim { rule: .Loyal })
+        assert rule_of(t,1) == .Loyal && quest_list(t).is_empty()
+    }
+}
+
+test "a promise is remembered by the next family without consuming a chapter" {
+    let u = a_ui()
+    let .Some(id) = scenario_id("protection") else { assert false; return }
+    sample(mut u,id)
+    let _ = press(mut u,terminal.KEY_ESCAPE)
+    assert wants_watch(u.s.homes[0]) && !on_watch(u.s.homes[0])
+    let _ = press(mut u,terminal.KEY_ENTER)
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert u.mode == .Story
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert on_watch(u.s.homes[0]) && u.s.people[0].chapter == 0
+    let _ = press(mut u,terminal.KEY_ESCAPE)
+    let _ = press(mut u,'g')
+    assert screen(u,70,22).contains("Hunt a rat next night")
+    for m in u.s.mobs {
+        if m.kind == .Villager && m.home == 2 {
+            u.s.x = m.x-1
+            u.s.y = m.y
+            u.s.dx = 1
+            u.s.dy = 0
+            break
+        }
+    }
+    step(mut u.s,.Talk)
+    assert u.s.homes[1].bond == .Asked && logged(u.s, "took the night watch")
+}

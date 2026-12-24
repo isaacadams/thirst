@@ -5,10 +5,11 @@ namespace thirst
 @derive(Copy, Eq)
 priv enum Scenario {
     Village, Classes, Vesper, Motion, Market, Houses, Bram, Crypt,
-    Lord, Mist, NightOne, NightTwo, NightThree, Steps, Favour, Tithe
+    Lord, Mist, NightOne, NightTwo, NightThree, Steps, Favour, Tithe,
+    Miller, Weaver, Digger, Smith, Protection
 }
 
-const SCENARIOS: [(str, str, Scenario); 16] = [
+const SCENARIOS: [(str, str, Scenario); 21] = [
     ("village", "Explore Karsby as a fledgling", .Village),
     ("classes", "Choose a class and bloodline", .Classes),
     ("vesper", "Cross the water", .Vesper),
@@ -25,6 +26,11 @@ const SCENARIOS: [(str, str, Scenario); 16] = [
     ("steps", "Leave the catacombs and walk to Bram", .Steps),
     ("favour", "Report three rats to Bram", .Favour),
     ("tithe", "Open the southwest ledger chest", .Tithe),
+    ("miller", "Trace the missing grain", .Miller),
+    ("weaver", "Recover the family locket", .Weaver),
+    ("digger", "Take Bram's grave watch", .Digger),
+    ("smith", "Hunt the grave robber", .Smith),
+    ("protection", "Answer a plea for protection", .Protection),
 ]
 
 priv fn scenario_id(name: str) -> Option<u32> {
@@ -46,6 +52,11 @@ priv fn sample(mut u: Ui, which: u32) {
     u.safe = .Some(u.s.clone())
     enter(mut u, scene == .NightOne)
     match scene {
+        .Miller | .Weaver | .Digger | .Smith => {
+            interact(mut u)
+            villager_key(mut u, terminal.KEY_ENTER)
+        },
+        .Protection => u.mode = .Story,
         .Houses => open_house(mut u),
         .Classes => begin_choice(mut u),
         .Vesper => cross_to_vesper(mut u),
@@ -148,6 +159,7 @@ priv fn practice_start(scene: Scenario) -> State {
             s.mobs.retain { m => dist(m.x, m.y, s.x, s.y) > 5 }
         },
         .Favour => favour_start(mut s),
+        .Miller | .Weaver | .Digger | .Smith | .Protection => family_start(mut s, scene),
     }
     s
 }
@@ -216,4 +228,41 @@ priv fn favour_start(mut s: State) {
         if s.homes[DIGGERS - 1].bond == .Done { break }
     }
     s.level = 2
+}
+
+/// Put the storyteller in the square, swapping places with the resident
+/// already there. The ordinary conversation starts the actual quest.
+priv fn family_start(mut s: State, scene: Scenario) {
+    let home: u64 = match scene { .Weaver => 2, .Digger => DIGGERS, .Smith => 4, _ => 1 }
+    s.x = 26
+    s.y = 11
+    s.dx = -1
+    s.dy = 0
+    s.bram_trust = true
+    s.found_bed = true
+    s.homes[DIGGERS-1].bond = .Trusted
+    s.homes[DIGGERS-1].bram = .Invited
+    s.homes[DIGGERS-1].last_patrol = 1
+    s.claws = 1
+    s.humanity = 65
+    s.coins = 40
+    s.turn = DAY_LENGTH
+    gain(mut s, 75)
+    if faced(s) is .Some(i) {
+        for k in 0..s.mobs.len() {
+            if person_of(s, s.mobs[k]) is .Some(p) && p.tale == home {
+                let (x,y) = (s.mobs[k].x, s.mobs[k].y)
+                s.mobs[k].x = s.mobs[i].x
+                s.mobs[k].y = s.mobs[i].y
+                s.mobs[i].x = x
+                s.mobs[i].y = y
+                break
+            }
+        }
+    }
+    if scene == .Protection {
+        s.homes[0].bond = .Trusted
+        s.homes[0].last_patrol = night_of(s)
+        ask_for_watch(mut s, 1)
+    }
 }

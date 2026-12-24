@@ -23,6 +23,9 @@ pub enum BramWork { None, Rats, Invited, Ghouls, Finished }
 
 @derive(std.Json)
 pub struct Home {
+    /// Older campaigns may already be partway through the Millers' rat hunt.
+    pub grain_trail: bool = false
+    pub watch: Watch = Watch.None
     pub bram: BramWork = BramWork.None
     pub bond: Bond = Bond.Stranger
     pub new_quest: bool = false
@@ -268,6 +271,7 @@ priv fn protect_homes(mut s: State, kind: Kind) {
 }
 
 priv fn ask_favour(mut s: State, home: u64) {
+    if home == 1 { s.homes[0].grain_trail = true }
     s.homes[home-1].bond = .Asked
     s.homes[home-1].new_quest = true
 }
@@ -284,7 +288,7 @@ priv fn credit(mut s: State, home: u64) {
             announce(mut s, if rat_errand(s) { "Three rats down. Return to Bram in the square for shelter." }
                 else { "Four ghouls laid to rest. Return to Bram in the square to collect your pay." })
         } else { announce(mut s, "The ${FAMILIES[home]}' favour is done. Go and tell them.") }
-    } else {
+    } else if !s.homes[home-1].grain_trail {
         note(mut s, "For the ${FAMILIES[home]}: $n of $goal.")
     }
 }
@@ -295,10 +299,8 @@ priv fn count_death(mut s: State, m: Mob) {
     match m.kind {
         .Rat => {
             s.beasts += 1
-            // A lost patron can leave Bram's hunt on the books when the Millers ask.
-            // Each household only takes credit for an outstanding request.
             if rat_errand(s) { credit(mut s, DIGGERS) }
-            credit(mut s, 1)
+            if !s.homes[0].grain_trail { credit(mut s, 1) }
         },
         .Deer => s.beasts += 1,
         .Ghoul => {
@@ -444,18 +446,19 @@ priv fn talk(mut s: State) {
                 if m.home == 2 { s.opened.retain { at => at != LOCKET_Y * MAP_W + LOCKET_X } }
                 // There must be someone left to kill.
                 if m.home == 4 { ensure_rival(mut s) }
-                note(mut s, match m.home {
-                    1 => "\"Rats are eating us Millers out of our grain. Get rid of 3?\"",
-                    2 => "\"Grave robbers took the Weavers' locket. It's in a chest below, far east.\"",
-                    3 => "\"We Diggers bury them and they get up again! Put down 4 ghouls?\"",
-                    _ => "\"A vampire in the graveyard follows our girl home. Kill it for us Smiths.\"",
-                })
+                let heard = word_of_you(s, m.home)
+                if !heard.is_empty() { note(mut s, heard) }
+                note(mut s, request(s, m.home))
                 note(mut s, if ruled(s, m.home) { "Keep your word to the $family to earn their trust." } else { "Do this for the $family and their home is open to you." })
                 return
             },
             .Asked => {
                 if !has_clue(s, GOAT) {
                     tell_of_goat(mut s)
+                    return
+                }
+                if m.home == 1 && s.homes[0].grain_trail {
+                    small_talk(mut s, grain_hint(s))
                     return
                 }
                 let work = favour(s, m.home)
@@ -466,7 +469,14 @@ priv fn talk(mut s: State) {
                 finish_favour(mut s, m)
                 return
             },
-            .Trusted => (),
+            .Trusted => {
+                let h = s.homes[m.home-1]
+                if on_watch(h) && !offers(s,m) && has_clue(s,GOAT) {
+                    small_talk(mut s, if h.patrols == 2 { "Two nights, just as you promised. Choose Rule when you're ready for our pledge." }
+                        else { "We still count on you. ${patrol_hint(s, m.home)}" })
+                    return
+                }
+            },
         }
     }
     if offers(s, m) {

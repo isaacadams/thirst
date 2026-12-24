@@ -266,6 +266,7 @@ priv fn hint(s: State) -> str {
         let xp = worth(s, kind) + (if has(s, .Beast, 2) { 2 } else { 0 })
         return "Enter: hunt $name   ${m.hp}/${m.max_hp} HP   +${p.blood} blood, +$xp XP"
     }
+    if faces_grain(s) { return "Enter   Inspect the spilled grain" }
     if faces_slab(s) { return "Enter: pull the iron ring" }
     if faces_stall(s) { return "Enter: see what the market sells" }
     if faces_chest(s) {
@@ -334,6 +335,7 @@ priv fn villager_items(u: Ui) -> Vec<str> {
     if u.heard < u.s.log.len() { items[0] = if more_to_say(u.s) { "Continue" } else { "Talk again" } }
     if faced(u.s) is .Some(i) && u.s.mobs[i].home > 0 && u.s.mobs[i].home <= 4 {
         let home = u.s.mobs[i].home
+        if wants_watch(u.s.homes[home-1]) && has_scene(u.s, u.s.mobs[i]) { items[0] = "Hear request" }
         items[3] = if exposed(u.s, home) { "Settle plot" } else if ruled(u.s, home) { "Manage ${SURNAMES[home]} House" } else { "Rule ${SURNAMES[home]} House" }
     }
     items
