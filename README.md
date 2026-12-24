@@ -1,6 +1,6 @@
 # Thirst
 
-A pixel-art vampire RPG that runs in your terminal, written in [Blood](https://github.com/anomalyco/blood).
+A pixel-art vampire RPG that runs in your browser or your terminal, written in [Blood](https://github.com/anomalyco/blood).
 
 **[Play the demo in your browser](https://isaacadams.github.io/thirst/)**, with nothing to install.
 

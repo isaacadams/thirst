@@ -106,8 +106,8 @@ priv fn calm(mut s: State, by: i64) {
 /// Gives someone a story to tell. Until they've told it, it can still be stopped.
 priv fn witness(mut s: State, i: u64, tale: i64) {
     if s.crown || ruled(s, s.mobs[i].home) || is_child(s, s.mobs[i]) { return }
-    let hollow = gift(s, .HollowVoice)
-    if hollow > 0 && s.mobs[i].tale == 0 && roll(mut s, 100).to_i64() < hollow * 15 {
+    let hollow = boon(s, .HollowVoice)
+    if hollow > 0 && s.mobs[i].tale == 0 && roll(mut s, 100).to_i64() < hollow {
         s.mobs[i].dazed = std.num.max(s.mobs[i].dazed, 12)
         say(mut s, "They open their mouth to scream, and can't think why.")
         return
@@ -251,8 +251,8 @@ priv fn offers(s: State, m: Mob) -> bool { s.humanity >= TRUSTED && !m.gave }
 
 priv fn accept(mut s: State, i: u64) {
     s.mobs[i].gave = true
-    s.blood = std.num.min(s.blood + 12, s.max_blood)
-    s.hp = std.num.min(s.hp + 6, s.max_hp)
+    drink(mut s, 12)
+    mend(mut s, 6)
     s.coins += 10
     note(mut s, "\"You protect us. Take a little of mine, and this.\" (+12 blood, +10 coins)")
 }

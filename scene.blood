@@ -1,4 +1,4 @@
-/// Draws the world, the fights and the title into a `Canvas`.
+/// Draws the world and the title into a `Canvas`.
 namespace thirst
 
 /// The width and height of a map cell, in pixels.
@@ -268,7 +268,7 @@ priv fn draw_you(mut c: Canvas, s: State, x: i64, y: i64, stride: i64, tick: i64
         }
     }
     // It sways faster as it strides.
-    c.form(world_form(s.class, rank(s), s.dy < 0, if stride > 0 { tick * 2 } else { tick }, form_of(s) == .Horror), x + 6, y + 11 - (if stride > 0 { lift } else { 0 }), d)
+    c.form(your_world_form(s, s.dy < 0, if stride > 0 { tick * 2 } else { tick }), x + 6, y + 11 - (if stride > 0 { lift } else { 0 }), d)
 }
 
 /// The colour a way of ruling flies on its banners.
@@ -496,12 +496,24 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
     // Lighting: the sky's colour, pushed back by lamps, torches and your own night eyes.
     let outdoors = sky(s)
     let indoors: u32 = if inside is .Some(n) && n == CRYPT { 0x5A4C88 } else { 0xD8C0A0 }
-    if outdoors == 0xFFFFFF && inside is .None {
-        for (m, x, y) in marks { draw_mark(mut c, s, m, x, y, tick) }
-        draw_drops(mut c, effects, cam_x, cam_y, you_x - cam_x + 6, you_y - cam_y - (if s.fanged { 14 } else { 0 }))
-        draw_burst(mut c, s, you_x - cam_x + 6, you_y - cam_y - 8, burst)
-        return (cam_x, cam_y)
+    if outdoors != 0xFFFFFF || inside is .Some(_) {
+        lamps.push(Lamp { x: you_x - cam_x + 6, y: you_y - cam_y + (if s.fanged { -10 } else { 4 }), r: if s.fanged { 34 + rank(s).to_i64() * 10 } else { 26 } })
+        shed_light(mut c, lamps, inside, outdoors, indoors, cam_x, cam_y)
+        // What shines in the dark goes on top of it.
+        for (m, x, y) in marks { if m.kind != .Rat && m.kind != .Deer { draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, true, snap) } }
+        if left == 0 || dist(s.x, s.y, s.px, s.py) <= 1 {
+            draw_you(mut c, s, you_x - cam_x + leap_x, you_y - cam_y + leap_y, if left > 0 { stride_of(s.x + s.y, left) } else { 0 }, tick, burst, true, side, snap)
+        }
     }
+    for (m, x, y) in marks { draw_mark(mut c, s, m, x, y, tick) }
+    draw_drops(mut c, effects, cam_x, cam_y, you_x - cam_x + 6, you_y - cam_y - (if s.fanged { 14 } else { 0 }))
+    draw_burst(mut c, s, you_x - cam_x + 6, you_y - cam_y - 8, burst)
+    (cam_x, cam_y)
+}
+
+/// Tints the picture with the light outdoors, or indoors within the open building, pushed back by
+/// lamps. The last lamp is your own.
+priv fn shed_light(mut c: Canvas, lamps: [Lamp], inside: Option<u64>, outdoors: u32, indoors: u32, cam_x: i64, cam_y: i64) {
     // The open building's edges in the picture, or an empty box when you're outside.
     let (rx0, ry0, rx1, ry1): (i64, i64, i64, i64) = match inside {
         .Some(n) => {
@@ -513,8 +525,6 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
     // How brightly each pixel is lit, in rings, so the light looks drawn and frames stay small.
     let glow: Vec<u8> = Vec.with_capacity(c.px.len())
     for _ in 0..c.px.len() { glow.push(0) }
-    lamps.push(Lamp { x: you_x - cam_x + 6, y: you_y - cam_y + (if s.fanged { -10 } else { 4 }), r: if s.fanged { 34 + rank(s).to_i64() * 10 } else { 26 } })
-    let you = lamps.len() - 1
     for i in 0..lamps.len() {
         let l = lamps[i]
         let r2 = l.r * l.r
@@ -525,36 +535,26 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
                 let d2 = dx * dx + dy * dy
                 if d2 >= r2 { continue }
                 let ring = (r2 - d2) * 5 / r2 + 1
-                let power = std.num.min(if i == you { ring * 22 } else { ring * 50 }, 255).to_u8()
+                let power = std.num.min(if i == lamps.len() - 1 { ring * 22 } else { ring * 50 }, 255).to_u8()
                 let at = (y * c.w + x).to_u64()
                 if power > glow[at] { glow[at] = power }
             }
         }
     }
-    let was: u8 = 0
-    let tone_out = outdoors
-    let tone_in = indoors
+    // The light at each brightness, outside and in.
+    let tones_out: [u32; 256] = [0; 256]
+    let tones_in: [u32; 256] = [0; 256]
+    for t in 0u64..256 {
+        tones_out[t] = mix(outdoors, 0xFFECC0, t.to_u32())
+        tones_in[t] = mix(indoors, 0xFFECC0, t.to_u32())
+    }
     for y in 0..c.h {
         for x in 0..c.w {
             let at = (y * c.w + x).to_u64()
-            if glow[at] != was {
-                was = glow[at]
-                tone_out = mix(outdoors, 0xFFECC0, was.to_u32())
-                tone_in = mix(indoors, 0xFFECC0, was.to_u32())
-            }
             let room = x >= rx0 && x < rx1 && y >= ry0 && y < ry1
-            c.px[at] = light(c.px[at], if room { tone_in } else { tone_out })
+            c.px[at] = light(c.px[at], if room { tones_in[glow[at].to_u64()] } else { tones_out[glow[at].to_u64()] })
         }
     }
-    // What shines in the dark goes on top of it.
-    for (m, x, y) in marks { if m.kind != .Rat && m.kind != .Deer { draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, true, snap) } }
-    if left == 0 || dist(s.x, s.y, s.px, s.py) <= 1 {
-        draw_you(mut c, s, you_x - cam_x + leap_x, you_y - cam_y + leap_y, if left > 0 { stride_of(s.x + s.y, left) } else { 0 }, tick, burst, true, side, snap)
-    }
-    for (m, x, y) in marks { draw_mark(mut c, s, m, x, y, tick) }
-    draw_drops(mut c, effects, cam_x, cam_y, you_x - cam_x + 6, you_y - cam_y - (if s.fanged { 14 } else { 0 }))
-    draw_burst(mut c, s, you_x - cam_x + 6, you_y - cam_y - 8, burst)
-    (cam_x, cam_y)
 }
 
 /// A ring of light flying outward as you change form. `burst` counts down.

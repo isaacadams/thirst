@@ -46,16 +46,34 @@ pub fn Power.name(p: Power) -> str {
     }
 }
 
+/// How much a power does at a strength from 1 to 5, in whatever it's measured in.
+pub fn Power.amount(p: Power, n: i64) -> i64 {
+    match p {
+        .Nothing => 0,
+        .Sunblood => n,
+        .Deathless | .HollowVoice => n * 15,
+        .Nightcall => n * 4,
+        .StillHeart => n * 40,
+        .RedTide => n * 8,
+    }
+}
+
+/// How much a power of yours does: 0 if you don't have it.
+pub fn boon(s: State, p: Power) -> i64 { p.amount(gift(s, p)) }
+
+/// What every sip gives you more of, for each step of the Red Tide.
+const TIDE_SIP: i64 = 2
+
 /// What a power does at a strength from 1 to 5.
 pub fn Power.what(p: Power, n: i64) -> str {
     match p {
         .Nothing => "",
         .Sunblood => if n >= STRONGEST { "The sun can't burn you." } else { "The sun burns you ${n + 1} times slower." },
-        .Deathless => "Once a night, death leaves you at ${n * 15}% health.",
-        .Nightcall => "Bats bite each foe for ${n * 4} as a fight begins.",
-        .StillHeart => "Your true form burns blood ${n * 40}% slower.",
-        .HollowVoice => "${n * 15}% of witnesses forget what they saw.",
-        .RedTide => "+${n * 8} most blood, and +${n * 2} from every sip.",
+        .Deathless => "Once a night, death leaves you at ${p.amount(n)}% health.",
+        .Nightcall => "Bats bite each foe for ${p.amount(n)} as a fight begins.",
+        .StillHeart => "Your true form burns blood ${p.amount(n)}% slower.",
+        .HollowVoice => "${p.amount(n)}% of witnesses forget what they saw.",
+        .RedTide => "+${p.amount(n)} most blood, and +${n * TIDE_SIP} from every sip.",
     }
 }
 
@@ -146,25 +164,22 @@ pub fn person_of(s: State, m: Mob) -> Option<Person> { if m.kind == .Villager &&
 /// Whether this is a child, who nothing in the game may harm.
 pub fn is_child(s: State, m: Mob) -> bool { if person_of(s, m) is .Some(p) { !is_grown(s, p) } else { false } }
 
-/// Living adults in a home, or in every home for 0. The turned count.
-pub fn adults(s: State, home: u64) -> i64 {
+/// How many of the living are like that.
+priv fn count(s: State, like: |Person| -> bool) -> i64 {
     let n: i64 = 0
-    for p in s.people { if p.lives() && (home == 0 || p.home == home) && is_grown(s, p) { n += 1 } }
+    for p in s.people { if p.lives() && like(p) { n += 1 } }
     n
 }
 
-priv fn folk(s: State, home: u64) -> i64 {
-    let n: i64 = 0
-    for p in s.people { if p.lives() && p.home == home { n += 1 } }
-    n
-}
+/// Living adults in a home. The turned count.
+pub fn adults(s: State, home: u64) -> i64 { count(s, { p => p.home == home && is_grown(s, p) }) }
+
+priv fn folk(s: State, home: u64) -> i64 { count(s, { p => p.home == home }) }
 
 /// Chance for lives, kept apart from the luck of fights and wanderings.
 priv fn fate(mut s: State, n: u64) -> u64 {
     if s.fates == 0 { s.fates = 0x9E3779B97F4A7C15 ^ (s.rng | 1) }
-    s.fates ^= s.fates << 13
-    s.fates ^= s.fates >> 7
-    s.fates ^= s.fates << 17
+    next_luck(mut s.fates)
     s.fates % n
 }
 
@@ -257,11 +272,7 @@ pub fn found(mut s: State) {
             // Garrick is Ilse's father, Bram Corin's grandfather, and the other two houses are couples.
             let id = add(mut s, p)
             if came == 0 { first = id }
-            if came == 1 && home <= 2 {
-                let last = s.people.len() - 1
-                s.people[last].wed = first
-                s.people[last - 1].wed = id
-            }
+            if came == 1 && home <= 2 { marry(mut s, first, id) }
             if came == 1 && home == 4 { s.people[s.people.len() - 2].pa = id }
             s.mobs[k].who = id
             s.mobs[k].look = look
@@ -420,11 +431,7 @@ priv fn take_in(mut s: State) {
     }
 }
 
-priv fn warm_adults(s: State, home: u64) -> i64 {
-    let n: i64 = 0
-    for p in s.people { if p.lives() && p.home == home && !p.turned && is_grown(s, p) { n += 1 } }
-    n
-}
+priv fn warm_adults(s: State, home: u64) -> i64 { count(s, { p => p.home == home && !p.turned && is_grown(s, p) }) }
 
 priv fn move_to(mut s: State, i: u64, home: u64) {
     s.people[i].home = home
@@ -479,8 +486,7 @@ priv fn weddings(mut s: State) {
         }
         if found is .Some(k) {
             let q = s.people[k]
-            s.people[i].wed = q.id
-            s.people[k].wed = p.id
+            marry(mut s, p.id, q.id)
             tell_news(mut s, "${p.full()} and ${q.full()} were wed.", p.tale > 0 || q.tale > 0 || p.tasted || q.tasted)
             // They live where they're needed, and a family's story stays at home.
             if q.tale > 0 || (p.tale == 0 && folk(s, q.home) < folk(s, p.home)) { move_to(mut s, i, q.home) } else { move_to(mut s, k, p.home) }
@@ -488,8 +494,7 @@ priv fn weddings(mut s: State) {
             let born = p.born + fate(mut s, 7).to_i64() - 3
             let id = arrive(mut s, p.home, !p.woman(), std.num.min(born, s.year - GROWN))
             if id == 0 { continue }
-            s.people[i].wed = id
-            s.people[s.people.len() - 1].wed = p.id
+            marry(mut s, p.id, id)
             tell_news(mut s, "${p.full()} wed ${s.people[s.people.len() - 1].called()}, from the next valley.", p.tale > 0 || p.tasted)
         }
     }
@@ -503,6 +508,11 @@ priv fn arrive(mut s: State, home: u64, woman: bool, born: i64) -> u64 {
         p.power = POWERS[fate(mut s, 6)]
         p.wakes = new_wake(mut s)
     }
+    settle_in(mut s, p)
+}
+
+/// Adds a person and finds them a place to stand. Returns their number, or 0 if there's no room.
+priv fn settle_in(mut s: State, p: Person) -> u64 {
     let id = add(mut s, p)
     if place(mut s, id) { return id }
     let _ = s.people.pop() ?? p
@@ -510,11 +520,12 @@ priv fn arrive(mut s: State, home: u64, woman: bool, born: i64) -> u64 {
     0
 }
 
-priv fn crowded(s: State) -> bool {
-    let n: i64 = 0
-    for p in s.people { if p.lives() { n += 1 } }
-    n >= CROWD
+/// Weds two people, by number.
+priv fn marry(mut s: State, a: u64, b: u64) {
+    for p in mut s.people { if p.id == a { p.wed = b } else if p.id == b { p.wed = a } }
 }
+
+priv fn crowded(s: State) -> bool { count(s, { _ => true }) >= CROWD }
 
 priv fn births(mut s: State) {
     for i in 0..s.people.len() {
@@ -525,8 +536,7 @@ priv fn births(mut s: State) {
         let q = s.people[k]
         if !q.lives() || q.turned { continue }
         let odds: u64 = match rule_of(s, p.home) { .Mind | .Blood => 0, .Fear => 5, _ => 26 }
-        let small: i64 = 0
-        for o in s.people { if o.lives() && o.home == p.home && !is_grown(s, o) { small += 1 } }
+        let small = folk(s, p.home) - adults(s, p.home)
         if fate(mut s, 100) >= odds || small >= (if rule_of(s, p.home) == .Fear { 1 } else { 2 }) || folk(s, p.home) > ROOM || crowded(s) { continue }
         let woman = fate(mut s, 2) == 0
         let like = if fate(mut s, 2) == 0 { p } else { q }
@@ -539,12 +549,7 @@ priv fn births(mut s: State) {
             child.waited = from.waited + 1
             child.wakes = from.wakes
         }
-        let id = add(mut s, child)
-        if !place(mut s, id) {
-            let _ = s.people.pop() ?? child
-            s.births -= 1
-            continue
-        }
+        if settle_in(mut s, child) == 0 { continue }
         tell_news(mut s, "${if woman { "A daughter" } else { "A son" }}, ${child.called()}, was born to ${p.called()} and ${q.called()} ${SURNAMES[p.home]}.", p.tale > 0 || q.tale > 0 || p.tasted || q.tasted)
     }
 }
@@ -578,8 +583,7 @@ priv fn settle_home(mut s: State, home: u64) -> bool {
         return false
     }
     let n = s.people.len()
-    s.people[n - 2].wed = b
-    s.people[n - 1].wed = a
+    marry(mut s, a, b)
     s.homes[home - 1] = if s.crown { Home { rule: if dominant(s) == .Loyal { .Loyal } else { .Fear }, job: .Tithe } } else { Home {} }
     tell_news(mut s, "${s.people[n - 2].called()} and ${s.people[n - 1].called()} took the empty house, and the name ${SURNAMES[home]}.", true)
     true
@@ -687,7 +691,7 @@ priv fn take_blood(mut s: State, id: u64, given: bool) {
         return
     }
     s.gifts[p.power.at()] = n
-    if p.power == .RedTide { s.max_blood += (n - had) * 8 }
+    if p.power == .RedTide { s.max_blood += p.power.amount(n - had) }
     s.risen = p.power
     note(mut s, "${p.power.name().upper()} ${numeral(n)} wakes in you. ${p.power.what(n)}")
 }

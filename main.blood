@@ -72,7 +72,7 @@ pub struct Ui {
     pub lit_for: i64 = 0
     pub opened: u64 = 0
     pub change: str = ""
-    /// The same for everyone else, who move on the beat, and ticks since the last beat.
+    /// Ticks left of everyone else's step, and ticks since the last beat.
     pub mobs_left: i64 = 0
     pub beat: i64 = 0
     /// Ticks since you last did anything.
@@ -82,7 +82,8 @@ pub struct Ui {
     pub grade: Grade = Grade.Easy
     pub class: u64 = 0
     pub page: u64 = 0
-    /// Which page the sheet shows: 0 for you, 1 for the skill tree, 2 for the town.
+    /// Which page the sheet shows: 0 for you, 1 for the skill tree, 2 for the town,
+    /// 3 for the families and 4 for the journal.
     pub sheet: u64 = 0
     /// The power whose waking that scene shows, rather than a new form.
     pub gained: Power = Power.Nothing
@@ -368,7 +369,7 @@ pub fn act(mut u: Ui, cmd: Cmd) {
             let at_x = x * CELL + CELL / 2
             let at_y = y * CELL + CELL - 1
             if (u.s.x + u.s.y) % 2 == 0 { u.effects.push(Effect { look: .Dust, x: at_x, y: at_y }) }
-            u.effects.push(Effect { look: .Trail { form: world_form(u.s.class, rank(u.s), u.s.dy < 0, u.tick * 2, form_of(u.s) == .Horror), flip: u.side < 0 }, x: at_x, y: at_y })
+            u.effects.push(Effect { look: .Trail { form: your_world_form(u.s, u.s.dy < 0, u.tick * 2), flip: u.side < 0 }, x: at_x, y: at_y })
         }
     }
     // Changing layer jumps, so hide it.
@@ -1173,7 +1174,7 @@ priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     // Things that need you now, under the bars.
     let y: i64 = 2
     if s.fanged {
-        let _ = write(mut g, 1, y, " TRUE FORM burns blood. t: look human ", ink_on(0xFFFFFF, 0x8A1830, true))
+        let _ = write(mut g, 1, y, " TRUE FORM burns blood. t: look human ", lit_up())
         y += 1
     } else if starving(s) {
         let _ = write(mut g, 1, y, if s.crown { " YOU'RE STARVING. Feed soon " } else { " YOUR EYES GLOW. Feed before people notice " }, ink_on(0xFFFFFF, 0xB01020, true))
@@ -1258,7 +1259,7 @@ priv fn draw_actions(mut g: terminal.Grid, u: Ui) {
     let x: i64 = 1
     for (key, what, ready, wanted, spare) in items {
         if spare > 0 && spare <= gone { continue }
-        x = write(mut g, x, row, " $key ", if wanted { ink_on(PAPER, GOLD, true) } else if ready { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(FAINT, 0x2A2238) })
+        x = write(mut g, x, row, " $key ", if wanted { ink_on(PAPER, GOLD, true) } else if ready { lit_up() } else { ink_on(FAINT, 0x2A2238) })
         x = write(mut g, x + 1, row, what, ink_on(if wanted { GOLD } else if ready { BONE } else { 0x5C5470 }, PAPER)) + 1
     }
 }
@@ -1325,12 +1326,20 @@ priv fn draw_lines(mut g: terminal.Grid, u: Ui, x: i64, y: i64, w: i64, most: u6
     }
 }
 
+/// How whatever is chosen, or wants a key, is written.
+priv fn lit_up() -> terminal.Style { ink_on(0xFFFFFF, 0x8A1830, true) }
+
+/// One entry of a list, with a pointer if it's the chosen one.
+priv fn entry(mut g: terminal.Grid, x: i64, y: i64, what: str, on: bool, color: u32 = BONE, bold: bool = false) {
+    let _ = write(mut g, x, y, "${if on { ">" } else { " " }} $what ", if on { lit_up() } else { ink_on(color, PAPER, bold) })
+}
+
 priv fn draw_menu(mut g: terminal.Grid, x: i64, y: i64, gap: i64, items: [str], pick: u64, hot: Option<u64> = Option<u64>.None) {
     for i in 0..items.len() {
         let at_x = x + (i % 2).to_i64() * gap
         let at_y = y + (i / 2).to_i64()
         let on = i == pick
-        let st = if on { ink_on(0xFFFFFF, 0x8A1830, true) } else if hot is .Some(h) && h == i { ink_on(PAPER, GOLD, true) } else { ink_on(BONE, PAPER) }
+        let st = if on { lit_up() } else if hot is .Some(h) && h == i { ink_on(PAPER, GOLD, true) } else { ink_on(BONE, PAPER) }
         let _ = write(mut g, at_x, at_y, "${if on { ">" } else { " " }}${items[i]} ", st)
     }
 }
@@ -1368,7 +1377,7 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     draw_actions(mut g, u)
     let line = hint(u.s)
     if u.left == 0 && !line.is_empty() {
-        centered(mut g, rows - 2, " $line ", ink_on(0xFFFFFF, 0x8A1830, true))
+        centered(mut g, rows - 2, " $line ", lit_up())
     } else if u.s.turn < 60 {
         centered(mut g, rows - 2, " WASD or arrows: walk    Enter: act on whatever you face ", ink_on(BONE, PAPER))
     }
@@ -1438,8 +1447,7 @@ priv fn draw_claim(mut g: terminal.Grid, u: Ui) {
         let on = k == u.pick
         let at = y + 3 + k.to_i64() * 2
         let bar = claim_bar(u.s, home, rule)
-        let st = if on { ink_on(0xFFFFFF, 0x8A1830, true) } else if bar.is_empty() { ink_on(BONE, PAPER) } else { ink_on(FAINT, PAPER) }
-        let _ = write(mut g, x + 2, at, "${if on { ">" } else { " " }} ${rule.name()} ", st)
+        entry(mut g, x + 2, at, rule.name(), on, if bar.is_empty() { BONE } else { FAINT })
         let _ = write(mut g, x + 18, at, terms(u.s, rule), ink_on(if bar.is_empty() { 0x60D070 } else { FAINT }, PAPER))
     }
     let rule = RULES[u.pick]
@@ -1459,15 +1467,13 @@ priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
     for i in 0..WARES.len() + 1 {
         let on = i == u.pick
         let at = y + 3 + i.to_i64()
-        let st = if on { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) }
-        let mark = if on { ">" } else { " " }
         if i == WARES.len() {
-            let _ = write(mut g, x + 2, at, "$mark Leave ", st)
+            entry(mut g, x + 2, at, "Leave", on)
             continue
         }
         let ware = WARES[i]
         let have = if ware.most > 0 { " ${owned(u.s, i)}/${ware.most}" } else { "" }
-        let _ = write(mut g, x + 2, at, "$mark ${ware.name}$have ", st)
+        entry(mut g, x + 2, at, "${ware.name}$have", on)
         let _ = write(mut g, x + 23, at, ware.what, ink_on(FAINT, PAPER))
         let gone = sold_out(u.s, i)
         let cost = if gone { "all yours" } else { "${price(u.s, i)} coins" }
@@ -1554,7 +1560,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     let name = title(s)
     let _ = write(mut g, x - left + std.num.max((left - name.len().to_i64()) / 2, 0), g.rows.to_i64() - 2, name, gold)
     panel(mut g, x, y, 50, 22)
-    let on = ink_on(0xFFFFFF, 0x8A1830, true)
+    let on = lit_up()
     let page = u.sheet
     let tab = x + 1
     let names = ["YOU", "SKILLS", "TOWN", "FAMILIES", "JOURNAL"]
@@ -1591,7 +1597,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         ("Humanity", "${s.humanity}   (${path_name(s)})"),
         ("Depravity", "${s.depravity}   (${form_of(s).name()})${if scar(s) > 0 { ", never below ${scar(s)}" } else { "" }}"),
         ("Suspicion", "${s.suspicion}   (${alert_name(s)})"),
-        ("Night", "${s.turn / DAY_LENGTH + 1}   with ${s.coins} coins"),
+        ("Night", "${night_of(s)}   with ${s.coins} coins"),
         ("Kills", "${s.killed} people, ${s.hunters} hunters, ${s.rivals} rivals,"),
         ("", "${s.ghouls} ghouls, ${s.beasts} animals"),
     ]
@@ -1622,7 +1628,7 @@ priv fn draw_families(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let faint = ink_on(FAINT, PAPER)
     let plain = ink_on(BONE, PAPER)
     let col = x + 2
-    for home in 1u64..5 { col = write(mut g, col, y + 3, " ${FAMILIES[home]} ", if home == u.pick + 1 { ink_on(0xFFFFFF, 0x8A1830, true) } else { faint }) + 1 }
+    for home in 1u64..5 { col = write(mut g, col, y + 3, " ${FAMILIES[home]} ", if home == u.pick + 1 { lit_up() } else { faint }) + 1 }
     let home = u.pick + 1
     let at = y + 5
     for p in s.people {
@@ -1701,7 +1707,7 @@ priv fn draw_story(mut g: terminal.Grid, u: Ui) {
     let _ = write(mut g, x + 3, y + 1, t.title, ink_on(if t.beat == .Chapter { GOLD } else { 0xF07088 }, PAPER, true))
     for k in 0..t.lines.len() { let _ = write(mut g, x + 3, y + 3 + k.to_i64(), t.lines[k], ink_on(if k >= 3 { 0xE0A0FF } else { BONE }, PAPER)) }
     let answers = [t.a, t.b]
-    for k in 0..2 { let _ = write(mut g, x + 2, y + n + 4 + k.to_i64(), "${if k == u.pick { ">" } else { " " }} ${answers[k]} ", if k == u.pick { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) }) }
+    for k in 0..2 { entry(mut g, x + 2, y + n + 4 + k.to_i64(), answers[k], k == u.pick) }
     let _ = write(mut g, x + 3, y + n + 6, "up/down, Enter    Esc: another time", ink_on(FAINT, PAPER))
 }
 
@@ -1716,7 +1722,7 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let h = s.homes[i]
         let at = y + 5 + i.to_i64() * 3
         let on = i == u.pick
-        let _ = write(mut g, x + 2, at, "${if on { ">" } else { " " }} ${FAMILIES[i + 1]} ", if on { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER, true) })
+        entry(mut g, x + 2, at, FAMILIES[i + 1], on, BONE, true)
         if h.silent {
             let _ = write(mut g, x + 15, at, "The house is empty.", faint)
             continue
@@ -1762,7 +1768,7 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let text = "${if mine { "*" } else { " " }}$name "
         // What you just learned shines, and so does what it opened.
         let shines = u.lit_for / 3 % 2 == 1 && (i == u.lit || (u.opened >> i) & 1 == 1)
-        let st = if shines { ink_on(PAPER, if i == u.lit { 0xFFFFFF } else { 0xE0A0FF }, true) } else if i == u.pick { ink_on(0xFFFFFF, 0x8A1830, true) } else if mine { ink_on(PAPER, GOLD, true) } else if open { ink_on(BONE, 0x443A54, true) } else { ink_on(FAINT, 0x2A2238) }
+        let st = if shines { ink_on(PAPER, if i == u.lit { 0xFFFFFF } else { 0xE0A0FF }, true) } else if i == u.pick { lit_up() } else if mine { ink_on(PAPER, GOLD, true) } else if open { ink_on(BONE, 0x443A54, true) } else { ink_on(FAINT, 0x2A2238) }
         let _ = write(mut g, x + 9 + col * 16 - text.len().to_i64() / 2, y + row, text, st)
     }
     let _ = write(mut g, x + 2, y + 18, s.class.skill(u.pick).what, ink_on(BONE, PAPER, true))
@@ -1785,7 +1791,7 @@ priv fn draw_setup(mut g: terminal.Grid, u: Ui) {
         for i in 0..GRADES.len() {
             let (name, what) = GRADES[i]
             let on = i == u.pick
-            let _ = write(mut g, x + 3, y + 3 + i.to_i64() * 2, "${if on { ">" } else { " " }} $name ", if on { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) })
+            entry(mut g, x + 3, y + 3 + i.to_i64() * 2, name, on)
             let _ = write(mut g, x + 3, y + 4 + i.to_i64() * 2, "    $what", faint)
         }
         centered(mut g, y + 9, "up/down, Enter    Esc: back", faint)
@@ -1795,7 +1801,7 @@ priv fn draw_setup(mut g: terminal.Grid, u: Ui) {
     centered(mut g, 0, if adopting(u) { " Your save is from before bloodlines. Choose yours: " } else { " CHOOSE YOUR BLOODLINE " }, ink_on(GOLD, PAPER, true))
     for i in 0..CLASSES.len() {
         let name = CLASSES[i].name()
-        let _ = write(mut g, w / 2 - 15 + i.to_i64() * 11, 1, " $name ", if i == u.class { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) })
+        let _ = write(mut g, w / 2 - 15 + i.to_i64() * 11, 1, " $name ", if i == u.class { lit_up() } else { ink_on(BONE, PAPER) })
     }
     let x = w / 2 - 35
     let y = rows - 8
@@ -1855,8 +1861,7 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     centered(mut g, y + 1, "PAUSED", ink_on(GOLD, PAPER, true))
     for i in 0..items.len() {
         let on = i == u.pick
-        let st = if on { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) }
-        let _ = write(mut g, x + 6, y + 3 + i.to_i64(), "${if on { ">" } else { " " }} ${items[i]} ", st)
+        entry(mut g, x + 6, y + 3 + i.to_i64(), items[i], on)
     }
     centered(mut g, y + 11, "up/down, Enter    Esc: resume", faint)
 }
@@ -1892,8 +1897,10 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Rise => draw_rise(mut c, u.s, u.rise, u.tick, u.gained),
         .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick, seen_fanged(u)) },
         _ => {
+            // Nothing slides while the game is paused.
+            let half = if u.mode == .Paused { 0 } else { u.half }
             let now = Motion {
-                left: glide(u.left, u.half, u.pace), mobs_left: glide(u.mobs_left, u.half, BEAT), side: u.side, lunge: u.lunge,
+                left: glide(u.left, half, u.pace), mobs_left: glide(u.mobs_left, half, BEAT), side: u.side, lunge: u.lunge,
                 burst: u.burst, shift: if u.shifting { u.burst } else { 0 }, even: small && !u.sharp,
             }
             cam = draw_world(mut c, u.s, u.tick, now, u.effects)
@@ -1908,11 +1915,11 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         }
     }
     if u.mode == .Paused {
-        for i in 0..c.px.len() { c.px[i] = mix(c.px[i], 0x100818, 150) }
+        c.wash(0x100818, 150)
     }
     if mode == .Over {
         let tone: u32 = if u.s.phase == .Won { 0x201808 } else { 0x300008 }
-        for i in 0..c.px.len() { c.px[i] = mix(c.px[i], tone, 170) }
+        c.wash(tone, 170)
     }
     if u.sharp { leave_open(mut g) } else if fine { c.show_small(mut g) } else { c.show(mut g) }
     let rows = g.rows.to_i64()
@@ -1921,11 +1928,11 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Title => {
             if u.saved {
                 for i in 0..TITLE_MENU.len() {
-                    let st = if i == u.pick { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(BONE, PAPER) }
+                    let st = if i == u.pick { lit_up() } else { ink_on(BONE, PAPER) }
                     centered(mut g, rows - 5 + i.to_i64(), "${if i == u.pick { ">" } else { " " }} ${TITLE_MENU[i]} ", st)
                 }
             } else if u.tick / 16 % 3 != 2 {
-                centered(mut g, rows - 4, " Press Enter ", ink_on(0xFFFFFF, 0x8A1830, true))
+                centered(mut g, rows - 4, " Press Enter ", lit_up())
             }
             centered(mut g, rows - 2, " Esc: menu and help    q: quit ", ink_on(BONE, PAPER))
         },
@@ -1934,9 +1941,9 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Sheet => draw_sheet_text(mut g, u),
         .Rise => if u.rise > 36 {
             if u.gained == .Nothing {
-                centered(mut g, rows - 3, " YOU ARE THE ${title(u.s)} ", ink_on(0xFFFFFF, 0x8A1830, true))
+                centered(mut g, rows - 3, " YOU ARE THE ${title(u.s)} ", lit_up())
             } else {
-                centered(mut g, rows - 4, " ${u.gained.name().upper()} ${numeral(gift(u.s, u.gained))} WAKES IN YOU ", ink_on(0xFFFFFF, 0x8A1830, true))
+                centered(mut g, rows - 4, " ${u.gained.name().upper()} ${numeral(gift(u.s, u.gained))} WAKES IN YOU ", lit_up())
                 centered(mut g, rows - 3, " ${u.gained.what(gift(u.s, u.gained))} ", ink_on(BONE, PAPER))
             }
             if u.rise >= RISEN { centered(mut g, rows - 1, " any key ", ink_on(FAINT, PAPER)) }

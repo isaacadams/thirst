@@ -277,11 +277,7 @@ priv fn fill(s: State, p: Person, line: str) -> str {
 }
 
 /// Whether someone has more to say to you than a few words.
-pub fn has_scene(s: State, m: Mob) -> bool {
-    let .Some(p) = person_of(s, m) else { return false }
-    if !p.lives() || p.turned || s.fanged || p.home < 1 { return false }
-    p.vigil > 0 || (p.offers && is_devoted(s, p)) || next_chapter(s, p) is .Some(_)
-}
+pub fn has_scene(s: State, m: Mob) -> bool { m.kind == .Villager && scene_with(s, m.who) is .Some(_) }
 
 /// The chapter someone would tell now, if they would.
 priv fn next_chapter(s: State, p: Person) -> Option<Scene> {
@@ -292,7 +288,7 @@ priv fn next_chapter(s: State, p: Person) -> Option<Scene> {
     if p.chapter > 0 && !trusts(s, p.home) { return .None }
     if p.chapter == 0 && (alert(s) >= 3 || h.bond == .Stranger && h.rule == .Free) { return .None }
     if p.chapter > 0 {
-        if s.turn / DAY_LENGTH + 1 == p.told_night { return .None }
+        if night_of(s) == p.told_night { return .None }
         if s.year - p.told_year < GAPS[p.chapter] && age_of(s, p) < OLD { return .None }
     }
     if p.chapter == 0 && find(s, p.after) is .Some(i) && choice(s.people[i], 2) > 0 { return .Some(HEIR.clone()) }
@@ -331,7 +327,7 @@ priv fn answer(mut s: State, pick: u64) {
             s.people[i].choices = p.choices | (pick + 1) << (p.chapter * 2)
             s.people[i].chapter += 1
             s.people[i].told_year = s.year
-            s.people[i].told_night = s.turn / DAY_LENGTH + 1
+            s.people[i].told_night = night_of(s)
             note(mut s, fill(s, p, if pick == 0 { c.said_a } else { c.said_b }))
             gain(mut s, 4)
             change_humanity(mut s, 1)
