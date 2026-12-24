@@ -396,41 +396,7 @@ priv fn talk(mut s: State) {
         small_talk(mut s, "\"You look as if you've seen a ghost. Find old Bram by the ladder in the square.\"")
         return
     }
-    if owes_bram(s) {
-        let h = s.homes[DIGGERS-1]
-        if !is_bram(s,m) {
-            small_talk(mut s, if h.bond == .Done { "\"Bram's waiting for you in the square. Go on.\"" }
-                else { "\"Finish your work for Bram first.\"" })
-            return
-        }
-        if h.bond == .Asked {
-            if rat_errand(s) {
-                small_talk(mut s,"${h.count} of three. Hunt rats in the woods around the west hut.")
-                return
-            }
-            small_talk(mut s, "\"${h.count} of four. Get the rest below the square. Let the beast out down there.\"")
-            return
-        }
-    }
-    if m.home==DIGGERS && !s.fanged && !plotting(s,DIGGERS) && !s.homes[DIGGERS-1].cross {
-        if offer_watch(s,m) {
-            s.homes[DIGGERS-1].bram = .Ghouls
-            s.homes[DIGGERS-1].count = 0
-            s.homes[DIGGERS-1].new_quest = true
-            note(mut s,"I buried those four myself. Now I hear them scratching under the square.")
-            note(mut s,"Lay four ghouls to rest below the ladder. Come back to us when it's quiet.")
-            return
-        }
-        if watch_done(s) {
-            s.homes[DIGGERS-1].bram = .Finished
-            s.homes[DIGGERS-1].new_quest = false
-            s.coins += 20
-            gain(mut s,12)
-            note(mut s,"Four graves, all quiet. You've given us a night's peace.")
-            note(mut s,"The Diggers gave you 20 coins. You earned 12 XP.")
-            return
-        }
-    }
+    if bram_conversation(mut s, m) { return }
     if plotting(s, m.home) {
         // The turned can't lie to whoever made them.
         if rule_of(s, m.home) == .Blood { expose(mut s, m.home, "\"Master, I... don't make me say it.\"") }
@@ -494,37 +460,7 @@ priv fn talk(mut s: State) {
                 return
             },
             .Done => {
-                let bargain = s.bram_debt && m.home == DIGGERS
-                let rats = bargain && rat_errand(s)
-                if rats { s.homes[m.home-1].bram = .Invited }
-                if bargain { s.bram_debt = false }
-                s.homes[m.home-1].new_quest = false
-                s.homes[m.home - 1].bond = .Trusted
-                s.homes[m.home - 1].patrols = 0
-                s.homes[m.home - 1].last_patrol = night_of(s)
-                let coins: i64 = if has(s, .Noble, 0) { 38 } else { 25 }
-                if bargain { coins -= BRAM_ADVANCE }
-                s.coins += coins
-                let thanks = if ruled(s, m.home) { "You kept your word, my lord." } else { "You're one of us now. Our door is always open." }
-                if rats {
-                    note(mut s,"That should keep the rats out of my shrouds. Our door is open to you.")
-                    note(mut s,"Ask the other families for work. Come back at level 3 about the graves.")
-                    note(mut s,"+$coins coins    +13 XP    Digger shelter")
-                    announce(mut s,"Village favours unlocked. Bram has another job at level 3.")
-                } else if bargain {
-                    note(mut s, if is_bram(s,m) { "\"Four graves, and all quiet. Sleep at ours whenever you like.\" (+$coins coins, +8 XP)" }
-                        else { "\"You kept your word to Bram. Our door is open.\" (+$coins coins, +8 XP)" })
-                    note(mut s, "\"Ask around. Others need a hand too. Try the Millers up northwest.\"")
-                    announce(mut s, "Village favours unlocked. Talk to the other families. The Diggers now offer shelter.")
-                } else { note(mut s, "\"$thanks\" (+$coins coins, +8 XP)") }
-                change_humanity(mut s, 5)
-                calm(mut s, 15)
-                gain(mut s, if rats { 13 } else { 8 })
-                if !bargain && rule_of(s, m.home) != .Loyal && rule_of(s, m.home) != .Blood {
-                    let one = patrol_quarry(m.home, false).name()
-                    let two = patrol_quarry(m.home, true).name()
-                    note(mut s, "The $family offer shelter. For loyalty, hunt a $one next night and a $two on another. O tracks their request.")
-                }
+                finish_favour(mut s, m)
                 return
             },
             .Trusted => (),

@@ -85,19 +85,21 @@ priv fn next_step(u: Ui) -> str {
         return "${cap_for(u,'m')}   Find Bram Digger on the village map"
     }
     if s.lesson == .Climb && hint(s).is_empty() { return guide(s) }
-    if owes_bram(s) && s.homes[DIGGERS-1].bond==.Done && !starving(s) && !is_bedtime(s) && faced(s) is .None {
-        return prompt(u,bram_goal(s))
+    if starving(s) || is_bedtime(s) { return "" }
+    let target = faced(s)
+    let facing_bram = target is .Some(i) && is_bram(s, s.mobs[i])
+    if owes_bram(s) {
+        let done = s.homes[DIGGERS - 1].bond == .Done
+        if done && facing_bram && !s.fanged { return "${cap_for(u,terminal.KEY_ENTER)}   Report to Bram" }
+        if facing_bram || (done && target is .None) { return prompt(u, bram_goal(s)) }
     }
-    if owes_bram(s) && !starving(s) && !is_bedtime(s) && faced(s) is .Some(i) && is_bram(s,s.mobs[i]) {
-        if s.homes[DIGGERS-1].bond == .Done && !s.fanged { return "${cap_for(u,terminal.KEY_ENTER)}   Report to Bram" }
-        return prompt(u,bram_goal(s))
-    }
+    if faces_bed(s) { return "" }
     let gear = gear_tip(s)
     if !gear.is_empty() {
-        if !s.fanged && !starving(s) && !is_bedtime(s) && !faces_bed(s) && hint(s).is_empty() { return gear }
+        if !s.fanged && hint(s).is_empty() { return gear }
         return ""
     }
-    if s.y < BELOW && first_contact(s) is .Some(i) && !starving(s) && !is_bedtime(s) && !faces_bed(s) && (faced(s) is .None || faced(s) is .Some(j) && is_bram(s,s.mobs[j])) {
+    if s.y < BELOW && (target is .None || facing_bram) && first_contact(s) is .Some(i) {
         return "Ask ${villager_name(s,s.mobs[i])} for work. Press ${cap_for(u,'m')} for the map."
     }
     ""

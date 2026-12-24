@@ -172,12 +172,12 @@ priv fn ending_keys(u: Ui) -> Vec<(str,str)> {
 
 /// After a reveal, let the complete scene settle before a second tap can close it.
 priv fn memory_ready(u: Ui) -> bool {
-    let full = (memory_length(u.s)+TYPED-1)/TYPED
-    u.rise>=GROWN_FOR && (u.rise<full || u.rise>=full+14)
+    let full = memory_ticks(u.s)
+    u.rise >= GROWN_FOR && (u.rise < full || u.rise >= full + 14)
 }
 
 priv fn memory_action(u: Ui) -> str {
-    if u.rise * TYPED >= memory_length(u.s) { "Continue" } else { "Reveal" }
+    if u.rise >= memory_ticks(u.s) { "Continue" } else { "Reveal" }
 }
 
 priv fn memory_row(i: u64, h: i64) -> i64 {
@@ -210,11 +210,12 @@ priv fn draw_memory(mut g: terminal.Grid, u: Ui) {
 /// Letters of a memory that appear each tick.
 const TYPED: i64 = 4
 
-/// How many letters the memory on screen has.
-priv fn memory_length(s: State) -> i64 {
-    let n: i64 = 0
-    if dreaming(s) is .Some(i) { for l in MEMORIES[i].lines { n += l.len().to_i64() } }
-    n
+/// The button and its input handler must agree on when the last letter appears.
+priv fn memory_ticks(s: State) -> i64 {
+    let .Some(i) = dreaming(s) else { return 0 }
+    let letters: i64 = 0
+    for line in MEMORIES[i].lines { letters += line.len().to_i64() }
+    (letters + TYPED - 1) / TYPED
 }
 
 priv fn level_reward(u: Ui) -> str {

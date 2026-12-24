@@ -7,7 +7,7 @@ priv fn draw_scenarios(mut g: terminal.Grid, u: Ui, at: u64) {
     let y = (g.rows.to_i64() - height) / 2
     panel(mut g, x, y, 64, height, "PRACTICE    NO SAVES")
     for i in 0..SCENARIOS.len() {
-        let (name, what) = SCENARIOS[i]
+        let (name, what, _) = SCENARIOS[i]
         let row = y + 2 + i.to_i64()
         let bg = if i == at { WINE } else { PAPER }
         if i == at { strip(mut g, x + 2, row, 60, bg) }

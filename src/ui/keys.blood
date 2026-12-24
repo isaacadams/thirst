@@ -428,186 +428,232 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         .Sheet => sheet_key(mut u, code),
         .Claim => claim_key(mut u, code),
         .Pledge => pledge_key(mut u, code),
-        .Rise => if u.rise >= RISEN && is_confirm(code) { if u.gained == .Nothing { open_page(mut u, TREE_PAGE) } else { u.mode = .World } },
-        .Level => if u.rise >= GROWN_FOR && (is_confirm(code) || code == 'k' && u.s.class != .Unsworn && points(u.s) > 0) {
-            u.grown = 0
-            u.mode = .World
-            if code == 'k' { open_page(mut u, TREE_PAGE) }
+        .Rise => if u.rise >= RISEN && is_confirm(code) {
+            if u.gained == .Nothing { open_page(mut u, TREE_PAGE) } else { u.mode = .World }
         },
-        .Memory => if memory_ready(u) && code == terminal.KEY_ENTER {
-            // The first key brings up the rest of the words, so nobody skips what they haven't read.
-            let typed = (memory_length(u.s) + TYPED - 1) / TYPED
-            if u.rise < typed {
-                u.rise = typed
-                return false
-            }
-            if dreaming(u.s) is .Some(i) { u.s.dreams = u.s.dreams ^ (1u64 << i) }
-            u.mode = .World
-            u.save_due = true
-        },
+        .Level => level_key(mut u, code),
+        .Memory => memory_key(mut u, code),
         .News => if is_confirm(code) || code == terminal.KEY_ESCAPE {
             u.s.news.clear()
             u.mode = .World
             u.save_due = true
         },
-        .Story => {
-            if code == terminal.KEY_ESCAPE {
-                u.mode = .World
-            } else if direction(code) is .Some(.Move { .. }) {
-                u.pick = u.pick ^ 1
-            } else if is_confirm(code) || code == '1' || code == '2' {
-                let pick = if code == '1' { 0 } else if code == '2' { 1 } else { u.pick }
-                u.mode = .Villager
-                u.pick = 0
-                let lines = u.s.log.len()
-                act(mut u, .Answer { pick })
-                after_reply(mut u)
-                if u.mode == .Villager && !(faced(u.s) is .Some(k) && u.s.mobs[k].hp > 0) {
-                    // Nobody is left to talk to, so the world tells the rest.
-                    u.mode = .World
-                    u.seen = lines
-                }
-            }
-        },
-        .Pyre => {
-            if u.curtain > 0 { return false }
-            if code == 'x' { act(mut u, .Mist); return false }
-            if menu_key(mut u, code, PLEAS.len()) is .Some(i) {
-                u.pick = i
-                act(mut u, PLEAS[i].1)
-            }
-        },
-        .Title => {
-            if code == 'n' { setup(mut u); return false }
-            if u.saved && direction(code) is .Some(_) { u.pick = u.pick ^ 1 }
-            if is_confirm(code) { if u.saved && u.pick == 0 { enter(mut u) } else { setup(mut u) } }
-        },
-        .Over => if is_confirm(code) { if u.s.phase == .Won { carry_on(mut u) } else if u.s.phase == .Dead && u.s.grade != .Nightmare { wake(mut u, "You wake in shelter. It was a dream, or a warning.") } else { setup(mut u) } },
-        .Villager => {
-            if code == terminal.KEY_ESCAPE { u.mode = .World; return false }
-            if is_confirm(code) && reply_typing(u) {
-                u.heard_at = u.tick - reply_ticks(u)
-                return false
-            }
-            let open = choices(u.s)
-            if menu_key(mut u, code, open.len()) is .Some(i) {
-                u.pick = i
-                if open[i] == .Drain && !lethal_lock(u.s).is_empty() { return false }
-                if open[i] != .Talk { u.mode = .World }
-                match open[i] {
-                    .Talk => if faced(u.s) is .Some(k) && has_scene(u.s, u.s.mobs[k]) {
-                        u.mode = .Story
-                        u.pick = 0
-                    } else {
-                        act(mut u, .Talk)
-                        after_reply(mut u)
-                    },
-                    .Sip => act(mut u, .Sip),
-                    .Drain => act(mut u, .Feed),
-                    .Rule => open_house(mut u),
-                    .Mesmerize => act(mut u, .Mesmerize),
-                    .Leave => (),
-                }
-            }
-        },
-        .Fight => {
-            if sire_speaks(u) {
-                if u.curtain == 0 && is_confirm(code) {
-                    let (_, a, b) = LAST_AUDIENCE[u.s.sire_speech]
-                    note(mut u.s, "Ambrus Kars   $a $b")
-                    u.s.sire_speech += 1
-                    u.save_due = true
-                }
-                return false
-            }
-            // Wait for the curtain and for blows to land. Once you've drunk your fill, you can go.
-            if u.blow.drink > DRINK / 2 { leave_fight(mut u) }
-            if u.mode != .Fight || u.curtain > 0 || u.blow.ending() || u.blow.foe > 3 || u.blow.you > 3 { return false }
-            if code == 't' {
-                act(mut u, .Shift)
-            } else if code == 'x' {
-                u.pick = 2
-                act(mut u, .Mist)
-            } else if menu_key(mut u, code, MOVES.len()) is .Some(i) {
-                u.pick = i
-                act(mut u, MOVES[i])
-            }
-        },
-        .World => {
-            if u.waking > 0 {
-                if is_confirm(code) {
-                    u.waking = 0
-                    u.mode = .Memory
-                    u.rise = 0
-                    halt(mut u)
-                }
-                return false
-            }
-            if u.unseal > 0 { return false }
-            if in_lesson(u.s) {
-                let offer = u.s.lesson == .Favour
-                lesson_key(mut u, code)
-                if offer && u.s.lesson == .Done { quest_received(mut u,DIGGERS) }
-                return false
-            }
-            if code == 'g' { open_quests(mut u); return false }
-            if code == 't' && u.lunge == 0 {
-                act(mut u, .Shift)
-                return false
-            }
-            if code == terminal.KEY_TAB || code == '\t' || code == 'h' || code == 'n' {
-                pause(mut u, 0)
-                u.directory = true
-                u.help = code == 'h'
-                u.nights = code == 'n'
-                return false
-            }
-            if direction(code) is .Some(c) {
-                if u.releases {
-                    let_go(mut u, c)
-                    u.held.push(c)
-                }
-                if u.left == 0 { stride(mut u, c, true) } else { u.next = .Some(c) }
-                return false
-            }
-            if code == 'x' && u.lunge == 0 { act(mut u, .Mist); return false }
-            if code == 'm' { halt(mut u); u.contact = 0; u.mode = .Atlas; return false }
-            if u.left > 0 { return false }
-            if is_confirm(code) || code == 'f' {
-                if u.s.lesson == .SeekBram && elder(u.s) is .Some(bram) && dist(u.s.x,u.s.y,u.s.mobs[bram].x,u.s.mobs[bram].y) == 1 && (faced(u.s) is .None || faced(u.s) is .Some(k) && k == bram) {
-                    approach_bram(mut u.s)
-                    halt(mut u)
-                    u.save_due = true
-                } else if faced(u.s) is .Some(i) && is_child(u.s, u.s.mobs[i]) {
-                    act(mut u, .Talk)
-                } else if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Villager {
-                    u.mode = .Villager
-                    u.pick = 0
-                    u.held.clear()
-                    u.heard = u.s.log.len()
-                } else if (faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Peddler) || (faced(u.s) is .None && faces_stall(u.s)) {
-                    open_shop(mut u)
-                } else if faced(u.s) is .Some(_) {
-                    act(mut u, .Feed)
-                } else if faces_chest(u.s) || faces_slab(u.s) {
-                    act(mut u, .Open)
-                } else if faces_bed(u.s) {
-                    act(mut u, .Sleep)
-                } else if ahead(u.s) == 'n' || ahead(u.s) == 'N' {
-                    act(mut u, .Read)
-                }
-            } else if page_key(code) is .Some(page) {
-                open_page(mut u, page)
-            } else if code == 'v' {
-                cross_to_vesper(mut u)
-            } else if code == 'b' {
-                open_book(mut u)
-            } else if code == 'z' {
-                change_zoom(mut u)
-            }
-        },
+        .Story => story_key(mut u, code),
+        .Pyre => pyre_key(mut u, code),
+        .Title => title_key(mut u, code),
+        .Over => if is_confirm(code) { finish_game(mut u) },
+        .Villager => villager_key(mut u, code),
+        .Fight => fight_key(mut u, code),
+        .World => world_key(mut u, code),
     }
     false
+}
+
+priv fn title_key(mut u: Ui, code: u32) {
+    if code == 'n' { setup(mut u); return }
+    if u.saved && direction(code) is .Some(_) { u.pick = u.pick ^ 1 }
+    if !is_confirm(code) { return }
+    if u.saved && u.pick == 0 { enter(mut u) } else { setup(mut u) }
+}
+
+priv fn finish_game(mut u: Ui) {
+    if u.s.phase == .Won {
+        carry_on(mut u)
+    } else if u.s.phase == .Dead && u.s.grade != .Nightmare {
+        wake(mut u, "You wake in shelter. It was a dream, or a warning.")
+    } else {
+        setup(mut u)
+    }
+}
+
+priv fn level_key(mut u: Ui, code: u32) {
+    if u.rise < GROWN_FOR { return }
+    let spend = code == 'k' && u.s.class != .Unsworn && points(u.s) > 0
+    if !is_confirm(code) && !spend { return }
+    u.grown = 0
+    u.mode = .World
+    if spend { open_page(mut u, TREE_PAGE) }
+}
+
+priv fn memory_key(mut u: Ui, code: u32) {
+    if code != terminal.KEY_ENTER || !memory_ready(u) { return }
+    let full = memory_ticks(u.s)
+    if u.rise < full {
+        u.rise = full
+        return
+    }
+    if dreaming(u.s) is .Some(i) { u.s.dreams = u.s.dreams ^ (1u64 << i) }
+    u.mode = .World
+    u.save_due = true
+}
+
+priv fn story_key(mut u: Ui, code: u32) {
+    if code == terminal.KEY_ESCAPE {
+        u.mode = .World
+    } else if direction(code) is .Some(.Move { .. }) {
+        u.pick = u.pick ^ 1
+    } else if is_confirm(code) || code == '1' || code == '2' {
+        let pick: u64 = match code { '1' => 0, '2' => 1, _ => u.pick }
+        u.mode = .Villager
+        u.pick = 0
+        let lines = u.s.log.len()
+        act(mut u, .Answer { pick })
+        after_reply(mut u)
+        if u.mode == .Villager && !(faced(u.s) is .Some(k) && u.s.mobs[k].hp > 0) {
+            // Nobody is left to talk to, so the world tells the rest.
+            u.mode = .World
+            u.seen = lines
+        }
+    }
+}
+
+priv fn villager_key(mut u: Ui, code: u32) {
+    if code == terminal.KEY_ESCAPE { u.mode = .World; return }
+    if is_confirm(code) && reply_typing(u) {
+        u.heard_at = u.tick - reply_ticks(u)
+        return
+    }
+    let open = choices(u.s)
+    let .Some(i) = menu_key(mut u, code, open.len()) else { return }
+    u.pick = i
+    let choice = open[i]
+    if choice == .Drain && !lethal_lock(u.s).is_empty() { return }
+    if choice != .Talk { u.mode = .World }
+    match choice {
+        .Talk => if faced(u.s) is .Some(k) && has_scene(u.s, u.s.mobs[k]) {
+            u.mode = .Story
+            u.pick = 0
+        } else {
+            act(mut u, .Talk)
+            after_reply(mut u)
+        },
+        .Sip => act(mut u, .Sip),
+        .Drain => act(mut u, .Feed),
+        .Rule => open_house(mut u),
+        .Mesmerize => act(mut u, .Mesmerize),
+        .Leave => (),
+    }
+}
+
+priv fn pyre_key(mut u: Ui, code: u32) {
+    if u.curtain > 0 { return }
+    if code == 'x' { act(mut u, .Mist); return }
+    if menu_key(mut u, code, PLEAS.len()) is .Some(i) {
+        u.pick = i
+        act(mut u, PLEAS[i].1)
+    }
+}
+
+priv fn fight_key(mut u: Ui, code: u32) {
+    if sire_speaks(u) {
+        if u.curtain == 0 && is_confirm(code) {
+            let (_, a, b) = LAST_AUDIENCE[u.s.sire_speech]
+            note(mut u.s, "Ambrus Kars   $a $b")
+            u.s.sire_speech += 1
+            u.save_due = true
+        }
+        return
+    }
+    // Wait for the curtain and for blows to land. Once you've drunk your fill, you can go.
+    if u.blow.drink > DRINK / 2 { leave_fight(mut u) }
+    if u.mode != .Fight || u.curtain > 0 || u.blow.ending() || u.blow.foe > 3 || u.blow.you > 3 { return }
+    if code == 't' {
+        act(mut u, .Shift)
+    } else if code == 'x' {
+        u.pick = 2
+        act(mut u, .Mist)
+    } else if menu_key(mut u, code, MOVES.len()) is .Some(i) {
+        u.pick = i
+        act(mut u, MOVES[i])
+    }
+}
+
+priv fn world_key(mut u: Ui, code: u32) {
+    if u.waking > 0 {
+        if is_confirm(code) {
+            u.waking = 0
+            u.mode = .Memory
+            u.rise = 0
+            halt(mut u)
+        }
+        return
+    }
+    if u.unseal > 0 { return }
+    if in_lesson(u.s) {
+        let offer = u.s.lesson == .Favour
+        lesson_key(mut u, code)
+        if offer && u.s.lesson == .Done { quest_received(mut u, DIGGERS) }
+        return
+    }
+    if code == 'g' { open_quests(mut u); return }
+    if code == 't' && u.lunge == 0 {
+        act(mut u, .Shift)
+        return
+    }
+    if code == terminal.KEY_TAB || code == '\t' || code == 'h' || code == 'n' {
+        pause(mut u, 0)
+        u.directory = true
+        u.help = code == 'h'
+        u.nights = code == 'n'
+        return
+    }
+    if direction(code) is .Some(c) {
+        if u.releases {
+            let_go(mut u, c)
+            u.held.push(c)
+        }
+        if u.left == 0 { stride(mut u, c, true) } else { u.next = .Some(c) }
+        return
+    }
+    if code == 'x' && u.lunge == 0 { act(mut u, .Mist); return }
+    if code == 'm' { halt(mut u); u.contact = 0; u.mode = .Atlas; return }
+    if u.left > 0 { return }
+    if is_confirm(code) || code == 'f' {
+        interact(mut u)
+    } else if page_key(code) is .Some(page) {
+        open_page(mut u, page)
+    } else if code == 'v' {
+        cross_to_vesper(mut u)
+    } else if code == 'b' {
+        open_book(mut u)
+    } else if code == 'z' {
+        change_zoom(mut u)
+    }
+}
+
+/// A person or foe takes priority over whatever is on the tile beneath them.
+priv fn interact(mut u: Ui) {
+    if can_greet_bram(u.s) {
+        approach_bram(mut u.s)
+        halt(mut u)
+        u.save_due = true
+        return
+    }
+    if faced(u.s) is .Some(i) {
+        let m = u.s.mobs[i]
+        if is_child(u.s, m) {
+            act(mut u, .Talk)
+        } else if m.kind == .Villager {
+            u.mode = .Villager
+            u.pick = 0
+            u.held.clear()
+            u.heard = u.s.log.len()
+        } else if m.kind == .Peddler {
+            open_shop(mut u)
+        } else {
+            act(mut u, .Feed)
+        }
+        return
+    }
+    if faces_stall(u.s) {
+        open_shop(mut u)
+    } else if faces_chest(u.s) || faces_slab(u.s) {
+        act(mut u, .Open)
+    } else if faces_bed(u.s) {
+        act(mut u, .Sleep)
+    } else if ahead(u.s) == 'n' || ahead(u.s) == 'N' {
+        act(mut u, .Read)
+    }
 }
 
 priv fn start(mut u: Ui) {

@@ -147,6 +147,21 @@ priv fn draw_setup(mut g: terminal.Grid, u: Ui) {
     draw_choice(mut g, u)
 }
 
+priv fn pause_actions(u: Ui) -> (str, str) {
+    if u.practice != 0 {
+        if u.sharp { return ("New game (practice only)", "Restart practice") }
+        return ("Scenarios       [I]", "Quit practice")
+    }
+    if u.sharp {
+        let start = if u.saved { "New game in a free slot" } else { "New game" }
+        let leave = if u.playing { "Save and return to title" } else { "Return to title" }
+        return (start, leave)
+    }
+    let start = if u.saved { "New game (erases save)" } else { "New game" }
+    let leave = if u.playing { "Save and quit" } else { "Quit" }
+    (start, leave)
+}
+
 priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     let w = g.cols.to_i64()
     let rows = g.rows.to_i64()
@@ -195,13 +210,21 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
         return
     }
     if u.directory { draw_directory(mut g, u); return }
+    let (start, leave) = pause_actions(u)
+    let utility = if u.back == .World { "Night guide     [Tab]" }
+        else if u.sharp { "Show keys" }
+        else if u.record { "Stop recording" }
+        else { "Record a video" }
     let items = [
-        "Resume", "Frame rate: ${u.fps} fps", if u.far { "View: far" } else { "View: close" }, if u.back == .World { "Night guide     [Tab]" } else if u.sharp { "Show keys" } else if u.record { "Stop recording" } else { "Record a video" },
+        "Resume",
+        "Frame rate: ${u.fps} fps",
+        if u.far { "View: far" } else { "View: close" },
+        utility,
         if u.practice == 0 && u.sharp && u.back != .World { "Save slots and backups" } else { "How to play" },
         "Controls",
         "HUD   ${LAYOUTS[u.layout]}",
-        if u.practice != 0 { if u.sharp { "New game (practice only)" } else { "Scenarios       [I]" } } else if u.saved && u.sharp { "New game in a free slot" } else if u.saved { "New game (erases save)" } else { "New game" },
-        if u.practice != 0 { if u.sharp { "Restart practice" } else { "Quit practice" } } else if u.sharp { if u.playing { "Save and return to title" } else { "Return to title" } } else if u.playing { "Save and quit" } else { "Quit" },
+        start,
+        leave,
     ]
     if u.layout != 0 { layout_pause(mut g, u, items); return }
     let x = w / 2 - 24

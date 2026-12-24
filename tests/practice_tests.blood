@@ -167,7 +167,7 @@ test "class portraits move only on a deliberate choice" {
 }
 
 test "practice names never produce save data at autosave or exit" {
-    for (name, _) in SCENARIOS {
+    for (name, _, _) in SCENARIOS {
         let page = web_open(0, 17, 60, false, [])
         let data = std.bytes.Bytes.new()
         data.push_str(name)
@@ -204,7 +204,7 @@ test "the practice chooser pauses and starts a clean scene even in a fight" {
     let _ = press(mut u, 'i')
     let menu = screen(u, 70, 22)
     assert menu.contains("NO SAVES") && menu.contains("Each start resets practice")
-    for (_, description) in SCENARIOS { assert menu.contains(description) }
+    for (_, description, _) in SCENARIOS { assert menu.contains(description) }
     let turn = u.s.turn
     for _ in 0..50 { advance(mut u) }
     assert u.s.turn == turn

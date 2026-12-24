@@ -243,6 +243,16 @@ priv fn combat_pose(t: i64) -> u64 {
     if t < 2 || t >= 6 { 1 } else { 2 }
 }
 
+priv fn foe_tint(m: Mob, b: Blow, weak: bool, tick: i64) -> (u32, u32) {
+    if b.fall > 0 { return (0xD02030, std.num.min(b.fall * 16, 200).to_u32()) }
+    if b.drink > 0 { return (0xD8D0E0, std.num.min(b.drink * 7, 200).to_u32()) }
+    if b.foe >= 5 && b.foe <= LANDS { return (0xFFFFFF, 170) }
+    // Stagger pulses over the old lord's fading grey.
+    if weak { return (0xFF5078, (40 + SWAY[(tick / 4 % 4).to_u64()] * 40).to_u32()) }
+    let tint = if m.kind == .Sire { SICKLY } else { 0xFF5078 }
+    (tint, (m.rust * 16).to_u32())
+}
+
 pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: bool) {
     // The largest drawing that fits, how many times to magnify it, and its size in tenths.
     let (size, z, tenths): (u64, i64, i64) = if c.h >= 200 && c.w >= 320 { (0, 2, 16) } else if c.h >= 144 && c.w >= 230 { (1, 1, 12) } else { (0, 1, 8) }
@@ -261,12 +271,11 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     draw_pool(mut c, foe_x, feet, 24 * tenths / 10, 150)
     let gone = if b.drink > 0 { std.num.max((b.drink - 28) * 3 / 4, 0) } else { b.fall }
     if gone < 16 {
+        let (tint, tint_by) = foe_tint(m, b, weak, tick)
         let d = Show {
             scale: z, gone, fit: room, lock_scale: true,
             lean: (kickback(hit) - thrust(hurt) - std.num.min(b.drink, 5)) * tenths / 10,
-            tint: if b.fall > 0 { 0xD02030 } else if b.drink > 0 { 0xD8D0E0 } else if b.foe >= 5 && b.foe <= LANDS { 0xFFFFFF } else if m.kind == .Sire && !weak { SICKLY } else { 0xFF5078 },
-            // A staggered foe pulses until you take it. The old lord starts out grey, and gets better.
-            tint_by: if b.fall > 0 { std.num.min(b.fall * 16, 200).to_u32() } else if b.drink > 0 { std.num.min(b.drink * 7, 200).to_u32() } else if b.foe >= 5 && b.foe <= LANDS { 170 } else if weak { (40 + SWAY[(tick / 4 % 4).to_u64()] * 40).to_u32() } else { (m.rust * 16).to_u32() },
+            tint, tint_by,
         }
         // Keep the windup out of the idle cycle.
         let pose = combat_pose(hurt)

@@ -200,7 +200,9 @@ function renderSaves(notice = '') {
   function remove(id, current, previous, stamp) {
     const active = id === selected
     const key = keyFor(id)
-    const description = current && previous ? 'The campaign and its backup' : current ? 'The campaign' : 'The remaining backup'
+    let description = 'The campaign'
+    if (!current) description = 'The remaining backup'
+    else if (previous) description = 'The campaign and its backup'
     confirmRemoval('Delete campaign in slot ' + id + '?',
       (active ? 'This closes your selected campaign. ' : '') + description + ' will move to Trash in this browser. You can restore it later.',
       'Move to Trash', () => {
@@ -237,7 +239,9 @@ function renderSaves(notice = '') {
     const row = document.createElement('article')
     const info = document.createElement('div')
     const heading = document.createElement('strong')
-    heading.textContent = 'Slot ' + id + (previous ? ' · Backup' : id === selected ? ' · Selected' : '')
+    heading.textContent = 'Slot ' + id
+    if (previous) heading.textContent += ' · Backup'
+    else if (id === selected) heading.textContent += ' · Selected'
     const details = summary(text)
     const [level, ...progress] = details.split(' | ')
     if (level) heading.textContent += ' · ' + level
@@ -273,7 +277,9 @@ function renderSaves(notice = '') {
     const heading = document.createElement('strong')
     const when = new Date(Number(ticket.slice(TRASH.length).split('.')[0])).toLocaleString()
     const details = summary(current || previous).replaceAll(' | ', ' · ') || 'Unreadable save'
-    heading.textContent = 'Slot ' + id + (current ? previous ? ' · With backup' : '' : ' · Backup only')
+    heading.textContent = 'Slot ' + id
+    if (!current) heading.textContent += ' · Backup only'
+    else if (previous) heading.textContent += ' · With backup'
     info.append(heading, details, document.createElement('br'), 'Deleted ' + when)
     row.append(info)
     button(row, 'Restore', () => {

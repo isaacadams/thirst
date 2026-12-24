@@ -199,6 +199,48 @@ priv fn owes_bram(s: State) -> bool {
     !h.silent && h.rule != .Blood && h.bond is .Asked | .Done && elder(s) is .Some(_)
 }
 
+/// Handle Bram's reminders and the grave watch. Turning in the first hunt
+/// falls through to the usual family reward and shelter.
+priv fn bram_conversation(mut s: State, m: Mob) -> bool {
+    if owes_bram(s) {
+        let h = s.homes[DIGGERS - 1]
+        if !is_bram(s, m) {
+            small_talk(mut s, if h.bond == .Done { "\"Bram's waiting for you in the square. Go on.\"" }
+                else { "\"Finish your work for Bram first.\"" })
+            return true
+        }
+        if h.bond == .Asked {
+            if rat_errand(s) {
+                small_talk(mut s, "${h.count} of three. Hunt rats in the woods around the west hut.")
+                return true
+            }
+            small_talk(mut s, "\"${h.count} of four. Get the rest below the square. Let the beast out down there.\"")
+            return true
+        }
+    }
+    if m.home != DIGGERS || s.fanged || plotting(s, DIGGERS) || s.homes[DIGGERS - 1].cross {
+        return false
+    }
+    if offer_watch(s, m) {
+        s.homes[DIGGERS - 1].bram = .Ghouls
+        s.homes[DIGGERS - 1].count = 0
+        s.homes[DIGGERS - 1].new_quest = true
+        note(mut s, "I buried those four myself. Now I hear them scratching under the square.")
+        note(mut s, "Lay four ghouls to rest below the ladder. Come back to us when it's quiet.")
+        return true
+    }
+    if watch_done(s) {
+        s.homes[DIGGERS - 1].bram = .Finished
+        s.homes[DIGGERS - 1].new_quest = false
+        s.coins += 20
+        gain(mut s, 12)
+        note(mut s, "Four graves, all quiet. You've given us a night's peace.")
+        note(mut s, "The Diggers gave you 20 coins. You earned 12 XP.")
+        return true
+    }
+    false
+}
+
 priv fn bram_waits(s: State, m: Mob) -> bool {
     s.bram_debt && m.kind == .Villager && m.home == DIGGERS && m.tale == 0 &&
         is_bram(s,m) && owes_bram(s) && in_town(m.x,m.y) && tile(m.x,m.y) != '+'
