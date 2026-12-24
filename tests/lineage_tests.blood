@@ -130,6 +130,7 @@ test "a power taken too early is lost, unless a relative has it too" {
     s.people[i].wakes = 2
     step(mut s, .Sip)
     assert s.people[i].tasted && s.people[i].lives()
+    s.level = LETHAL_LEVEL
     let kin = s.clone()
     step(mut s, .Feed)
     assert s.people[i].end == .Killed && gift(s, .Sunblood) == 0 && carrier(s, .Sunblood, 8) is .None
@@ -159,6 +160,7 @@ test "a power that has woken is yours, and stronger if it's given" {
             assert gift(s, .RedTide) == 3 && s.depravity == 0 && s.humanity == 50 && s.missing == 0 && s.homes[3].bond == .Trusted && s.homes[3].unrest == 0
             assert s.people[i].end == .Given && s.given == 1 && s.max_blood == most + 24 + 5 + (s.level - 1) * 5
         } else {
+            s.level = LETHAL_LEVEL
             step(mut s, .Feed)
             assert gift(s, .RedTide) == 2 && s.depravity == 12 && s.humanity < 50 && s.missing == 1 && s.homes[3].bond == .Enemy
         }
@@ -211,6 +213,7 @@ test "each power does what it says" {
 
 test "feeding on the unwilling still leaves a scar while physical decay sleeps" {
     let s = meeting(1)
+    s.level = LETHAL_LEVEL
     s.max_blood = 500
     step(mut s, .Sip)
     assert s.depravity == 1 && s.humanity == 47 - (if s.mobs[0].tale > 0 { 4 } else { 0 })
@@ -330,6 +333,7 @@ test "nobody's words run off the screen" {
 
 test "graves remember, and grudges don't" {
     let s = meeting(1)
+    s.level = LETHAL_LEVEL
     step(mut s, .Feed)
     assert s.homes[0].bond == .Enemy
     let grave = s.people[0].grave
@@ -391,6 +395,7 @@ test "the years on screen: news, a story, the families and a grave" {
         assert u.mode == .Villager && u.s.people[0].chapter == 1
         // A power waking gets its own scene, then the world again.
         u.s.people[0].power = .Nightcall
+        u.s.level = LETHAL_LEVEL
         u.s.people[0].waited = 3
         act(mut u, .Feed)
         assert u.mode == .Rise && u.gained == .Nightcall && gift(u.s, .Nightcall) == 3

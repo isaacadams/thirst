@@ -31,15 +31,14 @@ priv fn grimoire(mut c: Canvas,u: Ui) {
     let homes = quest_list(u.s)
     let mid = binding(w)+w-inset(w)
     if u.quests && u.pick < homes.len() {
-        let k = homes[u.pick]
+        let k = quarry_home(u.s,homes[u.pick])
         c.disc(mid,(y+7)*4,11,0xDFB884)
         if k == 2 { c.piece(CHEST_TILE,mid-CELL/2,(y+7)*4-CELL/2) }
         else { c.form(if k==1 { RAT_AT } else if k==3 { GHOUL_AT } else { RIVAL_AT },mid,(y+10)*4-2,Show { fit: (43,20) }) }
     }
-    if edge-l>=64 {
+    if edge-l>=64 && u.sheet!=PAST {
         let cx = (l+edge)/2
         let base = (y+18)*4
-        if u.sheet==PAST { c.piece(COFFIN_TILE,cx-8,base-16) }
-        else { c.piece(LAMP_TILE,cx-8,base-16) }
+        c.piece(LAMP_TILE,cx-8,base-16)
     }
 }

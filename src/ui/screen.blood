@@ -170,12 +170,18 @@ priv fn ending_keys(u: Ui) -> Vec<(str,str)> {
     [("Enter", if u.s.grade == .Nightmare { "Play again" } else { "Wake at your last shelter" }), ("Q", "Quit")]
 }
 
+/// After a reveal, let the complete scene settle before a second tap can close it.
+priv fn memory_ready(u: Ui) -> bool {
+    let full = (memory_length(u.s)+TYPED-1)/TYPED
+    u.rise>=GROWN_FOR && (u.rise<full || u.rise>=full+14)
+}
+
 priv fn memory_action(u: Ui) -> str {
     if u.rise * TYPED >= memory_length(u.s) { "Continue" } else { "Reveal" }
 }
 
 priv fn memory_row(i: u64, h: i64) -> i64 {
-    if i == WAKING { h - 2 } else { h / 2 + 4 }
+    if i == WAKING { h - 2 } else { h / 2 + 6 }
 }
 
 /// Keep instruction outside the memory. All the player has to do here is read.
@@ -188,15 +194,17 @@ priv fn draw_memory(mut g: terminal.Grid, u: Ui) {
     if i == WAKING {
         panel(mut g, x, y + 2, 70, 9, m.title)
     } else {
-        panel(mut g, x, y, 70, 11)
-        centered(mut g, y + 1, m.title, ink_on(0xE0A0FF, PAPER, true))
+        panel(mut g, x, y-3, 70, 14)
+        centered(mut g,y-2,"  MEMORY UNLOCKED  ",ink_on(PAPER,GOLD,true))
+        centered(mut g,y,m.title,ink_on(0xE0A0FF,PAPER,true))
+        centered(mut g,y+8,"${memory_count(u.s)} of ${TOLD.len()} recovered     Chronicle   ${cap_for(u,'p')}  Past",ink_on(GOLD,PAPER))
     }
     let typed = u.rise * TYPED
     for k in 0..m.lines.len() {
-        type_row(mut g, x + 4, y + 3 + k.to_i64(), m.lines[k], typed)
+        type_row(mut g, x + 4, y + (if i==WAKING { 3 } else { 2 }) + k.to_i64(), m.lines[k], typed)
         typed -= m.lines[k].len().to_i64()
     }
-    if u.rise >= GROWN_FOR { shortcuts(mut g, u, row, [("Enter", memory_action(u))]) }
+    if memory_ready(u) { shortcuts(mut g, u, row, [("Enter", memory_action(u))]) }
 }
 
 /// Letters of a memory that appear each tick.
@@ -225,22 +233,28 @@ priv fn draw_level(mut g: terminal.Grid, u: Ui) {
     let _ = draw_hud(mut g, u)
     if u.rise < 6 { return }
     let mist = s.level - u.grown < MIST_LEVEL && can_mist(s)
-    let y = rows - 9
-    let x = g.cols.to_i64() / 2 - 25
-    panel(mut g, x, y, 50, rows - y - 1)
+    let y = rows/2 - 5
+    let x = g.cols.to_i64()/2 - 29
+    panel(mut g, x, y, 58, 11)
     centered(mut g, y + 1, "LEVEL ${s.level}", ink_on(if u.rise % 6 < 3 && u.rise < 24 { 0xFFFFFF } else { GOLD }, PAPER, true))
-    if u.rise > 10 { centered(mut g, y + 2, "+${LEVEL_HP * u.grown} health   +${LEVEL_BLOOD * u.grown} most blood   +${u.grown} damage", ink_on(BONE, PAPER, true)) }
+    if u.rise > 10 { centered(mut g, y + 2, "+${LEVEL_HP * u.grown} health   +${LEVEL_BLOOD * u.grown} max blood   +${u.grown} damage", ink_on(BONE, PAPER, true)) }
     if u.rise > 13 {
         let next = if mist { "${cap_for(u, 'x')}   turn to mist, cross walls, lose pursuit" }
             else if s.level == 3 { "Unlocked   Rule by Fear or Mind Control" }
             else if s.level < 3 { "Next   Lv 3  Rule by Fear or Mind Control" }
             else if awakening(s) { "Unlocked   Choose your class and bloodline" }
             else { prompt(u, "K   Review your skills") }
-        centered(mut g, y + 3, next, ink_on(0xE0A0FF, PAPER))
+        centered(mut g, y + 4, next, ink_on(0xE0A0FF, PAPER))
+        if s.level==LETHAL_LEVEL {
+            centered(mut g,y+5,"Lethal feeding unlocked. Draining a villager kills.",ink_on(ROSE,PAPER))
+            if s.homes.len()>=DIGGERS && s.homes[DIGGERS-1].bram==.Invited {
+                centered(mut g,y+6,"Bram has work for you in the catacombs.",ink_on(BONE,PAPER))
+            }
+        }
     }
     if u.rise >= GROWN_FOR {
-        centered(mut g, rows - 4, level_reward(u), ink_on(PAPER, GOLD, true))
-        shortcuts(mut g, u, rows - 3, [("Enter", "Continue")])
+        centered(mut g, y+8, level_reward(u), ink_on(PAPER, GOLD, true))
+        shortcuts(mut g, u, y+9, [("Enter", "Continue")])
     }
 }
 

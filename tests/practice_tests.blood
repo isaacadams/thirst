@@ -145,22 +145,22 @@ test "the west hut note survives dusk and pays for just the first equipment purc
     assert night_of(s) == 3 && logged(s,"Night 3") && !bram_discount(s)
 }
 
-test "a class in focus waits while the other orbits turn" {
+test "class portraits move only on a deliberate choice" {
     let u = a_ui()
     begin_choice(mut u)
     u.tick = 119
     advance(mut u)
-    assert u.lines[0] == 0 && u.lines[1] == 1 && u.lines[2] == 1
+    assert u.lines[0] == 0 && u.lines[1] == 0 && u.lines[2] == 0
     let _ = press(mut u, terminal.KEY_UP)
     assert u.lines[0] == 3 && u.page == PICK_CLASS
     let _ = press(mut u, terminal.KEY_RIGHT)
     for _ in 0..120 { advance(mut u) }
-    assert u.lines[0] == 3 && u.lines[1] == 1 && u.lines[2] == 2
+    assert u.lines[0] == 3 && u.lines[1] == 0 && u.lines[2] == 0
     let thumb = menu_point(mut u, 120, 38, 60, 7)
     let _ = press(mut u, thumb)
-    assert u.page == PICK_CLASS && u.lines[1] == 3 && u.s.class == .Unsworn
+    assert u.page == PICK_CLASS && u.lines[1] == 2 && u.s.class == .Unsworn
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert u.page == PICK_LINE && u.lines[1] == 3 && !u.save_due
+    assert u.page == PICK_LINE && u.lines[1] == 2 && !u.save_due
 }
 
 test "practice names never produce save data at autosave or exit" {

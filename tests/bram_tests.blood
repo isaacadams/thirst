@@ -67,7 +67,7 @@ test "Wren screams, the villagers scatter and Bram calls them back" {
     let speech = screen(u, 70, 22)
     assert speech.contains("BRAM DIGGER") && !speech.contains("BRAM DIGGER   /")
     assert speech.contains("I called them back") && !speech.contains("\"I called")
-    assert speech.contains("four ghouls below town")
+    assert speech.contains("three rats near the west hut")
     assert speech.contains("come back to me")
     assert speech.contains("10 coins")
     let .Found(saved) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }

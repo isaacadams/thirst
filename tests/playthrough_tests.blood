@@ -73,7 +73,7 @@ priv fn dares(s: State, m: Mob, evil: bool) -> bool {
     let needy = s.blood * 10 < s.max_blood * 7 || well < 70
     let harder: i64 = if s.grade == .Easy { 0 } else { 1 }
     match m.kind {
-        .Villager => evil && !is_child(s, m) && !is_turned(s, m),
+        .Villager => evil && lethal_lock(s).is_empty() && !is_child(s, m) && !is_turned(s, m),
         .Rat | .Deer => (m.y < BELOW || haven(m.x, m.y) || s.level >= 4) && (needy || worth(s, m.kind) > 0),
         .Wolf => s.level >= 2 + harder && well >= 60 && (needy || worth(s, m.kind) > 0),
         .Ghoul => s.level >= 3 + harder && well >= 60 && worth(s, m.kind) > 0,

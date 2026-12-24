@@ -39,12 +39,19 @@ priv fn draw_chronicle(mut g: terminal.Grid,u: Ui) {
     let past = u.sheet==PAST
     let homes = quest_list(u.s)
     let _ = write(mut g,x,y+3,if past { "MEMORIES" } else { "QUESTS" },red)
+    if past {
+        let n = memory_count(u.s)
+        let _ = write(mut g,x,y+15,"$n of ${TOLD.len()}",red)
+        let filled = width*n.to_i64()/TOLD.len().to_i64()
+        strip(mut g,x,y+16,width,0xCFAD77)
+        if filled>0 { strip(mut g,x,y+16,filled,RUBRIC) }
+    }
     if !past {
         if homes.is_empty() { let _ = write(mut g,x,y+5,"None active",light) }
         for i in 0..homes.len() {
             let home = homes[i]
             let a = u.s.homes[home-1]
-            let label = if width>=30 { QUEST_NAMES[home].clone() } else { FAMILIES[home].clone() }
+            let label = if width>=30 { quest_title(u.s,home) } else { FAMILIES[home].clone() }
             let prefix = cap_for(u,'1'+i.to_u32())
             if a.new_quest { prefix.push("!") }
             let _ = write(mut g,x,y+5+i.to_i64(),"$prefix $label",if u.quests && u.pick==i { active } else { paper })

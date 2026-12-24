@@ -1,0 +1,122 @@
+namespace thirst
+
+test "the tithe survives a reload and a double tap cannot skip a new memory" {
+    let u = a_ui()
+    sample(mut u,16)
+    let before = memory_count(u.s)
+    assert faces_chest(u.s)
+    act(mut u,.Open)
+    assert has_clue(u.s,LEDGER) && dreaming(u.s)==.Some(TITHE) && u.save_due
+    let .Found(file) = decode_save(encode_save(.Some(u.s.clone()),.None)) else { assert false; return }
+    let .Some(s) = file.now else { assert false; return }
+    u.s = s
+    enter(mut u)
+    for _ in 0..GROWN_FOR+1 { advance(mut u) }
+    let turn = u.s.turn
+    assert screen(u,70,22).contains("MEMORY UNLOCKED")
+    let _ = press(mut u,terminal.KEY_ENTER)
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert u.mode==.Memory
+    for _ in 0..90 { advance(mut u) }
+    let unrelated: Vec<u32> = ['w',' ','e','d']
+    for key in unrelated { let _ = press(mut u,key) }
+    assert u.s.turn==turn && u.mode==.Memory && screen(u,70,22).contains("thumbprint")
+    let _ = press(mut u,terminal.KEY_ENTER)
+    find_clue(mut u.s,LEDGER)
+    assert dreaming(u.s) is .None && memory_count(u.s)==before+1
+    let _ = press(mut u,'p')
+    assert screen(u,70,22).contains("4 of 15")
+    // A pre-update ledger is readable but never interrupts an existing save.
+    u.s.memories = u.s.memories ^ (1u64<<TITHE)
+    assert remembers(u.s,TITHE) && dreaming(u.s) is .None
+}
+
+test "Bram's second hunt keeps shelter and pays out only once" {
+    let u = a_ui()
+    sample(mut u,15)
+    assert rat_errand(u.s) && u.s.homes[2].count==3
+    step(mut u.s,.Talk)
+    assert trusts(u.s,DIGGERS) && !before_favours(u.s)
+    let .Some(i) = elder(u.s) else { assert false; return }
+    assert !offer_watch(u.s,u.s.mobs[i])
+    u.s.level = 3
+    assert offer_watch(u.s,u.s.mobs[i]) && !has_scene(u.s,u.s.mobs[i])
+    act(mut u,.Talk)
+    assert grave_watch(u.s) && trusts(u.s,DIGGERS) && quest_status(u.s).1
+    assert u.quest_home==DIGGERS && !before_favours(u.s)
+    count_death(mut u.s,new_mob(.Rat,10,9))
+    assert u.s.homes[2].count==0
+    for _ in 0..4 { count_death(mut u.s,new_mob(.Ghoul,30,29)) }
+    assert watch_done(u.s)
+    let prior = u.s.coins
+    step(mut u.s,.Talk)
+    assert trusts(u.s,DIGGERS) && !grave_watch(u.s) && !quest_status(u.s).0
+    step(mut u.s,.Talk)
+    assert u.s.coins==prior+20
+}
+
+test "old ghoul contracts keep the target and the advance" {
+    let u = a_ui()
+    sample(mut u,15)
+    u.s.homes[2].bram = .None
+    u.s.homes[2].bond = .Asked
+    let old = encode_save(.Some(u.s.clone()),.None).replace("\"bram\":\"None\",","")
+    let .Found(file) = decode_save(old) else { assert false; return }
+    let .Some(s) = file.now else { assert false; return }
+    count_death(mut s,new_mob(.Rat,10,9))
+    assert owes_bram(s) && s.homes[2].bond==.Asked && s.homes[2].count==3
+    count_death(mut s,new_mob(.Ghoul,30,29))
+    let coins = s.coins
+    step(mut s,.Talk)
+    assert !owes_bram(s) && trusts(s,DIGGERS) && s.coins==coins+15
+}
+
+test "a deer stays in combat and only villagers may walk into homes" {
+    for seed in 1u64..45 {
+        let s = facing(.Deer)
+        s.rng = seed
+        step(mut s,.Feed)
+        step(mut s,.Claw)
+        assert s.foe is .Some(_) && s.mobs[0].hp>0
+        step(mut s,.Flee)
+        assert s.foe is .None
+    }
+    for i in 0u64..5 {
+        let (x,y) = hearth(i)
+        let s = new_game(1)
+        for k in [Kind.Deer,.Rat,.Vampire,.Hunter,.Ghoul] {
+            s.mobs = [new_mob(k,x,y+2)]
+            assert !shift(mut s,0,0,-1)
+        }
+        s.mobs = [new_mob(.Villager,x,y+2)]
+        assert shift(mut s,0,0,-1)
+    }
+}
+
+test "lethal feeding needs both the lesson and level three, but a sip is safe" {
+    let s = facing(.Villager)
+    s.lesson = .SeekBram
+    s.level = 3
+    step(mut s,.Feed)
+    assert s.killed==0 && s.mobs.len()==1
+    s.lesson = .Done
+    s.level = 2
+    step(mut s,.Feed)
+    assert s.killed==0 && s.mobs.len()==1
+    step(mut s,.Sip)
+    assert s.mobs[0].sipped && s.killed==0
+    s.level = 3
+    step(mut s,.Feed)
+    assert s.killed==1 && s.mobs.is_empty()
+}
+
+test "all field layouts show experience alongside health" {
+    let u = a_ui()
+    sample(mut u,1)
+    u.s.vitae = 9
+    for i in 0..LAYOUTS.len() {
+        u.layout = i
+        let text = screen(u,70,22)
+        assert text.contains("XP") && text.contains("9/25")
+    }
+}

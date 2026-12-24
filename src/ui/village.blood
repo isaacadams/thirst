@@ -24,11 +24,17 @@ priv fn house_task(s: State, home: u64) -> str {
     let h = s.homes[home-1]
     if h.silent { return "Nobody lives here." }
     if h.was != .Free && h.rule == .Free { return "Defeat their champion." }
+    if home==DIGGERS {
+        if rat_errand(s) && h.bond==.Asked { return "Hunt rats near the west hut. ${h.count} of 3" }
+        if watch_done(s) { return "Report to the Diggers." }
+        if grave_watch(s) { return "Ghouls below the square. ${h.count} of 4" }
+        if h.bram==.Invited && h.bond==.Trusted { return if s.level<3 { "Bram has work at level 3." } else { "Ask Bram about the graves." } }
+    }
     match h.bond {
         .Stranger => if before_favours(s) { "Help Bram Digger first." } else { "Ask the ${FAMILIES[home]} for work." },
         .Asked => if need(home)>1 { "${DEEDS[home]}    ${h.count} of ${need(home)}" } else { DEEDS[home].clone() },
         .Done => if home==DIGGERS && owes_bram(s) { "Return to Bram in the square." } else { "Report to the ${FAMILIES[home]}." },
-        .Trusted => "Shelter earned. ${patrol_hint(s,home)}",
+        .Trusted => "You have their trust.",
         .Enemy => "They still hold a grudge.",
     }
 }
@@ -82,7 +88,8 @@ priv fn village_text(mut g: terminal.Grid,u: Ui) {
     at_center(mut g,mid,y+4,state,soft)
     if a.rule==.Free || a.silent {
         moon_lines(mut g,mid,y+6,house_task(s,home),AMBER)
-        if !a.silent {
+        if !a.silent && a.bond==.Trusted { moon_lines(mut g,mid,y+10,"Shelter earned. ${patrol_hint(s,home)}",MINT) }
+        if !a.silent && a.bond!=.Trusted {
             let cost = price_of(.Loyal)
             at_center(mut g,mid,y+10,"To earn loyalty",soft)
             let goals = [

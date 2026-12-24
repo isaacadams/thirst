@@ -64,8 +64,10 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     let open = openings(u.s)
     let suspicion = u.s.suspicion
     let lesson = u.s.lesson
+    let pending = u.s.dreams
     let offered = if cmd is .Talk { offered_home(u.s) } else { 0 }
     step(mut u.s, cmd)
+    if u.s.dreams != pending { halt(mut u); u.save_due = true }
     if offered != 0 { quest_received(mut u, offered) }
     if u.s.suspicion != suspicion {
         u.suspicion_delta = u.s.suspicion - suspicion

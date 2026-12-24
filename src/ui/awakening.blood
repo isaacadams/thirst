@@ -13,7 +13,6 @@ priv fn begin_choice(mut u: Ui) {
     u.class = 0
     u.lines = [0, 0, 0]
     u.orbit = [0, 0, 0]
-    u.pinned = [false, false, false]
     halt(mut u)
 }
 
@@ -50,7 +49,7 @@ priv fn choice_key(mut u: Ui, code: u32) {
             u.page = if u.page == PICK_CLASS { PICK_LINE } else if u.page == VIEW_SKILLS { PICK_LINE } else { REVIEW_LINE }
             return
         }
-        if u.page == PICK_CLASS { u.class = next } else { u.lines[u.class] = next; u.pinned[u.class] = true; u.orbit[u.class] = 0 }
+        if u.page == PICK_CLASS { u.class = next } else { u.lines[u.class] = next; u.orbit[u.class] = 0 }
         return
     }
     if !is_confirm(code) { return }
@@ -87,6 +86,12 @@ priv fn choice_actions(page: u64) -> Vec<(i64, str, u32)> {
 priv fn choice_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     let (left, top, span) = choice_area(w, h)
     let bottom = h - top
+    if y == bottom - 4 && u.page == PICK_CLASS {
+        let start = (w-prompt(u," Up   Down ").len().to_i64()-" Change bloodline    1 of 4 ".len().to_i64())/2
+        if x >= start && x < start+prompt(u," Up   Down ").len().to_i64() {
+            return if x < start+prompt(u," Up  ").len().to_i64() { terminal.KEY_UP } else { terminal.KEY_DOWN }
+        }
+    }
     if y == bottom - 2 {
         for (mid, hint, key) in choice_actions(u.page) {
             let label = prompt(u,hint)
@@ -151,7 +156,7 @@ priv fn draw_choice(mut g: terminal.Grid, u: Ui) {
     for i in 0..steps.len() {
         at_center(mut g, w / 2 + (i.to_i64() - 1) * 18, top, steps[i], if stage == i + 1 { ink_on(GOLD, VELVET, true) } else { ink_on(FAINT, PAPER) })
     }
-    let heading = if u.page == PICK_CLASS { "Left and Right   Class       Up and Down   Preview bloodline" }
+    let heading = if u.page == PICK_CLASS { "Left and Right   Choose a class" }
         else if u.page == REVIEW_LINE { "${class.name()}    $name" }
         else if u.page == VIEW_SKILLS { "$name skills        Preview only" }
         else { "Choose a ${class.name()} bloodline" }
@@ -162,8 +167,13 @@ priv fn draw_choice(mut g: terminal.Grid, u: Ui) {
         at_center(mut g, w / 2 + mid, bottom - 2, prompt(u,label), if primary { ink_on(PAPER, GOLD, true) } else { ink_on(BONE, VELVET, true) })
     }
     if u.page == PICK_CLASS {
+        let arrows = prompt(u," Up   Down ")
+        let cue = " Change bloodline    ${line+1} of $LINES "
+        let start = (w-arrows.len().to_i64()-cue.len().to_i64())/2
+        let end = write(mut g,start,bottom-4,arrows,ink_on(PAPER,GOLD,true))
+        let _ = write(mut g,end,bottom-4,cue,ink_on(GOLD,VELVET,true))
         let styles = [("Move unseen", "Strike first"), ("Hit hard", "Heal by feeding"), ("Charm the town", "Wield blood magic")]
-        clear_rows(mut g, bottom - 8, 5)
+        clear_rows(mut g, bottom - 8, 4)
         for i in 0..CLASSES.len() {
             let mid = left + i.to_i64() * span + span / 2
             let on = i == u.class

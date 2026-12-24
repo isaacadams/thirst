@@ -62,6 +62,7 @@ priv fn facing(kind: Kind) -> State {
 
 test "draining a villager costs more humanity than a sip, and a deer costs none" {
     let a = facing(.Villager)
+    a.level = LETHAL_LEVEL
     step(mut a, .Feed)
     assert a.humanity == 35 && a.vitae == 8 && a.mobs.is_empty()
     let b = facing(.Villager)
@@ -298,6 +299,7 @@ test "being seen in a home makes a witness, who tells the town" {
 test "a silenced witness tells nobody, but the town counts its dead at dawn" {
     let s = trespass()
     s.turn = DAWN - 20
+    s.level = LETHAL_LEVEL
     for _ in 0..CAUGHT { step(mut s, .Beat) }
     assert s.mobs[0].tale > 0
     s.x = s.mobs[0].x - 1

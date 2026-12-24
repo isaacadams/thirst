@@ -15,6 +15,10 @@ priv fn read_memory(mut u: Ui) {
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .Memory
     let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Memory
+    for _ in 0..14 { advance(mut u) }
+    assert memory_ready(u)
+    let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .World
 }
 

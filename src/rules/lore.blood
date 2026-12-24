@@ -17,7 +17,12 @@ pub const THE_GRAVE: u64 = 8
 pub const FROM_INSIDE: u64 = 9
 
 pub const IRON_KEY: u64 = 10
-pub const MEMORIES: [Memory; 11] = [
+/// Keep every old bit in place. The grave already has the servant's key scene.
+pub const TITHE: u64 = 11
+const OFFERED_GOAT: u64 = 12
+const OLD_SILVER: u64 = 13
+const LAST_WORDS: u64 = 14
+pub const MEMORIES: [Memory; 15] = [
     Memory { title: "YOU WAKE", lines: [
         "Stone above you. Stone on every side. You don't know how long.",
         "You try to remember your name, and there's nothing there.",
@@ -95,12 +100,51 @@ pub const MEMORIES: [Memory; 11] = [
         "Both the name and the key will open the eastern crypt.",
         "Review your clues in Past or read your journal.",
     ] },
+    Memory { title: "A TITHE IN BLOOD", lines: [
+        "A ledger lies beneath the coins. You know these names.",
+        "Miller. Weaver. Digger. Smith.",
+        "Beside each name, a red thumbprint and a measure of blood.",
+        "For a hundred years, the whole village paid its rent this way.",
+        "At the foot of every page, the same words. For my lord K.",
+    ] },
+    Memory { title: "THE AUTUMN OFFERING", lines: [
+        "A goat tied to the crypt every autumn. A worn ring in the wall.",
+        "Nobody remembers who first asked for it.",
+        "Somehow you know which way the door swings.",
+        "", "",
+    ] },
+    Memory { title: "THE SILVER COIN", lines: [
+        "The peddler traces the face he remembers on the old silver.",
+        "One word ran around the rim. AMBRUS.",
+        "You know the curve of that mouth.",
+        "", "",
+    ] },
+    Memory { title: "THE GUARD'S LAST WORDS", lines: [
+        "My lord Ambrus... forgive...",
+        "The guard falls still. For a moment you can almost hear",
+        "another voice answering from behind the crypt door.",
+        "", "",
+    ] },
 ]
 
 /// The order they come back in, for the page about your past. Saves know them by their place above.
-const TOLD: [u64; 11] = [IRON_KEY, WAKING, FROM_INSIDE, FIRST_ANIMAL, FIRST_PERSON, BLOOD_WAKES, THE_CRYPT, HIS_NAME, THE_ROAD, THE_MARK, THE_GRAVE]
+const TOLD: [u64; 15] = [WAKING, FROM_INSIDE, FIRST_ANIMAL, FIRST_PERSON, BLOOD_WAKES, THE_CRYPT, TITHE, OFFERED_GOAT, OLD_SILVER, LAST_WORDS, IRON_KEY, HIS_NAME, THE_ROAD, THE_MARK, THE_GRAVE]
 
-pub fn remembers(s: State, i: u64) -> bool { (s.memories >> i) & 1 == 1 }
+pub fn remembers(s: State, i: u64) -> bool {
+    if (s.memories >> i) & 1 == 1 { return true }
+    // Existing campaigns can read their discoveries without replaying them.
+    match i {
+        TITHE => has_clue(s,LEDGER), OFFERED_GOAT => has_clue(s,GOAT),
+        OLD_SILVER => has_clue(s,SILVER), LAST_WORDS => has_clue(s,GUARD),
+        _ => false,
+    }
+}
+
+pub fn memory_count(s: State) -> u64 {
+    let n: u64 = 0
+    for i in TOLD { if remembers(s,i) { n += 1 } }
+    n
+}
 
 /// Brings a memory back, once. The screen shows it when it can.
 priv fn recall(mut s: State, i: u64) {
@@ -111,7 +155,7 @@ priv fn recall(mut s: State, i: u64) {
 
 /// The next memory to show, if there is one.
 pub fn dreaming(s: State) -> Option<u64> {
-    for i in 0..MEMORIES.len() { if (s.dreams >> i) & 1 == 1 { return .Some(i) } }
+    for i in TOLD { if (s.dreams >> i) & 1 == 1 { return .Some(i) } }
     .None
 }
 
@@ -153,6 +197,7 @@ pub fn knows_name(s: State) -> bool { clues_found(s) >= ENOUGH || s.sire_dead }
 priv fn find_clue(mut s: State, i: u64) {
     if has_clue(s, i) { return }
     let knew = knows_name(s)
+    if i!=OLD_GRAVE { recall(mut s,[OFFERED_GOAT,IRON_KEY,OLD_SILVER,TITHE,LAST_WORDS][i]) }
     s.clues = s.clues | (1u64 << i)
     if knew { return }
     if knows_name(s) {
@@ -225,6 +270,7 @@ pub fn past_lines(s: State) -> Vec<(str, u64)> {
     for i in 0..CLUES.len() { if has_clue(s, i) { page_lines(mut out, "- ${CLUES[i]}", 0) } }
     out.push(("", 0))
     out.push(("WHAT HAS COME BACK TO YOU", 2))
+    page_lines(mut out,"${memory_count(s)} of ${TOLD.len()} memories recovered.",0)
     for i in TOLD {
         if !remembers(s, i) { continue }
         out.push((MEMORIES[i].title.clone(), 1))

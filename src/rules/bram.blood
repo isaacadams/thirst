@@ -143,14 +143,55 @@ pub fn first_name(s: State) -> str {
 const DIGGERS: u64 = 3
 const BRAM_ADVANCE: i64 = 10
 
+priv fn rat_errand(s: State) -> bool {
+    s.homes.len()>=DIGGERS && s.homes[DIGGERS-1].bram==.Rats
+}
+
+priv fn favour_need(s: State,home: u64) -> i64 {
+    if home==DIGGERS && rat_errand(s) { 3 } else { need(home) }
+}
+
+priv fn grave_watch(s: State) -> bool {
+    if s.homes.len()<DIGGERS { return false }
+    let h = s.homes[DIGGERS-1]
+    h.bram==.Ghouls && h.bond==.Trusted && !h.silent && h.rule!=.Blood
+}
+
+priv fn watch_done(s: State) -> bool {
+    grave_watch(s) && s.homes[DIGGERS-1].count>=need(DIGGERS)
+}
+
+priv fn offer_watch(s: State,m: Mob) -> bool {
+    if m.home!=DIGGERS || s.homes.len()<DIGGERS || s.level<3 { return false }
+    let h = s.homes[DIGGERS-1]
+    h.bram==.Invited && h.bond==.Trusted && !h.silent && h.rule!=.Blood && (is_bram(s,m) || elder(s) is .None)
+}
+
+/// Keep the tutorial hunt clear of the high-level southern animals.
+priv fn stock_rats(mut s: State) {
+    let nearby: i64 = 0
+    for m in s.mobs {
+        if m.kind==.Rat && m.hp>0 && m.x<18 && m.y<14 { nearby+=1 }
+    }
+    for (x,y) in [(12i64,9i64),(8,11),(2,8),(14,6),(10,3),(5,10),(13,12)] {
+        if nearby>=3 { break }
+        if free(s,x,y) && house_at(x,y) is .None && !is_ladder(tile(x,y)) {
+            spawn(mut s,.Rat,x,y)
+            nearby+=1
+        }
+    }
+}
+
 priv fn begin_bram_favour(mut s: State) {
     if s.homes.len() < DIGGERS || elder(s) is .None { return }
     let h = s.homes[DIGGERS-1]
     if h.bond == .Stranger && h.rule == .Free && !h.silent {
         ask_favour(mut s, DIGGERS)
         s.bram_debt = true
+        s.homes[DIGGERS-1].bram = .Rats
+        stock_rats(mut s)
         s.coins += BRAM_ADVANCE
-        note(mut s,"Bram's favour   Put down four ghouls in the catacombs. Return to Bram in the square. He'll introduce you to the other families.")
+        note(mut s,"Bram's favour   Hunt three rats near the west hut. Return to Bram in the square. He'll introduce you to the other families.")
         note(mut s,"Bram paid $BRAM_ADVANCE coins up front. Take his note from the west hut bed to the peddler below for sharper claws.")
     }
 }
@@ -172,9 +213,13 @@ priv fn before_favours(s: State) -> bool { s.lesson != .Done || owes_bram(s) }
 priv fn bram_goal(s: State) -> str {
     let h = s.homes[DIGGERS-1]
     if h.bond == .Done {
+        if rat_errand(s) { return "Three rats down. Return to Bram in human form. M   Map" }
         if s.y >= BELOW { return "All four are dead. Climb back to Bram in the square." }
         if s.fanged { return "Press T to look human, then report to Bram." }
         return "Return to Bram in the square. Press M to find him."
+    }
+    if rat_errand(s) {
+        return "Bram   Rats ${h.count} of 3   Hunt near the west hut."
     }
     let tally = "Bram   Ghouls ${h.count}/${need(DIGGERS)}"
     if s.y >= BELOW {

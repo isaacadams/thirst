@@ -100,7 +100,6 @@ pub struct Ui {
     pub class: u64 = 0
     pub lines: [u64; 3] = [0, 0, 0]
     pub orbit: [i64; 3] = [0, 0, 0]
-    pub pinned: [bool; 3] = [false, false, false]
     pub reader: u64 = 0
     pub binds: Vec<u32> = []
     pub controls: bool = false

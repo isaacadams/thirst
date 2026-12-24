@@ -82,6 +82,12 @@ priv fn walk(mut s: State, dx: i64, dy: i64) {
 /// Whether someone makes way when you walk into them.
 pub fn yields(m: Mob) -> bool { m.kind is .Villager | .Rat | .Deer }
 
+/// Villagers can come home. Pursuit, wandering and stepping aside
+/// all respect the same doorways, including the player's west hut.
+priv fn may_enter(m: Mob, x: i64, y: i64) -> bool {
+    m.kind == .Villager || house_at(x,y) is .None || house_at(x,y) == .Some(CRYPT) || house_at(x,y) == house_at(m.x,m.y)
+}
+
 priv fn pass(mut s: State) {
     let .Some(i) = faced(s) else { return }
     if !yields(s.mobs[i]) || sealed(s, s.x + s.dx, s.y + s.dy) { return }
@@ -97,13 +103,13 @@ priv fn pass(mut s: State) {
     for side in [1i64, -1] {
         let ax = x + s.dy * side
         let ay = y + s.dx * side
-        if vault_mouth(ax, ay) == 0 && free(s, ax, ay) && tile(ax, ay) != '+' && !is_ladder(tile(ax, ay)) {
+        if may_enter(s.mobs[i],ax,ay) && vault_mouth(ax, ay) == 0 && free(s, ax, ay) && tile(ax, ay) != '+' && !is_ladder(tile(ax, ay)) {
             to_x = ax
             to_y = ay
             break
         }
     }
-    if vault_mouth(to_x, to_y) != 0 || is_ladder(tile(to_x, to_y)) { return }
+    if !may_enter(s.mobs[i],to_x,to_y) || vault_mouth(to_x, to_y) != 0 || is_ladder(tile(to_x, to_y)) { return }
     s.mobs[i].px = x
     s.mobs[i].py = y
     s.mobs[i].x = to_x
@@ -281,6 +287,7 @@ priv fn haven(x: i64, y: i64) -> bool { x <= 18 && y >= BELOW && y <= 31 }
 
 priv fn shift(mut s: State, i: u64, dx: i64, dy: i64) -> bool {
     let m = s.mobs[i]
+    if !may_enter(m,m.x+dx,m.y+dy) { return false }
     if m.kind == .Ghoul && haven(m.x + dx, m.y + dy) { return false }
     // The big ones keep to the deep woods, so the trees by your hut are safe.
     if m.kind is .Wolf | .Bear && (m.y + dy < DEEP || m.x + dx > 18) { return false }

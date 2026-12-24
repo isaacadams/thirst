@@ -1,7 +1,7 @@
 /// Stable one-based scenario numbers shared with the browser bridge.
 namespace thirst
 
-const SCENARIOS: [(str, str); 15] = [
+const SCENARIOS: [(str, str); 16] = [
     ("village", "Explore Karsby as a fledgling"),
     ("classes", "Choose a class and bloodline"),
     ("vesper", "Cross the water"),
@@ -16,7 +16,8 @@ const SCENARIOS: [(str, str); 15] = [
     ("night2", "Meet the peddler and find shelter"),
     ("night3", "Decide how to rule the Millers"),
     ("steps", "Leave the catacombs and walk to Bram"),
-    ("favour", "Report four ghouls to Bram"),
+    ("favour", "Report three rats to Bram"),
+    ("tithe", "Open the southwest ledger chest"),
 ]
 
 priv fn scenario_id(name: str) -> Option<u32> {
@@ -152,6 +153,14 @@ priv fn sample(mut u: Ui, which: u32) {
         u.s.x = SLAB_X
         u.s.y = SLAB_Y - 1
     }
+    if which == 16 {
+        u.s.x = LEDGER_X+1
+        u.s.y = LEDGER_Y
+        u.s.dx = -1
+        u.s.dy = 0
+        u.s.memories = (1u64<<WAKING) | (1u64<<FROM_INSIDE) | (1u64<<FIRST_ANIMAL)
+        u.s.mobs.retain { m => dist(m.x,m.y,u.s.x,u.s.y)>5 }
+    }
     if which == 15 {
         u.s.x = 22
         u.s.y = 11
@@ -163,10 +172,10 @@ priv fn sample(mut u: Ui, which: u32) {
         u.s.bram_trust = true
         begin_bram_favour(mut u.s)
         for i in 0..u.s.mobs.len() {
-            if u.s.mobs[i].kind != .Ghoul { continue }
-            let ghoul = u.s.mobs[i]
+            if u.s.mobs[i].kind != .Rat { continue }
+            let rat = u.s.mobs[i]
             u.s.mobs[i].hp = 0
-            count_death(mut u.s, ghoul)
+            count_death(mut u.s, rat)
             if u.s.homes[DIGGERS-1].bond == .Done { break }
         }
         u.s.level = 2

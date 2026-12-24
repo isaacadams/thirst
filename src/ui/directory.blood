@@ -22,6 +22,10 @@ priv fn objective(s: State) -> str {
     if starving(s) { return "Hunt before anyone sees your eyes glow." }
     if s.turn % DAY_LENGTH >= DAWN - PALING && !sheltered(s.x, s.y) { return "Find a roof or take a ladder underground." }
     if owes_bram(s) { return bram_goal(s) }
+    let gear = gear_tip(s)
+    if !gear.is_empty() { return gear }
+    if watch_done(s) { return "Report to the Diggers for your reward." }
+    if grave_watch(s) { return "Bram   Ghouls ${s.homes[DIGGERS-1].count} of 4 below the square." }
     for i in 0..s.homes.len() {
         let h = s.homes[i]
         if h.bond == .Done && !h.silent && h.rule != .Blood { return "Return to the ${FAMILIES[i + 1]} to report your favour." }
@@ -208,12 +212,12 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
 }
 
 priv fn message_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
-    if u.mode == .Memory && u.rise >= GROWN_FOR && dreaming(u.s) is .Some(i) {
+    if u.mode == .Memory && memory_ready(u) && dreaming(u.s) is .Some(i) {
         if y == memory_row(i,h) && shortcut_at(u,x,w,[("Enter",memory_action(u))]) is .Some(_) { return terminal.KEY_ENTER }
     }
     if u.mode == .Level && u.rise >= GROWN_FOR {
-        if y == h-3 && shortcut_at(u,x,w,[("Enter","Continue")]) is .Some(_) { return terminal.KEY_ENTER }
-        if y == h-4 && u.s.class != .Unsworn && points(u.s) > 0 && centered_hit(x,w,level_reward(u)) { return 'k' }
+        if y == h/2+4 && shortcut_at(u,x,w,[("Enter","Continue")]) is .Some(_) { return terminal.KEY_ENTER }
+        if y == h/2+3 && u.s.class != .Unsworn && points(u.s) > 0 && centered_hit(x,w,level_reward(u)) { return 'k' }
     }
     if u.mode == .Rise && u.rise >= RISEN && y == h-1 && shortcut_at(u,x,w,[("Enter",rise_action(u))]) is .Some(_) { return terminal.KEY_ENTER }
     if u.mode == .Over && y == h/2 + (if u.s.phase == .Won { 5 } else { 3 }) && shortcut_at(u,x,w,ending_keys(u)) is .Some(i) {

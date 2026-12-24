@@ -45,7 +45,7 @@ test "night one follows the rat through the ladder, map and a deliberate greetin
     assert u.s.lesson == .Favour
     let _ = press(mut u,terminal.KEY_ENTER)
     assert owes_bram(u.s) && first_contact(u.s) is .None
-    for _ in 0..4 { count_death(mut u.s,new_mob(.Ghoul,30,29)) }
+    for _ in 0..3 { count_death(mut u.s,new_mob(.Rat,12,9)) }
     assert map_bram(u.s)
     let _ = press(mut u,terminal.KEY_ENTER)
     let _ = press(mut u,terminal.KEY_ENTER)

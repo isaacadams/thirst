@@ -12,6 +12,7 @@ priv fn bram_discount(s: State) -> bool {
 priv fn chapter_at_dusk(mut s: State) {
     if !s.bram_trust || s.sire_dead || s.lesson != .Done { return }
     if owes_bram(s) {
+        if rat_errand(s) { stock_rats(mut s); announce(mut s,bram_goal(s)); return }
         announce(mut s, if s.homes[DIGGERS-1].bond == .Done { "Bram is waiting for you in the square." }
             else { "Bram's favour   ${s.homes[DIGGERS-1].count}/4 ghouls. Each dawn, more rise in the catacombs." })
         return
@@ -32,6 +33,17 @@ priv fn has_shelter(s: State) -> bool {
     false
 }
 
+/// Early shelter leaves a clear reason to visit the west hut.
+priv fn gear_tip(s: State) -> str {
+    if s.homes.len()<DIGGERS || s.homes[DIGGERS-1].bram!=.Invited || s.claws+s.leather>0 ||
+        !s.bram_trust || night_of(s)>3 || s.sire_dead { return "" }
+    for h in s.homes { if h.bond is .Done | .Asked { return "" } }
+    if !s.found_bed { return "Check the bed in the west hut for Bram's note." }
+    if s.coins<price(s,0) { return "Find coins in the catacombs for your first upgrade." }
+    if s.y>=BELOW { return "Find the peddler near the west ladder. Buy claws or leather." }
+    "Take the west hut ladder. Buy claws or leather below."
+}
+
 /// A short nudge between interactions. Local danger and specific jobs take
 /// priority. The long version stays available on N after the third night.
 priv fn opening_tip(s: State) -> str {
@@ -40,6 +52,9 @@ priv fn opening_tip(s: State) -> str {
     if is_bedtime(s) { return "Dawn   Face a bed or coffin and press Enter to sleep." }
     if s.fanged && in_town(s.x, s.y) { return "T   Hide your fangs before approaching villagers." }
     if owes_bram(s) { return bram_goal(s) }
+    let gear = gear_tip(s)
+    if !gear.is_empty() { return gear }
+    if watch_done(s) { return "Report to the Diggers. The graves are quiet." }
     if night_of(s) == 3 {
         if count_ruled(s) > 0 { return if s.gave_order { "" } else { "O   Town   Change a house job with Left and Right" } }
         if s.level >= 3 { return "Talk to a villager and choose Rule   N  Compare paths" }

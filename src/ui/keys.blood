@@ -434,7 +434,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             u.mode = .World
             if code == 'k' { open_page(mut u, TREE_PAGE) }
         },
-        .Memory => if u.rise >= GROWN_FOR && is_confirm(code) {
+        .Memory => if memory_ready(u) && code == terminal.KEY_ENTER {
             // The first key brings up the rest of the words, so nobody skips what they haven't read.
             let typed = (memory_length(u.s) + TYPED - 1) / TYPED
             if u.rise < typed {
@@ -492,6 +492,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             let open = choices(u.s)
             if menu_key(mut u, code, open.len()) is .Some(i) {
                 u.pick = i
+                if open[i] == .Drain && !lethal_lock(u.s).is_empty() { return false }
                 if open[i] != .Talk { u.mode = .World }
                 match open[i] {
                     .Talk => if faced(u.s) is .Some(k) && has_scene(u.s, u.s.mobs[k]) {

@@ -296,7 +296,19 @@ priv fn hint(s: State) -> str {
 /// The lines said since your last action, as rows of at most `w` letters.
 priv fn fresh_rows(u: Ui, w: i64) -> Vec<str> {
     let out: Vec<str> = []
-    for i in std.num.min(u.heard, u.s.log.len())..u.s.log.len() { for row in wrap(u.s.log[i], w.to_u64()) { out.push(row.clone()) } }
+    let gaps: Vec<u64> = []
+    for i in std.num.min(u.heard, u.s.log.len())..u.s.log.len() {
+        if !out.is_empty() { gaps.push(out.len()) }
+        for row in wrap(u.s.log[i], w.to_u64()) { out.push(row.clone()) }
+    }
+    if !gaps.is_empty() && out.len()+gaps.len()<=8 {
+        let spaced: Vec<str> = []
+        for i in 0..out.len() {
+            for gap in gaps { if i==gap { spaced.push("") } }
+            spaced.push(out[i].clone())
+        }
+        return spaced
+    }
     out
 }
 
@@ -319,6 +331,7 @@ priv fn draw_lines(mut g: terminal.Grid, u: Ui, x: i64, y: i64, w: i64, most: u6
 
 priv fn villager_items(u: Ui) -> Vec<str> {
     let items: Vec<str> = [c.label() for c in choices(u.s)]
+    if !lethal_lock(u.s).is_empty() { items[2] = if u.s.lesson != .Done { "Drain   Meet Bram" } else { "Drain   Locked Lv $LETHAL_LEVEL" } }
     if u.heard < u.s.log.len() { items[0] = if more_to_say(u.s) { "Continue" } else { "Talk again" } }
     if faced(u.s) is .Some(i) && u.s.mobs[i].home > 0 && u.s.mobs[i].home <= 4 {
         let home = u.s.mobs[i].home
@@ -346,10 +359,11 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
         panel(mut g, x, rows - 5, w, 5, head)
         draw_menu(mut g, u, x + 3, rows - 4, 24, villager_items(u), u.pick)
         let _ = write(mut g, x + w - 16, rows - 5, prompt(u, " Esc: leave "), ink_on(GOLD, PAPER))
-        let shown = std.num.min(fresh_rows(u, w - 4).len(), 6).to_i64()
+        let shown = std.num.min(fresh_rows(u, w - 4).len(), 8).to_i64()
         if shown > 0 {
-            panel(mut g, x, rows - 7 - shown, w, shown + 2)
-            draw_lines(mut g, u, x + 2, rows - 6 - shown, w - 4, 6)
+            let speaker = if faced(u.s) is .Some(i) { villager_name(u.s,u.s.mobs[i]) } else { "" }
+            panel(mut g, x, rows - 7 - shown, w, shown + 2, speaker)
+            draw_lines(mut g, u, x + 2, rows - 6 - shown, w - 4, 8)
         }
         return
     }

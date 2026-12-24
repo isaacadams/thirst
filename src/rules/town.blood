@@ -27,8 +27,13 @@ pub const CAUGHT: i64 = 18
 @derive(Copy, Eq, std.Json)
 pub enum Bond { Stranger, Asked, Done, Trusted, Enemy }
 
+/// Old saves leave this at None, including existing four-ghoul contracts.
+@derive(Copy, Eq, std.Json)
+pub enum BramWork { None, Rats, Invited, Ghouls, Finished }
+
 @derive(std.Json)
 pub struct Home {
+    pub bram: BramWork = BramWork.None
     pub bond: Bond = Bond.Stranger
     pub new_quest: bool = false
     pub count: i64 = 0
@@ -284,13 +289,15 @@ priv fn credit(mut s: State, home: u64) {
     if s.homes[home - 1].bond != .Asked { return }
     s.homes[home - 1].count += 1
     let n = s.homes[home - 1].count
-    if n >= NEEDED[home] {
+    let goal = favour_need(s,home)
+    if n >= goal {
         s.homes[home - 1].bond = .Done
         if home == DIGGERS && owes_bram(s) {
-            announce(mut s, "Four ghouls laid to rest. Return to Bram in the square to collect your pay.")
+            announce(mut s, if rat_errand(s) { "Three rats down. Return to Bram in the square for shelter." }
+                else { "Four ghouls laid to rest. Return to Bram in the square to collect your pay." })
         } else { announce(mut s, "The ${FAMILIES[home]}' favour is done. Go and tell them.") }
     } else {
-        note(mut s, "For the ${FAMILIES[home]}: $n of ${NEEDED[home]}.")
+        note(mut s, "For the ${FAMILIES[home]}: $n of $goal.")
     }
 }
 
@@ -300,12 +307,17 @@ priv fn count_death(mut s: State, m: Mob) {
     match m.kind {
         .Rat => {
             s.beasts += 1
-            credit(mut s, 1)
+            if rat_errand(s) { credit(mut s,DIGGERS) } else { credit(mut s,1) }
         },
         .Deer => s.beasts += 1,
         .Ghoul => {
             s.ghouls += 1
-            credit(mut s, 3)
+            if grave_watch(s) {
+                if s.homes[DIGGERS-1].count < need(DIGGERS) {
+                    s.homes[DIGGERS-1].count += 1
+                    if watch_done(s) { announce(mut s,"Four ghouls laid to rest. Report to the Diggers.") }
+                }
+            } else if !rat_errand(s) { credit(mut s,DIGGERS) }
         },
         .Hunter => s.hunters += 1,
         .Priest => {
@@ -400,11 +412,34 @@ priv fn talk(mut s: State) {
         let h = s.homes[DIGGERS-1]
         if !is_bram(s,m) {
             small_talk(mut s, if h.bond == .Done { "\"Bram's waiting for you in the square. Go on.\"" }
-                else { "\"Bram says you're helping him. Come back when the dead are quiet.\"" })
+                else { "\"Finish your work for Bram first.\"" })
             return
         }
         if h.bond == .Asked {
+            if rat_errand(s) {
+                small_talk(mut s,"${h.count} of three. Hunt rats in the woods around the west hut.")
+                return
+            }
             small_talk(mut s, "\"${h.count} of four. Get the rest below the square. Let the beast out down there.\"")
+            return
+        }
+    }
+    if m.home==DIGGERS && !s.fanged && !plotting(s,DIGGERS) && !s.homes[DIGGERS-1].cross {
+        if offer_watch(s,m) {
+            s.homes[DIGGERS-1].bram = .Ghouls
+            s.homes[DIGGERS-1].count = 0
+            s.homes[DIGGERS-1].new_quest = true
+            note(mut s,"I buried those four myself. Now I hear them scratching under the square.")
+            note(mut s,"Lay four ghouls to rest below the ladder. Come back to us when it's quiet.")
+            return
+        }
+        if watch_done(s) {
+            s.homes[DIGGERS-1].bram = .Finished
+            s.homes[DIGGERS-1].new_quest = false
+            s.coins += 20
+            gain(mut s,12)
+            note(mut s,"Four graves, all quiet. You've given us a night's peace.")
+            note(mut s,"The Diggers gave you 20 coins. You earned 12 XP.")
             return
         }
     }
@@ -471,7 +506,10 @@ priv fn talk(mut s: State) {
             },
             .Done => {
                 let bargain = s.bram_debt && m.home == DIGGERS
+                let rats = bargain && rat_errand(s)
+                if rats { s.homes[m.home-1].bram = .Invited }
                 if bargain { s.bram_debt = false }
+                s.homes[m.home-1].new_quest = false
                 s.homes[m.home - 1].bond = .Trusted
                 s.homes[m.home - 1].patrols = 0
                 s.homes[m.home - 1].last_patrol = night_of(s)
@@ -479,7 +517,12 @@ priv fn talk(mut s: State) {
                 if bargain { coins -= BRAM_ADVANCE }
                 s.coins += coins
                 let thanks = if ruled(s, m.home) { "You kept your word, my lord." } else { "You're one of us now. Our door is always open." }
-                if bargain {
+                if rats {
+                    note(mut s,"That should keep the rats out of my shrouds. Our door is open to you.")
+                    note(mut s,"Ask the other families for work. Come back at level 3 about the graves.")
+                    note(mut s,"+$coins coins    +13 XP    Digger shelter")
+                    announce(mut s,"Village favours unlocked. Bram has another job at level 3.")
+                } else if bargain {
                     note(mut s, if is_bram(s,m) { "\"Four graves, and all quiet. Sleep at ours whenever you like.\" (+$coins coins, +8 XP)" }
                         else { "\"You kept your word to Bram. Our door is open.\" (+$coins coins, +8 XP)" })
                     note(mut s, "\"Ask around. Others need a hand too. Try the Millers up northwest.\"")
@@ -487,7 +530,7 @@ priv fn talk(mut s: State) {
                 } else { note(mut s, "\"$thanks\" (+$coins coins, +8 XP)") }
                 change_humanity(mut s, 5)
                 calm(mut s, 15)
-                gain(mut s, 8)
+                gain(mut s, if rats { 13 } else { 8 })
                 if !bargain && rule_of(s, m.home) != .Loyal && rule_of(s, m.home) != .Blood {
                     let one = patrol_quarry(m.home, false).name()
                     let two = patrol_quarry(m.home, true).name()

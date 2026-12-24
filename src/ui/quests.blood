@@ -6,20 +6,29 @@ const QUEST_HOLD: i64 = 64
 const QUEST_END: i64 = 84
 const QUEST_NAMES: [str; 5] = ["", "Defeat 3 rats", "Recover the stolen locket", "Defeat 4 ghouls", "Kill the rival vampire"]
 
+priv fn quarry_home(s: State, home: u64) -> u64 {
+    if home==DIGGERS && rat_errand(s) { 1 } else { home }
+}
+
+priv fn quest_title(s: State, home: u64) -> str {
+    if home==DIGGERS && rat_errand(s) { "Bram    Defeat 3 rats" } else { QUEST_NAMES[home].clone() }
+}
+
 priv fn offered_home(s: State) -> u64 {
     if faced(s) is .Some(i) {
         let home = s.mobs[i].home
+        if offer_watch(s,s.mobs[i]) { return home }
         if home > 0 && home <= s.homes.len() && s.homes[home-1].bond == .Stranger { return home }
     }
     0
 }
 
 priv fn active_quest(h: Home) -> bool {
-    !h.silent && h.rule != .Blood && h.bond is .Asked | .Done
+    !h.silent && h.rule != .Blood && (h.bond is .Asked | .Done || h.bond==.Trusted && h.bram==.Ghouls)
 }
 
 priv fn quest_received(mut u: Ui, home: u64) {
-    if home > u.s.homes.len() || u.s.homes[home-1].bond != .Asked { return }
+    if home > u.s.homes.len() || !active_quest(u.s.homes[home-1]) || !u.s.homes[home-1].new_quest { return }
     u.quest_home = home
     u.quest_tick = 0
 }
@@ -94,15 +103,17 @@ priv fn quest_page(mut g: terminal.Grid,u: Ui,mid: i64,y: i64,homes:[u64]) {
     }
     let home = homes[u.pick]
     let a = u.s.homes[home-1]
-    let done = a.bond==.Done
-    at_center(mut g,mid,y+3,QUEST_NAMES[home],red)
-    at_center(mut g,mid,y+10,if done { "READY TO REPORT" } else { "${FAMILIES[home]}    ${a.count} of ${need(home)}" },red)
-    let (where,what) = match home {
+    let done = a.bond==.Done || (home==DIGGERS && watch_done(u.s))
+    at_center(mut g,mid,y+3,quest_title(u.s,home),red)
+    at_center(mut g,mid,y+10,if done { "READY TO REPORT" } else { "${FAMILIES[home]}    ${a.count} of ${favour_need(u.s,home)}" },red)
+    let (where,what) = if home==DIGGERS && rat_errand(u.s) {
+        ("West of the square","Hunt around the west hut. Claw a rat, then drain it when it staggers.")
+    } else { match home {
         1 => ("West of the square","Try the western woods or lower tunnels."),
         2 => ("Eastern catacombs","Open the chest at the far east end of the tunnels."),
         3 => ("Catacombs beneath the square",if living(u.s,.Ghoul)==0 { "More ghouls rise at dawn." } else { "Take the square ladder. Hunt south or east." }),
         _ => ("Graveyard east of the village","Hunt the rival vampire among the graves."),
-    }
+    } }
     let report = if home==DIGGERS && owes_bram(u.s) { "Speak to Bram Digger in the village square." }
         else { "Visit the ${FAMILIES[home]} at the ${CORNERS[home]} house." }
     at_center(mut g,mid,y+12,if done { report.clone() } else { where },red)
@@ -127,7 +138,7 @@ priv fn draw_quest_notice(mut g: terminal.Grid, u: Ui) {
     if u.quest_tick <= QUEST_HOLD {
         panel(mut g,w/2-19,y,38,5)
         centered(mut g,y+1,"NEW QUEST",ink_on(MINT,PAPER,true))
-        centered(mut g,y+3,QUEST_NAMES[home],ink_on(GOLD,PAPER,true))
+        centered(mut g,y+3,quest_title(u.s,home),ink_on(GOLD,PAPER,true))
         return
     }
     for a in field_actions(u,w) {

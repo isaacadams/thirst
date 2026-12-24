@@ -114,13 +114,14 @@ priv fn draw_story(mut g: terminal.Grid, u: Ui) {
     let rows = g.rows.to_i64()
     let n = t.lines.len().to_i64()
     let x = w / 2 - 35
-    let y = rows - n - 8
-    panel(mut g, x, y, 70, n + 8)
+    let gap = if n>3 { 1 } else { 0 }
+    let y = rows - n - 8 - gap
+    panel(mut g, x, y, 70, n + 8 + gap)
     let _ = write(mut g, x + 3, y + 1, t.title, ink_on(if t.beat == .Chapter { GOLD } else { 0xF07088 }, PAPER, true))
-    for k in 0..t.lines.len() { let _ = write(mut g, x + 3, y + 3 + k.to_i64(), t.lines[k], ink_on(if k >= 3 { 0xE0A0FF } else { BONE }, PAPER)) }
+    for k in 0..t.lines.len() { let _ = write(mut g, x + 3, y + 3 + k.to_i64() + (if k>=3 { gap } else { 0 }), t.lines[k], ink_on(if k >= 3 { 0xE0A0FF } else { BONE }, PAPER)) }
     let answers = [t.a, t.b]
-    for k in 0..2 { entry(mut g, x + 2, y + n + 4 + k.to_i64(), answers[k], k == u.pick) }
-    shortcuts(mut g, u, y + n + 6, [("Arrows", "Choose"), ("Enter", "Answer"), ("Esc", "Another time")])
+    for k in 0..2 { entry(mut g, x + 2, y + n + gap + 4 + k.to_i64(), answers[k], k == u.pick) }
+    shortcuts(mut g, u, y + n + gap + 6, [("Arrows", "Choose"), ("Enter", "Answer"), ("Esc", "Another time")])
 }
 
 priv fn draw_setup(mut g: terminal.Grid, u: Ui) {

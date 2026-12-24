@@ -99,6 +99,13 @@ priv fn sip(mut s: State) {
     }
 }
 
+pub const LETHAL_LEVEL: i64 = 3
+pub fn lethal_lock(s: State) -> str {
+    if s.lesson != .Done { "Meet Bram first" }
+    else if s.level < LETHAL_LEVEL { "Unlocks at Lv $LETHAL_LEVEL" }
+    else { "" }
+}
+
 priv fn feed(mut s: State) {
     let .Some(i) = faced(s) else {
         say(mut s, "There is nothing here to feed on.")
@@ -115,6 +122,10 @@ priv fn feed(mut s: State) {
         return
     }
     if bloodless(mut s, i) || spared(mut s, i) { return }
+    if s.mobs[i].kind == .Villager && !lethal_lock(s).is_empty() {
+        say(mut s,"Lethal feeding locked. ${lethal_lock(s)}.")
+        return
+    }
     drain(mut s, i)
 }
 

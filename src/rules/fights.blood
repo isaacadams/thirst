@@ -124,9 +124,9 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
         },
         _ => return,
     }
-    if m.kind == .Deer && roll(mut s, 4) == 0 {
-        s.foe = .None
-        say(mut s, "The deer tears loose and bolts!")
+    // Skittish prey can lose a counterattack, never end an encounter.
+    if m.kind == .Deer && roll(mut s,4)==0 {
+        say(mut s,"The deer shies away and misses its kick.")
         return
     }
     let more = if m.kind == .Sire { RUSTED - m.rust } else { 0 }
