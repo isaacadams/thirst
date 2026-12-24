@@ -160,8 +160,44 @@ pub struct Show {
     pub shine: bool = false
 }
 
-/// Draws figure `n` with its feet at `x`, `y`.
-pub fn Canvas.form(mut c: Canvas, n: u64, x: i64, y: i64, d: Show = Show {}) { paint(mut c, FORMS[n], INKS[FORMS[n].ink], x, y, d) }
+/// Added to a figure's number for a painted one at its largest, which only some have.
+pub const BIG_AT: u64 = 1_000_000
+
+/// Whether a painted figure stands in for figure `n`.
+pub fn painted(n: u64) -> bool {
+    for (first, count, _) in SWAPS { if n >= first && n < first + count { return true } }
+    false
+}
+
+/// Draws figure `n` with its feet at `x`, `y`, or whatever painted one replaces it.
+pub fn Canvas.form(mut c: Canvas, n: u64, x: i64, y: i64, d: Show = Show {}) {
+    for (first, count, at) in SWAPS {
+        if n >= first && n < first + count {
+            let f = TILES[at + n - first]
+            paint(mut c, f, TILE_INKS[f.ink], x, y, d)
+            return
+        }
+    }
+    paint(mut c, FORMS[n], INKS[FORMS[n].ink], x, y, d)
+}
+
+/// Draws a piece of terrain on the square whose top left is at `x`, `y`. `kind` and `frame` may be
+/// any number: they go around.
+pub fn Canvas.piece(mut c: Canvas, p: Piece, x: i64, y: i64, kind: u64 = 0, frame: u64 = 0, d: Show = Show {}) {
+    let f = TILES[p.first + kind % p.kinds * p.frames + frame % p.frames]
+    paint(mut c, f, TILE_INKS[f.ink], if d.flip { x + CELL - 1 } else { x }, y, d)
+}
+
+/// Draws the part of a patch that meets its neighbours this way: whether it carries on up, right,
+/// down and left.
+pub fn Canvas.patch(mut c: Canvas, p: Piece, x: i64, y: i64, up: bool, right: bool, down: bool, left: bool) {
+    let across = (if right { 0u64 } else { 2 }) + (if left { 1u64 } else { 0 })
+    let along = (if down { 0u64 } else { 2 }) + (if up { 1u64 } else { 0 })
+    // Out of the start, middle, end and lone square of a patch, by which sides carry on.
+    let order: [u64; 4] = [0, 1, 3, 2]
+    let f = TILES[p.first + order[along] * 4 + order[across]]
+    paint(mut c, f, TILE_INKS[f.ink], x, y, Show {})
+}
 
 priv fn paint(mut c: Canvas, f: Form, inks: [u32; 52], x: i64, y: i64, d: Show) {
     let z = d.scale

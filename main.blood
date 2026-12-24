@@ -1047,6 +1047,10 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                     u.mode = .Shop
                     u.pick = 0
                     u.held.clear()
+                } else if faced(u.s) is .None && faces_stall(u.s) {
+                    u.mode = .Shop
+                    u.pick = 0
+                    u.held.clear()
                 } else if faced(u.s) is .Some(_) {
                     act(mut u, .Feed)
                 } else if faces_chest(u.s) {
@@ -1316,6 +1320,7 @@ priv fn hint(s: State) -> str {
         let p = kind.prey()
         return "Enter: hunt the ${kind.name()} (+${p.blood} blood, +${worth(s, kind)} XP)"
     }
+    if faces_stall(s) { return "Enter: see what the market sells" }
     if faces_chest(s) {
         let home = home_at(s.x + s.dx, s.y + s.dy)
         return if home == 0 { "Enter: open the chest" } else if trusts(s, home) { "Enter: see what they left you" } else { "Enter: steal their savings" }
@@ -1517,7 +1522,7 @@ priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
     let x = g.cols.to_i64() / 2 - 33
     let y = g.rows.to_i64() / 2 - 7
     panel(mut g, x, y, 66, 15)
-    let _ = write(mut g, x + 3, y + 1, "THE PEDDLER", ink_on(GOLD, PAPER, true))
+    let _ = write(mut g, x + 3, y + 1, if faces_stall(u.s) { "THE NIGHT MARKET" } else { "THE PEDDLER" }, ink_on(GOLD, PAPER, true))
     let purse = "You have ${u.s.coins} coins"
     let _ = write(mut g, x + 63 - purse.len().to_i64(), y + 1, purse, ink_on(GOLD, PAPER))
     for i in 0..WARES.len() + 1 {
@@ -1775,7 +1780,8 @@ priv fn draw_story(mut g: terminal.Grid, u: Ui) {
 priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let s = u.s
     let faint = ink_on(FAINT, PAPER)
-    let head = if s.crown { "YOUR TOWN" } else { "You rule ${count_ruled(s)} of 4 families" }
+    let feel = match mood(s) { .Free => "", .Loyal => ". They hold a market for you", .Fear => ". It hides from you", .Mind => ". It watches you", .Blood => ". It sleeps by day" }
+    let head = if s.crown { "YOUR TOWN$feel" } else { "You rule ${count_ruled(s)} of 4$feel" }
     let _ = write(mut g, x + 3, y + 3, head, ink_on(GOLD, PAPER, true))
     if s.homes.len() < 4 { return }
     for i in 0u64..4 {

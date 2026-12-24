@@ -39,7 +39,9 @@ pub fn sickness(s: State) -> u32 { if s.fanged && form_of(s) == .Marked { 46 } e
 /// Your true form up close, in one of two sizes.
 priv fn hero_form(class: Class, rank: u64, size: u64, tick: i64, lost: bool = false) -> u64 {
     let at = if lost { match class { .Shade => LOST_SHADE_HERO_AT, .Beast => LOST_BEAST_HERO_AT, _ => LOST_NOBLE_HERO_AT } } else { match class { .Shade => SHADE_HERO_AT, .Beast => BEAST_HERO_AT, _ => NOBLE_HERO_AT } }
-    at + size * 9 + (rank - 1) * 3 + SWAY[(tick / 7 % 4).to_u64()]
+    let n = at + size * 9 + (rank - 1) * 3
+    // A painted form breathes, and keeps its third picture for a blow.
+    n + (if painted(n) { (tick / 13 % 2).to_u64() } else { SWAY[(tick / 7 % 4).to_u64()] })
 }
 
 priv fn your_hero_form(s: State, size: u64, tick: i64) -> u64 { hero_form(s.class, rank(s), size, tick, form_of(s) == .Horror) }
@@ -48,6 +50,21 @@ priv fn your_hero_form(s: State, size: u64, tick: i64) -> u64 { hero_form(s.clas
 priv fn foe_at(k: Kind) -> u64 {
     match k { .Hunter => HUNTER_AT, .Sire => SIRE_AT, .Ghoul => GHOUL_AT, .Priest => PRIEST_AT, .Rat => RAT_AT, .Deer => DEER_AT, .Wolf => WOLF_AT, .Bear => BEAR_AT, .Wight => WIGHT_AT, _ => RIVAL_AT }
 }
+
+/// Your human form up close: small and middling, for each decay and bloodline. There are only painted
+/// ones. Without them, you're the little figure from the map, magnified.
+pub const HUMAN_AT: u64 = 2_000_000
+pub const HUMANS: u64 = 36
+priv fn human_fighter(s: State, size: u64) -> u64 {
+    let decay: u64 = match form_of(s) { .Clean => 0, .Marked => 1, .Horror => 2 }
+    let class: u64 = match s.class { .Unsworn => 0, .Shade => 1, .Beast => 2, .Noble => 3 }
+    let n = HUMAN_AT + size * HUMANS + class * 3
+    if painted(n + decay * 12) { n + decay * 12 } else { n }
+}
+
+/// Which picture of a fighter to draw and how often to magnify it: the largest painted one if there's
+/// room, or else the `size` that fits. `n` is its first small picture, and `step` how far apart sizes are.
+priv fn closest(n: u64, step: u64, size: u64, z: i64) -> (u64, i64) { if z == 2 && painted(BIG_AT + n) { (BIG_AT + n, 1) } else { (n + size * step, z) } }
 
 /// Your eyes in human form, which give you away when you're starving.
 pub fn human_eye(s: State) -> u32 {
@@ -261,7 +278,8 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
         }
         // Two pictures of it breathing, and one of it striking.
         let pose: u64 = if hurt >= 0 && hurt < 8 { 2 } else { (tick / 11 % 2).to_u64() }
-        c.form(foe_at(m.kind) + size * 3 + pose, foe_x, feet, d)
+        let (n, by) = closest(foe_at(m.kind), 3, size, z)
+        c.form(n + pose, foe_x, feet, Show { scale: by, ..d })
     }
     // Ash on the wind.
     if b.fall > 0 {
@@ -278,11 +296,20 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
         tint: if s.veiled { 0xC8B8F0 } else if hurt >= 0 && hurt < 4 { 0xE02040 } else { SICKLY },
         tint_by: if s.veiled { 110 } else if hurt >= 0 && hurt < 4 { 150 } else { sickness(s) },
     }
+    let pose: u64 = if hit >= 0 && hit < 8 { 2 } else { (tick / 13 % 2).to_u64() }
     if fanged {
         let r = rank(s)
         draw_pool(mut c, you_x, feet, 26 * tenths / 10, 140)
         draw_aura(mut c, auras(s), you_x, feet, (30 + r.to_i64() * 14) * tenths / 10, 80 * tenths / 10, tick)
-        c.form(your_hero_form(s, size, tick), you_x, feet, d)
+        let base = your_hero_form(s, 0, 0) - SWAY[0]
+        if painted(base) {
+            let (n, by) = closest(base, 9, size, z)
+            c.form(n + pose, you_x, feet, Show { scale: by, ..d })
+        } else { c.form(your_hero_form(s, size, tick), you_x, feet, d) }
+    } else if painted(human_fighter(s, 0)) {
+        let (n, by) = closest(human_fighter(s, 0), HUMANS, size, z)
+        draw_pool(mut c, you_x, feet, 18 * tenths / 10, 140)
+        c.form(n + pose, you_x, feet, Show { scale: by, ..d })
     } else {
         draw_pool(mut c, you_x, feet, 12 * tenths / 10, 140)
         c.form(person(human_at(s), 1, 0, if hit >= 0 && hit < 6 { 1 } else { 0 }), you_x, feet, Show { scale: if tenths == 16 { 6 } else if tenths == 12 { 4 } else { 3 }, ..d })

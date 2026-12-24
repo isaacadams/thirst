@@ -23,7 +23,7 @@ priv fn route(s: State, gx: i64, gy: i64, reach: i64) -> Option<Cmd> {
         for (dx, dy) in dirs {
             let nx = x + dx
             let ny = y + dy
-            if !walkable(nx, ny) || is_ladder(tile(nx, ny)) || mob_at(s, nx, ny) is .Some(_) { continue }
+            if !walkable(nx, ny) || blocked(s, nx, ny) || is_ladder(tile(nx, ny)) || mob_at(s, nx, ny) is .Some(_) { continue }
             let at = (ny * MAP_W + nx).to_u64()
             if seen[at] { continue }
             seen[at] = true
@@ -201,7 +201,7 @@ test "the good path can win" { assert wins(0, 12, false) >= 5 }
 test "the evil path can win" { assert wins(0, 12, true) >= 5 }
 
 test "the map is a full rectangle and buildings match it" {
-    for row in MAP { assert row.len() == MAP_W.to_u64() }
+    for rows in [GROUND, THINGS, FOLK] { for row in rows { assert row.len() == MAP_W.to_u64() } }
     for h in HOUSES {
         for x in h.x0..h.x1 + 1 {
             assert tile(x, h.y0) == '#'
@@ -1068,9 +1068,9 @@ test "families pay at dusk, and jobs do what they say" {
     s.suspicion = 40
     assert price(s, 0) == 15 && guards(s) == 1
     let (coins, blood, cost) = forecast(s)
-    assert coins == 15 && blood == 10 && cost == 0
+    assert coins == 25 && blood == 10 && cost == 0
     town_dusk(mut s)
-    assert s.coins == 115 && s.blood == 60 && s.suspicion == 40
+    assert s.coins == 125 && s.blood == 60 && s.suspicion == 40
     step(mut s, .Assign { home: 1, by: -1 })
     assert s.homes[0].job == .Spy
     town_dusk(mut s)

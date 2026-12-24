@@ -73,11 +73,8 @@ priv fn draw_husks(mut c: Canvas, s: State, all: [Effect], cam_x: i64, cam_y: i6
             let by = std.num.min(110 + e.age * 14, 230).to_u32()
             let gone = std.num.clamp((e.age - 5) * 16 / (HUSK - 5), 0, 16)
             draw_shadow(mut c, x, y)
-            match mob.kind {
-                .Rat => c.sprite(RAT, x, y + 4, Draw { flip: mob.dx < 0, tint, tint_by: by, gone }),
-                .Deer => c.sprite(DEER, x, y - 3, Draw { flip: mob.dx < 0, tint, tint_by: by, gone }),
-                _ => c.form(person(folk_at(s, mob), mob.dx, mob.dy, 0), x + 6, y + 11, Show { flip: mob.dx < 0, tint, tint_by: by, gone }),
-            }
+            let d = Show { flip: mob.dx < 0, tint, tint_by: by, gone }
+            if animal(mob.kind) is .Some(p) { c.piece(p, x, y, 0, 0, d) } else { c.form(person(folk_at(s, mob), mob.dx, mob.dy, 0), x + CELL / 2, y + CELL - 1, d) }
         }
     }
 }

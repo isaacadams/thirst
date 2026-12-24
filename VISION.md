@@ -124,9 +124,8 @@ In order. If owning one town isn't fun, more towns won't fix it, so the first to
 
 ### Next: finish the first town
 
-Promised as part of taking the first town, but missing or only partly there.
-
-- [ ] **The town changes with how you rule.** Today you only get colored banners. Still to come: empty streets under fear, and a thriving night market.
+- [ ] **Painted art.** The game now takes all its terrain, and any person or monster, from sheets in `art/`. The stand-ins there have the old look until the real ones arrive.
+- [ ] **Play it through** and fix what isn't fun.
 
 ### Later
 
@@ -138,6 +137,7 @@ Promised as part of taking the first town, but missing or only partly there.
 
 ### Done
 
+- [x] **The town changes with how you rule.** Described below.
 - [x] **Families that revolt for a reason,** plots you can find and settle, and open risings. Described below.
 - [x] **Rival vampires come for your families.** Kill one within a day or he keeps the family. The turned sometimes drive him off.
 - [x] **Turned families fight beside you** in town, harder the stronger you are, and every one of them can join in.
@@ -165,6 +165,15 @@ A family at full unrest doesn't just leave. It starts to plot.
 - **Hear them out.** The price fits the reason: letting them go, blood, coins, or nights without work.
 - **Punish them.** Jail one or kill one. This needs a guard and two other families on your side. It buys quiet, and costs humanity, depravity and unrest elsewhere.
 - **Call them out.** Fight whoever stands for them on the spot. Win and they submit, out of fear, whatever held them before.
+
+## The town's mood
+
+Once you hold two families, the town takes on the way you hold most of them.
+
+- **Loyalty: a night market.** Lanterns, garlands and three stalls in the square. People stay out late, the stalls sell what the peddler does, and it earns 10 coins a night.
+- **Fear: empty streets.** People bolt indoors at dusk. Windows are boarded, half the lamps are out, and gibbets stand in the square.
+- **Mind control: a town that stares.** Violet lamps and watching stones. Now and then everyone stops and turns to look at you.
+- **Turning: a town of the dead.** Red lamps and coffins. The turned walk all night and sleep through the day.
 
 ## Review backlog
 

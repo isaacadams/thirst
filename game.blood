@@ -165,6 +165,8 @@ pub struct State {
     pub ghouls: i64 = 0
     pub rivals: i64 = 0
     pub hunters: i64 = 0
+    /// The town's mood when you last heard of it changing.
+    pub air: Rule = Rule.Free
     /// How many of each upgrade you have, in the order of `WARES`.
     pub claws: i64 = 0
     pub leather: i64 = 0
@@ -286,7 +288,7 @@ pub fn new_game(seed: u64) -> State {
     let s = State { rng: seed | 1, mobs: [], log: [], homes: new_homes() }
     for y in 0..MAP_H {
         for x in 0..MAP_W {
-            let c = MAP[y.to_u64()].byte(x.to_u64())
+            let c = FOLK[y.to_u64()].byte(x.to_u64())
             if c == '@' {
                 s.x = x
                 s.y = y
@@ -335,7 +337,7 @@ priv fn kin(x: i64, y: i64) -> u64 {
 priv fn populate(mut s: State, from: i64, to: i64, fresh: bool = false) {
     for y in from..to {
         for x in 0..MAP_W {
-            let kind: Option<Kind> = match MAP[y.to_u64()].byte(x.to_u64()) {
+            let kind: Option<Kind> = match FOLK[y.to_u64()].byte(x.to_u64()) {
                 'h' => .Some(.Villager),
                 'r' => .Some(.Rat),
                 'd' => .Some(.Deer),
@@ -436,18 +438,15 @@ pub fn house_at(x: i64, y: i64) -> Option<u64> {
     .None
 }
 
-/// The terrain at a cell, with starting characters replaced by the ground under them.
+/// What is at a cell: the thing standing there, or else the ground.
 pub fn tile(x: i64, y: i64) -> u8 {
     if x < 0 || y < 0 || x >= MAP_W || y >= MAP_H { return 'T' }
-    let c = MAP[y.to_u64()].byte(x.to_u64())
-    if y >= BELOW && (c == '@' || c == 'g' || c == 'B' || c == 'r') { return ':' }
-    if c == 'S' { return '_' }
-    if c == 'd' || c == 'r' || c == 'w' || c == 'e' { return ',' }
-    if c == 'W' { return if house_at(x, y) is .Some(_) { '_' } else { ',' } }
-    if c == 'h' { return if house_at(x, y) is .Some(_) { '_' } else { '.' } }
-    if c == 'v' { return if house_at(x, y) is .Some(_) { '_' } else { ',' } }
-    c
+    let c = THINGS[y.to_u64()].byte(x.to_u64())
+    if c == ' ' { GROUND[y.to_u64()].byte(x.to_u64()) } else { c }
 }
+
+/// The ground at a cell, whatever stands on it.
+pub fn ground(x: i64, y: i64) -> u8 { if x < 0 || y < 0 || x >= MAP_W || y >= MAP_H { ',' } else { GROUND[y.to_u64()].byte(x.to_u64()) } }
 
 pub fn walkable(x: i64, y: i64) -> bool {
     let t = tile(x, y)
@@ -457,7 +456,7 @@ pub fn walkable(x: i64, y: i64) -> bool {
 pub fn is_ladder(t: u8) -> bool { t == '>' || t == '<' }
 
 /// Under a roof or under the ground, where the sun can't reach.
-pub fn sheltered(x: i64, y: i64) -> bool { y >= BELOW || house_at(x, y) is .Some(_) }
+pub fn sheltered(x: i64, y: i64) -> bool { place_at(y).under || house_at(x, y) is .Some(_) }
 
 pub fn is_day(s: State) -> bool { s.turn % DAY_LENGTH >= DAWN }
 
@@ -515,8 +514,8 @@ pub fn price(s: State, item: u64) -> i64 {
 
 pub fn sold_out(s: State, item: u64) -> bool { WARES[item].most > 0 && owned(s, item) >= WARES[item].most }
 
-/// Whether two rows are both above the ground or both below it.
-priv fn same_layer(ay: i64, by: i64) -> bool { (ay >= BELOW) == (by >= BELOW) }
+/// Whether two rows are in the same place, rather than one above the other.
+priv fn same_layer(ay: i64, by: i64) -> bool { place_at(ay).from == place_at(by).from }
 
 pub fn mob_at(s: State, x: i64, y: i64) -> Option<u64> {
     for i in 0..s.mobs.len() {
@@ -527,7 +526,7 @@ pub fn mob_at(s: State, x: i64, y: i64) -> Option<u64> {
 }
 
 priv fn free(s: State, x: i64, y: i64) -> bool {
-    walkable(x, y) && !(s.x == x && s.y == y) && mob_at(s, x, y) is .None
+    walkable(x, y) && !blocked(s, x, y) && !(s.x == x && s.y == y) && mob_at(s, x, y) is .None
 }
 
 pub fn dist(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
@@ -694,7 +693,7 @@ priv fn walk(mut s: State, dx: i64, dy: i64) {
         if s.mobs[i].kind.hostile() { start_fight(mut s, i, "You leap at") }
         return
     }
-    if !walkable(x, y) { return }
+    if !walkable(x, y) || blocked(s, x, y) { return }
     if sealed(s, x, y) {
         recall(mut s, THE_CRYPT)
         say(mut s, "The door waits for a name. You don't have it. (${clues_found(s)} of $ENOUGH clues)")
@@ -891,7 +890,7 @@ priv fn stir(mut s: State) {
     let up: u64 = 0
     for y in BELOW..MAP_H {
         for x in 0..MAP_W {
-            if MAP[y.to_u64()].byte(x.to_u64()) != 'g' || count >= GHOULS || up >= RISERS { continue }
+            if FOLK[y.to_u64()].byte(x.to_u64()) != 'g' || count >= GHOULS || up >= RISERS { continue }
             if free(s, x, y) && !(s.y >= BELOW && dist(x, y, s.x, s.y) <= 8) {
                 spawn(mut s, .Ghoul, x, y)
                 count += 1
@@ -1287,6 +1286,11 @@ priv fn move_mobs(mut s: State) {
             approach(mut s, i, -1)
             continue
         }
+        // Your families have places to be, but they'll stop for you.
+        if errand(s, m) is .Some(to) && (!regards(s, m) || tile(m.x, m.y) == '+') {
+            send(mut s, i, to)
+            continue
+        }
         if m.kind == .Villager && tile(m.x, m.y) == '+' {
             // Nobody stands in a doorway. Every door is at the bottom of its house.
             let way: i64 = if m.home == home_at(m.x, m.y) { -1 } else { 1 }
@@ -1299,6 +1303,7 @@ priv fn move_mobs(mut s: State) {
             face_you(mut s, i)
             continue
         }
+        if stare(mut s, i) { continue }
         if m.kind.hostile() && d == 1 && sight > 0 {
             start_fight(mut s, i, "")
             return

@@ -1,0 +1,166 @@
+/// Tests for how the town changes with how you rule, and for the map's layers and pictures.
+namespace thirst
+
+/// A town where you hold every family one way, an hour into the night, with you out of the way.
+priv fn town_under(rule: Rule) -> State {
+    let s = new_game(4)
+    s.class = .Noble
+    s.level = 9
+    s.blood = s.max_blood
+    s.memories = (1u64 << MEMORIES.len()) - 1
+    s.dreams = 0
+    for i in 0u64..4 { s.homes[i].rule = rule }
+    s.mobs.retain { m => m.kind == .Villager }
+    s.x = 4
+    s.y = 5
+    s.turn = SET_OUT
+    s
+}
+
+/// How many grown people of yours are outdoors, and how many there are.
+priv fn outdoors(s: State) -> (i64, i64) {
+    let (out, all): (i64, i64) = (0, 0)
+    for m in s.mobs {
+        if m.kind != .Villager || is_child(s, m) { continue }
+        all += 1
+        if home_at(m.x, m.y) == 0 { out += 1 }
+    }
+    (out, all)
+}
+
+test "a frightened town goes indoors at night" {
+    let s = town_under(.Fear)
+    assert outdoors(s).0 > 0
+    for _ in 0..80 { move_mobs(mut s) }
+    assert outdoors(s).0 == 0
+    for m in s.mobs { assert home_at(m.x, m.y) == m.home }
+}
+
+test "a loving town comes out to its market, and goes home before dawn" {
+    let s = town_under(.Loyal)
+    for _ in 0..45 {
+        s.turn += 1
+        move_mobs(mut s)
+    }
+    let (out, all) = outdoors(s)
+    assert market_open(s) && out * 3 >= all * 2
+    s.turn = DAWN - PALING
+    for _ in 0..PALING - 5 {
+        s.turn += 1
+        move_mobs(mut s)
+    }
+    assert !market_open(s) && outdoors(s).0 == 0
+}
+
+test "the turned walk by night and hide by day" {
+    let s = town_under(.Blood)
+    for home in 1u64..5 { turn_home(mut s, home) }
+    for _ in 0..50 { move_mobs(mut s) }
+    assert outdoors(s).0 > 4
+    s.turn = DAWN
+    for _ in 0..80 { move_mobs(mut s) }
+    assert outdoors(s).0 == 0
+}
+
+test "the spellbound stare" {
+    let s = town_under(.Mind)
+    s.mobs = [Mob { home: 1, dx: 0, dy: 1, ..new_mob(.Villager, 30, 9) }]
+    s.x = 34
+    s.y = 9
+    for _ in 0..5 {
+        move_mobs(mut s)
+        assert s.mobs[0].x == 30 && s.mobs[0].dx == 1 && s.mobs[0].dy == 0
+    }
+}
+
+test "you can shop at an open market, but not at a closed one" {
+    let u = Ui { s: town_under(.Loyal), mode: .World, playing: true }
+    u.s.mobs.clear()
+    u.s.x = 34
+    u.s.y = 12
+    u.s.dx = 0
+    u.s.dy = -1
+    // The stall is in the way.
+    step(mut u.s, .Move { dx: 0, dy: -1 })
+    assert u.s.y == 12 && !hint(u.s).is_empty()
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Shop
+    u.mode = .World
+    u.s.turn = DAWN + 50
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World
+    step(mut u.s, .Move { dx: 0, dy: -1 })
+    assert u.s.y == 11
+}
+
+test "the town's mood takes two families, and is news once" {
+    let s = town_under(.Free)
+    s.homes[0].rule = .Fear
+    assert mood(s) == .Free
+    s.homes[1].rule = .Fear
+    assert mood(s) == .Fear
+    let n = s.journal.len()
+    feel_mood(mut s)
+    feel_mood(mut s)
+    assert s.journal.len() == n + 1
+}
+
+test "dressing never blocks a door, a way down or anyone's way" {
+    for rule in [Rule.Free, .Loyal, .Fear, .Mind, .Blood] {
+        let s = town_under(rule)
+        s.mobs.clear()
+        for p in PROPS { assert walkable(p.x, p.y) && !is_ladder(tile(p.x, p.y)) && tile(p.x, p.y + 1) != '+' && tile(p.x, p.y - 1) != '+' }
+        for (x, y) in SPOTS { assert walkable(x, y) && !blocked(s, x, y) && route(s, x, y, 0) is .Some(_) }
+        for h in 1u64..5 {
+            let (x, y) = hearth(h)
+            assert home_at(x, y) == h && route(s, x, y, 0) is .Some(_)
+        }
+    }
+}
+
+test "every letter of the map's layers means something" {
+    for y in 0..MAP_H { for x in 0..MAP_W {
+        let (g, t) = (GROUND[y.to_u64()].byte(x.to_u64()), THINGS[y.to_u64()].byte(x.to_u64()))
+        assert g is ',' | '.' | '~' | '_' | ':' | 'X'
+        assert t is ' ' | '#' | '+' || standing(t) is .Some(_)
+        let f = FOLK[y.to_u64()].byte(x.to_u64())
+        assert f is ' ' | '@' | 'h' | 'r' | 'd' | 'v' | 'S' | 'g' | 'B' | 'w' | 'e' | 'W'
+        // Whoever starts somewhere can stand there.
+        if f != ' ' { assert walkable(x, y) }
+    } }
+    let next: i64 = 0
+    for p in PLACES {
+        assert p.from == next && p.to > p.from
+        next = p.to
+    }
+    assert next == MAP_H
+}
+
+test "a patch picks the square that meets its neighbours" {
+    // Every way to meet them gives its own picture, and the middle of an island has no edge.
+    let blank = Canvas.new(CELL, CELL)
+    blank.patch(PATH_EDGE_TILE, 0, 0, true, true, true, true)
+    for c in blank.px { assert c == 0 }
+    for side in 0u64..4 {
+        let c = Canvas.new(CELL, CELL)
+        c.patch(PATH_EDGE_TILE, 0, 0, side != 0, side != 1, side != 2, side != 3)
+        let mid = CELL / 2
+        let last = CELL - 1
+        assert (c.at(mid, 0) != 0) == (side == 0) && (c.at(last, mid) != 0) == (side == 1)
+        assert (c.at(mid, last) != 0) == (side == 2) && (c.at(0, mid) != 0) == (side == 3)
+    }
+}
+
+test "painted figures point at pictures that exist, and never at each other's" {
+    for i in 0..SWAPS.len() {
+        let (first, count, at) = SWAPS[i]
+        assert count > 0 && at + count <= TILES.len()
+        assert painted(first) && painted(first + count - 1)
+        for j in 0..i {
+            let (other, many, _) = SWAPS[j]
+            assert first + count <= other || other + many <= first
+        }
+    }
+    // Slots only painted figures fill mustn't run into the drawn ones, or into each other.
+    assert FORMS.len() < BIG_AT && BIG_AT + FORMS.len() < HUMAN_AT && HUMANS * 2 < BIG_AT
+}

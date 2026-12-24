@@ -1,0 +1,147 @@
+/// What a town is like under you. The way you hold most of its families sets its mood, which decides
+/// what stands in the streets, how they're lit, and where people go.
+namespace thirst
+
+/// Families you must hold before the streets show it.
+const FELT: i64 = 2
+/// What a night market brings in, in coins.
+const MARKET_COINS: i64 = 10
+/// Beats after dusk before anyone sets out, and before dawn when they head home.
+const SET_OUT: u64 = 8
+
+/// How the town feels, or `.Free` while it isn't much yours.
+pub fn mood(s: State) -> Rule { if count_ruled(s) >= FELT { dominant(s) } else { .Free } }
+
+priv fn hour_of(s: State) -> u64 { s.turn % DAY_LENGTH }
+
+/// Whether it's the dead of night, after dusk settles and before the sky pales.
+priv fn is_late(s: State) -> bool { hour_of(s) >= SET_OUT && hour_of(s) < DAWN - PALING }
+
+/// A town that loves you trades by night.
+pub fn market_open(s: State) -> bool { mood(s) == .Loyal && is_late(s) }
+
+/// Whether a piece of dressing is out now.
+pub fn is_out(s: State, p: Prop) -> bool { p.when == .Free || (p.when == mood(s) && (p.when != .Loyal || is_late(s))) }
+
+/// Whether something you can't walk through stands on a cell for now.
+pub fn blocked(s: State, x: i64, y: i64) -> bool {
+    for p in PROPS { if p.solid && p.x == x && p.y == y && is_out(s, p) { return true } }
+    false
+}
+
+/// Whether you're facing a stall that's open.
+pub fn faces_stall(s: State) -> bool { market_open(s) && blocked(s, s.x + s.dx, s.y + s.dy) }
+
+/// Whether a street lamp is lit. Half of them are out in a town that's afraid.
+pub fn lamp_lit(s: State, x: i64) -> bool { mood(s) != .Fear || x % 4 != 0 }
+
+/// Tells you when the town changes around you.
+priv fn feel_mood(mut s: State) {
+    let now = mood(s)
+    if now == s.air { return }
+    s.air = now
+    announce(mut s, match now {
+        .Free => "The streets are their own again. Nobody looks to you.",
+        .Loyal => "Lanterns go up in the square. They're holding a market by night, for you.",
+        .Fear => "At dusk, every door in the street is bolted. Nobody goes out after dark now.",
+        .Mind => "People stop when you pass, all at once, and turn to look at you.",
+        .Blood => "The houses stay dark. By night the streets fill with people who don't breathe.",
+    })
+}
+
+/// What someone from a free family says about the town you've made, or nothing.
+priv fn gossip_of(s: State) -> str {
+    match mood(s) {
+        .Loyal => "\"Have you been to the market? Lanterns, music, at MIDNIGHT. It's wonderful.\"",
+        .Fear => "\"Don't stop to talk. Not out here. They're watching from behind the boards.\"",
+        .Mind => "\"My neighbour said good morning. Then the whole street said it. The same way.\"",
+        .Blood => "\"They used to wave. Now they only stand there, at night, and smile.\"",
+        .Free => "",
+    }
+}
+
+// ---- Where people go ----
+
+/// Where people gather in the square.
+pub const SPOTS: [(i64, i64); 8] = [(21, 12), (33, 13), (23, 12), (36, 13), (24, 11), (35, 13), (30, 9), (38, 13)]
+
+/// Just inside someone's own door.
+priv fn hearth(home: u64) -> (i64, i64) {
+    let h = HOUSES[home]
+    for x in h.x0..h.x1 + 1 { if tile(x, h.y1) == '+' { return (x, h.y1 - 1) } }
+    (h.x0 + 1, h.y1 - 1)
+}
+
+/// Where someone from one of your families is off to, if anywhere.
+priv fn errand(s: State, m: Mob) -> Option<(i64, i64)> {
+    if m.kind != .Villager || !ruled(s, m.home) || m.y >= BELOW { return .None }
+    if person_of(s, m) is .Some(p) && p.vigil > 0 { return .None }
+    let rule = rule_of(s, m.home)
+    let turned = is_turned(s, m)
+    let homeward = if turned { hour_of(s) >= DAWN - PALING } else { match rule {
+        .Fear => is_late(s),
+        // The market packs up, and children were never at it.
+        .Loyal => mood(s) == .Loyal && !is_day(s) && (!is_late(s) || is_child(s, m)),
+        _ => false,
+    } }
+    if homeward {
+        // Nobody stops in the doorway, or whoever comes after them couldn't get in.
+        let door = hearth(m.home)
+        if home_at(m.x, m.y) == m.home && tile(m.x, m.y) != '+' && !(m.x == door.0 && m.y == door.1) { return .None }
+        let h = HOUSES[m.home]
+        for y in h.y0 + 1..h.y1 { for x in h.x0 + 1..h.x1 { if (x != door.0 || y != door.1) && free(s, x, y) { return .Some((x, y)) } } }
+        return if home_at(m.x, m.y) == m.home { .None } else { .Some(door) }
+    }
+    if asleep(s, m) || !is_late(s) || is_child(s, m) || !(turned || (rule == .Loyal && mood(s) == .Loyal)) { return .None }
+    let spot = SPOTS[m.who % SPOTS.len()]
+    if dist(m.x, m.y, spot.0, spot.1) <= 1 { .None } else { .Some(spot) }
+}
+
+/// Sends someone one step along the shortest way to a cell above ground, through no house but their
+/// own. They go around whoever is in the way, and wait if there's no way around.
+priv fn send(mut s: State, i: u64, to: (i64, i64)) { if !stride_to(mut s, i, to, true) { let _ = stride_to(mut s, i, to, false) } }
+
+priv fn stride_to(mut s: State, i: u64, to: (i64, i64), around: bool) -> bool {
+    let m = s.mobs[i]
+    // From the goal outward, until it reaches them.
+    let seen: Vec<bool> = [false for _ in 0..(MAP_W * BELOW).to_u64()]
+    if around {
+        for o in s.mobs { if o.hp > 0 && o.y < BELOW { seen[(o.y * MAP_W + o.x).to_u64()] = true } }
+        if s.y < BELOW { seen[(s.y * MAP_W + s.x).to_u64()] = true }
+        if seen[(to.1 * MAP_W + to.0).to_u64()] { return false }
+    }
+    let queue: Vec<(i64, i64)> = [to]
+    seen[(to.1 * MAP_W + to.0).to_u64()] = true
+    let head: u64 = 0
+    while head < queue.len() {
+        let (x, y) = queue[head]
+        head += 1
+        for (dx, dy) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+            let (nx, ny) = (x + dx, y + dy)
+            if nx == m.x && ny == m.y { return shift(mut s, i, 0 - dx, 0 - dy) }
+            if !walkable(nx, ny) || ny >= BELOW || is_ladder(tile(nx, ny)) || blocked(s, nx, ny) { continue }
+            if house_at(nx, ny) is .Some(n) && n != m.home { continue }
+            let at = (ny * MAP_W + nx).to_u64()
+            if seen[at] { continue }
+            seen[at] = true
+            queue.push((nx, ny))
+        }
+    }
+    false
+}
+
+/// Turns someone whose mind is yours to look at you as you pass. Returns whether they did.
+priv fn stare(mut s: State, i: u64) -> bool {
+    let m = s.mobs[i]
+    if m.kind != .Villager || rule_of(s, m.home) != .Mind || is_child(s, m) || !same_layer(m.y, s.y) { return false }
+    if dist(m.x, m.y, s.x, s.y) > 6 || house_at(m.x, m.y) != house_at(s.x, s.y) { return false }
+    let (gx, gy) = (s.x - m.x, s.y - m.y)
+    if gx * gx >= gy * gy {
+        s.mobs[i].dx = if gx > 0 { 1 } else { -1 }
+        s.mobs[i].dy = 0
+    } else {
+        s.mobs[i].dx = 0
+        s.mobs[i].dy = if gy > 0 { 1 } else { -1 }
+    }
+    true
+}

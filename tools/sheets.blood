@@ -1,0 +1,556 @@
+/// Cuts the pictures in `art` into tiles and figures, as `art/sheets.txt` says, and writes them to
+/// sheets.blood. Run it from the project folder after changing anything in `art`:
+///     blood run --release tools/sheets.blood
+/// `art/README.md` explains the list and what the pictures need.
+namespace thirst_sheets
+
+/// Colours in a table: one for each letter.
+const COLOURS: u64 = 52
+const LETTERS: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+const CLEAR: u32 = 0xFF000000
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let list = try { std.sys.Fs.read_text("art/sheets.txt")? } catch { _ => {
+        std.sys.Stdio.eprintln("Couldn't read art/sheets.txt. Are you in the project folder?")
+        return 1
+    } }
+    let b = Baker {}
+    let photos: Vec<(str, Photo)> = []
+    let n: u64 = 0
+    for line in list.lines() {
+        n += 1
+        let words: Vec<str> = []
+        for w in line.split("#")[0].split(" ") { if !std.text.trim(w).is_empty() { words.push(std.text.trim(w).clone()) } }
+        if words.is_empty() { continue }
+        if words[0] == "sheet" || words[0] == "walk" || words[0] == "fight" {
+            let name = if words.len() > 1 { words[1].clone() } else { "" }
+            let have = false
+            for (known, _) in photos { if known == name { have = true } }
+            if !have {
+                let file = try std.sys.Fs.read("art/$name")
+                let photo: Option<Photo> = match file { .Ok(bytes) => png(bytes), .Err(_) => .None }
+                let .Some(p) = photo else {
+                    std.sys.Stdio.eprintln("Line $n: couldn't read art/$name. It has to be a PNG with 8-bit RGB or RGBA colour, not interlaced.")
+                    return 1
+                }
+                if b.clear is .Some(key) { p.key_out(key) }
+                photos.push((name.clone(), move p))
+            }
+        }
+        let wrong = b.line(words, photos)
+        if !wrong.is_empty() {
+            std.sys.Stdio.eprintln("Line $n of art/sheets.txt: $wrong")
+            return 1
+        }
+    }
+    if (try std.sys.write_text("sheets.blood", b.write())) is .Err(_) {
+        std.sys.Stdio.eprintln("Couldn't write sheets.blood.")
+        return 1
+    }
+    std.sys.Stdio.eprintln("Cut ${b.tiles.len()} pictures and ${b.names.len()} pieces into sheets.blood.")
+    0
+}
+
+// ---- The list
+
+struct Baker {
+    /// Pixels to the side of a square in the game.
+    cell: i64 = 12
+    /// The sheet tiles come from now, and how many squares it has.
+    sheet: str = ""
+    across: i64 = 0
+    down: i64 = 0
+    /// A colour that counts as see-through in files named from here on, for pictures without any.
+    clear: Option<u32> = Option<u32>.None
+    inks: Vec<Vec<u32>> = []
+    tiles: Vec<str> = []
+    /// Each piece: its name, first picture, kinds, frames and whether it's a patch.
+    names: Vec<(str, u64, i64, i64, bool)> = []
+    /// Figures drawn elsewhere that pictures from here replace: which, how many, and by what.
+    swaps: Vec<(str, str, u64, u64)> = []
+}
+
+priv fn number(w: str) -> Option<i64> {
+    if w.is_empty() || w.len() > 6 { return .None }
+    let n: i64 = 0
+    for c in std.bytes.of_str(w) {
+        if c < '0' || c > '9' { return .None }
+        n = n * 10 + (c - '0').to_i64()
+    }
+    .Some(n)
+}
+priv fn colour(w: str) -> Option<u32> {
+    if w.len() != 6 { return .None }
+    let n: u32 = 0
+    for c in std.bytes.of_str(w.upper()) {
+        let d = if c >= '0' && c <= '9' { c - '0' } else if c >= 'A' && c <= 'F' { c - 'A' + 10 } else { return .None }
+        n = n << 4 | d.to_u32()
+    }
+    .Some(n)
+}
+priv fn find(photos: [(str, Photo)], name: str) -> Option<u64> {
+    for i in 0..photos.len() { if photos[i].0 == name { return .Some(i) } }
+    .None
+}
+
+/// Follows one line of the list. Returns what's wrong with it, or nothing.
+priv fn Baker.line(mut b: Baker, words: [str], photos: [(str, Photo)]) -> str {
+    match words[0] {
+        "cell" => {
+            let .Some(n) = (if words.len() == 2 { number(words[1]) } else { Option<i64>.None }) else { return "say how many pixels a square has, such as `cell 16`." }
+            if n < 8 || n > 32 { return "a square can have 8 to 32 pixels a side." }
+            b.cell = n
+            ""
+        },
+        "clear" => {
+            if words.len() == 2 && words[1] == "none" { b.clear = .None; return "" }
+            let .Some(c) = (if words.len() == 2 { colour(words[1]) } else { Option<u32>.None }) else { return "give the see-through colour as six digits, such as `clear FF00FF`, or `clear none`." }
+            b.clear = .Some(c)
+            ""
+        },
+        "sheet" => {
+            if words.len() != 4 { return "write `sheet FILE COLUMNS ROWS`." }
+            let (.Some(w), .Some(h)) = (number(words[2]), number(words[3])) else { return "columns and rows have to be numbers." }
+            if w < 1 || h < 1 { return "a sheet needs at least one column and row." }
+            b.sheet = words[1].clone()
+            b.across = w
+            b.down = h
+            ""
+        },
+        "walk" | "fight" => b.people(words, photos),
+        _ => b.piece(words, photos),
+    }
+}
+
+/// `NAME COLUMN ROW [WIDExTALL] [xKINDS] [~FRAMES] [patch]`
+priv fn Baker.piece(mut b: Baker, words: [str], photos: [(str, Photo)]) -> str {
+    let name = words[0].upper()
+    let .Some(at) = find(photos, b.sheet) else { return "say which sheet it's on first, with `sheet FILE COLUMNS ROWS`." }
+    let (.Some(x), .Some(y)) = (if words.len() > 1 { number(words[1]) } else { Option<i64>.None }, if words.len() > 2 { number(words[2]) } else { Option<i64>.None }) else { return "write its name, then its column and row, counting from 0." }
+    let (wide, tall, kinds, frames): (i64, i64, i64, i64) = (1, 1, 1, 1)
+    let patch = false
+    for i in 3..words.len() {
+        let w = words[i]
+        if w == "patch" { patch = true; continue }
+        if w.starts_with("~") || w.starts_with("x") {
+            let .Some(n) = number(w[1..w.len()]) else { return "`$w` needs a number." }
+            if n < 1 { return "`$w` has to be at least 1." }
+            if w.starts_with("~") { frames = n } else { kinds = n }
+            continue
+        }
+        let part = w.split("x")
+        let (.Some(a), .Some(c)) = (number(part[0]), if part.len() == 2 { number(part[1]) } else { Option<i64>.None }) else { return "I don't know what `$w` means." }
+        if a < 1 || c < 1 { return "`$w` has to be at least 1x1." }
+        wide = a
+        tall = c
+    }
+    for (known, _, _, _, _) in b.names { if known == name { return "there are two pieces called ${words[0]}." } }
+    if patch && (wide > 1 || tall > 1 || kinds > 1 || frames > 1) { return "a patch is always 4 by 4 squares, with nothing else." }
+    let (w, h) = if patch { (4i64, 4i64) } else { (wide * kinds * frames, tall) }
+    if x + w > b.across || y + h > b.down { return "${words[0]} reaches past the edge of the sheet." }
+    let pics: Vec<Pic> = []
+    let photo = photos[at].1
+    let (sx, sy) = (photo.w.to_f64() / b.across.to_f64(), photo.h.to_f64() / b.down.to_f64())
+    for k in 0..(if patch { 16 } else { kinds * frames }) {
+        let (cx, cy) = if patch { (x + k % 4, y + k / 4) } else { (x + k * wide, y) }
+        let p = photo.cut(cx.to_f64() * sx, cy.to_f64() * sy, sx / b.cell.to_f64(), sy / b.cell.to_f64(), wide * b.cell, tall * b.cell)
+        // Wide ones are centred on their square, and tall ones reach up from it.
+        p.ox = 0 - (wide - 1) * b.cell / 2
+        p.oy = 0 - (tall - 1) * b.cell
+        pics.push(p)
+    }
+    b.names.push((name, b.tiles.len(), kinds, frames, patch))
+    b.add(mut pics, .None)
+    ""
+}
+
+/// `walk FILE NAME [+PLACE] [HEIGHT] [flip] [glow RRGGBB]`: three facings down, three steps across.
+/// `fight FILE NAME [+PLACE] [HEIGHT] [flip] [glow RRGGBB]`: breathing in, breathing out, striking.
+priv fn Baker.people(mut b: Baker, words: [str], photos: [(str, Photo)]) -> str {
+    let how = "write `${words[0]} FILE NAME`, then any of `+PLACE`, a height in pixels, `flip` and `glow RRGGBB`."
+    if words.len() < 3 { return how }
+    let walks = words[0] == "walk"
+    let name = words[2].upper()
+    let (place, tall): (i64, i64) = (0, if walks { b.cell * 3 / 2 } else { 176 })
+    let flip = false
+    let glow: Option<u32> = .None
+    let i: u64 = 3
+    while i < words.len() {
+        let w = words[i]
+        if w == "flip" { flip = true } else if w == "glow" && i + 1 < words.len() {
+            i += 1
+            glow = colour(words[i])
+            if glow is .None { return how }
+        } else if w.starts_with("+") {
+            let .Some(n) = number(w[1..w.len()]) else { return how }
+            place = n
+        } else {
+            let .Some(n) = number(w) else { return how }
+            if n < 8 || n > 400 { return "a figure can be 8 to 400 pixels tall." }
+            tall = n
+        }
+        i += 1
+    }
+    if walks { return b.figures(photos, words[1], 3, name, "$place", tall, flip, glow) }
+    // A small one, a middling one and the largest, which a wide window shows.
+    let step: i64 = if name == "HUMAN" { 36 } else if name.ends_with("_HERO") { 9 } else { 3 }
+    for (first, high) in [("$place", tall / 2), ("${place + step}", tall * 78 / 100), ("$place + BIG_AT", tall)] {
+        let wrong = b.figures(photos, words[1], 1, name, first, high, flip, glow)
+        if !wrong.is_empty() { return wrong }
+    }
+    ""
+}
+
+/// Cuts out figures standing in `rows` rows of three, and puts them in place of `name` from `first`.
+priv fn Baker.figures(mut b: Baker, photos: [(str, Photo)], file: str, rows: i64, name: str, first: str, tall: i64, flip: bool, glow: Option<u32>) -> str {
+    let cols: i64 = 3
+    let .Some(at) = find(photos, file) else { return "there's no picture called $file." }
+    let photo = photos[at].1
+    // One scale for all of them, so nobody grows or shrinks between poses.
+    let boxes: Vec<(i64, i64, i64, i64)> = []
+    let most: i64 = 0
+    for r in 0..rows { for c in 0..cols {
+        let box = photo.bounds(c * photo.w / cols, r * photo.h / rows, (c + 1) * photo.w / cols, (r + 1) * photo.h / rows)
+        if box.3 <= box.1 { return "there's nobody in column $c, row $r of $file." }
+        most = std.num.max(most, box.3 - box.1)
+        boxes.push(box)
+    } }
+    let size = most.to_f64() / tall.to_f64()
+    let pics: Vec<Pic> = []
+    for k in 0..boxes.len() {
+        let (x0, y0, x1, y1) = boxes[k]
+        let c = k.to_i64() % cols
+        let half = std.num.max(((x1 - x0).to_f64() / size).ceil().to_i64(), 1)
+        let mid = ((c * photo.w / cols + (c + 1) * photo.w / cols) / 2).to_f64()
+        let high = std.num.max(((y1 - y0).to_f64() / size).ceil().to_i64(), 1)
+        // Lined up with the feet, and with the middle of its square.
+        let p = photo.cut(mid - half.to_f64() * size, y1.to_f64() - high.to_f64() * size, size, size, half * 2, high)
+        p.trim(x0.to_f64(), x1.to_f64(), mid - half.to_f64() * size, size)
+        if flip { p.mirror() }
+        p.ox = 0 - half
+        p.oy = 1 - high
+        pics.push(p)
+    }
+    b.swaps.push((name.clone(), first.clone(), pics.len(), b.tiles.len()))
+    b.add(mut pics, glow)
+    ""
+}
+
+/// Turns pictures that share a colour table into text.
+priv fn Baker.add(mut b: Baker, mut pics: [Pic], glow: Option<u32>) {
+    let used = few(mut pics)
+    let table = b.inks.len()
+    if glow is .None {
+        // Shares a table that has room, and doesn't glow.
+        for i in 0..b.inks.len() {
+            let more: u64 = 0
+            let glows = false
+            for c in b.inks[i] { if c >= 0x1000000 { glows = true } }
+            for c in used { if !b.inks[i].contains(c) { more += 1 } }
+            if !glows && b.inks[i].len() + more <= COLOURS { table = i; break }
+        }
+    }
+    if table == b.inks.len() { b.inks.push([]) }
+    for c in used { if !b.inks[table].contains(c) { b.inks[table].push(c) } }
+    for p in pics { b.tiles.push(p.text(b.inks[table], table)) }
+    if glow is .Some(want) && !b.inks[table].is_empty() {
+        let best: u64 = 0
+        for k in 1..b.inks[table].len() { if apart(b.inks[table][k], want) < apart(b.inks[table][best], want) { best = k } }
+        b.inks[table][best] = b.inks[table][best] | 0x1000000
+    }
+}
+
+priv fn Baker.write(b: Baker) -> str {
+    let out: Vec<str> = [
+        "/// Tiles and figures cut out of the pictures in `art` by `tools/sheets.blood`. Do not edit: change",
+        "/// those and run it again. `Form` in forms.blood says how the pictures are written.",
+        "namespace thirst",
+        "",
+        "/// The width and height of a map cell, in pixels.",
+        "pub const CELL: i64 = ${b.cell}",
+        "",
+        "/// A piece of terrain: where its pictures start in `TILES`, how many kinds of it there are, how many",
+        "/// frames each has, and whether it's a patch, with one picture for each way to meet its neighbours.",
+        "@derive(Copy)",
+        "pub struct Piece { pub first: u64, pub kinds: u64, pub frames: u64, pub patch: bool }",
+        "",
+    ]
+    for (name, first, kinds, frames, patch) in b.names { out.push("pub const ${name}_TILE: Piece = Piece { first: $first, kinds: $kinds, frames: $frames, patch: $patch }") }
+    out.push("")
+    out.push("pub const TILE_INKS: [[u32; $COLOURS]; ${b.inks.len()}] = [")
+    for table in b.inks {
+        let row: Vec<str> = []
+        for k in 0..COLOURS { row.push(if k < table.len() { hex(table[k]) } else { "0x0" }) }
+        out.push("    [${std.text.join(row, ", ")}],")
+    }
+    out.push("]")
+    out.push("")
+    out.push("pub const TILES: [Form; ${b.tiles.len()}] = [")
+    for t in b.tiles { out.push("    ${t},") }
+    out.push("]")
+    out.push("")
+    out.push("/// Figures from `FORMS` that painted ones replace: the first, how many, and where they are in `TILES`.")
+    out.push("pub const SWAPS: [(u64, u64, u64); ${b.swaps.len()}] = [")
+    for (name, first, n, at) in b.swaps { out.push("    (${name}_AT + $first, $n, $at),") }
+    out.push("]")
+    out.push("")
+    std.text.join(out, "\n")
+}
+
+priv fn hex(c: u32) -> str {
+    let digits = "0123456789ABCDEF"
+    let out = "0x"
+    for k in 0u32..7 {
+        let d = (c >> (24 - k * 4) & 15).to_u64()
+        if k > 0 || d > 0 { out.push(digits[d..d + 1]) }
+    }
+    out
+}
+
+// ---- Pictures
+
+/// A finished picture. `ox` and `oy` are where its top left goes.
+struct Pic { w: i64, h: i64, ox: i64 = 0, oy: i64 = 0, px: Vec<u32> }
+
+/// Drops what's outside `x0` to `x1` in the file, which belongs to a neighbour.
+priv fn Pic.trim(mut p: Pic, x0: f64, x1: f64, left: f64, size: f64) {
+    for x in 0..p.w {
+        let mid = left + (x.to_f64() + 0.5) * size
+        if mid >= x0 && mid <= x1 { continue }
+        for y in 0..p.h { p.px[(y * p.w + x).to_u64()] = CLEAR }
+    }
+}
+
+priv fn Pic.mirror(mut p: Pic) {
+    for y in 0..p.h { for x in 0..p.w / 2 {
+        let (a, b) = ((y * p.w + x).to_u64(), (y * p.w + p.w - 1 - x).to_u64())
+        let c = p.px[a]
+        p.px[a] = p.px[b]
+        p.px[b] = c
+    } }
+}
+
+/// A count and a letter for each run of pixels, without the empty rows and columns around them.
+priv fn Pic.text(p: Pic, table: [u32], ink: u64) -> str {
+    let (x0, x1, y0, y1) = (p.w, 0i64, p.h, 0i64)
+    for y in 0..p.h { for x in 0..p.w {
+        if p.px[(y * p.w + x).to_u64()] == CLEAR { continue }
+        x0 = std.num.min(x0, x)
+        x1 = std.num.max(x1, x + 1)
+        y0 = std.num.min(y0, y)
+        y1 = std.num.max(y1, y + 1)
+    } }
+    if x1 <= x0 { return "Form { ink: $ink, w: 0, h: 1, ox: 0, oy: 0, runs: \"\" }" }
+    let out = "Form { ink: $ink, w: ${x1 - x0}, h: ${y1 - y0}, ox: ${p.ox + x0}, oy: ${p.oy + y0}, runs: \""
+    for y in y0..y1 {
+        if y > y0 { out.push("/") }
+        let x = x0
+        while x < x1 {
+            let c = p.px[(y * p.w + x).to_u64()]
+            let n: i64 = 1
+            while x + n < x1 && p.px[(y * p.w + x + n).to_u64()] == c { n += 1 }
+            x += n
+            if c == CLEAR && x >= x1 { break }
+            if n > 1 { out.push("$n") }
+            if c == CLEAR { out.push(".") } else {
+                let k: u64 = 0
+                while table[k] & 0xFFFFFF != c { k += 1 }
+                out.push(LETTERS[k..k + 1])
+            }
+        }
+    }
+    out.push("\" }")
+    out
+}
+
+priv fn apart(a: u32, b: u32) -> i64 {
+    let r = (a >> 16 & 255).to_i64() - (b >> 16 & 255).to_i64()
+    let g = (a >> 8 & 255).to_i64() - (b >> 8 & 255).to_i64()
+    let v = (a & 255).to_i64() - (b & 255).to_i64()
+    r * r * 2 + g * g * 4 + v * v
+}
+
+/// Brings pictures down to as many colours as a table holds, and returns those. Painted art has
+/// thousands, most of them nearly the same, so the closest pair becomes one until few enough are left.
+priv fn few(mut pics: [Pic]) -> Vec<u32> {
+    let step: u32 = 1
+    let seen: Vec<(u32, u64)> = []
+    // First the ones nobody could tell apart, as coarsely as it takes to make the rest quick.
+    while true {
+        seen.clear()
+        for p in pics { for c in p.px {
+            if c == CLEAR { continue }
+            let near = rounded(c, step)
+            let at = seen.len()
+            for k in 0..seen.len() { if seen[k].0 == near { at = k; break } }
+            if at == seen.len() { seen.push((near, 1)) } else { seen[at] = (near, seen[at].1 + 1) }
+            if seen.len() > 400 { break }
+        } }
+        if seen.len() <= 400 { break }
+        step *= 2
+    }
+    while seen.len() > COLOURS {
+        let (a, b): (u64, u64) = (0, 1)
+        let least: i64 = 1_000_000_000_000
+        for i in 0..seen.len() { for j in i + 1..seen.len() {
+            // Losing a colour that's everywhere costs more.
+            let lost = apart(seen[i].0, seen[j].0) * std.num.min(seen[i].1, seen[j].1).to_i64()
+            if lost < least {
+                least = lost
+                a = i
+                b = j
+            }
+        } }
+        if seen[a].1 < seen[b].1 { seen[a] = (seen[b].0, seen[a].1 + seen[b].1) } else { seen[a] = (seen[a].0, seen[a].1 + seen[b].1) }
+        seen[b] = seen[seen.len() - 1]
+        seen.truncate(seen.len() - 1)
+    }
+    for i in 0..pics.len() { for k in 0..pics[i].px.len() {
+        let c = pics[i].px[k]
+        if c == CLEAR { continue }
+        let best: u64 = 0
+        for s in 1..seen.len() { if apart(seen[s].0, c) < apart(seen[best].0, c) { best = s } }
+        pics[i].px[k] = seen[best].0
+    } }
+    [c for (c, _) in seen]
+}
+priv fn rounded(c: u32, step: u32) -> u32 { (c >> 16 & 255) / step * step << 16 | (c >> 8 & 255) / step * step << 8 | (c & 255) / step * step }
+
+/// A PNG, unpacked.
+struct Photo { w: i64, h: i64, rgba: Vec<u8> }
+
+/// The colour at a pixel of the file, or `CLEAR`.
+priv fn Photo.at(f: Photo, x: i64, y: i64) -> u32 {
+    if x < 0 || y < 0 || x >= f.w || y >= f.h { return CLEAR }
+    let i = ((y * f.w + x) * 4).to_u64()
+    if f.rgba[i + 3] < 128 { return CLEAR }
+    f.rgba[i].to_u32() << 16 | f.rgba[i + 1].to_u32() << 8 | f.rgba[i + 2].to_u32()
+}
+
+/// Makes a background colour see-through, and the pixels right beside it that it has bled into.
+priv fn Photo.key_out(mut f: Photo, key: u32) {
+    let gone: Vec<bool> = []
+    for y in 0..f.h { for x in 0..f.w {
+        let c = f.at(x, y)
+        gone.push(c == CLEAR || apart(c, key) < 9000)
+    } }
+    for y in 0..f.h { for x in 0..f.w {
+        let i = (y * f.w + x).to_u64()
+        if !gone[i] && leans(f.at(x, y), key) {
+            let beside = false
+            for yy in std.num.max(y - 2, 0)..std.num.min(y + 3, f.h) { for xx in std.num.max(x - 2, 0)..std.num.min(x + 3, f.w) { if gone[(yy * f.w + xx).to_u64()] { beside = true } } }
+            if beside { f.rgba[i * 4 + 3] = 0 }
+        }
+        if gone[i] { f.rgba[i * 4 + 3] = 0 }
+    } }
+}
+
+/// Whether a colour has some of a strong background colour in it: more of what that's full of than
+/// of what it lacks.
+priv fn leans(c: u32, key: u32) -> bool {
+    let (full, lacks): (i64, i64) = (255, 0)
+    let found = false
+    for k in [16u32, 8, 0] {
+        let (have, want) = ((c >> k & 255).to_i64(), key >> k & 255)
+        if want > 170 { full = std.num.min(full, have) } else if want < 85 {
+            lacks = std.num.max(lacks, have)
+            found = true
+        }
+    }
+    found && full - lacks > 24
+}
+
+/// The box around whatever is inside another box.
+priv fn Photo.bounds(f: Photo, x0: i64, y0: i64, x1: i64, y1: i64) -> (i64, i64, i64, i64) {
+    let (ax, ay, bx, by) = (x1, y1, x0, y0)
+    for y in y0..y1 { for x in x0..x1 {
+        if f.at(x, y) == CLEAR { continue }
+        ax = std.num.min(ax, x)
+        ay = std.num.min(ay, y)
+        bx = std.num.max(bx, x + 1)
+        by = std.num.max(by, y + 1)
+    } }
+    (ax, ay, bx, by)
+}
+
+/// Shrinks part of the file to `w` by `h` pixels, each `sx` by `sy` of the file's. Painted pixel art
+/// rarely lines up exactly, so each takes the commonest colour in the middle of its spot.
+priv fn Photo.cut(f: Photo, x0: f64, y0: f64, sx: f64, sy: f64, w: i64, h: i64) -> Pic {
+    let px: Vec<u32> = []
+    for y in 0..h { for x in 0..w {
+        let found: Vec<(u32, u64, u64, u64, u64)> = []
+        let (inside, all): (u64, u64) = (0, 0)
+        let (left, top) = (x0 + x.to_f64() * sx, y0 + y.to_f64() * sy)
+        let (fx, fy) = ((left + sx * 0.15).floor().to_i64(), (top + sy * 0.15).floor().to_i64())
+        let (tx, ty) = (std.num.max((left + sx * 0.85).ceil().to_i64(), fx + 1), std.num.max((top + sy * 0.85).ceil().to_i64(), fy + 1))
+        for yy in fy..ty { for xx in fx..tx {
+            all += 1
+            let c = f.at(xx, yy)
+            if c == CLEAR { continue }
+            inside += 1
+            // Colours that are nearly the same count as one.
+            let key = rounded(c, 40)
+            let at = found.len()
+            for k in 0..found.len() { if found[k].0 == key { at = k } }
+            if at == found.len() { found.push((key, 0, 0, 0, 0)) }
+            let (_, n, r, g, b) = found[at]
+            found[at] = (key, n + 1, r + (c >> 16 & 255).to_u64(), g + (c >> 8 & 255).to_u64(), b + (c & 255).to_u64())
+        } }
+        if inside * 2 < all || inside == 0 {
+            px.push(CLEAR)
+            continue
+        }
+        let best: u64 = 0
+        for k in 1..found.len() { if found[k].1 > found[best].1 { best = k } }
+        let (_, n, r, g, b) = found[best]
+        px.push((r / n).to_u32() << 16 | (g / n).to_u32() << 8 | (b / n).to_u32())
+    } }
+    Pic { w, h, px }
+}
+
+priv fn long(b: [u8], i: u64) -> u64 { b[i].to_u64() << 24 | b[i + 1].to_u64() << 16 | b[i + 2].to_u64() << 8 | b[i + 3].to_u64() }
+
+/// Reads a PNG, if it's 8-bit RGB or RGBA and not interlaced.
+priv fn png(b: [u8]) -> Option<Photo> {
+    if b.len() < 33 || b[0] != 0x89 || b[1] != 'P' || b[24] != 8 || !(b[25] == 6 || b[25] == 2) || b[28] != 0 { return .None }
+    let (w, h) = (long(b, 16), long(b, 20))
+    if w == 0 || h == 0 || w > 8192 || h > 8192 { return .None }
+    let packed: Vec<u8> = []
+    let i: u64 = 8
+    while i + 12 <= b.len() {
+        let size = long(b, i)
+        if i + 12 + size > b.len() { return .None }
+        if b[i + 4] == 'I' && b[i + 5] == 'D' && b[i + 6] == 'A' && b[i + 7] == 'T' { for k in i + 8..i + 8 + size { packed.push(b[k]) } }
+        i += 12 + size
+    }
+    let each: u64 = if b[25] == 6 { 4 } else { 3 }
+    let wide = w * each
+    // After two bytes of zlib header it's plain Deflate, then a checksum.
+    if packed.len() < 6 { return .None }
+    let unpacked = try std.compress.deflate.inflate_raw(packed[2..packed.len() - 4], (wide + 1) * h)
+    let .Ok(raw) = unpacked else { return .None }
+    if raw.len() != (wide + 1) * h { return .None }
+    let out: Vec<u8> = [0 for _ in 0..wide * h]
+    for y in 0..h {
+        let how = raw[y * (wide + 1)]
+        for x in 0..wide {
+            let left = if x >= each { out[y * wide + x - each].to_i64() } else { 0 }
+            let up = if y > 0 { out[(y - 1) * wide + x].to_i64() } else { 0 }
+            let corner = if x >= each && y > 0 { out[(y - 1) * wide + x - each].to_i64() } else { 0 }
+            let guess = match how { 1 => left, 2 => up, 3 => (left + up) / 2, 4 => nearer(left, up, corner), _ => 0 }
+            out[y * wide + x] = ((raw[y * (wide + 1) + 1 + x].to_i64() + guess) & 255).to_u8()
+        }
+    }
+    if each == 4 { return .Some(Photo { w: w.to_i64(), h: h.to_i64(), rgba: move out }) }
+    let full: Vec<u8> = Vec.with_capacity(w * h * 4)
+    for k in 0..w * h {
+        for j in 0u64..3 { full.push(out[k * 3 + j]) }
+        full.push(255)
+    }
+    .Some(Photo { w: w.to_i64(), h: h.to_i64(), rgba: move full })
+}
+/// Whichever neighbour is closest to `left + up - corner`.
+priv fn nearer(left: i64, up: i64, corner: i64) -> i64 {
+    let (a, b, c) = ((up - corner).abs(), (left - corner).abs(), (left + up - corner * 2).abs())
+    if a <= b && a <= c { left } else if b <= c { up } else { corner }
+}

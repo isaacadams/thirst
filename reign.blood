@@ -257,6 +257,7 @@ pub fn forecast(s: State) -> (i64, i64, i64) {
     let coins: i64 = 0
     let blood: i64 = 0
     let cost: i64 = 0
+    if mood(s) == .Loyal { coins += MARKET_COINS }
     for h in s.homes {
         if h.rule == .Free { continue }
         cost += upkeep(s, h.rule)

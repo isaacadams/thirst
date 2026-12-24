@@ -1,0 +1,72 @@
+# What is where in the pictures here. See README.md in this folder.
+
+cell 12
+sheet terrain.png 16 26
+
+# Ground. The game picks one of each kind at random, so they must fit side by side in any order.
+grass 0 0 x8
+path 8 0 x6
+water 0 1 ~6
+cave 6 1 x6
+rock 12 1
+rock_face 13 1 x2
+floor 0 2 x4
+crypt_floor 4 2 x4
+carpet 8 2
+
+# Edges, drawn over the ground. A patch is 4 by 4: a 3 by 3 island, then a strip one wide, a strip one tall, and one alone.
+path_edge 0 3 patch
+bank 4 3 patch
+cave_edge 8 3 patch
+
+# Roofs, one for each building: the hut, the Millers, Weavers, Diggers and Smiths, and the crypt.
+roof_0 0 7 patch
+roof_1 4 7 patch
+roof_2 8 7 patch
+roof_3 12 7 patch
+roof_4 0 11 patch
+roof_5 4 11 patch
+
+# Buildings. A front is its left end, wall, window, door and right end.
+front 0 15 x5
+wall 5 15 x2
+crypt_front 7 15 x5
+crypt_wall 12 15 x2
+chimney 14 15
+mat 15 15
+
+# Drawn over a front, by how its family is held: loved, afraid, spellbound, turned.
+window 0 16 x4
+emblem 4 16 x4
+flag 8 16 2x2 x4
+sign 0 18 x2
+
+# Small things on the ground
+flowers 0 19 x3
+bones 3 19
+salt 4 19 x3
+hatch 7 19
+bed 8 19
+coffin 9 19
+chest 10 19 x2
+grave 12 19
+torch 13 19 ~2
+
+# Tall things. They stand in their lowest square, and reach up behind whoever is in front.
+tree 0 20 2x2
+lamp 2 20 1x2 x2
+pillar 4 20 1x2
+ladder 5 20 1x2
+old_stone 6 20 1x2
+
+# What stands in the square, by how you rule: a market, a gibbet, a watching stone, a coffin on end.
+stall 0 22 2x2 x3
+gibbet 6 22 2x2
+eye_stone 8 22 1x2
+box 9 22 1x2
+
+# Animals, facing right
+rat 0 24 2x2
+deer 2 24 2x2
+wolf 4 24 2x2
+bear 6 24 2x2

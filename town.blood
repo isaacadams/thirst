@@ -72,10 +72,12 @@ pub fn need(home: u64) -> i64 { NEEDED[home] }
 /// The streets, which the priest can make holy.
 pub fn in_town(x: i64, y: i64) -> bool { x >= 19 && x <= 38 && y >= 1 && y <= 22 && house_at(x, y) is .None }
 
-/// Villagers at home sleep through most of the night.
+/// Villagers at home sleep through most of the night, and the turned through the day.
 pub fn asleep(s: State, m: Mob) -> bool {
     let hour = s.turn % DAY_LENGTH
-    m.kind == .Villager && m.tale == 0 && home_at(m.x, m.y) > 0 && hour >= 60 && hour < DAWN - PALING
+    if m.kind != .Villager || m.tale > 0 || home_at(m.x, m.y) == 0 { return false }
+    // The turned keep your hours.
+    if is_turned(s, m) { is_day(s) } else { hour >= 60 && hour < DAWN - PALING }
 }
 
 // ---- Suspicion ----
@@ -380,6 +382,10 @@ priv fn talk(mut s: State) {
         tell_of_goat(mut s)
         return
     }
+    if (m.look + s.turn / 30) % 6 < 2 && mood(s) != .Free {
+        small_talk(mut s, gossip_of(s))
+        return
+    }
     small_talk(mut s, match (m.look + s.turn / 30) % 5 {
         0 => "\"You're so pale, friend. Are you eating enough?\"",
         1 => "\"Sleep at ours if the sun catches you. We won't ask why.\"",
@@ -479,6 +485,7 @@ priv fn town_dusk(mut s: State) {
     keep_vigil(mut s)
     champions_win(mut s)
     collect(mut s)
+    feel_mood(mut s)
     rivals_come(mut s)
     if s.crown {
         raid(mut s)

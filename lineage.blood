@@ -408,7 +408,7 @@ priv fn bury(mut s: State, i: u64, end: End) {
 
 pub fn graves() -> u64 {
     let n: u64 = 0
-    for row in MAP { for x in 0..row.len() { if row.byte(x) == 'n' { n += 1 } } }
+    for row in THINGS { for x in 0..row.len() { if row.byte(x) == 'n' { n += 1 } } }
     n
 }
 

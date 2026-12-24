@@ -17,7 +17,7 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 - **A past to find.** Memories return as you grow. Clues around town lead to the name that opens the crypt, and to a map of the world beyond.
 - **Two forms.** As a human you blend in, but you're weak. Your true form is a monster with full power, and it burns blood the whole time. Anyone who sees it runs to tell.
 - **Three bloodlines,** one of which wakes in you at level 3. Shade (stealth and mist), Beast (claws and healing) and Noble (charm and blood magic). Each has its own skill tree, and a true form that grows into a giant.
-- **A town to rule.** Take each family by loyalty, fear, mind control or by turning them. Give them jobs, collect coins and blood every night, and stop the raids. Push a family too far and it plots against you: find out in time and you can hear them out, punish them or fight.
+- **A town to rule.** Take each family by loyalty, fear, mind control or by turning them. Give them jobs, collect coins and blood every night, and stop the raids. The streets change with how you do it, from a lantern market to boarded windows. Push a family too far and it plots against you: find out in time and you can hear them out, punish them or fight.
 - **A town that notices.** Do a family's favour and their home is yours to sleep in. Get caught trespassing and you have seconds to silence the witness.
 - **You outlive everyone.** The town ages by the real calendar, even while the game is closed: eight hours is a year. People marry, have children, grow old and die, and they remember what you said to them.
 - **Bloodline powers.** Something sleeps in a few families' blood and wakes in their descendants. Feed too early and it's gone. The longer you wait, the stronger it is.
@@ -80,7 +80,9 @@ blood check
 blood test
 ```
 
-The rules live in `game.blood`, `town.blood`, `reign.blood`, `skills.blood`, `age.blood` (what years do to a vampire), `lore.blood` (memories, clues and the old map), `lineage.blood` (families and years), `tales.blood` (their stories) and `depravity.blood`, and do no drawing, so the tests can play whole games. `scene.blood` draws the world, `effects.blood` what flies through it, `stage.blood` the fights and other big scenes, and `main.blood` has the screens, keys and main loop.
+The rules live in `game.blood`, `town.blood`, `reign.blood`, `skills.blood`, `age.blood` (what years do to a vampire), `lore.blood` (memories, clues and the old map), `lineage.blood` (families and years), `tales.blood` (their stories), `depravity.blood`, `revolt.blood` (plots and rivals) and `mood.blood` (how the town changes with your rule), and do no drawing, so the tests can play whole games. `scene.blood` draws the world, `effects.blood` what flies through it, `stage.blood` the fights and other big scenes, and `main.blood` has the screens, keys and main loop.
+
+The world is drawn from the pictures in `art`, cut up by `tools/sheets.blood`. [art/README.md](art/README.md) says how to replace them, and what to ask for. The map is layers of letters in `map.blood`.
 
 The large figures in `forms.blood` are generated. Change `tools/forms.blood`, then run:
 
