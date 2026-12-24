@@ -1,0 +1,53 @@
+/// The crown changes one roof. All four earned flags and every lamp stay put.
+namespace thirst
+
+test "the coronation changes only the banner above the old lord's door" {
+    let s = town_under(.Loyal)
+    s.lesson = .Done
+    s.mobs.clear()
+    s.x = 29
+    s.y = 13
+    s.sire_dead = true
+    s.priest_dead = true
+    let before = Canvas.new(MAP_W * CELL, BELOW * CELL)
+    let after = Canvas.new(before.w, before.h)
+    let _ = draw_world(mut before, s, 16, Motion {}, [])
+    s.crown = true
+    let _ = draw_world(mut after, s, 16, Motion {}, [])
+    let changed = false
+    for i in 0..before.px.len() {
+        if before.px[i] == after.px[i] { continue }
+        let x = i.to_i64() % before.w
+        let y = i.to_i64() / before.w
+        assert (x - (CRYPT_X * CELL + CELL / 2)).abs() <= CELL + 2
+        assert y < CRYPT_Y * CELL && y >= (CRYPT_Y - 3) * CELL
+        changed = true
+    }
+    assert changed
+}
+
+test "Mist lights both crossings and their chests only from level four until looted" {
+    for (x,y,id) in [(15i64,29i64,WEST_VAULT),(44,35,EAST_VAULT)] {
+        let s = new_game(1)
+        s.lesson = .Done
+        s.x = x
+        s.y = y
+        s.level = MIST_LEVEL - 1
+        assert tile(x+1,32) == 'v'
+        assert vault_light(s,x,y,tile(x,y),0) is .None
+        assert vault_light(s,x+1,32,'v',0) is .None
+        assert hint(s).contains("level $MIST_LEVEL")
+        s.level = MIST_LEVEL
+        s.blood = 0
+        assert hint(s).contains("blood")
+        s.blood = mist_cost(s)
+        assert hint(s).contains(if id == WEST_VAULT { "south" } else { "north" })
+        let .Some(l) = vault_light(s,x,y,tile(x,y),0) else { assert false; return }
+        let edge = if id == WEST_VAULT { y + 1 } else { y }
+        assert l.y == edge * CELL && l.r < 2 * CELL && l.hue == 1
+        assert vault_light(s,x+1,32,'v',0) is .Some(_)
+        s.relics = id
+        assert vault_light(s,x,y,tile(x,y),0) is .None
+        assert vault_light(s,x+1,32,'v',0) is .None
+    }
+}

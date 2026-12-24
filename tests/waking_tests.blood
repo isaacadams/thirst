@@ -1,0 +1,60 @@
+namespace thirst
+
+test "the new game begins in silence and freezes the world until the first memory" {
+    let u = Ui.new(3)
+    for _ in 0..2 { let _ = press(mut u, terminal.KEY_ENTER) }
+    assert u.waking == WAKING_TICKS && dreaming(u.s) == .Some(WAKING)
+    let before = encode_save(.Some(u.s.clone()), u.safe)
+    for t in 0..WAKING_TICKS {
+        if t % 17 == 0 {
+            let frame = screen(u, 70, 22)
+            assert !frame.contains("YOU WAKE") && !frame.contains("Walk to the iron ring")
+            let _ = press(mut u, 'd')
+        }
+        assert u.mode == .World && u.waking == WAKING_TICKS - t
+        advance(mut u)
+    }
+    assert u.mode == .Memory && u.rise == 0 && screen(u, 70, 22).contains("YOU WAKE")
+    assert encode_save(.Some(u.s.clone()), u.safe) == before
+}
+
+test "night one can pause or skip the picture without losing a word on reload" {
+    let u = Ui.new(3)
+    sample(mut u, 11)
+    for _ in 0..47 { advance(mut u) }
+    let saved = encode_save(.Some(u.s.clone()), u.safe)
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    for _ in 0..10 { advance(mut u) }
+    assert u.mode == .Paused && u.waking == WAKING_TICKS - 47
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let tap_key = menu_point(mut u, 70, 22, 35, 11)
+    assert tap_key == terminal.KEY_ENTER
+    let _ = press(mut u, tap_key)
+    assert u.mode == .Memory && u.rise == 0 && u.waking == 0
+    assert dreaming(u.s) == .Some(WAKING)
+    let .Found(file) = decode_save(saved) else { assert false; return }
+    let other = Ui.new(4)
+    other.offer(move file)
+    enter(mut other)
+    advance(mut other)
+    assert other.mode == .Memory && other.waking == 0 && dreaming(other.s) == .Some(WAKING)
+}
+
+test "the body lies lengthwise on the floor and stands at the normal walk anchor" {
+    let s = new_game(3)
+    let c = Canvas.new(64, 48)
+    for t in [0i64, 24, 44, 57, 69, 85] {
+        c.rect(0, 0, c.w, c.h, 0)
+        waking_body(mut c, s, 32, 36, t)
+        let (top, left, right) = (48i64, 64i64, 0i64)
+        for y in 0..c.h { for x in 0..c.w {
+            if c.at(x,y) == 0 { continue }
+            top = std.num.min(top, y)
+            left = std.num.min(left, x)
+            right = std.num.max(right, x)
+        } }
+        assert right > left && top > 0
+        if t == 0 { assert right - left >= 22 && top >= 20 }
+        if t == 85 { assert left < 32 && right > 32 && top <= 14 }
+    }
+}

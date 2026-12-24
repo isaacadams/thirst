@@ -147,14 +147,14 @@ priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
     let s = u.s
     let actions: Vec<FieldAction> = []
     if u.layout != 0 {
-        let items = [(terminal.KEY_TAB,"Guide"), ('m',"Map"), ('c',"Character"), ('j',"Journal"), (terminal.KEY_ESCAPE,"Menu")]
+        let items = [(terminal.KEY_TAB,"Night Guide"), ('m',"Map"), ('c',"Character"), ('j',"Journal"), (terminal.KEY_ESCAPE,"Menu")]
         let x: i64 = 1
         for (code,label) in items {
             if u.layout == 4 && code != 'm' && code != terminal.KEY_ESCAPE { continue }
             let key = " ${cap_for(u,code)} "
             let width = (key.len()+label.len()).to_i64()+1
             if x+width > cols && code != terminal.KEY_ESCAPE { continue }
-            actions.push(FieldAction { at: x, cap: key.clone(), label: label.clone(), ready: true, active: code == 'j' && unread(u)>0, code })
+            actions.push(FieldAction { at: x, cap: key.clone(), label: label.clone(), ready: true, active: (code == terminal.KEY_TAB && s.lesson == .Ring) || (code == 'j' && unread(u)>0), code })
             x += width+2
         }
         for action in mut actions {
@@ -166,7 +166,7 @@ priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
     let fresh = unread(u)
     let shift = if !form_ready(s) { "Locked" } else if s.fanged { "Look human" } else { "True form" }
     let items: [(u32, str, bool, bool); 7] = [
-        (terminal.KEY_TAB, "Guide", true, false),
+        (terminal.KEY_TAB, if cols < 90 && s.lesson != .Ring { "Guide" } else { "Night Guide" }, true, s.lesson == .Ring),
         ('m', "Map", true, false),
         ('t', shift, true, false),
         ('x', if can_mist(s) { "Mist" } else { "Mist L$MIST_LEVEL" }, cols >= 90 || spend == 0 || fresh == 0, false),
@@ -218,8 +218,10 @@ priv fn hint(s: State) -> str {
     }
     let mouth = vault_mouth(s.x, s.y)
     if mouth != 0 && s.relics & mouth == 0 {
-        let way = if s.y == 29 { "south" } else { "north" }
-        return if can_mist(s) { "Violet light   Face $way and press X to cross the stone" } else { "Sealed vault   Return with Mist at level $MIST_LEVEL" }
+        let way = if mouth == WEST_VAULT { "south" } else { "north" }
+        if !can_mist(s) { return "Sealed vault   Return with Mist at level $MIST_LEVEL" }
+        if s.blood < mist_cost(s) { return "Violet stone   Need ${mist_cost(s)} blood to use Mist" }
+        return "Violet stone   Face $way and press X to Mist into the vault"
     }
     if can_mist(s) && over_pool(s) && s.relics & OFFERING == 0 { return "Something glitters below   X  Mist across the pool" }
     if faced(s) is .Some(i) {
@@ -295,8 +297,8 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
     if showing_steps(u) { draw_steps(mut g,u); return }
-    let free = draw_hud(mut g, u)
     if u.mode == .World && in_lesson(u.s) { draw_lesson(mut g, u); return }
+    let free = draw_hud(mut g, u)
     let w = std.num.min(cols - 4, 76)
     let x = (cols - w) / 2
     if u.mode == .Villager {
@@ -349,6 +351,9 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     if !fighting && danger_cue(u.s) is .Some((warning, color)) {
         end -= 1
         centered(mut g, end, "  $warning  ", ink_on(color, PAPER, true))
+    }
+    if u.s.lesson == .Ring && u.said.is_empty() {
+        centered(mut g,end-2,prompt(u," Press Tab for the Night Guide and your next goal. "),ink_on(MINT,CHART,true))
     }
     draw_said(mut g, u, x, end, w)
 }

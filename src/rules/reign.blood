@@ -210,7 +210,7 @@ priv fn claim(mut s: State, rule: Rule) {
         },
     }
     if fresh { gain(mut s, 10) }
-    announce(mut s, "${CORNERS[m.home]} ${SURNAMES[m.home]} House is yours. ${rule.name()}  /  O opens Town.")
+    announce(mut s, "${CORNERS[m.home]} ${SURNAMES[m.home]} House is yours. ${rule.name()}  /  Manage in Town (O).")
     last_stand(mut s)
 }
 

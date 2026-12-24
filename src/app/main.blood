@@ -89,7 +89,7 @@ pub fn main() -> u8 {
         u.fps = fps
         u.far = saved_far()
         if settings_dir() is .Some(dir) {
-            let layout = std.num.parse_u64((std.sys.Fs.read_text("$dir/layout") ?? "").trim()) ?? 0
+            let layout = std.num.parse_u64((std.sys.Fs.read_text("$dir/layout") ?? "").trim()) ?? u.layout
             if layout < LAYOUTS.len() { u.layout = layout }
         }
         if settings_dir() is .Some(dir) { load_bindings(mut u, std.sys.Fs.read_text("$dir/controls.json") ?? "") }

@@ -479,6 +479,15 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             }
         },
         .World => {
+            if u.waking > 0 {
+                if is_confirm(code) {
+                    u.waking = 0
+                    u.mode = .Memory
+                    u.rise = 0
+                    halt(mut u)
+                }
+                return false
+            }
             if u.unseal > 0 { return false }
             if in_lesson(u.s) {
                 lesson_key(mut u, code)
@@ -546,7 +555,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
 priv fn start(mut u: Ui) {
     u.s = begin(u.s.rng + u.tick.to_u64(), .Unsworn, u.grade)
     seal_in(mut u.s)
-    enter(mut u)
+    enter(mut u, true)
     u.seen = 0
     u.safe = .Some(u.s.clone())
     u.save_due = true
@@ -569,7 +578,7 @@ pub fn on_event(mut u: Ui, ev: terminal.Event) -> bool {
                 return false
             }
             if mods & terminal.MOD_CTRL != 0 { return code == 'c' }
-            if kind == terminal.KEY_REPEAT && (u.releases || (u.mode != .World && !(u.mode == .Sheet && (u.sheet == PAST || u.sheet == JOURNAL)))) { return false }
+            if kind == terminal.KEY_REPEAT && (u.releases || u.waking > 0 || (u.mode != .World && !(u.mode == .Sheet && (u.sheet == PAST || u.sheet == JOURNAL)))) { return false }
             // The editor always uses physical keys, even if navigation was rebound.
             if u.controls { controls_key(mut u, raw & 0xFFFFFF); return false }
             if action == 0 { return false }

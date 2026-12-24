@@ -278,9 +278,12 @@ priv fn remember(mut u: Ui, was_in: bool, fought: bool, turn: u64) {
 }
 
 /// Picks up the game in `u.s`, in the middle of a fight if it was saved in one.
-priv fn enter(mut u: Ui) {
+priv fn enter(mut u: Ui, fresh: bool = false) {
     u.first_steps = false
     u.unseal = 0
+    // Only the first entrance has a moving picture. A save still holds the unread memory.
+    u.waking = if fresh && u.s.lesson == .Ring && dreaming(u.s) == .Some(WAKING) { WAKING_TICKS } else { 0 }
+    if fresh { u.curtain = 0 }
     u.s.px = u.s.x
     u.s.py = u.s.y
     for m in mut u.s.mobs {
@@ -386,6 +389,10 @@ pub fn advance(mut u: Ui) {
     if u.record_wait > 0 { u.record_wait -= 1 }
     if u.mode == .Paused || u.chooser is .Some(_) { return }
     u.tick += 1
+    if u.mode == .World && u.waking > 0 {
+        u.waking -= 1
+        if u.waking > 0 { return }
+    }
     // Hold the rat and the next memory until the camera has settled.
     if u.mode == .World && u.unseal > 0 {
         u.unseal -= 1

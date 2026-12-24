@@ -3,8 +3,8 @@ namespace thirst
 
 priv fn lesson_button(s: State) -> (str, str) {
     match s.lesson {
-        .Prove => ("T", "Show true form"),
-        .Seen => ("T", "Look human"),
+        .Prove => ("T", "Show your true form"),
+        .Seen => ("T", "Return to human form"),
         .Counsel => ("Enter", "Return to the square"),
         _ => ("Enter", "Answer Bram"),
     }
@@ -12,21 +12,25 @@ priv fn lesson_button(s: State) -> (str, str) {
 
 /// Leave time for the cry and the wave before the first footfall. A blocked
 /// door or a missing resident in an older save can never hold the player here.
-const SQUARE_START: i64 = 18
-const SQUARE_END: i64 = 114
+const SQUARE_START: i64 = 24
+const SQUARE_END: i64 = 144
 
 priv fn crossing_square(u: Ui) -> bool {
     u.s.lesson is .Seen | .Counsel && u.lesson_tick < SQUARE_END && !u.s.square.is_empty()
 }
 
 priv fn advance_lesson(mut u: Ui) {
-    if u.mobs_left > 0 { u.mobs_left = std.num.max(0, u.mobs_left - 3) }
+    if u.mobs_left > 0 { u.mobs_left = std.num.max(0, u.mobs_left - 2) }
     if !crossing_square(u) { return }
     u.lesson_tick += 1
     if u.lesson_tick < SQUARE_START || u.mobs_left > 0 { return }
-    if u.lesson_tick < SQUARE_END && square_step(mut u.s) {
-        u.mobs_left = BEAT
-        return
+    if u.lesson_tick < SQUARE_END {
+        if square_step(mut u.s) {
+            u.mobs_left = BEAT
+            return
+        }
+        // Let the camera reach the player before the next prompt appears.
+        if u.lesson_tick < SQUARE_CLOSE { return }
     }
     u.lesson_tick = SQUARE_END
     if u.lesson_pending {
@@ -76,6 +80,41 @@ priv fn lesson_key(mut u: Ui, code: u32) {
     u.save_due = true
 }
 
+/// Frame the action under the player's feet. Keep it off the roads during
+/// the panic, when the smaller shortcut still accepts an early choice.
+priv fn form_prompt(u: Ui) -> bool {
+    u.s.lesson == .Prove || (u.s.lesson == .Seen && !crossing_square(u))
+}
+
+priv fn form_box(w: i64, h: i64) -> (i64, i64, i64) {
+    let width: i64 = 34
+    ((w - width) / 2, std.num.min(h / 2 + 1, h - 11), width)
+}
+
+priv fn lesson_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    if u.lesson_pending { return 0 }
+    if form_prompt(u) {
+        let (left, top, width) = form_box(w, h)
+        if x >= left && x < left + width && y >= top && y < top + 3 { return 't' }
+    }
+    if y < h - 3 || y >= h || shortcut_at(u, x, w, [lesson_button(u.s)]) is .None { return 0 }
+    if u.s.lesson is .Prove | .Seen { 't' } else { terminal.KEY_ENTER }
+}
+
+priv fn draw_form_prompt(mut g: terminal.Grid, u: Ui, label: str) {
+    let (left, top, width) = form_box(g.cols.to_i64(), g.rows.to_i64())
+    let cap = cap_for(u, 't')
+    let key = " $cap "
+    let warm = if u.s.lesson == .Prove { ROSE } else { GOLD }
+    let glow = mix(warm, BONE, ((u.tick % 48 - 24).abs() * 7).to_u32())
+    let area = ui.tokens.Area.new(left.to_u16(), top.to_u16(), width.to_u16(), 3)
+    terminal.fill_rect(mut g, area, std.text.Char(' '), ink_on(BONE, WINE))
+    terminal.draw_box(mut g, area, .Rounded, ink_on(glow, WINE))
+    let x = left + (width - key.len().to_i64() - label.len().to_i64() - 2) / 2
+    let end = write(mut g, x, top + 1, key, ink_on(PAPER, glow, true))
+    let _ = write(mut g, end + 2, top + 1, label, ink_on(BONE, WINE, true))
+}
+
 priv fn draw_lesson(mut g: terminal.Grid, u: Ui) {
     let s = u.s
     let w = std.num.min(g.cols.to_i64() - 4, 68)
@@ -110,5 +149,9 @@ priv fn draw_lesson(mut g: terminal.Grid, u: Ui) {
     let (key, label) = lesson_button(s)
     if u.lesson_pending {
         centered(mut g, y + 6, if s.lesson == .Seen { "Waiting for the square to clear..." } else { "The villagers return..." }, ink_on(FAINT, PAPER))
+    } else if form_prompt(u) {
+        draw_form_prompt(mut g, u, label)
+        let cap = cap_for(u, 't')
+        centered(mut g, y + 6, if u.sharp { "Click the button or press $cap" } else { "Press $cap to transform" }, ink_on(GOLD, VELVET, true))
     } else { shortcuts(mut g, u, y + 6, [(key,label)]) }
 }

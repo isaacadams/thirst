@@ -121,3 +121,44 @@ test "all five HUD layouts and classic map clicks to the visible actions" {
         }
     }
 }
+
+test "Nocturne opens the Night Guide from First Steps and identifies the Town key" {
+    let u = Ui.new(15)
+    sample(mut u,14)
+    assert LAYOUTS[u.layout] == "Nocturne"
+    assert screen(u,70,22).contains("Night Guide")
+    let key = menu_point(mut u,70,22,46,16)
+    assert key == terminal.KEY_TAB
+    let _ = press(mut u,key)
+    assert u.mode == .Paused && u.directory
+    let _ = press(mut u,'n')
+    assert screen(u,70,22).contains("Open Town (letter O)")
+    u.binding = 18
+    bind_key(mut u,'y')
+    assert screen(u,70,22).contains("Open Town (Y)")
+}
+
+test "the atlas labels and routes match the selected person in each view" {
+    let u = a_ui()
+    sample(mut u,1)
+    let _ = press(mut u,'m')
+    for sharp in [true,false] {
+        u.sharp = sharp
+        for (w,h) in [(70i64,22i64),(103,45),(120,39)] {
+            let words = screen(u,w.to_u64(),h.to_u64())
+            for name in ["KARSBY","Miller","Weaver","Smith","Digger","WALK TO"] { assert words.contains(name) }
+            let list = contacts(u.s)
+            let m = u.s.mobs[list[0]]
+            let (x,y) = pin_pos(w,h,u.s,m)
+            assert menu_point(mut u,w,h,x,y) == terminal.KEY_ENTER && u.contact == 0
+            let goal = walk_goal(u.s,m)
+            let path = road_route(u.s,goal)
+            let prev = (goal.x,goal.y)
+            for (a,b) in path {
+                assert dist(prev.0,prev.1,a,b) == 1 && home_at(a,b) == 0
+                prev = (a,b)
+            }
+            assert dist(prev.0,prev.1,u.s.x,u.s.y) == 1
+        }
+    }
+}

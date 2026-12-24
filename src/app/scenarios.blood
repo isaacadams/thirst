@@ -151,7 +151,7 @@ priv fn sample(mut u: Ui, which: u32) {
         u.s.y = SLAB_Y - 1
     }
     u.safe = .Some(u.s.clone())
-    enter(mut u)
+    enter(mut u, which == 11)
     if which == 14 { u.first_steps = true }
     if which == 6 { open_house(mut u) }
     if which == 2 { begin_choice(mut u) }

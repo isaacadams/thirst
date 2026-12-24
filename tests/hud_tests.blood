@@ -3,6 +3,7 @@ namespace thirst
 
 test "field shortcuts and hunting hints fit at dawn after victory" {
     let u = a_ui()
+    u.layout = 0
     u.mode = .World
     u.s = facing(.Wolf)
     let before = screen(u, 70, 22)

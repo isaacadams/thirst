@@ -42,9 +42,18 @@ priv fn contacts(s: State) -> Vec<u64> {
     list
 }
 
-/// Re-plan each stride. A moving villager can turn a corner or block a
+/// Only route to an uninvited household's doorstep.
+priv fn walk_goal(s: State, m: Mob) -> Mob {
+    let home = home_at(m.x,m.y)
+    if home == 0 || home == home_at(s.x,s.y) || s.crown || trusts(s,home) { return m }
+    let (x,y) = hearth(home)
+    Mob { x, y: y+1, ..m }
+}
+
+/// Return a path from the stopping point back toward the player so the
+/// map and the walk show the same route. Re-plan each stride. A moving villager can turn a corner or block a
 /// doorway while the player walks. Never cross a ladder or spend Mist.
-priv fn road_step(s: State, goal: Mob) -> Option<Cmd> {
+priv fn road_route(s: State, goal: Mob) -> Vec<(i64,i64)> {
     let seen: Vec<bool> = []
     for _ in 0..(MAP_W * MAP_H).to_u64() { seen.push(false) }
     for m in s.mobs {
@@ -55,14 +64,21 @@ priv fn road_step(s: State, goal: Mob) -> Option<Cmd> {
     if s.lesson == .SeekBram && goal.y > 0 && is_bram(s,goal) && dist(s.x,s.y,goal.x,goal.y)>1 && free(s,goal.x-1,goal.y) {
         seen[((goal.y-1)*MAP_W+goal.x).to_u64()] = true
     }
-    let queue: Vec<(i64,i64,i64,i64)> = [(s.x,s.y,0,0)]
+    let queue: Vec<(i64,i64,u64)> = [(s.x,s.y,0)]
     seen[(s.y * MAP_W + s.x).to_u64()] = true
     let head: u64 = 0
     while head < queue.len() {
-        let (x,y,ax,ay) = queue[head]
+        let (x,y,_) = queue[head]
         head += 1
         if dist(x,y,goal.x,goal.y) == 1 {
-            return .Some(.Move { dx: ax, dy: ay })
+            let path: Vec<(i64,i64)> = []
+            let k = head-1
+            while k > 0 {
+                let (a,b,back) = queue[k]
+                path.push((a,b))
+                k = back
+            }
+            return path
         }
         for (dx,dy) in [(1i64,0i64),(-1,0),(0,1),(0,-1)] {
             let a = x + dx
@@ -75,10 +91,10 @@ priv fn road_step(s: State, goal: Mob) -> Option<Cmd> {
             if is_day(s) && !sheltered(a,b) { continue }
             let home = home_at(a,b)
             if home > 0 && home != home_at(s.x,s.y) && !s.crown && !trusts(s,home) { continue }
-            if head == 1 { queue.push((a,b,dx,dy)) } else { queue.push((a,b,ax,ay)) }
+            queue.push((a,b,head-1))
         }
     }
-    .None
+    []
 }
 
 priv fn finish_walk(mut u: Ui, m: Mob) {
@@ -93,26 +109,21 @@ priv fn travel_tick(mut u: Ui) {
     let m = u.s.mobs[i]
     if dist(u.s.x,u.s.y,m.x,m.y) == 1 { finish_walk(mut u,m); return }
     if u.walk_left == 0 || m.tale > 0 { u.walk_to = 0; u.tell("They've moved away."); return }
-    let home = home_at(m.x,m.y)
-    let private_visit = home > 0 && home != home_at(u.s.x,u.s.y) && !u.s.crown && !trusts(u.s,home)
-    let goal = m
-    if private_visit {
-        let (x,y) = hearth(home)
-        goal.x = x
-        goal.y = y+1
-        if dist(u.s.x,u.s.y,goal.x,goal.y) == 1 {
-            u.walk_to = 0
-            u.tell("${villager_name(u.s,m)} is inside. Entering uninvited risks a report.")
-            return
-        }
+    let goal = walk_goal(u.s,m)
+    if dist(u.s.x,u.s.y,goal.x,goal.y) == 1 {
+        u.walk_to = 0
+        u.tell("${villager_name(u.s,m)} is inside. Entering uninvited risks a report.")
+        return
     }
-    let .Some(move_by) = road_step(u.s,goal) else {
+    let route = road_route(u.s,goal)
+    if route.is_empty() {
         u.walk_to = 0
         u.tell(if is_day(u.s) { "No covered path. Wait until night." } else { "The way is blocked. Try a different approach." })
         return
     }
     u.walk_left -= 1
-    stride(mut u,move_by,false)
+    let (x,y) = route[route.len()-1]
+    stride(mut u,.Move { dx: x-u.s.x, dy: y-u.s.y },false)
     if dist(u.s.x,u.s.y,m.x,m.y) == 1 { finish_walk(mut u,m) }
 }
 
@@ -131,83 +142,4 @@ priv fn atlas_key(mut u: Ui, code: u32) {
         u.walk_to = travel_id(m)
         u.walk_left = 96
     }
-}
-
-priv fn atlas_width(cols: i64, s: State) -> i64 { if s.lesson == .Ring { cols } else { cols - 22 } }
-
-priv fn pin_pos(w: i64, h: i64, s: State, m: Mob) -> (i64,i64) {
-    let place = place_at(s.y)
-    let width = atlas_width(w,s)*2
-    let height = h*4
-    let rows = place.to - place.from
-    let z = std.num.min((width-16)/MAP_W,(height-32)/rows)
-    (((width-MAP_W*z)/2 + m.x*z + z/2)/2, ((height-rows*z)/2 + (m.y-place.from)*z + z/2)/4)
-}
-
-priv fn roster_start(at: u64, rows: i64) -> u64 { at / (rows-9).to_u64() * (rows-9).to_u64() }
-
-priv fn bram_label(s: State,w: i64,h: i64) -> Option<(i64,i64)> {
-    if s.lesson != .SeekBram || s.y >= BELOW { return .None }
-    let .Some(i) = elder(s) else { return .None }
-    let (bx,by) = pin_pos(w,h,s,s.mobs[i])
-    let z = std.num.min((atlas_width(w,s)*2-16)/MAP_W,(h*4-32)/BELOW)
-    let py = ((h*4-BELOW*z)/2+s.y*z+z/2)/4
-    .Some((bx,if py >= by { by-2 } else { by+2 }))
-}
-
-priv fn atlas_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
-    let list = contacts(u.s)
-    if y == h-1 && !list.is_empty() && x >= w/2+11 && x <= w/2+26 { return terminal.KEY_ENTER }
-    if y >= h-2 { return terminal.KEY_ESCAPE }
-    if list.is_empty() { return 0 }
-    if x >= w - 22 {
-        if y < 4 { return terminal.KEY_UP }
-        let bottom = std.num.min(h-5,4+list.len().to_i64())
-        if y == bottom { return terminal.KEY_DOWN }
-        if y > bottom { return 0 }
-        let at = roster_start(u.contact,h) + (y-4).to_u64()
-        if at < list.len() { u.contact = at; return terminal.KEY_ENTER }
-        return 0
-    }
-    if bram_label(u.s,w,h) is .Some((bx,by)) && y == by && x >= bx-3 && x < bx+3 {
-        u.contact = 0
-        return terminal.KEY_ENTER
-    }
-    let best: i64 = 4
-    for j in 0..list.len() {
-        let (px,py) = pin_pos(w,h,u.s,u.s.mobs[list[j]])
-        let d = dist(x,2*y,px,2*py)
-        if d < best { u.contact = j; best = d }
-    }
-    if best < 4 { terminal.KEY_ENTER } else { 0 }
-}
-
-priv fn draw_contacts(mut g: terminal.Grid, u: Ui) {
-    let s = u.s
-    let list = contacts(s)
-    if list.is_empty() { return }
-    let w = g.cols.to_i64()
-    let h = g.rows.to_i64()
-    let start = roster_start(u.contact,h)
-    let stop = std.num.min(start+(h-9).to_u64(),list.len())
-    let bottom = std.num.min(h-5,4+list.len().to_i64())
-    panel(mut g,w-22,2,22,bottom," WALK TO ")
-    for j in start..stop {
-        let name = villager_name(s,s.mobs[list[j]])
-        let y = 4+(j-start).to_i64()
-        let active = j == u.contact
-        if active { strip(mut g,w-21,y,20,GOLD) }
-        let _ = write(mut g,w-20,y,name,if active { ink_on(PAPER,GOLD,true) } else { ink_on(BONE,PAPER) })
-    }
-    if list.len() > 1 { at_center(mut g,w-11,bottom,prompt(u,"Up/Down  ${u.contact+1}/${list.len()}"),ink_on(FAINT,PAPER)) }
-    for j in 0..list.len() {
-        let (x,y) = pin_pos(w,h,s,s.mobs[list[j]])
-        let _ = write(mut g,x,y,"o",ink_on(0x91F4D4,0x192334,true))
-    }
-    if u.contact < list.len() {
-        let m = s.mobs[list[u.contact]]
-        let (x,y) = pin_pos(w,h,s,m)
-        let _ = write(mut g,x-1,y," + ",ink_on(PAPER,GOLD,true))
-    }
-    centered(mut g,h-1,prompt(u,"Click a name or marker to walk there.   Enter  Walk"),ink_on(GOLD,PAPER,true))
 }

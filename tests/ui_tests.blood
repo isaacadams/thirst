@@ -571,8 +571,9 @@ test "the journal is saved, scrolls, and may be missing from an older save" {
     assert decode_save(old) is .Found { .. }
 }
 
-test "the field shows the next actions and moves reference pages to the guide" {
+test "the classic field shows the next actions and moves reference pages to the guide" {
     let u = chat()
+    u.layout = 0
     u.s.class = .Noble
     u.s.level = AWAKENING
     u.s.turn = 5000
@@ -600,8 +601,9 @@ test "the title keeps the start key visible and warns before a fresh game" {
     }
 }
 
-test "the narrow HUD fits a full purse and the battle menu shows direct keys" {
+test "the narrow classic HUD fits a full purse and the battle menu shows direct keys" {
     let u = chat()
+    u.layout = 0
     u.s.coins = 1_000_000
     u.s.humanity = 100
     u.s.suspicion = 100
@@ -785,8 +787,9 @@ test "what is said where nothing shows it waits for the world" {
     assert !u.said.is_empty()
 }
 
-test "the menu key is always on screen, however much wants you" {
+test "the classic menu key is always on screen, however much wants you" {
     let u = a_ui()
+    u.layout = 0
     u.mode = .World
     u.s.class = .Beast
     u.s.level = AWAKENING + 1

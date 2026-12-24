@@ -19,7 +19,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     // The big scenes always get the finer picture.
     let portrait_menu = u.mode == .Paused && u.layout == 1 && !u.help && !u.directory && !u.controls
     let fine = portrait_menu || small || mode is .Vesper | .Book | .Atlas | .MotionRoom || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || mode == .Setup || mode == .Title
-    let z: i64 = if fine { 2 } else { 1 }
+    let z: i64 = if mode == .Atlas && u.sharp { 4 } else if fine { 2 } else { 1 }
     if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
     let cam: (i64, i64) = (0, 0)
     let marks: Vec<(Mob, i64, i64)> = []
@@ -28,7 +28,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .MotionRoom => draw_motion_room(mut c, u.motion, u.tick),
         .Vesper => draw_vesper(mut c, u.s, u.tick, glide(u.left, u.half, u.pace)),
         .Book => book_portrait(mut c, u),
-        .Atlas => draw_atlas(mut c, u.s),
+        .Atlas => draw_atlas(mut c, u, z),
         .Title => draw_title(mut c, u.tick),
         .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { choice_picture(mut c, u) },
         .Sheet => {
@@ -53,7 +53,9 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
                 left: glide(u.left, half, u.pace), mobs_left: glide(u.mobs_left, half, BEAT), side: u.side, lunge: u.lunge,
                 burst: u.burst, shift: if u.shifting { u.burst } else { 0 }, even: small && !u.sharp,
             }
-            if mode == .World && u.unseal > 0 {
+            if mode == .World && u.waking > 0 {
+                draw_waking(mut c, u.s, WAKING_TICKS - u.waking, u.tick, now.even)
+            } else if mode == .World && u.unseal > 0 {
                 draw_unseal(mut c, u.s, UNSEAL_TICKS - u.unseal, u.tick, now.even)
             } else if mode == .World && in_lesson(u.s) {
                 call = draw_square(mut c, u.s, u.tick, u.lesson_tick, now)
@@ -82,13 +84,13 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         draw_pool(mut c,center,feet,22,140)
         draw_true(mut c,u.s,0,center,feet,u.tick,3,Show { fit: ((w-start)*2-6,feet-6) })
     }
-    if mode == .Memory { c.wash(0x0C0614, 150) }
+    if mode == .Memory && dreaming(u.s) != .Some(WAKING) { c.wash(0x0C0614, 150) }
     if mode == .Over {
         let tone: u32 = if u.s.phase == .Won { 0x201808 } else { 0x300008 }
         c.wash(tone, 170)
     }
     if u.sharp { leave_open(mut g) } else if fine { c.show_small(mut g) } else { c.show(mut g) }
-    if u.mode == .World && u.unseal > 0 && u.chooser is .None { return }
+    if u.mode == .World && (u.unseal > 0 || u.waking > 0) && u.chooser is .None { return }
     if u.mode == .World && u.curtain == 0 {
         draw_threats(mut g, u, cam, z, marks)
         if call is .Some(at) {
@@ -174,6 +176,20 @@ priv fn draw_memory(mut g: terminal.Grid, u: Ui) {
     let m = MEMORIES[i]
     let x = g.cols.to_i64() / 2 - 35
     let y = g.rows.to_i64() / 2 - 5
+    if i == WAKING {
+        let top = g.rows.to_i64()-9
+        panel(mut g,x,top,70,9,m.title)
+        let letters = u.rise*TYPED
+        for j in 0..m.lines.len() {
+            type_row(mut g,x+4,top+1+j.to_i64(),m.lines[j],letters)
+            letters -= m.lines[j].len().to_i64()
+        }
+        if u.rise >= GROWN_FOR {
+            let action = if letters >= 0 { "Continue" } else { "Reveal" }
+            shortcuts(mut g,u,top+7,[("Enter",action)])
+        }
+        return
+    }
     let teach = i == FIRST_ANIMAL
     if teach { y -= 2 }
     panel(mut g, x, y, 70, if teach { 15 } else { 11 })

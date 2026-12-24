@@ -80,7 +80,7 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 
 | Name | Try this |
 |---|---|
-| `night1` | Wake in the sealed grave. Follow the ring, the rat and the ladder to Bram. |
+| `night1` | Wake in the sealed grave. Watch the fledgling rise or press Enter to skip to the first memory. Follow the ring, rat and ladder to Bram. |
 | `steps` | Start just after the first rat. Take the west ladder, open M and click Bram's name. |
 | `bram` | Answer Bram. Press T to reveal your fangs. Watch Wren and the villagers, then press T again to see Bram wave everyone back. |
 | `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
@@ -114,19 +114,19 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 | Tab / H in the world | Night guide with your next goal / how to play |
 | Esc | Menu and help |
 
-**Find a villager.** After the first rat, First Steps walks you through the ladder, map and first introductions. Press M and click a marker or a name in Walk To. You can also select a name with the arrows and press Enter. You'll walk there one step at a time. Press a movement key to take over. When you arrive, press Enter to talk. If someone is inside a private home, the route stops outside to avoid trespassing.
+**Find a villager.** After the first rat, First Steps walks you through the ladder, map and first introductions. Gold dots trace the route to the selected person. Your marker is red and the ladders are blue. Press M and click a marker or a name in Walk To. You can also select a name with the arrows and press Enter. You'll walk there one step at a time. Press a movement key to take over. When you arrive, press Enter to talk. If someone is inside a private home, the route stops outside to avoid trespassing.
 
 **Preview abilities.** Open C → Mechanics. Click a card or use arrows or 1–8 to see the ability in action, its cost and what unlocks it. Enter replays the example without spending anything.
 
-**Compare layouts.** Open Esc → HUD and use Left or Right to switch between Classic, Nocturne, Duet, Watchtower, Veil and Grimoire. The browser build also has a `?compare=hud` page showing all five alternatives in the village and on pause. Each link opens a practice game. A layout chosen in the menu is remembered separately from your campaign.
+**Compare layouts.** Nocturne is the default. If you previously picked a layout, the game keeps it. Open Esc → HUD and use Left or Right to switch between Classic, Nocturne, Duet, Watchtower, Veil and Grimoire. The browser build also has a `?compare=hud` page showing all five alternatives in the village and on pause. Each link opens a practice game. A layout chosen in the menu is remembered separately from your campaign.
 
-**Your first three nights.** N opens a checklist. Each night suggests a focus and unfinished goals stay available. Learn true form with Bram, then inspect the bed in the western hut for a credit of 10 coins toward your first claws or leather. Help a family for shelter. Ask an adult about their house to compare Loyalty, Fear and Mind, then use O to assign work.
+**Your first three nights.** Once you regain control in the grave, press Tab or click Night Guide for your next goal and shortcuts. First Steps links directly to the guide too. N opens a checklist. Each night suggests a focus and unfinished goals stay available. Learn true form with Bram, then inspect the bed in the western hut for a credit of 10 coins toward your first claws or leather. Help a family for shelter. Ask an adult about their house to compare Loyalty, Fear and Mind, then use O to assign work.
 
-**Ladders and Mist.** A ladder protects you from ambush on either side. When you step off, cover lasts up to three seconds within two steps. Press Enter to engage deliberately. From level 4, mist across the square pool or face the violet stone below your grave and west of the southeast ladder. X inside either vault always carries you back for free. Each treasure can be collected once.
+**Ladders and Mist.** A ladder protects you from ambush on either side. When you step off, cover lasts up to three seconds within two steps. Press Enter to engage deliberately. From level 4, mist across the square pool or face the violet stone below your grave and west of the southeast ladder. The violet light appears when you learn Mist and fades once you take the relic. X inside either vault always carries you back for free. Each treasure can be collected once.
 
 **At level 5**, use Left/Right to compare Shade, Beast and Noble. The highlighted class holds still. Use Up/Down or tap a small portrait to bring a bloodline forward. Press Enter to see its evolution. Use the same arrows to compare forms, or Tab to compare skills. Esc goes back and remembers your last preview for each class. Enter opens the review. Only confirming there makes your choice permanent. In the browser you can also click or tap portraits, bloodlines and buttons. After confirmation, select a skill to inspect it and use Learn to spend a point.
 
-**Human or true form?** Meet Bram and follow his prompts to transform and change back. Wren screams and the square empties. Bram covers for you this once, so the lesson costs no suspicion. Older saves past the opening retain the ability. Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
+**Human or true form?** Meet Bram and follow his prompts to transform and change back. Click the highlighted action or use the key shown on it. Wren screams and the square empties. Bram covers for you this once, so the lesson costs no suspicion. Older saves past the opening retain the ability. Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
 
 **Reports and unrest.** A red exclamation mark means a witness is fleeing you. The timer names the next person to report. Changing back stops new sightings. Existing witnesses can still raise town suspicion. Watch for whispers at 25, wards and hunters at 50, a manhunt at 75 and a reckoning at 100. Fear is a way of ruling a house. Each ruled house tracks its own unrest in O. At 70 the family is near revolt.
 
@@ -134,7 +134,7 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 
 **Earning loyalty.** Complete a favour and report back for shelter. Hunt the family's requested quarry on two separate later nights. If the southwest woods are out of wolves, an eligible wolf hunt brings one back, including on an existing save. You also need 60 humanity and 30 coins to claim loyalty. Press O to track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
 
-**Finding a home.** Press M for the family names on the village map. The location strip identifies the home when you approach the door or step inside. A pledge pans to the family's home as its banner unfurls. Esc skips the scene and O goes straight to that household.
+**Finding a home.** Press M for the family names on the village map. The location strip identifies the home when you approach the door or step inside. A pledge pans to the family's home as its banner unfurls. When you are crowned, a single additional banner flies over the old lord's crypt. Esc skips the scene and O goes straight to that household.
 
 **Managing a home.** Choose Manage when facing the family, or press O to see the town. Use left and right to change jobs. To replace the current arrangement, face an adult in the family, open Manage and press 4 for Change rule. Esc keeps the current arrangement. If you rule by Fear or Mind Control you can still talk in human form to earn the family's trust, do their hunts and switch to Loyalty. Turning the family into vampires is permanent.
 

@@ -51,7 +51,7 @@ pub struct Ui {
     pub walk_to: u64 = 0
     pub walk_left: u64 = 0
     pub first_steps: bool = false
-    pub layout: u64 = 0
+    pub layout: u64 = 1
     pub layout_changed: bool = false
     pub s: State
     pub mode: Mode = Mode.Title
@@ -61,6 +61,8 @@ pub struct Ui {
     pub tick: i64 = 0
     /// Ticks left watching the first door move. The rules have already opened it.
     pub unseal: i64 = 0
+    /// Ticks before the first memory. Only a new game starts on the floor.
+    pub waking: i64 = 0
     /// Ticks left in the current step.
     pub left: i64 = 0
     /// How many ticks that step takes, and which way you last faced sideways.

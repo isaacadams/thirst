@@ -15,7 +15,7 @@ test "Wren screams, the villagers scatter and Bram calls them back" {
     let _ = press(mut u, terminal.KEY_ENTER)
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.s.lesson == .Prove && !u.s.fanged
-    let action = menu_point(mut u, 70, 22, 35, 20)
+    let action = menu_point(mut u, 70, 22, 35, 12)
     assert action == 't'
     let _ = press(mut u, action)
     let name = first_name(u.s)
@@ -26,7 +26,9 @@ test "Wren screams, the villagers scatter and Bram calls them back" {
     assert u.s.mobs[i].tale == 0 && u.s.bram_trust && u.s.suspicion == 0
     assert screen(u, 70, 22).contains("$name screams")
     assert screen(u, 70, 22).contains("A CHILD'S CRY")
-    for _ in 0..23 { advance(mut u) }
+    for _ in 0..SQUARE_START - 1 { advance(mut u) }
+    assert u.mobs_left == 0
+    advance(mut u)
     assert u.mobs_left > 0
     let .Found(f) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
     let .Some(t) = f.now else { assert false; return }
@@ -56,6 +58,32 @@ test "Wren screams, the villagers scatter and Bram calls them back" {
     } }
     for _ in 0..TELL { act(mut u, .Beat) }
     assert u.s.suspicion == 0
+}
+
+test "Bram's central buttons show the rebound key and activate either transformation" {
+    let u = a_ui()
+    u.sharp = true
+    sample(mut u, 7)
+    u.binding = 2
+    bind_key(mut u, 'y')
+    input_down(mut u, terminal.KEY_ENTER)
+    assert screen(u, 70, 22).contains("Show your true form")
+    assert screen(u, 70, 22).contains("Click the button or press Y")
+    assert menu_point(mut u, 70, 22, 35, 12) == 't'
+    input_down(mut u, 't')
+    assert u.s.lesson == .Prove
+    input_down(mut u, 'y')
+    assert u.s.fanged && u.s.lesson == .Seen
+    assert menu_point(mut u, 70, 22, 35, 12) == 0
+    for _ in 0..SQUARE_END { advance(mut u) }
+    assert screen(u, 100, 32).contains("Return to human form")
+    assert screen(u, 100, 32).contains("Click the button or press Y")
+    let (left, top, width) = form_box(100, 32)
+    assert menu_point(mut u, 100, 32, left - 1, top) == 0
+    assert menu_point(mut u, 100, 32, left, top) == 't'
+    let key = menu_point(mut u, 100, 32, left + width - 1, top + 2)
+    input_down(mut u, ACTION_BIT | key)
+    assert !u.s.fanged && u.s.lesson == .Counsel
 }
 
 test "Bram keeps the square clear from all four approaches, even with an early key" {

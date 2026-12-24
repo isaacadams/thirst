@@ -89,10 +89,16 @@ test "being crowned leaves the lamps outside the crypt alone" {
     for i in 0..s.homes.len() { s.homes[i].rule = .Loyal }
     let a = Canvas.new(192, 104)
     let b = Canvas.new(192, 104)
-    let _ = draw_world(mut a,s,10,Motion {},[])
+    let (cx,cy) = draw_world(mut a,s,10,Motion {},[])
     s.crown = true
     let _ = draw_world(mut b,s,10,Motion {},[])
-    for i in 0..a.px.len() { assert a.px[i] == b.px[i] }
+    for i in 0..a.px.len() {
+        let x = cx + i.to_i64()%a.w
+        let y = cy + i.to_i64()/a.w
+        if y >= CRYPT_Y*CELL || (x-CRYPT_X*CELL-CELL/2).abs() > CELL+2 {
+            assert a.px[i] == b.px[i]
+        }
+    }
 }
 
 test "browser save slot protection recognizes a remapped confirm and a mouse click" {

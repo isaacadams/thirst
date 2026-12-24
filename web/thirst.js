@@ -280,7 +280,8 @@ function open() {
       if (!game.web_scenario(page, at, save.length)) throw new Error('Unknown practice start')
     } else if (!blocked) report(lastRead ? 'Continue available' : 'New campaign')
   } finally { if (at) game.blood_free(at, save.length) }
-  game.web_layout(page, Number(query.get('hud') ?? store.get('thirst.layout')) || 0)
+  const layout = query.get('hud') ?? store.get('thirst.layout')
+  if (/^[0-5]$/.test(layout)) game.web_layout(page, Number(layout))
   const bindings = new TextEncoder().encode(store.get(BINDINGS))
   if (bindings.length && bindings.length <= 512) {
     const ptr = game.blood_alloc(bindings.length, 16) >>> 0

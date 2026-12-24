@@ -42,7 +42,7 @@ priv fn opening_tip(s: State) -> str {
         let h = s.homes[i]
         if h.silent || h.rule != .Free { continue }
         if h.bond == .Done { return "Return to the ${FAMILIES[i+1]} for shelter.   M  Map" }
-        if h.bond == .Asked { return "${FAMILIES[i+1]}   ${DEEDS[i+1]}   ${h.count}/${need(i+1)}    O  Town" }
+        if h.bond == .Asked { return "${FAMILIES[i+1]}   ${DEEDS[i+1]}   ${h.count}/${need(i+1)}    Town (O)" }
     }
     if !s.found_bed { return "Check the bed in the west hut.   M  Map    N  Nights" }
     if night_of(s) >= 2 && bram_discount(s) {

@@ -315,6 +315,21 @@ priv fn hue_of(r: Rule) -> u64 { match r { .Mind => 1, .Blood => 2, _ => 0 } }
 /// Something that gives light, `r` pixels across in cells of 12.
 priv fn lamp(x: i64, y: i64, r: i64, hue: u64 = 0) -> Lamp { Lamp { x, y, r: r * CELL / 12, hue } }
 
+/// Violet marks a Mist crossing and its unopened relic, never an empty stretch of floor.
+priv fn vault_light(s: State, mx: i64, my: i64, t: u8, tick: i64) -> Option<Lamp> {
+    if !can_mist(s) || my < BELOW { return .None }
+    let mouth = vault_mouth(mx, my)
+    let x = mx * CELL + CELL / 2
+    let y = my * CELL
+    if mouth != 0 && s.relics & mouth == 0 {
+        // Pin the light to the edge of the stone you can pass through.
+        let edge = if mouth == WEST_VAULT { y + CELL } else { y }
+        return .Some(lamp(x, edge, 11 + flicker(tick, mx, my), 1))
+    }
+    if t == 'v' && !is_open(s, mx, my) { return .Some(lamp(x, y + CELL / 2, 9, 1)) }
+    .None
+}
+
 priv fn camera(want: i64, from: i64, to: i64, size: i64) -> i64 {
     if to - from <= size { from - (size - (to - from)) / 2 } else { std.num.clamp(want, from, to - size) }
 }
@@ -342,6 +357,7 @@ pub struct Motion {
     pub focus: u64 = 0
     pub elapsed: i64 = 0
     pub unsealing: bool = false
+    pub waking: bool = false
     pub square_pan: i64 = 0
 }
 
@@ -353,7 +369,7 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
 
 /// Also keep the visible figures and their exact positions for text above their heads.
 priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Effect], mut marks: Vec<(Mob, i64, i64)>) -> (i64, i64) {
-    let Motion { left, mobs_left, side, lunge, burst, shift, even, focus, elapsed, unsealing, square_pan } = now
+    let Motion { left, mobs_left, side, lunge, burst, shift, even, focus, elapsed, unsealing, waking, square_pan } = now
     let air = mood(s)
     let snap: i64 = if even { 2 } else { 1 }
     let you_x = s.x * CELL + slide(s.px, s.x, left)
@@ -432,9 +448,8 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
             let y = my * CELL - cam_y
             if !in_sight(s, mx, my) || (house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n)) { continue }
             let t = tile(mx, my)
-            let mouth = vault_mouth(mx, my)
-            if (mouth != 0 && s.relics & mouth == 0) || (t == 'v' && !is_open(s, mx, my)) {
-                lamps.push(lamp(x + CELL / 2, y + CELL / 2, 28 + flicker(tick, mx, my), 1))
+            if vault_light(s, mx, my, t, tick) is .Some(l) {
+                lamps.push(Lamp { x: l.x - cam_x, y: l.y - cam_y, ..l })
             }
             if standing(t) is .Some(p) {
                 if t == 'T' { draw_shadow(mut c, x, y) }
@@ -481,6 +496,10 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
             draw_husks(mut c, s, effects, cam_x, cam_y)
             let x = you_x - cam_x + leap_x
             let y = you_y - cam_y + leap_y
+            if waking {
+                waking_body(mut c, s, x + CELL / 2, y + CELL - 1, elapsed)
+                continue
+            }
             if !s.fanged { draw_shadow(mut c, x, y) }
             let far = dist(s.x, s.y, s.px, s.py) > 1
             if far && left > 0 {
@@ -508,7 +527,7 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
         shed_light(mut c, lamps, inside, outdoors, indoors, cam_x, cam_y)
         // What shines in the dark goes on top of it.
         for (m, x, y) in marks { if m.kind != .Rat && m.kind != .Deer { draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, true, snap) } }
-        if !covered && (left == 0 || dist(s.x, s.y, s.px, s.py) <= 1) {
+        if !waking && !covered && (left == 0 || dist(s.x, s.y, s.px, s.py) <= 1) {
             draw_you(mut c, s, you_x - cam_x + leap_x, you_y - cam_y + leap_y, stride, tick, burst, true, side, snap)
         }
     }
@@ -524,6 +543,9 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
             let x = (h.x0 + h.x1 + 1) * CELL / 2 - cam_x
             let y = h.y1 * CELL - cam_y
             house_banner(mut c, rule, x, y, wind(h.x0, h.y1, tick), if n == focus { elapsed } else { PLEDGE_TICKS })
+        }
+        if s.crown && !(inside is .Some(i) && i == CRYPT) {
+            house_banner(mut c, dominant(s), CRYPT_X * CELL + CELL / 2 - cam_x, CRYPT_Y * CELL - cam_y, wind(CRYPT_X, CRYPT_Y, tick), PLEDGE_TICKS)
         }
     }
     if unsealing { reveal_passage(mut c, SLAB_X * CELL - cam_x, SLAB_Y * CELL - cam_y, elapsed) }

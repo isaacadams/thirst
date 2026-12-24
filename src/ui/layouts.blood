@@ -54,7 +54,10 @@ priv fn quiet_hud(mut g: terminal.Grid, u: Ui) -> i64 {
         tiny_meter(mut g,u,1,2,29,false)
         let _ = write(mut g,w-19,1," $date   $level ",tone)
         let _ = write(mut g,w-19,2," $time ",clock)
-        if nearby_house(s) != 0 { centered(mut g,1," $place ",tone) }
+        if nearby_house(s) != 0 {
+            let label = " ${CORNERS[nearby_house(s)]} $place "
+            at_center(mut g,(w+11)/2,1,label,tone)
+        }
         y = 3
     } else if style == 2 {
         let mid = w/2
