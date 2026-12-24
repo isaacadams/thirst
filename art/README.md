@@ -77,13 +77,31 @@ Add any of these to the end of a line:
 | The peddler | `PEDDLER` | |
 | You, as a human | `CLASS`: `+0` before your bloodline, `+9` Shade, `+18` Beast, `+27` Noble | `HUMAN`: `+0`, `+3`, `+6`, `+9` in the same order |
 | You, decayed | `MARKED`, then `RUINED`, numbered the same way | `HUMAN`: add 12, then 24 |
-| Your true form | No slot yet | `SHADE_HERO`, `BEAST_HERO`, `NOBLE_HERO`: `+0`, `+3`, `+6` for each rank |
-| Your true form, decayed | No slot yet | `LOST_SHADE_HERO` and so on, numbered the same way |
+| Your true form before a bloodline | `FLEDGLING_WALK` | `FLEDGLING_HERO` |
+| Your true form in a bloodline | `SHADE_WALK`, `BEAST_WALK`, `NOBLE_WALK`: `+0`, `+9`, `+18` for each evolution | `SHADE_HERO`, `BEAST_HERO`, `NOBLE_HERO`: `+0`, `+3`, `+6` for each evolution |
+| Your true form, decayed | `LOST_FLEDGLING_WALK`, `LOST_SHADE_WALK` and so on, numbered the same way | `LOST_FLEDGLING_HERO`, `LOST_SHADE_HERO` and so on, numbered the same way |
 | Villagers | `VILLAGER`: 24 looks, 9 apart. Four families, each with men then women, each young, grown, then old | |
 
 Give a small animal's fight a height too, such as `fight rat.png RAT 80`, or the rat will be as big as a bear.
 
 Anyone without a picture keeps their old one, so they can arrive in any order.
+
+### The main character
+
+You have two sides, and `looks.blood` decides which picture shows each.
+
+| | Before a bloodline | After choosing one |
+|---|---|---|
+| **Human** | One look, the same for everyone | That look with a subtle touch of the bloodline. It never changes again |
+| **True form** | One basic form, the same for everyone | Three evolutions for each bloodline |
+
+That makes 4 human looks and 10 true forms. Each needs a `walk` picture and a `fight` picture. Decayed versions are optional: a decayed look nobody has painted keeps the old picture, or uses the clean one if there is no old one.
+
+The basic true form has no picture at all yet. Its placeholder is the human figure with burning eyes.
+
+A true form on the map should be taller than a person, so give it a height, such as `walk umbra_walk.png SHADE_WALK +18 48`.
+
+For the human looks, attach the first one when asking for the other three, and ask for the same person with small changes only.
 
 ## Asking for the art
 

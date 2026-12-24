@@ -15,7 +15,7 @@ pub fn Grade.hunger(g: Grade) -> u64 { match g { .Easy => 15, .Hard => 13, .Nigh
 /// How fast the town grows suspicious, out of 100.
 pub fn Grade.gossip(g: Grade) -> i64 { match g { .Easy => 75, .Hard => 100, .Nightmare => 130 } }
 
-/// `Unsworn` until your blood wakes.
+/// `Unsworn` until you choose: a fledgling, the same for everyone.
 @derive(Copy, Eq, std.Json)
 pub enum Class { Unsworn, Shade, Beast, Noble }
 
@@ -82,7 +82,7 @@ pub fn learned(s: State, i: u64) -> bool { (s.skills >> i) & 1 == 1 }
 /// Whether you are of this bloodline and have this skill.
 pub fn has(s: State, c: Class, i: u64) -> bool { s.class == c && learned(s, i) }
 
-/// The level at which your blood wakes: you find your bloodline, your true form and your first skill.
+/// The level at which your blood wakes: you choose your bloodline, and get your first skill.
 pub const AWAKENING: i64 = 3
 
 /// Whether you're old enough for a bloodline and still have none.
@@ -95,8 +95,8 @@ pub fn points(s: State) -> i64 {
     std.num.max(left, 0)
 }
 
-/// Your rank in the bloodline, 1 to 3. Each has its own look.
-pub fn rank(s: State) -> u64 { if learned(s, RANK_THREE) { 3 } else if learned(s, RANK_TWO) { 2 } else { 1 } }
+/// How far your true form has evolved: 0 for a fledgling, and 1 to 3 in a bloodline. Each has its own look.
+pub fn rank(s: State) -> u64 { if s.class == .Unsworn { 0 } else if learned(s, RANK_THREE) { 3 } else if learned(s, RANK_TWO) { 2 } else { 1 } }
 
 pub fn title(s: State) -> str {
     match rank(s) {
@@ -145,7 +145,7 @@ priv fn learn(mut s: State, i: u64) {
 /// What your attack is called: every bloodline has its own, in its true form.
 pub fn strike(s: State) -> str {
     if !s.fanged { return "Claw" }
-    match s.class { .Shade => "Reap", .Beast => "Rend", _ => "Slash" }
+    match s.class { .Shade => "Reap", .Beast => "Rend", .Noble => "Slash", .Unsworn => "Claw" }
 }
 
 /// The least and most a claw does right now. In human form, without `fanged`, it's two thirds, and

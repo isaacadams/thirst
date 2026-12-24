@@ -99,7 +99,7 @@ priv fn bot(s: State, evil: bool) -> Cmd {
         if drainable(s, m) { return .Feed }
         // It runs from what it wouldn't have picked a fight with, unless the fight is nearly won.
         if m.kind.hostile() && m.kind != .Sire && (s.hp * 3 < s.max_hp || (m.hp == m.max_hp && !dares(s, m, evil) && worth(s, m.kind) > 0)) { return .Flee }
-        if !s.fanged && s.class != .Unsworn && s.blood > SHIFT_BLOOD + 4 && !m.kind.small() { return .Shift }
+        if !s.fanged && s.blood > SHIFT_BLOOD + 4 && !m.kind.small() { return .Shift }
         if can_mist(s) && !s.veiled && s.blood >= mist_cost(s) + 5 && m.kind.tier() >= 4 { return .Mist }
         return .Claw
     }

@@ -1,0 +1,101 @@
+/// Which picture shows you, in every shape you can have. This is the only file that knows, so new
+/// art or a new shape of yours only changes things here.
+///
+/// You have two sides, and look different in each as you grow:
+/// - **Human.** The same person all game. Choosing a bloodline alters them a little, for good, and
+///   nothing after that does, except depravity.
+/// - **True form.** Everyone starts with the same one, a fledgling's. A bloodline's own form replaces
+///   it, and evolves twice more: `rank` counts 0 for a fledgling, then 1 to 3.
+///
+/// Slots that start in the millions have no picture until somebody paints one. Until then they fall
+/// back to something the game already has.
+namespace thirst
+
+pub const SWAY: [u64; 4] = [0, 1, 2, 1]
+
+/// A bloodline's place in every list of pictures.
+priv fn Class.at(c: Class) -> u64 { match c { .Unsworn => 0, .Shade => 1, .Beast => 2, .Noble => 3 } }
+
+/// The figure for someone on foot, whose pictures start at `at`: three ways to face, in three steps.
+pub fn person(at: u64, dx: i64, dy: i64, stride: i64) -> u64 {
+    let way: u64 = if dx != 0 { 1 } else if dy < 0 { 2 } else { 0 }
+    at + way * 3 + (if stride == 1 { 1 } else if stride == 3 { 2 } else { 0 })
+}
+
+// ---- Your human side
+
+pub fn human_at(s: State) -> u64 { human_look(s.class, form_of(s)) }
+pub fn human_look(c: Class, d: Decay) -> u64 { (match d { .Clean => CLASS_AT, .Marked => MARKED_AT, .Horror => RUINED_AT }) + c.at() * 9 }
+
+/// In a fight: small and middling, for each decay and bloodline. There are only painted ones.
+/// Without them, you're the little figure from the map, magnified.
+pub const HUMAN_AT: u64 = 2_000_000
+pub const HUMANS: u64 = 36
+pub fn human_fighter(s: State) -> Option<u64> {
+    let decay: u64 = match form_of(s) { .Clean => 0, .Marked => 1, .Horror => 2 }
+    let n = HUMAN_AT + s.class.at() * 3
+    if painted(n + decay * 12) { .Some(n + decay * 12) } else if painted(n) { .Some(n) } else { .None }
+}
+
+/// Your eyes, which give you away when you're starving.
+pub fn human_eye(s: State) -> u32 {
+    if starving(s) { return BURNING }
+    match s.class { .Shade => 0x304080, .Beast => 0x603010, .Noble => 0x701830, .Unsworn => 0x5A2038 }
+}
+pub const BURNING: u32 = 0xFF2848
+
+// ---- Your true form in a fight
+
+/// A fledgling's, which has no picture yet.
+pub const FLEDGLING_HERO_AT: u64 = 4_000_000
+pub const LOST_FLEDGLING_HERO_AT: u64 = 4_000_100
+
+/// The first of three pictures of a true form up close. A middling size follows 9 further on. None is
+/// a fledgling nobody has painted: draw the human with burning eyes.
+pub fn hero_at(class: Class, rank: u64, lost: bool) -> Option<u64> {
+    if rank == 0 || class == .Unsworn {
+        return if lost && painted(LOST_FLEDGLING_HERO_AT) { .Some(LOST_FLEDGLING_HERO_AT) } else if painted(FLEDGLING_HERO_AT) { .Some(FLEDGLING_HERO_AT) } else { .None }
+    }
+    let at = if lost { match class { .Shade => LOST_SHADE_HERO_AT, .Beast => LOST_BEAST_HERO_AT, _ => LOST_NOBLE_HERO_AT } } else { match class { .Shade => SHADE_HERO_AT, .Beast => BEAST_HERO_AT, _ => NOBLE_HERO_AT } }
+    .Some(at + (rank - 1) * 3)
+}
+
+/// Which of those three to show: a painted form breathes, and keeps its third for a blow.
+pub fn hero_pose(at: u64, tick: i64) -> u64 { if painted(at) { (tick / 13 % 2).to_u64() } else { SWAY[(tick / 7 % 4).to_u64()] } }
+
+// ---- Your true form on the map
+
+/// Painted ones walk like people do, 9 pictures to a rank.
+pub const FLEDGLING_WALK_AT: u64 = 6_000_000
+pub const SHADE_WALK_AT: u64 = 6_000_100
+pub const BEAST_WALK_AT: u64 = 6_000_200
+pub const NOBLE_WALK_AT: u64 = 6_000_300
+pub const LOST_FLEDGLING_WALK_AT: u64 = 6_001_000
+pub const LOST_SHADE_WALK_AT: u64 = 6_001_100
+pub const LOST_BEAST_WALK_AT: u64 = 6_001_200
+pub const LOST_NOBLE_WALK_AT: u64 = 6_001_300
+
+/// The figure to draw, and whether it has a side view of its own. One without only ever faces right,
+/// and is turned around to go left.
+pub fn world_form(class: Class, rank: u64, lost: bool, dx: i64, dy: i64, stride: i64, tick: i64) -> (u64, bool) {
+    let at = FLEDGLING_WALK_AT + class.at() * 100 + std.num.max(rank, 1) * 9 - 9
+    let ruined = at + LOST_FLEDGLING_WALK_AT - FLEDGLING_WALK_AT
+    if lost && painted(ruined) { return (person(ruined, dx, dy, stride), true) }
+    if class == .Unsworn { return (person(if painted(at) { at } else { human_look(class, if lost { .Horror } else { .Clean }) }, dx, dy, stride), true) }
+    if !lost && painted(at) { return (person(at, dx, dy, stride), true) }
+    let drawn = if lost { match class { .Shade => LOST_SHADE_WORLD_AT, .Beast => LOST_BEAST_WORLD_AT, _ => LOST_NOBLE_WORLD_AT } } else { match class { .Shade => SHADE_WORLD_AT, .Beast => BEAST_WORLD_AT, _ => NOBLE_WORLD_AT } }
+    // It sways faster as it strides.
+    (drawn + (rank - 1) * 6 + (if dy < 0 { 3 } else { 0 }) + SWAY[((if stride > 0 { tick * 2 } else { tick }) / 7 % 4).to_u64()], false)
+}
+
+/// The same for you, as you are now, and whether to turn it around. `side` is the way you last went.
+pub fn your_world_form(s: State, stride: i64, tick: i64, side: i64) -> (u64, bool) {
+    let (n, turns) = world_form(s.class, rank(s), form_of(s) == .Horror, s.dx, s.dy, stride, tick)
+    (n, if s.dx == 0 { !turns && side < 0 } else { s.dx < 0 })
+}
+
+/// The sick colour that creeps into the true form of someone who is only marked so far.
+pub const SICKLY: u32 = 0x60705C
+
+/// How strongly that shows.
+pub fn sickness(s: State) -> u32 { if s.fanged && form_of(s) == .Marked { 46 } else { 0 } }

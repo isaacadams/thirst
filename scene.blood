@@ -167,7 +167,8 @@ priv fn folk_at(s: State, m: Mob) -> u64 {
 /// You, in whichever form you're in, with your cell's top left at `x`, `y`. Your true form keeps
 /// facing `side` while it goes up and down, and rises by `lift` with each stride.
 priv fn draw_you(mut c: Canvas, s: State, x: i64, y: i64, stride: i64, tick: i64, burst: i64, shine: bool, side: i64, lift: i64) {
-    let d = Show { flip: if s.fanged && s.dx == 0 { side < 0 } else { s.dx < 0 }, eye: human_eye(s), tint_by: if burst > 4 { ((burst - 4) * 28).to_u32() } else { sickness(s) }, tint: if burst > 4 { 0xFFFFFF } else { SICKLY }, shine }
+    let (form, turned) = your_world_form(s, stride, tick, side)
+    let d = Show { flip: if s.fanged { turned } else { s.dx < 0 }, eye: if s.fanged { BURNING } else { human_eye(s) }, tint_by: if burst > 4 { ((burst - 4) * 28).to_u32() } else { sickness(s) }, tint: if burst > 4 { 0xFFFFFF } else { SICKLY }, shine }
     if !s.fanged {
         if !shine || starving(s) { c.form(person(human_at(s), s.dx, s.dy, stride), x + CELL / 2, y + CELL - 1, d) }
         return
@@ -178,8 +179,7 @@ priv fn draw_you(mut c: Canvas, s: State, x: i64, y: i64, stride: i64, tick: i64
             for i in 0 - half..half { c.put(px + i, py, shade(c.at(px + i, py), 150)) }
         }
     }
-    // It sways faster as it strides.
-    c.form(your_world_form(s, s.dy < 0, if stride > 0 { tick * 2 } else { tick }), x + CELL / 2, y + CELL - 1 - (if stride > 0 { lift } else { 0 }), d)
+    c.form(form, x + CELL / 2, y + CELL - 1 - (if stride > 0 { lift } else { 0 }), d)
 }
 
 /// The colour a way of ruling flies on its banners.

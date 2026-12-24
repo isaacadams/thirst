@@ -640,9 +640,7 @@ pub const SHIFT_BLOOD: i64 = 3
 priv fn form_beats(s: State) -> u64 { 6 * (100 + boon(s, .StillHeart).to_u64()) / 100 }
 
 priv fn shift_form(mut s: State) {
-    if s.class == .Unsworn {
-        say(mut s, "Something in you strains to get out, and can't. Not yet.")
-    } else if s.fanged {
+    if s.fanged {
         s.fanged = false
         say(mut s, "You fold the monster away, and look human again.")
     } else if s.blood < SHIFT_BLOOD {
@@ -652,7 +650,8 @@ priv fn shift_form(mut s: State) {
         say(mut s, match s.class {
             .Shade => "Your shadow stands up, and you step into it.",
             .Beast => "Bones crack. The beast tears its way out.",
-            _ => "Your blood catches fire. You stop pretending.",
+            .Noble => "Your blood catches fire. You stop pretending.",
+            .Unsworn => "Your teeth lengthen, your eyes burn, and you stop pretending.",
         })
     }
 }

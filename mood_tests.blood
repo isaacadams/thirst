@@ -162,5 +162,6 @@ test "painted figures point at pictures that exist, and never at each other's" {
         }
     }
     // Slots only painted figures fill mustn't run into the drawn ones, or into each other.
-    assert FORMS.len() < BIG_AT && BIG_AT + FORMS.len() < HUMAN_AT && HUMANS * 2 < BIG_AT
+    assert FORMS.len() < BIG_AT && BIG_AT + FORMS.len() < HUMAN_AT && HUMAN_AT + BIG_AT + HUMANS < FLEDGLING_HERO_AT
+    assert LOST_FLEDGLING_HERO_AT + BIG_AT + 9 < FLEDGLING_WALK_AT
 }

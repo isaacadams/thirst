@@ -18,7 +18,7 @@ You start weaker than a deer deserves. Strength comes from two things, and you n
 - **Blood.** Every foe has a tier: rats and deer, wolves, ghouls, a bear, vampires and hunters, the old lord's dead guards, the priest, and the lord himself. Prey you've outgrown gives nothing, so you always have to look up.
 - **Years.** Your level can't pass 6 plus one for each year you've been awake. Years add health and slowly lengthen your claws. A year without blood leaves you stiff until you've fed a few times.
 
-Your bloodline wakes at level 3, mist at 4, and the later forms from 5 and 8. Woods you've emptied stay thin: a few animals wander in each night, and only a year fills them again.
+Everyone starts as the same fledgling. You choose a bloodline at level 3, get mist at 4, and the later forms from 5 and 8. Woods you've emptied stay thin: a few animals wander in each night, and only a year fills them again.
 
 ## The story
 
@@ -42,7 +42,12 @@ Your bloodline wakes at level 3, mist at 4, and the later forms from 5 and 8. Wo
 
 When you're starving, the mask slips: your eyes glow and people notice. Staying fed is how you stay hidden.
 
-Each bloodline's true form grows with its rank. The last ones are giants: the **Sovereign** (crystal blood wings, floating crown, greatsword), the **Umbra** (a reaper of living shadow) and the **Direwolf** (horned, winged, burning from inside).
+Both sides are there from the first night, and they change in different ways:
+
+- **Human form** stays the same person all game. Choosing a bloodline alters it slightly, for good.
+- **True form** starts as a fledgling's, the same for everyone. A bloodline gives it a shape of its own, which evolves twice more: three evolutions for each bloodline.
+
+The last evolutions are giants: the **Sovereign** (crystal blood wings, floating crown, greatsword), the **Umbra** (a reaper of living shadow) and the **Direwolf** (horned, winged, burning from inside).
 
 ## Taking a town, one family at a time
 

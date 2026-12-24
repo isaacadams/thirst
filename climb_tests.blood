@@ -218,3 +218,56 @@ test "a save from before the old lord had a name still works" {
     assert living(t, .Wolf) == 3 && living(t, .Bear) == 1 && living(t, .Wight) == 3
     for m in t.mobs { if m.kind == .Sire { assert m.hp == 220 && m.rust == RUSTED } }
 }
+
+test "everyone starts as the same fledgling, and a bloodline evolves three times" {
+    let s = begin(5, .Unsworn, .Easy)
+    assert s.class == .Unsworn && rank(s) == 0 && title(s) == "Fledgling"
+    // Both sides are there from the first night, and the true one is stronger.
+    let (weak, _) = claw_power(s, false)
+    s.blood = 20
+    step(mut s, .Shift)
+    assert s.fanged && claw_power(s, true).0 > weak
+    step(mut s, .Shift)
+    assert !s.fanged
+    let before = human_at(s)
+    let faces: Vec<u64> = [before]
+    for class in CLASSES {
+        let t = s.clone()
+        t.class = class
+        t.level = 20
+        let face = human_at(t)
+        for f in faces { assert f != face }
+        faces.push(face)
+        let shapes: Vec<u64> = []
+        for (stage, skills) in [(1u64, 0u64), (2, 0b1011), (3, 0b10111011)] {
+            t.skills = skills
+            // The true form changes with each evolution. The human never does again.
+            let .Some(shape) = hero_at(t.class, rank(t), false) else { assert false; return }
+            assert rank(t) == stage && human_at(t) == face
+            for old in shapes { assert old != shape }
+            shapes.push(shape)
+        }
+    }
+}
+
+test "every shape of yours has something to show, on the map and up close" {
+    for class in [Class.Unsworn, .Shade, .Beast, .Noble] { for skills in [0u64, 0b1011, 255] { for worst in [0i64, 50, 100] { for fanged in [false, true] {
+        let s = begin(5, .Unsworn, .Easy)
+        s.class = class
+        s.skills = if class == .Unsworn { 0 } else { skills }
+        s.depravity = worst
+        s.fanged = fanged
+        for (dx, dy) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+            s.dx = dx
+            s.dy = dy
+            let (n, _) = your_world_form(s, 1, 9, -1)
+            assert n < FORMS.len() || painted(n)
+        }
+        for (w, h) in [(80i64, 60i64), (320, 180), (480, 300)] {
+            let c = Canvas.new(w, h)
+            draw_sheet(mut c, s, 0, w, 9)
+            draw_rise(mut c, s, 40, 9)
+            draw_fight(mut c, s, new_mob(.Rat, 0, 0), Blow {}, 9, fanged)
+        }
+    } } } }
+}
