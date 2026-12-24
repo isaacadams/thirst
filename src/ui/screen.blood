@@ -37,6 +37,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
             }
         },
         .Pyre => draw_pyre(mut c, u.s, u.tick),
+        .Pledge => draw_pledge(mut c, u.s, u.pledge, u.rise, u.tick, u.side),
         .Rise => draw_rise(mut c, u.s, u.rise, u.tick, u.gained),
         .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick, seen_fanged(u)) },
         _ => {
@@ -68,7 +69,6 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     }
     if u.sharp { leave_open(mut g) } else if fine { c.show_small(mut g) } else { c.show(mut g) }
     if u.mode == .World && u.curtain == 0 {
-        house_labels(mut g, u.s, cam, z)
         draw_threats(mut g, u, cam, z, marks)
     }
     let rows = g.rows.to_i64()
@@ -81,6 +81,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Title => draw_title_menu(mut g, u),
         .Fight => if u.curtain == 0 { draw_fight_text(mut g, u) },
         .Setup => draw_setup(mut g, u),
+        .Pledge => pledge_caption(mut g, u),
         .Sheet => draw_sheet_text(mut g, u),
         .Rise => if u.rise > 36 {
             if u.gained == .Nothing {
@@ -118,32 +119,6 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
             if u.mode == .World || u.mode == .Villager { draw_words(mut g, u, cam, c.w / w) }
             draw_world_text(mut g, u)
         },
-    }
-}
-
-/// Name each house on the visible part of its roof or, inside, on its back wall.
-priv fn house_labels(mut g: terminal.Grid, s: State, cam: (i64, i64), z: i64) {
-    if s.y >= BELOW || s.lesson == .Ring { return }
-    for home in 1u64..5 {
-        if home > s.homes.len() { break }
-        let h = HOUSES[home]
-        let inside = home_at(s.x, s.y) == home
-        let left = std.num.max((h.x0 * CELL - cam.0) / z, 0)
-        let right = std.num.min(((h.x1 + 1) * CELL - cam.0) / z, g.cols.to_i64())
-        let top = std.num.max((h.y0 * CELL - cam.1) / (2 * z), 3)
-        // At close zoom the player can see only the facade from the doorstep.
-        let last = if inside { h.y0 + 1 } else { h.y1 + 1 }
-        let bottom = std.num.min((last * CELL - cam.1) / (2 * z), g.rows.to_i64() - 3)
-        if bottom <= top { continue }
-        let r = rule_of(s, home)
-        let status = if r != .Free { "YOURS" } else if s.homes[home - 1].silent { "EMPTY" } else if s.homes[home - 1].was != .Free { "CONTESTED" } else { "FREE" }
-        let label = " ${SURNAMES[home]} House / $status "
-        let width = label.len().to_i64()
-        if right - left < width { continue }
-        let center = ((h.x0 + h.x1 + 1) * CELL / 2 - cam.0) / z
-        let x = std.num.clamp(center - width / 2, left, right - width)
-        let y = if inside { top } else { std.num.clamp((h.y1 * CELL - cam.1) / (2 * z) - 3, top, bottom - 1) }
-        let _ = write(mut g, x, y, label, if r == .Free { ink_on(BONE, PAPER) } else { ink_on(PAPER, rule_color(r), true) })
     }
 }
 

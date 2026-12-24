@@ -83,7 +83,11 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 
 **Human or true form?** Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
 
-**Earning loyalty.** Complete a favour and report back for shelter. Hunt the family's requested quarry on two separate later nights. You also need 60 humanity and 30 coins to claim loyalty. Existing pledges are unchanged. Press O to see which houses are yours and track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
+**Earning loyalty.** Complete a favour and report back for shelter. Hunt the family's requested quarry on two separate later nights. You also need 60 humanity and 30 coins to claim loyalty. Press O to track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
+
+**Finding a home.** Press G for the family names on the village map. The location strip identifies the home when you approach the door or step inside. A pledge pans to the family's home as its banner unfurls. Esc skips the scene and O goes straight to that household.
+
+**Managing a home.** Choose Manage when facing the family, or press O to see the town. Use left and right to change jobs. To replace the current arrangement, face an adult in the family, open Manage and press 4 for Change rule. Esc keeps the current arrangement. If you rule by Fear or Mind Control you can still talk in human form to earn the family's trust, do their hunts and switch to Loyalty. Turning the family into vampires is permanent.
 
 Videos go to `~/Videos`, or your home folder if you don't have one. Your save is in `~/.local/share/thirst`.
 
@@ -128,6 +132,8 @@ Click Continue or press Enter at the title. When the browser loses focus the cur
 Choose **All saves** below the game to compare campaigns and backups by level, night, location, coins and difficulty. Export downloads that entry as it was saved. Open slot takes you to its title screen. Restore copy places a backup in a free slot. You can also open the list directly with `?saves=1`.
 
 New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
+
+Choose **House pledge** under Practice or add `?demo=houses` to start facing the Millers. Press Enter to see their pledge. Try Mind Control, then O during the scene and 4 to see how to switch to Loyalty.
 
 Choose **Night market** under Practice or add `?demo=market` to try buying supplies and managing two loyal houses. Press Esc to see the square and O to inspect the houses. Practice sessions reset on reload and never change campaign slots.
 

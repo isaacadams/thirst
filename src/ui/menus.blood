@@ -37,22 +37,24 @@ priv fn draw_claim(mut g: terminal.Grid, u: Ui) {
     let x = g.cols.to_i64() / 2 - 34
     let y = g.rows.to_i64() / 2 - 7
     let label = if home > 0 && home <= 4 { "${CORNERS[home]}  /  ${SURNAMES[home].upper()} HOUSE" } else { "STRANGERS" }
-    let held = if ruled(u.s, home) { "YOURS / ${rule_of(u.s, home).name().upper()}" } else { "FREE" }
+    let held = if ruled(u.s, home) { "CURRENT   ${rule_of(u.s, home).name().upper()}" } else { "FREE" }
+    let options = other_rules(u.s, home)
     panel(mut g, x, y, 68, 16, "$label   /   $held")
-    let _ = write(mut g, x + 3, y + 1, "HOW WILL YOU RULE THE ${if home > 0 { FAMILIES[home].upper() } else { "STRANGERS" }}?", ink_on(GOLD, PAPER, true))
-    for k in 0..RULES.len() {
-        let rule = RULES[k]
+    if ruled(u.s, home) { centered(mut g, y + 9, "Changing rule replaces ${rule_of(u.s, home).name()}. Esc keeps it.", ink_on(FAINT, PAPER)) }
+    let _ = write(mut g, x + 3, y + 1, if ruled(u.s, home) { "CHOOSE A NEW WAY TO RULE" } else { "HOW WILL YOU RULE THE ${if home > 0 { FAMILIES[home].upper() } else { "STRANGERS" }}?" }, ink_on(GOLD, PAPER, true))
+    for k in 0..options.len() {
+        let rule = options[k]
         let on = k == u.pick
         let at = y + 3 + k.to_i64() * 2
         let bar = claim_bar(u.s, home, rule)
         entry(mut g, x + 2, at, rule.name(), on, if bar.is_empty() { BONE } else { FAINT })
         let _ = write(mut g, x + 18, at, terms(u.s, rule), ink_on(if bar.is_empty() { 0x60D070 } else { FAINT }, PAPER))
     }
-    let rule = RULES[u.pick]
+    let rule = options[u.pick]
     let bar = claim_bar(u.s, home, rule)
-    let _ = write(mut g, x + 3, y + 11, rule.what(), ink_on(BONE, PAPER, true))
-    let _ = write(mut g, x + 3, y + 12, if bar.is_empty() { "Enter: make them yours" } else { bar }, if bar.is_empty() { ink_on(GOLD, PAPER, true) } else { ink_on(RED, PAPER) })
-    shortcuts(mut g, y + 14, [("Up/Down", "Choose"), ("Enter", "Rule"), ("T", if u.s.fanged { "Look human" } else { "True form" }), ("Esc", "Leave")])
+    let _ = write(mut g, x + 3, y + 11, if rule == .Fear && ruled(u.s, home) { "No second tribute. Unrest grows until they revolt." } else if rule == .Blood { "Permanent. They become vampire guards and stop working." } else { rule.what() }, ink_on(BONE, PAPER, true))
+    let _ = write(mut g, x + 3, y + 12, if bar.is_empty() { "Enter to confirm ${rule.name()}." } else { bar }, if bar.is_empty() { ink_on(GOLD, PAPER, true) } else { ink_on(RED, PAPER) })
+    shortcuts(mut g, y + 14, rule_actions(u.s))
 }
 
 /// What you can do about a family's plot.
@@ -73,7 +75,7 @@ priv fn draw_plot(mut g: terminal.Grid, u: Ui, home: u64) {
     let bar = answer_bar(u.s, home, ANSWERS[u.pick])
     let _ = write(mut g, x + 3, y + 12, ANSWERS[u.pick].what(), ink_on(BONE, PAPER, true))
     let _ = write(mut g, x + 3, y + 13, if bar.is_empty() { "Enter: do it" } else { bar }, if bar.is_empty() { ink_on(GOLD, PAPER, true) } else { ink_on(RED, PAPER) })
-    shortcuts(mut g, y + 14, [("Up/Down", "Choose"), ("Enter", "Respond"), ("Esc", "Leave")])
+    shortcuts(mut g, y + 14, rule_actions(u.s))
 }
 
 /// What the town lived through while you were gone, the most important first.

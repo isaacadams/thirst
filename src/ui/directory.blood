@@ -2,7 +2,7 @@
 namespace thirst
 
 const LINKS: [(u8, str, str); 10] = [
-    ('g', "Map", "Find ladders, roofs and the crypt"),
+    ('g', "Map", "Find houses, ladders and the crypt"),
     ('o', "Town", "Check houses and assign work"),
     ('k', "Skills", "Spend skill points"),
     ('c', "Character", "Compare forms and equipment"),
@@ -22,11 +22,31 @@ priv fn objective(s: State) -> str {
     if s.turn % DAY_LENGTH >= DAWN - PALING && !sheltered(s.x, s.y) { return "Find a roof or take a ladder underground." }
     for i in 0..s.homes.len() {
         let h = s.homes[i]
-        if h.bond == .Done && !h.silent && h.rule == .Free { return "Return to the ${FAMILIES[i + 1]} to report your favour." }
+        if h.bond == .Done && !h.silent && h.rule != .Blood { return "Return to the ${FAMILIES[i + 1]} to report your favour." }
     }
+    if s.fanged && in_town(s.x, s.y) { return "Press T to pass as human before approaching the villagers." }
     if s.sire_dead { return "Vesper awaits across the water. Press V to cross." }
     if knows_name(s) { return "Seek the crypt on the east side of Karsby." }
-    if s.fanged && in_town(s.x, s.y) { return "Press T to pass as human before approaching the villagers." }
+    for i in 0..s.homes.len() {
+        let home = i + 1
+        let h = s.homes[i]
+        if h.silent || h.rule == .Blood || h.rule == .Loyal || h.was != .Free { continue }
+        if h.bond == .Asked {
+            let left = need(home) - h.count
+            if home == 1 { return "Millers need $left more rat${if left == 1 { "" } else { "s" }}. Try the woods or catacombs." }
+            if home == 2 { return "Weavers' locket. Open the far east chest below." }
+            if home == 3 { return "Diggers need $left more ghoul${if left == 1 { "" } else { "s" }}. Search the catacombs." }
+            return "Hunt the Smiths' rival vampire in the graveyard."
+        }
+        if h.bond == .Trusted && h.patrols < 2 && h.last_patrol < night_of(s) && !is_day(s) {
+            return "${FAMILIES[home]} loyalty   ${patrol_hint(s, home)}"
+        }
+        if h.bond == .Trusted && h.patrols >= 2 {
+            let bar = claim_bar(s, home, .Loyal)
+            if !bar.is_empty() { return "${FAMILIES[home]} loyalty   $bar" }
+            return "The ${FAMILIES[home]} are ready. Ask them for loyalty."
+        }
+    }
     if s.y >= BELOW { return "Find a ladder to Karsby or explore the tunnels." }
     if s.class == .Unsworn && s.level < AWAKENING { return "Hunt in the woods. Choose a bloodline at level $AWAKENING." }
     "Discover your maker's name. ${clues_found(s)}/$ENOUGH clues found."
@@ -67,6 +87,7 @@ priv fn directory_key(mut u: Ui, code: u32) {
 }
 
 priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    if u.mode is .Pledge | .Villager | .Claim { return house_point(mut u, w, h, x, y) }
     if u.mode == .Setup && u.page != 0 { return choice_point(u, w, h, x, y) }
     if u.mode == .World && y == h - 1 {
         for a in field_actions(u, w) {
@@ -84,6 +105,22 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
                 at = end
             }
             if x >= start + 43 && x < start + 49 { return terminal.KEY_TAB }
+        }
+        if u.sheet == TOWN_PAGE {
+            let row = y - (h - 22) / 2
+            let col = x - start
+            if row >= 5 && row < 17 && col >= 2 && col < 48 {
+                let pick = ((row - 5) / 3).to_u64()
+                let house = u.s.homes[pick]
+                if row % 3 == 0 && u.pick == pick && ruled(u.s, pick + 1) && house.rule != .Blood && house.rest == 0 && !exposed(u.s, pick + 1) {
+                    if col == 4 { return terminal.KEY_LEFT }
+                    if col == 7 + house.job.name().len().to_i64() { return terminal.KEY_RIGHT }
+                }
+                u.pick = pick
+                return '0'
+            }
+            if row == 19 && col >= 2 && col < 20 && can_change_rule(u.s, u.pick + 1) { return '4' }
+            if row == 20 && col >= 36 { return terminal.KEY_ESCAPE }
         }
         if u.sheet == TREE_PAGE && u.s.class != .Unsworn {
             let row = y - (h - 22) / 2

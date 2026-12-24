@@ -132,6 +132,26 @@ priv fn draw_atlas(mut c: Canvas, s: State) {
 
 priv fn atlas_text(mut g: terminal.Grid, s: State) {
     centered(mut g, 1, if s.y >= BELOW { " THE CATACOMBS " } else { " KARSBY   /   THE VILLAGE " }, ink_on(GOLD, PAPER, true))
+    if s.y < BELOW {
+        // Label the four plots just outside their walls. Leave beds, doors and the player visible.
+        let w = g.cols.to_i64() * 2
+        let h = g.rows.to_i64() * 4
+        let z = std.num.min((w - 16) / MAP_W, (h - 32) / BELOW)
+        let left = (w - MAP_W * z) / 2
+        let top = (h - BELOW * z) / 2
+        let px = (left + s.x * z + z / 2) / 2
+        let py = (top + s.y * z + z / 2) / 4
+        for home in 1u64..5 {
+            let plot = HOUSES[home]
+            let mid = (left + (plot.x0 + plot.x1 + 1) * z / 2) / 2
+            let row = if home <= 2 { (top + plot.y0 * z) / 4 - 1 } else { (top + (plot.y1 + 1) * z + 3) / 4 }
+            if px >= mid - 5 - z / 2 && px <= mid + 5 + z / 2 && py >= row - 1 && py <= row + 1 {
+                row += if home <= 2 { 3 } else { -3 }
+            }
+            let rule = rule_of(s, home)
+            at_center(mut g, mid, row, " ${SURNAMES[home]} ", ink_on(if rule == .Free { BONE } else { rule_color(rule) }, PAPER, true))
+        }
+    }
     let y = g.rows.to_i64() - 2
     let x = g.cols.to_i64() / 2 - 29
     for (label, color) in [(" YOU ", 0xFF5970u32), ("  BED ", 0xD697FF), ("  LADDER ", 0x64F5EB), ("  WATER ", 0x76BAD6), ("  PATH ", 0xF8D89B), ("   G / Esc  close ", BONE)] {

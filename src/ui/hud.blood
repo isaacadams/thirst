@@ -55,6 +55,8 @@ priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     let until = if night { "dawn" } else { "dusk" }
     let _ = write(mut g, x + 2, 1, "$time to $until", ink_on(if hot { GOLD } else { BONE }, VELVET))
     let form = if s.fanged { "TRUE FORM" } else { "HUMAN" }
+    let home = nearby_house(s)
+    if home != 0 && !s.fanged { form = "${CORNERS[home]} ${SURNAMES[home]} House" }
     centered(mut g, 1, form, ink_on(if s.fanged { ROSE } else { BONE }, VELVET, true))
     let state = if s.crown { "Crowned" } else if alert(s) > 0 { alert_name(s) } else { "${count_ruled(s)}/4 houses" }
     let status = "${s.coins} coins   $state"
@@ -194,7 +196,7 @@ priv fn hint(s: State) -> str {
         if home > 0 {
             let family = FAMILIES[home]
             if s.homes[home - 1].silent { return "The $family' house. Nobody lives here now." }
-            if ruled(s, home) { return "The $family' home. They're yours (${rule_of(s, home).name().lower()})." }
+            if ruled(s, home) { return "${SURNAMES[home]} House   /   ${rule_of(s, home).name()}   /   O  Manage" }
             if trusts(s, home) { return "The $family' home. You're welcome here." }
             return if warded(s, s.x + s.dx, s.y + s.dy) { "The $family' home. Garlic keeps you out." } else { "The $family' home. Go in uninvited and you may be seen." }
         }
@@ -249,7 +251,7 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
         if replied { items[0] = if more { "Continue" } else { "Talk again" } }
         if faced(u.s) is .Some(i) && u.s.mobs[i].home > 0 && u.s.mobs[i].home <= 4 {
             let home = u.s.mobs[i].home
-            items[3] = if exposed(u.s, home) { "Settle plot" } else { "Rule ${SURNAMES[home]} House" }
+            items[3] = if exposed(u.s, home) { "Settle plot" } else if ruled(u.s, home) { "Manage ${SURNAMES[home]} House" } else { "Rule ${SURNAMES[home]} House" }
         }
         draw_menu(mut g, x + 3, rows - 4, 24, items, u.pick)
         let _ = write(mut g, x + w - 16, rows - 5, " Esc: leave ", ink_on(GOLD, PAPER))

@@ -362,6 +362,11 @@ pub fn advance(mut u: Ui) {
     if u.record_wait > 0 { u.record_wait -= 1 }
     if u.mode == .Paused { return }
     u.tick += 1
+    if u.mode == .Pledge {
+        u.rise += 1
+        if u.rise >= PLEDGE_TICKS { end_pledge(mut u) }
+        return
+    }
     if u.curtain > 0 { u.curtain -= 1 }
     if u.burst > 0 { u.burst -= 1 }
     age_effects(mut u.effects)

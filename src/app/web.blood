@@ -224,7 +224,7 @@ pub fn web_valid(save: [u8]) -> bool {
 /// Browser-only sample starts. The host isolates these from every campaign slot.
 @export("web_sample")
 pub fn web_sample(page: u64, which: u32) -> bool {
-    if which < 1 || which > 5 { return false }
+    if which < 1 || which > 6 { return false }
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
     defer { std.hot.box_put<Page>(page, move p) }
     p.practice = true
@@ -239,7 +239,7 @@ priv fn sample(mut u: Ui, which: u32) {
         u.motion = MotionRoom {}
         return
     }
-    u.s = begin(27, if which == 3 { .Shade } else if which == 5 { .Noble } else { .Unsworn }, .Easy)
+    u.s = begin(27, if which == 3 { .Shade } else if which >= 5 { .Noble } else { .Unsworn }, .Easy)
     u.s.lesson = .Done
     u.s.x = 22
     u.s.y = 9
@@ -275,8 +275,19 @@ priv fn sample(mut u: Ui, which: u32) {
             u.s.homes[i].unrest = 30
         }
     }
+    if which == 6 {
+        // Face the Miller who starts beside the town square.
+        u.s.x = 26
+        u.s.y = 11
+        u.s.dx = -1
+        u.s.dy = 0
+        u.s.humanity = 80
+        u.s.homes[0].bond = .Trusted
+        u.s.homes[0].patrols = 2
+    }
     u.safe = .Some(u.s.clone())
     enter(mut u)
+    if which == 6 { open_house(mut u) }
     if which == 2 { begin_choice(mut u) }
     if which == 3 { cross_to_vesper(mut u) }
     if which == 5 { open_shop(mut u) }

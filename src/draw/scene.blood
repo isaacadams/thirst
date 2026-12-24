@@ -64,7 +64,7 @@ priv fn draw_room(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, n: u64) {
 priv fn has_window(mx: i64, my: i64, h: House) -> bool { my == h.y1 && mx != h.x0 && mx != h.x1 && (mx - h.x0) % 2 == 1 && tile(mx, my) == '#' }
 
 /// A building from outside: its front, or its roof behind that.
-priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n: u64, glow: i64) {
+priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n: u64, glow: i64, claimed: bool) {
     let h = HOUSES[n]
     if my != h.y1 {
         // The same shingles at every width. Shade the eaves and the slope away from the light.
@@ -74,17 +74,15 @@ priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n:
         if n != CRYPT && mx == h.x1 - 1 && my == h.y0 + 1 { c.piece(CHIMNEY_TILE, x, y) }
         return
     }
-    let rule = rule_of(s, n)
+    let rule: Rule = if claimed { rule_of(s, n) } else { .Free }
     let door = tile(mx, my) == '+'
     let part: u64 = if door { 3 } else if mx == h.x0 { 0 } else if mx == h.x1 { 4 } else if has_window(mx, my, h) { 2 } else { 1 }
     let dark = part == 2 && n != CRYPT && !is_day(s) && glow == 0
     let pane = Show { tint: 0x151329, tint_by: if dark { 118 } else { 0 } }
     c.piece(if n == CRYPT { CRYPT_FRONT_TILE } else { FRONT_TILE }, x, y, part, 0, pane)
     if part == 2 && rule != .Free { c.piece(WINDOW_TILE, x, y, sort_of(rule), 0, pane) }
-    if !door { return }
-    if rule != .Free {
-        c.piece(EMBLEM_TILE, x, y, sort_of(rule))
-    } else if trusts(s, n) {
+    if !door || rule != .Free { return }
+    if claimed && trusts(s, n) {
         c.piece(SIGN_TILE, x, y, 0)
     } else if warded(s, mx, my) {
         c.piece(SIGN_TILE, x, y, 1)
@@ -338,6 +336,8 @@ pub struct Motion {
     pub shift: i64 = 0
     /// Whether everything moves up and down two pixels at a time, for a picture shown at half size.
     pub even: bool = false
+    pub focus: u64 = 0
+    pub elapsed: i64 = 0
 }
 
 /// Draws the world around you. Returns which of its pixels is at the top left.
@@ -348,7 +348,7 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
 
 /// Also keep the visible figures and their exact positions for text above their heads.
 priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Effect], mut marks: Vec<(Mob, i64, i64)>) -> (i64, i64) {
-    let Motion { left, mobs_left, side, lunge, burst, shift, even } = now
+    let Motion { left, mobs_left, side, lunge, burst, shift, even, focus, elapsed } = now
     let flag: Rule = if s.crown { dominant(s) } else { .Free }
     let air = mood(s)
     let snap: i64 = if even { 2 } else { 1 }
@@ -366,11 +366,20 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
     // Your true form is tall, so the view rises with it as you change.
     let tall = (4 + rank(s).to_i64() * 6) * (if s.fanged { 12 - shift } else { shift }) / 12
     let cam_y = (if shut { SLAB_Y * CELL - CELL / 2 - c.h / 2 } else { camera(you_y + CELL / 2 - tall - c.h / 2, first * CELL, last * CELL, c.h) }) / snap * snap
+    let pan = if focus > 0 { pledge_pan(elapsed) } else { 0 }
+    if pan > 0 {
+        let h = HOUSES[focus]
+        let target_x = (h.x0 + h.x1 + 1) * CELL / 2 - c.w / 2
+        let target_y = (h.y1 - 1) * CELL - c.h / 2
+        cam_x += (camera(target_x, 0, MAP_W * CELL, c.w) - cam_x) * pan / 256
+        cam_y += (camera(target_y, 0, BELOW * CELL, c.h) - cam_y) * pan / 256
+    }
     let x0 = std.num.max(cam_x, 0) / CELL
     let y0 = std.num.max(std.num.max(cam_y, 0) / CELL, first)
     let x1 = std.num.min((cam_x + c.w) / CELL, MAP_W - 1)
     let y1 = std.num.min((cam_y + c.h) / CELL, last - 1)
-    let inside = house_at(s.x, s.y)
+    let covered = pan >= 72 && house_at(s.x, s.y) is .Some(_)
+    let inside: Option<u64> = if covered { .None } else { house_at(s.x, s.y) }
     let stride = if left > 0 && dist(s.x, s.y, s.px, s.py) == 1 { stride_of(s.x + s.y, left) } else { 0 }
     let lamps: Vec<Lamp> = []
     c.rect(0, 0, c.w, c.h, 0x101018)
@@ -386,7 +395,7 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
                     if tile(mx, my) == 'i' { lamps.push(lamp(x + CELL / 2, y + CELL / 3, 44 + flicker(tick, mx, my))) }
                 } else {
                     let glow = if has_window(mx, my, HOUSES[n]) { firelight(s, n, mx, tick) } else { 0 }
-                    draw_house(mut c, s, x, y, mx, my, n, glow)
+                    draw_house(mut c, s, x, y, mx, my, n, glow, n != focus || focus == 0 || elapsed >= UNROLL)
                     if glow > 0 { lamps.push(lamp(x + CELL / 2, y + CELL / 2, glow, hue_of(rule_of(s, n)))) }
                 }
                 continue
@@ -451,7 +460,7 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
             draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, false, snap)
             marks.push((m, x, y))
         }
-        if std.num.max(s.y, s.py) == my {
+        if !covered && std.num.max(s.y, s.py) == my {
             draw_husks(mut c, s, effects, cam_x, cam_y)
             let x = you_x - cam_x + leap_x
             let y = you_y - cam_y + leap_y
@@ -469,6 +478,11 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
         }
     }
 
+    if focus > 0 && elapsed >= UNROLL && elapsed < UNROLL + 46 {
+        let h = HOUSES[focus]
+        let radius = 32 - (elapsed - UNROLL - 23).abs()
+        lamps.push(lamp((h.x0 + h.x1 + 1) * CELL / 2 - cam_x, h.y1 * CELL - cam_y, radius, hue_of(rule_of(s, focus))))
+    }
     // Lighting: the sky's colour, pushed back by lamps, torches and your own night eyes.
     let outdoors = sky(s)
     let indoors: u32 = if inside is .Some(n) && n == CRYPT { 0x5A4C88 } else { 0xD8C0A0 }
@@ -477,7 +491,7 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
         shed_light(mut c, lamps, inside, outdoors, indoors, cam_x, cam_y)
         // What shines in the dark goes on top of it.
         for (m, x, y) in marks { if m.kind != .Rat && m.kind != .Deer { draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, true, snap) } }
-        if left == 0 || dist(s.x, s.y, s.px, s.py) <= 1 {
+        if !covered && (left == 0 || dist(s.x, s.y, s.px, s.py) <= 1) {
             draw_you(mut c, s, you_x - cam_x + leap_x, you_y - cam_y + leap_y, stride, tick, burst, true, side, snap)
         }
     }
@@ -485,6 +499,17 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
         if !in_sight(s, mx, my) || (house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n)) { continue }
         floating_lights(mut c, s, mx * CELL - cam_x, my * CELL - cam_y, mx, my, tick)
     } }
+    if first == 0 {
+        for n in 1u64..5 {
+            let rule = rule_of(s, n)
+            if rule == .Free || (inside is .Some(i) && i == n) { continue }
+            let h = HOUSES[n]
+            let x = (h.x0 + h.x1 + 1) * CELL / 2 - cam_x
+            let y = h.y1 * CELL - cam_y
+            house_banner(mut c, rule, x, y, wind(h.x0, h.y1, tick), if n == focus { elapsed } else { PLEDGE_TICKS })
+        }
+    }
+    if focus > 0 { return (cam_x, cam_y) }
     for (m, x, y) in marks {
         if house_at(m.x, m.y) == inside { scent(mut c, s, m, x + CELL / 2, y + CELL / 2, you_x - cam_x + CELL / 2, you_y - cam_y, tick) }
         draw_mark(mut c, s, m, x + CELL / 2 - 6, y - CELL * 3 / 2, tick)

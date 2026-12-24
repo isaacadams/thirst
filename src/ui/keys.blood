@@ -135,7 +135,8 @@ priv fn open_page(mut u: Ui, page: u64) {
     u.sheet = page
     u.pick = 0
     if page == TOWN_PAGE {
-        let home = if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Villager { u.s.mobs[i].home } else { home_at(u.s.x, u.s.y) }
+        let family = family_faced(u.s)
+        let home = if family > 0 { family } else { nearby_house(u.s) }
         if home > 0 && home <= u.s.homes.len() { u.pick = home - 1 }
     }
     if page == PAST { u.leaves = past_lines(u.s) }
@@ -205,6 +206,7 @@ priv fn sheet_key(mut u: Ui, code: u32) {
         return
     }
     if page == TOWN_PAGE {
+        if code == '4' && can_change_rule(u.s, u.pick + 1) { u.mode = .Claim; u.pick = 0; return }
         if direction(code) is .Some(.Move { dx, dy }) {
             move_pick(mut u, dy, u.s.homes.len())
             if dx != 0 { act(mut u, .Assign { home: u.pick + 1, by: dx }) }
@@ -261,13 +263,16 @@ priv fn shop_key(mut u: Ui, code: u32) {
 
 /// Handles a key on the page of ways to rule a family.
 priv fn claim_key(mut u: Ui, code: u32) {
-    if direction(code) is .Some(.Move { dy, .. }) {
-        move_pick(mut u, dy, RULES.len())
-        return
-    }
+    let home = family_faced(u.s)
+    let plot = exposed(u.s, home)
+    let options = other_rules(u.s, home)
+    let count = if plot { ANSWERS.len() } else { options.len() }
+    if direction(code) is .Some(.Move { dy, .. }) { move_pick(mut u, dy, count); return }
+    if code >= '1' && code < '1' + count.to_u32() { u.pick = (code - '1').to_u64(); return }
     if code == terminal.KEY_ESCAPE {
         u.mode = .World
         u.pick = 0
+        if !plot && ruled(u.s, home) { open_page(mut u, TOWN_PAGE) }
         return
     }
     if code == 't' {
@@ -285,12 +290,16 @@ priv fn claim_key(mut u: Ui, code: u32) {
         }
         return
     }
-    let rule = RULES[u.pick]
-    if claim_bar(u.s, u.s.mobs[i].home, rule).is_empty() {
+    let rule = options[u.pick]
+    if claim_bar(u.s, home, rule).is_empty() {
         u.mode = .World
         act(mut u, .Claim { rule })
-        u.burst = 12
-        u.shifting = false
+        if u.mode == .World && rule_of(u.s, home) == rule {
+            u.mode = .Pledge
+            u.pledge = home
+            u.rise = 0
+            halt(mut u)
+        }
     }
 }
 
@@ -339,6 +348,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         .Setup => setup_key(mut u, code),
         .Sheet => sheet_key(mut u, code),
         .Claim => claim_key(mut u, code),
+        .Pledge => pledge_key(mut u, code),
         .Rise => if u.rise >= RISEN { if u.gained == .Nothing { open_page(mut u, TREE_PAGE) } else { u.mode = .World } },
         .Level => if u.rise >= GROWN_FOR {
             u.grown = 0
@@ -413,10 +423,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                     },
                     .Sip => act(mut u, .Sip),
                     .Drain => act(mut u, .Feed),
-                    .Rule => {
-                        u.mode = .Claim
-                        u.pick = 0
-                    },
+                    .Rule => open_house(mut u),
                     .Mesmerize => act(mut u, .Mesmerize),
                     .Leave => (),
                 }

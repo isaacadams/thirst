@@ -201,15 +201,30 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let _ = write(mut g, x + 4, at + 1, job, ink_on(if on { GOLD } else { BONE }, PAPER))
         let to = write(mut g, x + 15, at + 1, "Unrest ", faint)
         to = bar(mut g, to, at + 1, 8, h.unrest, 100, health_color(100 - h.unrest, 100))
+        if h.rule == .Mind || h.rule == .Fear {
+            let path = if h.bond == .Trusted { patrol_hint(s, home) }
+                else if h.bond == .Asked { "${DEEDS[home]}  ${h.count}/${need(home)}" }
+                else if h.bond == .Done { "Report your favour" }
+                else if h.bond == .Enemy { "They hold a grudge" }
+                else { "Talk in human form for a favour" }
+            let _ = write(mut g, x + 4, at + 2, "Loyalty   $path", faint)
+        }
         let change = unrest_change(s, i + 1)
         let _ = write(mut g, to, at + 1, " ${h.unrest} (${if change > 0 { "+" } else { "" }}$change a night)", faint)
     }
     let at = u.pick + 1
-    let what = if exposed(s, at) { "Nights left: ${nights_left(s, at)}. Go to one, choose Rule." } else if !ruled(s, at) { terms(s, .Loyal) } else if rule_of(s, at) == .Blood { "The turned guard, and fight beside you in town." } else { s.homes[u.pick].job.what() }
+    let what = if exposed(s, at) { "Nights left: ${nights_left(s, at)}. Choose Settle plot." } else if !ruled(s, at) { terms(s, .Loyal) } else if rule_of(s, at) == .Blood { "Turned forever. They guard you in town." } else { s.homes[u.pick].job.what() }
     let _ = write(mut g, x + 2, y + 17, what, ink_on(BONE, PAPER, true))
     let (coins, blood, cost) = forecast(s)
-    let _ = write(mut g, x + 2, y + 18, "Tonight: +$coins coins, +$blood blood, -$cost to hold them", ink_on(GOLD, PAPER))
-    let _ = write(mut g, x + 2, y + 20, "up/down: family  left/right: job  Esc: close", faint)
+    let bill = if cost > 0 { "   -$cost blood upkeep" } else { "" }
+    let _ = write(mut g, x + 2, y + 18, "Tonight   +$coins coins   +$blood blood$bill", ink_on(GOLD, PAPER))
+    if can_change_rule(s, at) {
+        let _ = write(mut g, x + 2, y + 19, " 4  Change rule ", ink_on(GOLD, VELVET, true))
+    } else if ruled(s, at) && rule_of(s, at) != .Blood && !exposed(s, at) {
+        let _ = write(mut g, x + 2, y + 19, "Speak to the ${FAMILIES[at]} to change their rule.", faint)
+    }
+    let _ = write(mut g, x + 2, y + 20, if ruled(s, at) && rule_of(s, at) != .Blood { "Up/down  Family   Left/right  Job" } else { "Up/down  Family" }, faint)
+    let _ = write(mut g, x + 36, y + 20, " Esc  Close ", ink_on(BONE, VELVET))
 }
 
 priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {

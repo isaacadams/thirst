@@ -58,7 +58,9 @@ pub fn guide(s: State) -> str {
     match s.lesson {
         .Ring => if s.x == SLAB_X { "Walk DOWN, into the iron ring" } else { "Walk to the iron ring in the wall: arrow keys or WASD" },
         .Rat => "Something is coming! Walk into it, or let it come to you",
-        .Climb => "Go down and left to the ladder, and walk into it",
+        .Climb => if s.x >= 11 && s.y != 28 { "Reach the gap between the torches. Go left to the ladder." }
+            else if s.x > 4 { "Walk left to the ladder by the peddler." }
+            else { "Walk into the ladder to reach the village." },
         .Done => "",
     }
 }

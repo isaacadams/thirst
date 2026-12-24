@@ -150,6 +150,8 @@ priv fn no_limit() -> (i64, i64) { (0, 0) }
 /// How to draw a figure from `FORMS`.
 @derive(Copy)
 pub struct Show {
+    /// Reveal only the first rows of a hanging piece as it unfurls.
+    pub reveal: i64 = -1
     pub flip: bool = false
     pub scale: i64 = 1
     /// Top of the figure moves this many screen pixels right, pivoting at its feet.
@@ -239,6 +241,7 @@ priv fn paint(mut c: Canvas, f: Form, inks: [u32; 52], x: i64, y: i64, d: Show, 
         }
         if b == '/' {
             row += 1
+            if d.reveal == row { return }
             col = 0
             if d.lean != 0 {
                 // Round to the nearest pixel so even a one-pixel sway reaches halfway down.

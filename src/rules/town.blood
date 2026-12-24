@@ -235,9 +235,15 @@ priv fn patrol_quarry(home: u64, second: bool) -> Kind {
 
 pub fn patrol_hint(s: State, home: u64) -> str {
     let h = s.homes[home - 1]
-    if h.patrols >= 2 { return "2/2 hunts. Choose Rule." }
+    if h.patrols >= 2 { return if h.rule == .Free { "2/2 hunts. Choose Rule." } else { "2/2 hunts. Change rule." } }
+    let quarry = patrol_quarry(home, h.patrols == 1)
+    if h.last_patrol < night_of(s) && quarry == .Wolf && living(s, quarry) == 0 {
+        for (kind, _, _, every) in HERDS {
+            if kind == quarry { return "${h.patrols}/2  Try wolves on night ${night_of(s) / every * every + every}" }
+        }
+    }
     let when = if h.last_patrol >= night_of(s) || is_day(s) { "Next night" } else { "Tonight" }
-    "${h.patrols}/2  $when hunt a ${patrol_quarry(home, h.patrols == 1).name()}"
+    "${h.patrols}/2  $when hunt a ${quarry.name()}"
 }
 
 priv fn protect_homes(mut s: State, kind: Kind) {
@@ -313,6 +319,14 @@ priv fn accept(mut s: State, i: u64) {
     note(mut s, "\"You protect us. Take a little of mine, and this.\" (+12 blood, +10 coins)")
 }
 
+/// Rule by fear or mind does not close the path to an earned pledge.
+priv fn seeking_trust(s: State, home: u64) -> bool {
+    let r = rule_of(s, home)
+    if r != .Fear && r != .Mind { return false }
+    let bond = s.homes[home - 1].bond
+    !s.fanged && (bond == .Stranger || bond == .Asked)
+}
+
 /// Is another one-time exchange available right now, beyond idle chatter?
 pub fn more_to_say(s: State) -> bool {
     let .Some(i) = faced(s) else { return false }
@@ -324,7 +338,7 @@ pub fn more_to_say(s: State) -> bool {
     if h.rule == .Loyal && offers(s, m) { return true }
     if s.humanity <= DREADED { return false }
     if h.bond == .Done { return true }
-    if h.rule != .Free { return false }
+    if h.rule != .Free && !seeking_trust(s, m.home) { return false }
     match h.bond {
         .Asked => !has_clue(s, GOAT),
         .Trusted => offers(s, m) || !has_clue(s, GOAT),
@@ -366,7 +380,7 @@ priv fn talk(mut s: State) {
         return
     }
     let owed = m.home >= 1 && m.home <= 4 && s.homes[m.home - 1].bond == .Done && s.humanity > DREADED
-    if ruled(s, m.home) && !owed {
+    if ruled(s, m.home) && !owed && !seeking_trust(s, m.home) {
         small_talk(mut s, match rule_of(s, m.home) {
             .Loyal => "\"Good evening, my lord. All is well in your town.\"",
             .Fear => "\"P-please. We did everything you asked. Everything!\"",
@@ -405,7 +419,7 @@ priv fn talk(mut s: State) {
                     3 => "\"We Diggers bury them and they get up again! Put down 4 ghouls?\"",
                     _ => "\"A vampire in the graveyard follows our girl home. Kill it for us Smiths.\"",
                 })
-                note(mut s, "Do this for the $family and their home is open to you.")
+                note(mut s, if ruled(s, m.home) { "Keep your word to the $family to earn their trust." } else { "Do this for the $family and their home is open to you." })
                 return
             },
             .Asked => {

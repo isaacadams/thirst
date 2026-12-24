@@ -354,7 +354,7 @@ test "ruling from the screen, and the town's page" {
     let _ = press(mut u, terminal.KEY_DOWN)
     let _ = press(mut u, 't')
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert u.mode == .World && rule_of(u.s, 1) == .Fear
+    assert u.mode == .Pledge && rule_of(u.s, 1) == .Fear
     let _ = press(mut u, 'o')
     assert u.mode == .Sheet && u.sheet == 2
     let _ = press(mut u, terminal.KEY_RIGHT)
@@ -387,10 +387,13 @@ test "a new rank plays its scene, then shows the tree" {
     assert u.mode == .Sheet && u.sheet == 1
 }
 
-test "a family bowing to you doesn't move the view" {
+test "a pledge can be skipped without moving the player or spending a turn" {
     let u = Ui { s: ruler(.Noble), mode: .Claim, pick: 2 }
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert ruled(u.s, 1) && u.burst > 0 && !u.shifting
+    assert ruled(u.s, 1) && u.mode == .Pledge && !u.shifting
+    let turn = u.s.turn
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World && u.s.x == 5 && u.s.y == 5 && u.s.turn == turn
     act(mut u, .Shift)
     assert u.shifting
 }

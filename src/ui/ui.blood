@@ -12,14 +12,14 @@ const FALL: i64 = 22
 const GROWN_FOR: i64 = 20
 
 @derive(Copy, Eq)
-pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Rise, Story, News, Level, Memory, Vesper, Book, Atlas, MotionRoom }
+pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Pledge, Rise, Story, News, Level, Memory, Vesper, Book, Atlas, MotionRoom }
 
 /// Whether Esc opens the menu here, rather than leaving this screen.
 pub fn Mode.pauses(m: Mode) -> bool { m == .Title || m == .World || m == .Fight || m == .Pyre || m == .Over }
 
 /// Whether the world is what you see behind it.
 pub fn Mode.outside(m: Mode) -> bool {
-    m == .World || m == .Villager || m == .Shop || m == .Over || m == .Claim || m == .Story || m == .News || m == .Level || m == .Memory
+    m == .World || m == .Villager || m == .Shop || m == .Over || m == .Claim || m == .Pledge || m == .Story || m == .News || m == .Level || m == .Memory
 }
 
 /// Whether nothing here shows what is said, so it has to wait for the world.
@@ -95,6 +95,8 @@ pub struct Ui {
     pub away: i64 = 0
     /// Ticks into the scene of rising to a new form, and ticks left of the flash of changing.
     pub rise: i64 = 0
+    /// The house in the takeover scene. The rule is already saved.
+    pub pledge: u64 = 0
     pub burst: i64 = 0
     /// Whether that flash is you changing, and not a family bowing to you.
     pub shifting: bool = false

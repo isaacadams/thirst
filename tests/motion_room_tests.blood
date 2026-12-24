@@ -50,7 +50,7 @@ test "motion room cycles directions, holds one and replays a strike" {
 
 test "motion room web entry never produces save bytes" {
     let page = web_open(0, 17, 60, false, [])
-    assert !web_sample(page, 6)
+    assert !web_sample(page, 7)
     assert web_sample(page, 4)
     let out: Vec<u8> = []
     assert web_save(page, false, mut out) == 0 && web_save(page, true, mut out) == 0
