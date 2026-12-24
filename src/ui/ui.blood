@@ -208,12 +208,13 @@ pub fn Ui.tell(mut u: Ui, note: str) {
 
 /// Puts a loaded game behind the title screen, ready to continue.
 pub fn Ui.offer(mut u: Ui, move save: SaveFile) {
-    u.safe = save.safe.clone()
-    let from = if save.now is .Some(_) { save.now } else { save.safe }
-    if from is .Some(s) {
-        u.s = s.clone()
-        u.saved = true
+    u.safe = move save.safe
+    match move save.now {
+        .Some(s) => u.s = move s,
+        // A shelter-only save needs an independent checkpoint for the next death.
+        .None => if u.safe is .Some(s) { u.s = s.clone() } else { return },
     }
+    u.saved = true
 }
 
 /// What you can do with a villager. The menu shows these, and picking one does what it says.

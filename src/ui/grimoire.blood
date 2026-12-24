@@ -83,7 +83,7 @@ priv fn draw_chronicle(mut g: terminal.Grid,u: Ui) {
         let start = mid-23
         if n==0 { at_center(mut g,mid,y+9,"No events recorded yet.",light) }
         for i in 0..std.num.min(LEAF,n-std.num.min(n,u.pick)) {
-            let (line,tone) = u.leaves[u.pick+i].clone()
+            let (line,tone) = u.leaves[u.pick+i]
             let _ = write(mut g,start,y+3+i.to_i64(),line,if tone==2 { red } else if tone==1 { ink_on(0x854327,VELLUM,true) } else { paper })
         }
         if n>LEAF {

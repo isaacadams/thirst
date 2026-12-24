@@ -72,7 +72,7 @@ priv fn approach_bram(mut s: State) {
 }
 
 /// Remember actual residents, even when resuming a save halfway through the panic.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct SquareSpot {
     pub who: u64
     pub x: i64
@@ -147,10 +147,6 @@ priv fn rat_errand(s: State) -> bool {
     s.homes.len()>=DIGGERS && s.homes[DIGGERS-1].bram==.Rats
 }
 
-priv fn favour_need(s: State,home: u64) -> i64 {
-    if home==DIGGERS && rat_errand(s) { 3 } else { need(home) }
-}
-
 priv fn grave_watch(s: State) -> bool {
     if s.homes.len()<DIGGERS { return false }
     let h = s.homes[DIGGERS-1]
@@ -158,7 +154,7 @@ priv fn grave_watch(s: State) -> bool {
 }
 
 priv fn watch_done(s: State) -> bool {
-    grave_watch(s) && s.homes[DIGGERS-1].count>=need(DIGGERS)
+    grave_watch(s) && s.homes[DIGGERS-1].count>=favour(s, DIGGERS).goal()
 }
 
 priv fn offer_watch(s: State,m: Mob) -> bool {
@@ -221,7 +217,7 @@ priv fn bram_goal(s: State) -> str {
     if rat_errand(s) {
         return "Bram   Rats ${h.count} of 3   Hunt near the west hut."
     }
-    let tally = "Bram   Ghouls ${h.count}/${need(DIGGERS)}"
+    let tally = "Bram   Ghouls ${h.count}/${favour(s, DIGGERS).goal()}"
     if s.y >= BELOW {
         if living(s,.Ghoul) == 0 { return "$tally   More rise at dawn." }
         if s.x < 12 && s.y <= 31 && bram_discount(s) && s.coins >= price(s,0) {

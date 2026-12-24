@@ -32,13 +32,30 @@ priv fn sample(mut u: Ui, which: u32) {
         u.motion = MotionRoom {}
         return
     }
-    u.s = begin(27, if which == 3 { .Shade } else if which >= 5 && which <= 9 && which != 7 { .Noble } else { .Unsworn }, .Easy)
+    let class: Class = match which {
+        3 => .Shade,
+        5 | 6 | 8 | 9 => .Noble,
+        _ => .Unsworn,
+    }
+    u.s = begin(27, class, .Easy)
+    if which == 11 {
+        // The opening alone starts at the grave with the first memory pending.
+        seal_in(mut u.s)
+        u.safe = .Some(u.s.clone())
+        enter(mut u, true)
+        return
+    }
     u.s.lesson = .Done
     u.s.x = 22
     u.s.y = 9
     u.s.dreams = 0
-    u.s.memories = (1u64 << MEMORIES.len()) - 1
-    if which > 1 && which <= 9 && which != 7 {
+    u.s.memories = match which {
+        7 => (1u64 << WAKING) | (1u64 << FIRST_ANIMAL),
+        8 | 9 => 1u64 << WAKING,
+        10 | 12 | 13 | 14 | 16 => (1u64 << WAKING) | (1u64 << FIRST_ANIMAL) | (1u64 << FROM_INSIDE),
+        _ => (1u64 << MEMORIES.len()) - 1,
+    }
+    if class != .Unsworn || which == 2 {
         u.s.age = 8
         u.s.level = 12
         u.s.max_hp = 65
@@ -69,14 +86,12 @@ priv fn sample(mut u: Ui, which: u32) {
         }
     }
     if which == 7 {
-        u.s.memories = (1u64 << WAKING) | (1u64 << FIRST_ANIMAL)
         u.s.x = 22
         u.s.y = 11
         meet_bram(mut u.s)
         approach_bram(mut u.s)
     }
     if which == 8 || which == 9 {
-        u.s.memories = 1u64 << WAKING
         u.s.clues = (1u64 << GOAT) | (1u64 << LEDGER)
         u.s.dx = 0
         u.s.dy = -1
@@ -107,8 +122,7 @@ priv fn sample(mut u: Ui, which: u32) {
         u.s.homes[0].bond = .Trusted
         u.s.homes[0].patrols = 2
     }
-    if which >= 10 && which <= 14 {
-        u.s.memories = (1u64 << WAKING) | (1u64 << FIRST_ANIMAL) | (1u64 << FROM_INSIDE)
+    if which == 10 || which == 12 || which == 13 {
         u.s.bram_trust = true
         u.s.dx = 0
         u.s.dy = 1
@@ -116,9 +130,6 @@ priv fn sample(mut u: Ui, which: u32) {
             u.s.x = 15
             u.s.y = 29
             u.s.level = MIST_LEVEL
-        } else if which == 11 {
-            u.s = begin(27, .Unsworn, .Easy)
-            seal_in(mut u.s)
         } else {
             u.s.x = 6
             u.s.y = 27
@@ -145,9 +156,6 @@ priv fn sample(mut u: Ui, which: u32) {
         }
     }
     if which == 14 {
-        u.s = begin(27, .Unsworn, .Easy)
-        u.s.dreams = 0
-        u.s.memories = (1u64 << WAKING) | (1u64 << FIRST_ANIMAL) | (1u64 << FROM_INSIDE)
         u.s.lesson = .Climb
         u.s.beasts = 1
         u.s.x = SLAB_X
@@ -158,7 +166,6 @@ priv fn sample(mut u: Ui, which: u32) {
         u.s.y = LEDGER_Y
         u.s.dx = -1
         u.s.dy = 0
-        u.s.memories = (1u64<<WAKING) | (1u64<<FROM_INSIDE) | (1u64<<FIRST_ANIMAL)
         u.s.mobs.retain { m => dist(m.x,m.y,u.s.x,u.s.y)>5 }
     }
     if which == 15 {
@@ -181,7 +188,7 @@ priv fn sample(mut u: Ui, which: u32) {
         u.s.level = 2
     }
     u.safe = .Some(u.s.clone())
-    enter(mut u, which == 11)
+    enter(mut u)
     if which == 14 { u.first_steps = true }
     if which == 6 { open_house(mut u) }
     if which == 2 { begin_choice(mut u) }

@@ -21,7 +21,10 @@ test "the terminal scenario names lead to the browser starts" {
             assert u.s.sire_dead && u.s.phase == .Won
             for (line, _) in past_lines(u.s) { assert !line.contains("draining into you") }
         }
-        if name == "night1" { assert u.s.lesson == .Ring }
+        if name == "night1" {
+            assert u.s.lesson == .Ring && in_sight(u.s, u.s.x, u.s.y)
+            assert dreaming(u.s) is .Some(WAKING)
+        }
         if name == "night2" { assert night_of(u.s) == 2 && bram_discount(u.s) }
         if name == "night3" {
             assert night_of(u.s) == 3 && claim_bar(u.s, 1, .Loyal).is_empty()
@@ -199,7 +202,9 @@ test "the practice chooser pauses and starts a clean scene even in a fight" {
     sample(mut u, 9)
     assert u.mode == .Fight
     let _ = press(mut u, 'i')
-    assert screen(u, 70, 22).contains("NO SAVES")
+    let menu = screen(u, 70, 22)
+    assert menu.contains("NO SAVES") && menu.contains("Each start resets practice")
+    for (_, description) in SCENARIOS { assert menu.contains(description) }
     let turn = u.s.turn
     for _ in 0..50 { advance(mut u) }
     assert u.s.turn == turn

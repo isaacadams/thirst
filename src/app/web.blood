@@ -35,8 +35,9 @@ pub fn web_open(now: u64, seed: u64, fps: u32, far: bool, save: [u8]) -> u64 {
     u.sharp = true
     let broken = false
     if !save.is_empty() {
-        match decode_save(std.text.from_utf8_slice(save) ?? "") {
-            .Found(s) => u.offer(s.clone()),
+        let loaded = decode_save(std.text.from_utf8_slice(save) ?? "")
+        match move loaded {
+            .Found(s) => u.offer(move s),
             .Broken => {
                 broken = true
                 u.tell("Unreadable save kept. Export it or choose another slot.")

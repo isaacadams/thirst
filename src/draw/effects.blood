@@ -38,7 +38,7 @@ priv fn Look.life(l: Look) -> i64 {
 
 /// Moves every effect on by a tick, and drops those that are over.
 pub fn age_effects(mut all: Vec<Effect>) {
-    for i in 0..all.len() { all[i].age += 1 }
+    for effect in mut all { effect.age += 1 }
     all.retain { e => e.age < e.look.life() }
 }
 

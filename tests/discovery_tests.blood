@@ -35,6 +35,11 @@ test "Bram's second hunt keeps shelter and pays out only once" {
     let u = a_ui()
     sample(mut u,15)
     assert rat_errand(u.s) && u.s.homes[2].count==3
+    assert favour(u.s, 4) == .Rival && favour(u.s, 2) == .Locket
+    u.s.homes[DIGGERS - 1].bond = .Asked
+    assert claim_bar(u.s, DIGGERS, .Loyal).contains("rats")
+    assert house_task(u.s, DIGGERS).contains("rats")
+    u.s.homes[DIGGERS - 1].bond = .Done
     step(mut u.s,.Talk)
     assert trusts(u.s,DIGGERS) && !before_favours(u.s)
     let .Some(i) = elder(u.s) else { assert false; return }

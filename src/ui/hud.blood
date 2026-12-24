@@ -193,11 +193,10 @@ priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
         let secondary: [u32; 4] = ['x', 'k', 't', 'j']
         for hide in secondary {
             if total <= cols { break }
-            for i in 0..items.len() {
-                let (code, what, show, _) = items[i]
-                if show && code == hide {
-                    total -= (field_cap(u,cols,code).len()+what.len()).to_i64()+1+gap
-                    items[i].2 = false
+            for item in mut items {
+                if item.2 && item.0 == hide {
+                    total -= (field_cap(u, cols, hide).len() + item.1.len()).to_i64() + 1 + gap
+                    item.2 = false
                 }
             }
         }

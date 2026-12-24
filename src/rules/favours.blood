@@ -1,0 +1,39 @@
+/// A household owns the progress. The current errand decides what counts.
+/// Old Digger contracts have no Bram stage and still mean four ghouls.
+namespace thirst
+
+@derive(Copy, Eq)
+pub enum Favour { Grain, BurialCloth, Locket, Graves, Rival }
+
+priv fn favour(s: State, home: u64) -> Favour {
+    match home {
+        1 => .Grain,
+        2 => .Locket,
+        DIGGERS => if rat_errand(s) { .BurialCloth } else { .Graves },
+        _ => .Rival,
+    }
+}
+
+pub fn Favour.goal(f: Favour) -> i64 {
+    match f { .Grain | .BurialCloth => 3, .Graves => 4, .Locket | .Rival => 1 }
+}
+
+pub fn Favour.deed(f: Favour) -> str {
+    match f {
+        .Grain => "Kill rats",
+        .BurialCloth => "Hunt rats near the west hut",
+        .Locket => "Locket in the far east chest below",
+        .Graves => "Kill ghouls",
+        .Rival => "Kill a rival vampire",
+    }
+}
+
+pub fn Favour.reminder(f: Favour) -> str {
+    match f {
+        .Grain => "The rats are still eating my grain.",
+        .BurialCloth => "Look for rats around the west hut.",
+        .Locket => "Try the chest at the far east end of the tunnels.",
+        .Graves => "I can still hear them scratching below the square.",
+        .Rival => "That vampire is still in the graveyard.",
+    }
+}

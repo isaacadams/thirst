@@ -4,14 +4,16 @@ namespace thirst
 
 const QUEST_HOLD: i64 = 64
 const QUEST_END: i64 = 84
-const QUEST_NAMES: [str; 5] = ["", "Defeat 3 rats", "Recover the stolen locket", "Defeat 4 ghouls", "Kill the rival vampire"]
-
-priv fn quarry_home(s: State, home: u64) -> u64 {
-    if home==DIGGERS && rat_errand(s) { 1 } else { home }
-}
 
 priv fn quest_title(s: State, home: u64) -> str {
-    if home==DIGGERS && rat_errand(s) { "Bram    Defeat 3 rats" } else { QUEST_NAMES[home].clone() }
+    let work = favour(s, home)
+    match work {
+        .Grain => "Defeat ${work.goal()} rats",
+        .BurialCloth => "Bram    Defeat ${work.goal()} rats",
+        .Locket => "Recover the stolen locket",
+        .Graves => "Defeat ${work.goal()} ghouls",
+        .Rival => "Kill the rival vampire",
+    }
 }
 
 priv fn offered_home(s: State) -> u64 {
@@ -34,11 +36,7 @@ priv fn quest_received(mut u: Ui, home: u64) {
 }
 
 priv fn quest_list(s: State) -> Vec<u64> {
-    let homes: Vec<u64> = []
-    for i in 0..s.homes.len() {
-        if active_quest(s.homes[i]) { homes.push(i+1) }
-    }
-    homes
+    [i + 1 for i in 0..s.homes.len() if active_quest(s.homes[i])]
 }
 
 priv fn quest_status(s: State) -> (bool,bool) {
@@ -103,17 +101,17 @@ priv fn quest_page(mut g: terminal.Grid,u: Ui,mid: i64,y: i64,homes:[u64]) {
     }
     let home = homes[u.pick]
     let a = u.s.homes[home-1]
+    let work = favour(u.s, home)
     let done = a.bond==.Done || (home==DIGGERS && watch_done(u.s))
     at_center(mut g,mid,y+3,quest_title(u.s,home),red)
-    at_center(mut g,mid,y+10,if done { "READY TO REPORT" } else { "${FAMILIES[home]}    ${a.count} of ${favour_need(u.s,home)}" },red)
-    let (where,what) = if home==DIGGERS && rat_errand(u.s) {
-        ("West of the square","Hunt around the west hut. Claw a rat, then drain it when it staggers.")
-    } else { match home {
-        1 => ("West of the square","Try the western woods or lower tunnels."),
-        2 => ("Eastern catacombs","Open the chest at the far east end of the tunnels."),
-        3 => ("Catacombs beneath the square",if living(u.s,.Ghoul)==0 { "More ghouls rise at dawn." } else { "Take the square ladder. Hunt south or east." }),
-        _ => ("Graveyard east of the village","Hunt the rival vampire among the graves."),
-    } }
+    at_center(mut g,mid,y+10,if done { "READY TO REPORT" } else { "${FAMILIES[home]}    ${a.count} of ${work.goal()}" },red)
+    let (where, what) = match work {
+        .BurialCloth => ("West of the square", "Hunt around the west hut. Claw a rat, then drain it when it staggers."),
+        .Grain => ("West of the square", "Try the western woods or lower tunnels."),
+        .Locket => ("Eastern catacombs", "Open the chest at the far east end of the tunnels."),
+        .Graves => ("Catacombs beneath the square", if living(u.s, .Ghoul) == 0 { "More ghouls rise at dawn." } else { "Take the square ladder. Hunt south or east." }),
+        .Rival => ("Graveyard east of the village", "Hunt the rival vampire among the graves."),
+    }
     let report = if home==DIGGERS && owes_bram(u.s) { "Speak to Bram Digger in the village square." }
         else { "Visit the ${FAMILIES[home]} at the ${CORNERS[home]} house." }
     at_center(mut g,mid,y+12,if done { report.clone() } else { where },red)

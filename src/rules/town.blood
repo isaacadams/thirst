@@ -6,16 +6,6 @@ namespace thirst
 pub const FAMILIES: [str; 5] = ["", "Millers", "Weavers", "Diggers", "Smiths"]
 /// The four corners of the square, in the same order as HOUSES.
 pub const CORNERS: [str; 5] = ["", "NW", "NE", "SW", "SE"]
-pub const FAVOURS: [str; 5] = [
-    "",
-    "Kill the rats eating their grain",
-    "Find a locket in the far east chest below",
-    "Put down ghouls in the catacombs",
-    "Kill a rival vampire",
-]
-/// The same, short enough for the character sheet.
-pub const DEEDS: [str; 5] = ["", "Kill rats", "Locket: far east chest below", "Kill ghouls", "Kill a rival vampire"]
-const NEEDED: [i64; 5] = [0, 3, 1, 4, 1]
 const LOCKET_X: i64 = 53
 const LOCKET_Y: i64 = 26
 
@@ -78,8 +68,6 @@ pub fn home_at(x: i64, y: i64) -> u64 {
 
 /// Whether a home is open to you, because they love you or because they're yours.
 pub fn trusts(s: State, home: u64) -> bool { home >= 1 && home <= s.homes.len() && (s.homes[home - 1].bond == .Trusted || ruled(s, home)) }
-
-pub fn need(home: u64) -> i64 { NEEDED[home] }
 
 /// The streets, which the priest can make holy.
 pub fn in_town(x: i64, y: i64) -> bool { x >= 19 && x <= 38 && y >= 1 && y <= 22 && house_at(x, y) is .None }
@@ -289,7 +277,7 @@ priv fn credit(mut s: State, home: u64) {
     if s.homes[home - 1].bond != .Asked { return }
     s.homes[home - 1].count += 1
     let n = s.homes[home - 1].count
-    let goal = favour_need(s,home)
+    let goal = favour(s, home).goal()
     if n >= goal {
         s.homes[home - 1].bond = .Done
         if home == DIGGERS && owes_bram(s) {
@@ -313,7 +301,7 @@ priv fn count_death(mut s: State, m: Mob) {
         .Ghoul => {
             s.ghouls += 1
             if grave_watch(s) {
-                if s.homes[DIGGERS-1].count < need(DIGGERS) {
+                if s.homes[DIGGERS-1].count < favour(s, DIGGERS).goal() {
                     s.homes[DIGGERS-1].count += 1
                     if watch_done(s) { announce(mut s,"Four ghouls laid to rest. Report to the Diggers.") }
                 }
@@ -501,7 +489,8 @@ priv fn talk(mut s: State) {
                     tell_of_goat(mut s)
                     return
                 }
-                small_talk(mut s, "\"Any luck? ${FAVOURS[m.home]}.\" (${s.homes[m.home - 1].count}/${NEEDED[m.home]})")
+                let work = favour(s, m.home)
+                small_talk(mut s, "Any luck? ${work.reminder()} (${s.homes[m.home - 1].count}/${work.goal()})")
                 return
             },
             .Done => {

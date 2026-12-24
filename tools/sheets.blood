@@ -10,10 +10,16 @@ const LETTERS: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 const CLEAR: u32 = 0xFF000000
 
 pub fn main() -> u8 needs { std.sys.Host } {
-    let list = try { std.sys.Fs.read_text("art/sheets.txt")? } catch { _ => {
-        std.sys.Stdio.eprintln("Couldn't read art/sheets.txt. Are you in the project folder?")
-        return 1
-    } }
+    let list = try { std.sys.Fs.read_text("art/sheets.txt")? } catch {
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("art/sheets.txt must contain UTF-8 text.")
+            return 1
+        },
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("Couldn't read art/sheets.txt. Are you in the project folder?")
+            return 1
+        },
+    }
     let b = Baker {}
     let photos: Vec<(str, Photo)> = []
     let n: u64 = 0
@@ -409,12 +415,11 @@ priv fn few(mut pics: [Pic]) -> Vec<u32> {
         seen[b] = seen[seen.len() - 1]
         seen.truncate(seen.len() - 1)
     }
-    for i in 0..pics.len() { for k in 0..pics[i].px.len() {
-        let c = pics[i].px[k]
+    for pic in mut pics { for c in mut pic.px {
         if c == CLEAR { continue }
         let best: u64 = 0
         for s in 1..seen.len() { if apart(seen[s].0, c) < apart(seen[best].0, c) { best = s } }
-        pics[i].px[k] = seen[best].0
+        c = seen[best].0
     } }
     [c for (c, _) in seen]
 }

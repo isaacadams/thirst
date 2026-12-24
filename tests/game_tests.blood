@@ -17,7 +17,7 @@ test "no part of the woods is walled in, so nothing you hunt can hide there for 
     s.x = 24
     s.y = 10
     for y in 0i64..BELOW { for x in 0i64..19 {
-        if walkable(x, y) && !is_ladder(tile(x, y)) { assert route(s, x, y, 0) is .Some(_) }
+        assert !walkable(x, y) || is_ladder(tile(x, y)) || route(s, x, y, 0) is .Some(_)
     } }
 }
 
@@ -694,7 +694,7 @@ test "a favour done before you take a family can still be collected" {
     let s = ruler(.Noble)
     s.homes[0].bond = .Asked
     s.homes[0].rule = .Fear
-    for _ in 0..NEEDED[1] { credit(mut s, 1) }
+    for _ in 0..favour(s, 1).goal() { credit(mut s, 1) }
     assert s.homes[0].bond == .Done
     step(mut s, .Talk)
     assert s.homes[0].bond == .Trusted && s.coins == 125

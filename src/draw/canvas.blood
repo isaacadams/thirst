@@ -102,7 +102,7 @@ pub fn Canvas.fade(mut c: Canvas, h: i64, bands: i64, from: u32, to: u32, step: 
 }
 
 /// Mixes the whole picture toward `color` by `by`, out of 256.
-pub fn Canvas.wash(mut c: Canvas, color: u32, by: u32) { for i in 0..c.px.len() { c.px[i] = mix(c.px[i], color, by) } }
+pub fn Canvas.wash(mut c: Canvas, color: u32, by: u32) { for pixel in mut c.px { pixel = mix(pixel, color, by) } }
 
 /// Pushes the whole picture sideways, for a blow that shakes it. The edge fills in with what was there.
 pub fn Canvas.shake(mut c: Canvas, by: i64) {

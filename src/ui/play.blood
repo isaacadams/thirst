@@ -502,7 +502,7 @@ priv fn listen(mut u: Ui) {
         u.said.push((move line, age))
     }
     u.seen = u.s.log.len()
-    for i in 0..u.said.len() { u.said[i].1 += 1 }
+    for message in mut u.said { message.1 += 1 }
     u.said.retain { old => old.1 < reading(old.0) }
     while u.told < u.s.journal.len() && !u.s.journal[u.told].news { u.told += 1 }
     if u.told >= u.s.journal.len() { return }

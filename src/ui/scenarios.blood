@@ -3,8 +3,9 @@ namespace thirst
 
 priv fn draw_scenarios(mut g: terminal.Grid, u: Ui, at: u64) {
     let x = g.cols.to_i64() / 2 - 32
-    let y = g.rows.to_i64() / 2 - 10
-    panel(mut g, x, y, 64, 20, "PRACTICE    NO SAVES")
+    let height = SCENARIOS.len().to_i64() + 5
+    let y = (g.rows.to_i64() - height) / 2
+    panel(mut g, x, y, 64, height, "PRACTICE    NO SAVES")
     for i in 0..SCENARIOS.len() {
         let (name, what) = SCENARIOS[i]
         let row = y + 2 + i.to_i64()
@@ -13,8 +14,8 @@ priv fn draw_scenarios(mut g: terminal.Grid, u: Ui, at: u64) {
         let _ = write(mut g, x + 4, row, name, ink_on(if i == at { GOLD } else { BRASS }, bg, true))
         let _ = write(mut g, x + 16, row, what, ink_on(BONE, bg))
     }
-    centered(mut g, y + 17, "Each start resets practice. Press I to return here.", ink_on(FAINT, PAPER))
-    shortcuts(mut g, u, y + 18, [("Arrows", "Choose"), ("Enter", "Start"), ("Esc", "Back"), ("Q", "Quit")])
+    centered(mut g, y + height - 3, "Each start resets practice. Press I to return here.", ink_on(FAINT, PAPER))
+    shortcuts(mut g, u, y + height - 2, [("Arrows", "Choose"), ("Enter", "Start"), ("Esc", "Back"), ("Q", "Quit")])
 }
 
 priv fn scenario_key(mut u: Ui, at: u64, code: u32) -> bool {

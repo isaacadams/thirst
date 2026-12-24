@@ -91,8 +91,8 @@ pub fn main() -> u8 {
         if settings_dir() is .Some(dir) {
             let layout = std.num.parse_u64((std.sys.Fs.read_text("$dir/layout") ?? "").trim()) ?? u.layout
             if layout < LAYOUTS.len() { u.layout = layout }
+            load_bindings(mut u, std.sys.Fs.read_text("$dir/controls.json") ?? "")
         }
-        if settings_dir() is .Some(dir) { load_bindings(mut u, std.sys.Fs.read_text("$dir/controls.json") ?? "") }
         u.record = record
         if choose && scenario == 0 { scenario = 1 }
         let practice = scenario != 0
@@ -100,11 +100,18 @@ pub fn main() -> u8 {
             sample(mut u, scenario)
             if choose { u.chooser = .Some(scenario.to_u64() - 1) }
             else { u.tell("Practice    I  Scenarios    No saves") }
-        } else { match load_game() {
-            .Found(save) => u.offer(save.clone()),
-            .Broken => u.tell("Your save couldn't be read. It was kept as save-unreadable.json."),
-            .Nothing => (),
-        } }
+        } else {
+            let loaded = try { load_game()? } catch { std.sys.IoError { .. } => {
+                let _ = terminal.Host.close(move h)
+                std.sys.Stdio.eprintln("Couldn't read or back up save.json. Check the save folder before playing.")
+                return 1
+            } }
+            match move loaded {
+                .Found(save) => u.offer(move save),
+                .Broken => u.tell("Unreadable game kept in the save folder as save-unreadable*.json."),
+                .Nothing => (),
+            }
+        }
         // Without this, ffmpeg dying would take the game with it.
         std.sys.Process.ignore_sigpipe()
         let reels: Vec<Reel> = []
@@ -159,7 +166,9 @@ pub fn main() -> u8 {
                     u.binding_dirty = false
                 }
                 if !practice && u.erase_due {
-                    erase_game()
+                    try { erase_game()? } catch { std.sys.IoError { .. } =>
+                        u.tell("Couldn't remove the expired save. Check your save folder.")
+                    }
                 } else if !practice && u.save_due && !store_game(if u.s.phase == .Playing { .Some(u.s.clone()) } else { .None }, u.safe) {
                     u.tell("The game couldn't be saved. Is the disk full?")
                 }

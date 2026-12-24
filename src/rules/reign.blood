@@ -144,7 +144,7 @@ pub fn claim_bar(s: State, home: u64, rule: Rule) -> str {
             return match h.bond {
                 .Enemy => "The family still holds a grudge.",
                 .Done => "Tell them you finished their favour first.",
-                .Asked => "First, ${DEEDS[home].lower()}.",
+                .Asked => "First, ${favour(s, home).deed().lower()}.",
                 _ => "Talk to them and complete their family favour first.",
             }
         }
@@ -295,7 +295,7 @@ pub fn unrest_change(s: State, home: u64) -> i64 {
 
 /// Nightfall: the town pays, and holding it has its price.
 priv fn collect(mut s: State) {
-    for i in 0..s.homes.len() { s.homes[i].awed = false }
+    for home in mut s.homes { home.awed = false }
     if count_ruled(s) == 0 { return }
     let (coins, blood, _) = forecast(s)
     s.coins += coins

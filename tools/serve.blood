@@ -57,7 +57,9 @@ priv fn answer(move visitor: std.os.Fd, folder: str) needs { std.sys.Net, std.sy
     while !ended(asked) && asked.len() < LONGEST {
         if !speaks(visitor)? || std.sys.Net.recv_upto(visitor, mut asked, 4096)? == 0 { return }
     }
-    let first: str = try { asked.to_str()? } catch { std.Malformed { .. } => "" }
+    let first: str = try { asked.to_str()? } catch { std.Malformed { .. } =>
+        return reply(visitor, "400 Bad Request", "text/plain", std.bytes.of_str("Invalid request."), true)?
+    }
     let (method, name) = wanted(first)
     if method != "GET" && method != "HEAD" { return reply(visitor, "405 Method Not Allowed", "text/plain", std.bytes.of_str("Only GET works here."), true)? }
     if name.is_empty() { return reply(visitor, "404 Not Found", "text/plain", std.bytes.of_str("Not here."), method == "GET")? }

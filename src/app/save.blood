@@ -106,12 +106,10 @@ priv fn renew(from: Option<State>, version: u64, luck: u64) -> Option<State> {
 pub fn decode_save(text: str) -> Loaded {
     let save = try { std.json.decode<SaveFile>(text)? } catch { std.json.Bad { .. } => { return .Broken } }
     if save.version < 1 || save.version > SAVE_VERSION { return .Broken }
-    if save.now is .Some(s) && !sound(s) { return .Broken }
-    if save.safe is .Some(s) && !sound(s) { return .Broken }
+    let homes: u64 = if save.version < SETTLED { 0 } else { 4 }
+    if save.now is .Some(s) && (s.homes.len() != homes || !sound(s)) { return .Broken }
+    if save.safe is .Some(s) && (s.homes.len() != homes || !sound(s)) { return .Broken }
     if save.now is .None && save.safe is .None { return .Nothing }
-    for h in [save.now.clone(), save.safe.clone()] {
-        if h is .Some(s) && s.homes.len() != (if save.version < SETTLED { 0 } else { 4 }) { return .Broken }
-    }
     if save.version < NAMED {
         let luck = 0x9E3779B97F4A7C15 ^ ((if save.now is .Some(s) { s.rng } else if save.safe is .Some(s) { s.rng } else { 0 }) | 1)
         save.now = renew(save.now, save.version, luck)
@@ -143,14 +141,19 @@ pub fn user_dir(variable: str, fallback: str) -> Option<str> needs { std.sys.Env
 priv fn save_dir() -> Option<str> needs { std.sys.Env } { user_dir("XDG_DATA_HOME", ".local/share") }
 
 /// Reads the saved game. A file that can't be used is moved aside, never overwritten.
-pub fn load_game() -> Loaded needs { std.sys.Env, std.sys.Fs } {
+pub fn load_game() -> Loaded needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     let .Some(dir) = save_dir() else { return .Nothing }
     let path = "$dir/save.json"
-    if !(std.sys.Fs.exists(path) ?? false) { return .Nothing }
-    let text = std.sys.Fs.read_text(path) ?? ""
-    let got = decode_save(text)
+    if !std.sys.Fs.exists(path)? { return .Nothing }
+    let got = try { decode_save(std.sys.Fs.read_text(path)?) } catch { std.Malformed { .. } => .Broken, _ => ? }
     if got is .Broken {
-        try { std.sys.Fs.rename(path, "$dir/save-unreadable.json")? } catch { std.sys.IoError { .. } => {} }
+        let backup = "$dir/save-unreadable.json"
+        let n: u64 = 0
+        while std.sys.Fs.exists(backup)? {
+            n += 1
+            backup = "$dir/save-unreadable-$n.json"
+        }
+        std.sys.Fs.rename(path, backup)?
     }
     got
 }
@@ -167,8 +170,9 @@ pub fn store_game(now: Option<State>, safe: Option<State>) -> bool needs { std.s
 }
 
 /// Removes the saved game, once its story is over.
-pub fn erase_game() needs { std.sys.Env, std.sys.Fs } {
+pub fn erase_game() needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     if save_dir() is .Some(dir) {
-        try { std.sys.Fs.remove("$dir/save.json")? } catch { std.sys.IoError { .. } => {} }
+        let path = "$dir/save.json"
+        if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
     }
 }
