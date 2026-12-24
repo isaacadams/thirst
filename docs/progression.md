@@ -31,16 +31,20 @@ The final three columns help diagnose delays. `grain_asked` records the turn the
 
 The hunter prefers nearby prey. After unlocking Mist it considers ghouls in the eastern galleries while still avoiding the surface graveyard. Before changing floors to hunt it checks for eligible prey on the other side. When neither floor has a target it heads back to shelter. The village route still waits for an adult outside. Free households now receive visitors at dusk, with one adult taking a turn outside after supper.
 
+When choosing wolves and ghouls, the hunter checks its level, difficulty and remaining health using the same rules as the longer playthrough tests. It avoids enemies it just escaped. If an ambush is above its level, it tries to flee. In true form, it spends blood on Mist when even the strongest normal hit would leave the opponent too healthy to drain.
+
 The same 200 Easy seeds per route (odd seeds 1 through 399) ran with the same eight-night limit and XP rules. Both sets use the full 600 campaigns. Medians refer to finishers.
 
 | Route | Level 5 before → now | Lost before → now | Limit before → now | Median turn before → now |
 |---|---:|---:|---:|---:|
-| hunt | 178 → 186 | 10 → 14 | 12 → 0 | 3,681 → 1,846 |
+| hunt | 178 → 197 | 10 → 3 | 12 → 0 | 3,681 → 1,841 |
 | claws | 181 → 200 | 2 → 0 | 17 → 0 | 3,829 → 1,844 |
-| village | 190 → 199 | 3 → 1 | 7 → 0 | 3,615 → 1,830 |
-| **All** | **549 → 585** | **15 → 15** | **36 → 0** | **3,688 → 1,841** |
+| village | 190 → 198 | 3 → 2 | 7 → 0 | 3,615 → 1,828 |
+| **All** | **549 → 595** | **15 → 5** | **36 → 0** | **3,688 → 1,839** |
 
-The median finish moved from night 7 to night 4. Median level 4 floor changes fell from 1,138 to 4. Of the 36 previous timeouts, 35 reached level 5 and one lost. All 600 reported to Bram. Miller reports rose from 197 to 200, including seeds 3, 59 and 107. The unequipped route lost four more campaigns. These results measure one automated strategy and include changes to both the hunter and the village.
+The median finish moved from night 7 to night 4. Median level 4 floor changes fell from 1,138 to 4. All 36 previous timeouts reached level 5. All 600 reported to Bram. Miller reports rose from 197 to 200, including seeds 3, 59 and 107. These results measure one automated strategy and include changes to both the hunter and the village.
+
+For comparison, the first version with evening visits and expanded hunting at `3d8a0fc` reached level 5 in 585 campaigns. All 15 losses came during failed escape attempts with single-digit health, 14 against ghouls. After the hunting and combat decisions above, losses fell from 14 to 3 on hunt, stayed at zero on claws and rose from 1 to 2 on village. The five remaining losses occurred before unlocking Mist.
 
 ### Original Karsby baseline
 

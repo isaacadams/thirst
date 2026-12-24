@@ -53,7 +53,8 @@ priv fn closest_prey(s: State, rats: bool) -> Option<u64> {
     let target: Option<u64> = .None
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
-        if m.hp <= 0 { continue }
+        // After a successful escape, use the head start to get away.
+        if m.hp <= 0 || m.dazed > 0 { continue }
         let local = same_layer(m.y,s.y)
         if rats && (!local || m.kind != .Rat) { continue }
         // Stay clear of the eastern graveyard. Below it, the far galleries
@@ -62,8 +63,7 @@ priv fn closest_prey(s: State, rats: bool) -> Option<u64> {
         if s.lesson == .Rat && !is_bold(s,m) { continue }
         if owes_bram(s) && m.y >= DEEP { continue }
         if !rats && m.kind.small() && risky(s,m) { continue }
-        if !(m.kind is .Rat | .Deer) && !(m.kind == .Wolf && s.hp > 13) &&
-            !(m.kind == .Ghoul && s.level >= 3 && s.hp > 16) { continue }
+        if !m.kind.small() && (!(m.kind is .Wolf | .Ghoul) || !dares(s,m,false)) { continue }
         let d = if local { dist(s.x,s.y,m.x,m.y) } else { other_floor }
         if d < best { best = d; target = .Some(i) }
     }
@@ -126,6 +126,19 @@ priv fn run_stride(mut s: State, route: str) {
     } else { back_to_hut(mut s) }
 }
 
+/// Save Mist for a fight where even the best ordinary hit would leave
+/// the prey too strong to drain. Keep enough blood to hold true form.
+priv fn hunter_move(s: State, m: Mob) -> Cmd {
+    if drainable(s,m) { return .Feed }
+    if m.kind.hostile() && (s.hp*3 < s.max_hp || threat(s,m.kind) == .Higher || m.kind == .Bear) { return .Flee }
+    if !s.fanged && form_ready(s) && s.blood >= SHIFT_BLOOD && !m.kind.small() { return .Shift }
+    if s.fanged && can_mist(s) && !s.veiled && s.blood >= mist_cost(s) + SHIFT_BLOOD {
+        let (_, high) = claw_power(s,true)
+        if m.hp - high > drain_mark(s,m) { return .Mist }
+    }
+    .Claw
+}
+
 priv fn campaign(seed: u64, grade: Grade, route: str) -> Run {
     let u = Ui { s: begin(seed,.Unsworn,grade) }
     seal_in(mut u.s)
@@ -146,11 +159,7 @@ priv fn campaign(seed: u64, grade: Grade, route: str) -> Run {
             if crossing_square(u) { advance_lesson(mut u); continue }
             lesson_key(mut u, if u.s.lesson is .Prove | .Seen { 't' } else { terminal.KEY_ENTER })
         } else if u.s.foe is .Some(i) {
-            let m = u.s.mobs[i]
-            let cmd: Cmd = if drainable(u.s,m) { .Feed }
-                else if m.kind.hostile() && (u.s.hp*3 < u.s.max_hp || m.kind == .Bear) { .Flee }
-                else if !u.s.fanged && form_ready(u.s) && u.s.blood >= SHIFT_BLOOD && !m.kind.small() { .Shift }
-                else { .Claw }
+            let cmd = hunter_move(u.s,u.s.mobs[i])
             step(mut u.s,cmd)
             r.rounds += 1
         } else {
