@@ -1,6 +1,6 @@
 namespace thirst
 
-test "a new vampire must show Bram, hide again, and see the named report" {
+test "Wren screams, the villagers scatter and Bram calls them back" {
     let u = a_ui()
     u.mode = .World
     u.s.lesson = .Climb
@@ -19,18 +19,84 @@ test "a new vampire must show Bram, hide again, and see the named report" {
     assert action == 't'
     let _ = press(mut u, action)
     let name = first_name(u.s)
-    assert u.s.fanged && u.s.lesson == .Seen && !name.is_empty()
+    assert u.s.fanged && u.s.lesson == .Seen && name.contains("Wren")
+    assert u.s.square.len() >= 3
     let .Some(i) = elder(u.s) else { assert false; return }
+    let bram = u.s.mobs[i]
     assert u.s.mobs[i].tale == 0 && u.s.bram_trust && u.s.suspicion == 0
-    assert screen(u, 70, 22).contains(name)
+    assert screen(u, 70, 22).contains("$name screams")
+    assert screen(u, 70, 22).contains("A CHILD'S CRY")
+    for _ in 0..23 { advance(mut u) }
+    assert u.mobs_left > 0
     let .Found(f) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
-    assert f.now is .Some(t) && t.lesson == .Seen && first_name(t) == name
+    let .Some(t) = f.now else { assert false; return }
+    assert t.lesson == .Seen && first_name(t) == name && t.square.len() == u.s.square.len()
+    u.s = t
+    enter(mut u)
+    for _ in 0..SQUARE_END { advance(mut u) }
+    assert u.s.turn == before && u.s.mobs[i].x == bram.x && u.s.mobs[i].y == bram.y
+    for spot in u.s.square { for m in u.s.mobs {
+        if m.who == spot.who { assert home_at(m.x, m.y) == m.home && tile(m.x, m.y) != '+' }
+    } }
+    let _ = press(mut u, 't')
+    assert u.s.lesson == .Counsel && !u.s.fanged
+    assert screen(u, 70, 22).contains("Come on out!")
+    assert screen(u, 70, 22).contains("journal (J)")
+    let square = u.s.square.clone()
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.lesson_pending
+    for _ in 0..SQUARE_END {
+        if u.s.lesson == .Done { break }
+        advance(mut u)
+    }
+    assert u.s.lesson == .Done && !u.s.fanged
+    assert u.s.turn == before && u.s.square.is_empty()
+    for spot in square { for m in u.s.mobs {
+        if m.who == spot.who { assert m.x == spot.x && m.y == spot.y }
+    } }
+    for _ in 0..TELL { act(mut u, .Beat) }
+    assert u.s.suspicion == 0
+}
+
+test "Bram keeps the square clear from all four approaches, even with an early key" {
+    for (x, y) in [(22i64, 11i64), (23, 10), (24, 11), (23, 12)] {
+        let u = a_ui()
+        u.mode = .World
+        u.s.lesson = .Climb
+        u.s.x = x
+        u.s.y = y
+        act(mut u, .Shift)
+        let _ = press(mut u, terminal.KEY_ENTER)
+        let _ = press(mut u, 't')
+        let _ = press(mut u, 't')
+        assert u.s.lesson == .Seen && u.s.fanged && u.lesson_pending
+        for _ in 0..SQUARE_END {
+            if u.s.lesson == .Counsel { break }
+            advance(mut u)
+        }
+        assert u.s.lesson == .Counsel && !u.s.fanged
+        assert screen(u, 70, 22).contains("All clear!")
+        for m in u.s.mobs {
+            if m.kind == .Villager && !is_bram(u.s, m) && m.hp > 0 { assert home_at(m.x, m.y) == m.home }
+        }
+    }
+}
+
+test "Bram's cover preserves other reports when the village has no children" {
+    let u = a_ui()
+    u.mode = .World
+    u.s.lesson = .Prove
+    u.s.blood = 1
+    u.s.mobs = [new_mob(.Villager, 6, 5)]
+    u.s.mobs[0].tale = 35
+    u.s.mobs[0].tell = 1
+    let _ = press(mut u, 't')
+    assert u.s.fanged && u.s.lesson == .Seen && first_name(u.s).is_empty()
     let _ = press(mut u, 't')
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.s.lesson == .Done && !u.s.fanged
-    for _ in 0..TELL { act(mut u, .Beat) }
-    assert u.s.suspicion > 0 && logged(u.s, "$name warned the town")
-    assert screen(u, 70, 22).contains("Suspicion +")
+    watch(mut u.s)
+    assert u.s.suspicion > 0
 }
 
 test "rapport protects a true form sighting but never a witnessed murder" {

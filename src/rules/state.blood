@@ -138,6 +138,7 @@ pub struct State {
     pub gave_order: bool = false
     pub bram_trust: bool = false
     pub first_witness: u64 = 0
+    pub square: Vec<SquareSpot> = []
     /// Whether the priest has fallen since you last held every family.
     pub priest_dead: bool = false
     /// Years you've been awake, how stiff you are from years without blood, and whether you've fed

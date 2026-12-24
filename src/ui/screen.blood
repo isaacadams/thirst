@@ -15,13 +15,15 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         return
     }
     let mode = if u.mode == .Paused { u.back } else { u.mode }
-    let small = u.far && mode.outside()
+    let small = (u.far || in_lesson(u.s)) && mode.outside()
     // The big scenes always get the finer picture.
-    let fine = small || mode is .Vesper | .Book | .Atlas | .MotionRoom || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || mode == .Setup || mode == .Title
+    let portrait_menu = u.mode == .Paused && u.layout == 1 && !u.help && !u.directory && !u.controls
+    let fine = portrait_menu || small || mode is .Vesper | .Book | .Atlas | .MotionRoom || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || mode == .Setup || mode == .Title
     let z: i64 = if fine { 2 } else { 1 }
     if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
     let cam: (i64, i64) = (0, 0)
     let marks: Vec<(Mob, i64, i64)> = []
+    let call: Option<(i64, i64)> = .None
     match mode {
         .MotionRoom => draw_motion_room(mut c, u.motion, u.tick),
         .Vesper => draw_vesper(mut c, u.s, u.tick, glide(u.left, u.half, u.pace)),
@@ -31,7 +33,11 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { choice_picture(mut c, u) },
         .Sheet => {
             let (x, left) = sheet_split(w)
-            draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick, u.lit_for)
+            if u.sheet == YOU_PAGE && u.mechanics {
+                mechanic_demo(mut c, u.s, u.pick, demo_tick(u), (x - left) * 2, left * 2)
+            } else {
+                draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick, u.lit_for)
+            }
             if u.sheet == TREE_PAGE && u.s.class != .Unsworn {
                 draw_skill_tree(mut c, u, x, (g.rows.to_i64() - 22) / 2)
             }
@@ -47,7 +53,11 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
                 left: glide(u.left, half, u.pace), mobs_left: glide(u.mobs_left, half, BEAT), side: u.side, lunge: u.lunge,
                 burst: u.burst, shift: if u.shifting { u.burst } else { 0 }, even: small && !u.sharp,
             }
-            cam = draw_marked_world(mut c, u.s, u.tick, now, u.effects, mut marks)
+            if mode == .World && u.unseal > 0 {
+                draw_unseal(mut c, u.s, UNSEAL_TICKS - u.unseal, u.tick, now.even)
+            } else if mode == .World && in_lesson(u.s) {
+                call = draw_square(mut c, u.s, u.tick, u.lesson_tick, now)
+            } else { cam = draw_marked_world(mut c, u.s, u.tick, now, u.effects, mut marks) }
             if mode is .Villager | .Story | .Shop { draw_speaker(mut c, u, z) }
             if mode == .Level { draw_ascent(mut c, aura(u.s.class), u.s.x * CELL + CELL / 2 - cam.0, u.s.y * CELL + CELL - 1 - cam.1, u.rise) }
         },
@@ -62,14 +72,31 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     if u.mode == .Paused || (mode == .Setup && u.page == 0) {
         c.wash(0x100818, 174)
     }
+    if portrait_menu {
+        let start = std.num.max(2,w/2-38)+34
+        draw_backdrop(mut c)
+        let center = w+start
+        let feet = c.h/2+18
+        let radius = std.num.min((w-start)-4,c.h/3)
+        c.disc(center,c.h/2-9,radius,0x26303A)
+        draw_pool(mut c,center,feet,22,140)
+        draw_true(mut c,u.s,0,center,feet,u.tick,3,Show { fit: ((w-start)*2-6,feet-6) })
+    }
     if mode == .Memory { c.wash(0x0C0614, 150) }
     if mode == .Over {
         let tone: u32 = if u.s.phase == .Won { 0x201808 } else { 0x300008 }
         c.wash(tone, 170)
     }
     if u.sharp { leave_open(mut g) } else if fine { c.show_small(mut g) } else { c.show(mut g) }
+    if u.mode == .World && u.unseal > 0 && u.chooser is .None { return }
     if u.mode == .World && u.curtain == 0 {
         draw_threats(mut g, u, cam, z, marks)
+        if call is .Some(at) {
+            let cry = u.s.lesson == .Seen
+            let line = if cry { " AAAH! " } else { " All clear! " }
+            let x = std.num.clamp(at.0 / 2 - line.len().to_i64() / 2, 0, w - line.len().to_i64())
+            let _ = write(mut g, x, std.num.max(at.1 / 4 - 1, 2), line, ink_on(PAPER, if cry { ROSE } else { GOLD }, true))
+        }
     }
     let rows = g.rows.to_i64()
     if u.chooser is .Some(at) { draw_scenarios(mut g, u, at); return }
@@ -111,7 +138,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
                 for i in 0..lines.len() { centered(mut g, y + 3 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
                 centered(mut g, y + 6, succession(u.s), ink_on(GOLD, PAPER, true))
                 centered(mut g, y + 8, "His memories are yours now.", ink_on(0xE0A0FF, PAPER))
-                centered(mut g, y + 9, prompt(u, "Afterwards   J  Journal     P  Replay memories"), ink_on(BONE, PAPER))
+                centered(mut g, y + 9, prompt(u, "Review events in your journal (J) or replay memories (P)."), ink_on(BONE, PAPER))
             } else {
                 panel(mut g, w / 2 - 28, y, 56, 9)
                 centered(mut g, y + 1, "YOU DIED", ink_on(RED, PAPER, true))

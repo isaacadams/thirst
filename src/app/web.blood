@@ -166,12 +166,20 @@ pub fn web_bindings(page: u64, mut out: [u8]) -> u32 {
     bytes.len().to_u32()
 }
 
-/// The frame rate, plus 256 if the world is seen from far away.
+@export("web_layout")
+pub fn web_layout(page: u64, layout: u32) {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
+    defer { std.hot.box_put<Page>(page, move p) }
+    if layout.to_u64() < LAYOUTS.len() { p.u.layout = layout.to_u64() }
+}
+
+/// Frame rate in the low byte, far view in bit 8. The upper bits carry
+/// a one-based layout only after the player has explicitly changed it.
 @export("web_settings")
 pub fn web_settings(page: u64) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
-    p.u.fps.to_u32() + (if p.u.far { 256 } else { 0 })
+    p.u.fps.to_u32() + (if p.u.far { 256 } else { 0 }) + (if p.u.layout_changed { (1 + p.u.layout.to_u32()) * 512 } else { 0 })
 }
 
 /// A colour the way a web page wants it.

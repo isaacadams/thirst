@@ -69,8 +69,14 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.suspicion_delta = u.s.suspicion - suspicion
         u.suspicion_for = 180
     }
+    if lesson == .Rat && u.s.lesson == .Climb { u.first_steps = true }
     if lesson != u.s.lesson {
         u.save_due = true
+        if lesson == .Ring && u.s.lesson == .Rat {
+            halt(mut u)
+            u.unseal = UNSEAL_TICKS
+            u.mobs_left = 0
+        }
         if in_lesson(u.s) { halt(mut u) }
     }
     let got = Haul { blood: u.s.blood - had.blood, hp: u.s.hp - hp, xp: total_vitae(u.s) - had.xp, coins: u.s.coins - had.coins }
@@ -273,6 +279,8 @@ priv fn remember(mut u: Ui, was_in: bool, fought: bool, turn: u64) {
 
 /// Picks up the game in `u.s`, in the middle of a fight if it was saved in one.
 priv fn enter(mut u: Ui) {
+    u.first_steps = false
+    u.unseal = 0
     u.s.px = u.s.x
     u.s.py = u.s.y
     for m in mut u.s.mobs {
@@ -283,6 +291,8 @@ priv fn enter(mut u: Ui) {
     u.saved = true
     u.left = 0
     u.mobs_left = 0
+    u.lesson_tick = 0
+    u.lesson_pending = false
     u.idle = 0
     u.pick = 0
     halt(mut u)
@@ -357,7 +367,7 @@ priv fn wake(mut u: Ui, line: str) {
 
 /// After the old lord: back to the night, with a town to rule.
 priv fn carry_on(mut u: Ui) {
-    wake(mut u, prompt(u,"J   Journal     P   His memories and the old map"))
+    wake(mut u, prompt(u,"Review past events in your journal (J) or revisit his memories in Past (P)."))
 }
 
 priv fn leave_fight(mut u: Ui) {
@@ -376,6 +386,11 @@ pub fn advance(mut u: Ui) {
     if u.record_wait > 0 { u.record_wait -= 1 }
     if u.mode == .Paused || u.chooser is .Some(_) { return }
     u.tick += 1
+    // Hold the rat and the next memory until the camera has settled.
+    if u.mode == .World && u.unseal > 0 {
+        u.unseal -= 1
+        if u.unseal > 0 { return }
+    }
     if u.reading != 0 && u.mode == .Sheet && (u.sheet == PAST || u.sheet == JOURNAL) {
         u.repeat_in -= 1
         if u.repeat_in <= 0 {
@@ -407,7 +422,7 @@ pub fn advance(mut u: Ui) {
     }
     if u.left > 0 { u.left -= 1 }
     if u.mode == .World && in_lesson(u.s) {
-        if u.mobs_left > 0 { u.mobs_left -= 1 }
+        advance_lesson(mut u)
         return
     }
     if u.grown > 0 && u.mode == .World && u.left == 0 && u.curtain == 0 {
@@ -424,6 +439,8 @@ pub fn advance(mut u: Ui) {
             begin_choice(mut u)
         }
     }
+    if showing_steps(u) { return }
+    if u.left == 0 && u.mode == .World && u.walk_to != 0 { travel_tick(mut u) }
     if u.left == 0 && u.mode == .World {
         let go = if u.next is .Some(_) { u.next } else { heading(u) }
         u.next = .None

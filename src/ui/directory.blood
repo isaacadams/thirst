@@ -114,6 +114,8 @@ priv fn directory_key(mut u: Ui, code: u32) {
 }
 
 priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    if u.mode == .Atlas { return atlas_point(mut u,w,h,x,y) }
+    if showing_steps(u) { return terminal.KEY_ENTER }
     if u.controls { return controls_point(mut u,w,h,x,y) }
     if sire_speaks(u) { return if y >= h - 4 && y < h - 1 { terminal.KEY_ENTER } else { 0 } }
     if u.mode is .Pledge | .Villager | .Claim { return house_point(mut u, w, h, x, y) }
@@ -122,14 +124,14 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
         if y < h - 3 || y >= h || shortcut_at(u, x, w, [lesson_button(u.s)]) is .None { return 0 }
         return if u.s.lesson is .Prove | .Seen { 't' } else { terminal.KEY_ENTER }
     }
-    if u.mode == .World && y == h - 1 {
+    if u.mode == .World && y == h - (if u.layout == 2 { 2 } else { 1 }) {
         for a in field_actions(u, w) {
             if x >= a.at && x <= a.at + (a.cap.len() + a.label.len()).to_i64() { return a.code }
         }
         return 0
     }
     if u.mode == .Sheet {
-        let (start, _) = sheet_split(w)
+        let (start, left) = sheet_split(w)
         let at = start + 1
         if y == (h - 22) / 2 + 1 {
             for i in 0..PAGES.len() {
@@ -138,6 +140,11 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
                 at = end
             }
             if x >= start + 46 - cap_for(u,terminal.KEY_TAB).len().to_i64() && x < start + 49 { return terminal.KEY_TAB }
+        }
+        if u.sheet == YOU_PAGE {
+            if u.mechanics && x >= start - left && x < start { return terminal.KEY_ENTER }
+            let action = mechanic_point(u, x - start, y - (h - 22) / 2)
+            if action != 0 { return action }
         }
         if u.sheet == TOWN_PAGE {
             let row = y - (h - 22) / 2
@@ -193,16 +200,13 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
         if x < w / 2 - 31 || x >= w / 2 + 31 || row < 0 || row >= 9 { return 0 }
         u.pick = (row / 3).to_u64()
     } else if u.mode == .Paused && !u.help {
+        if !u.directory { return pause_hit(mut u,w,h,x,y) }
         if u.directory && u.nights { return if y == h / 2 + 8 { terminal.KEY_ESCAPE } else { 0 } }
         if u.directory && y == h / 2 + 5 && x >= w / 2 - 15 && x < w / 2 + 15 { return 'n' }
         if y == h / 2 + (if u.directory { 8 } else { 6 }) && x >= w / 2 + 5 { return terminal.KEY_ESCAPE }
         if u.directory {
             let row = y - (h / 2 - 5)
             if x < w / 2 - 30 || x >= w / 2 + 30 || row < 0 || row.to_u64() >= destinations(u.s) { return 0 }
-            u.pick = row.to_u64()
-        } else {
-            let row = y - (h / 2 - 4)
-            if x < w / 2 - 21 || x >= w / 2 + 21 || row < 0 || row.to_u64() >= PAUSE_ITEMS { return 0 }
             u.pick = row.to_u64()
         }
     } else if !(u.mode is .Memory | .News | .Level | .Rise | .Paused | .Over) { return 0 }

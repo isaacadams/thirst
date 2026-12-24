@@ -32,45 +32,48 @@ priv fn sky_clock(mut g: terminal.Grid, x: i64, cells: i64, hour: u64) -> i64 {
 priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     let s = u.s
     let w = g.cols.to_i64()
-    let edge = std.num.max((w - 136) / 2, 1)
-    let third = (w - 2 * edge) / 3
-    let middle = edge + third
-    let last = middle + third
-    clear_rows(mut g, 0, 1)
-    meter(mut g, edge, middle - 2, "HP", "${s.hp}/${s.max_hp}", s.hp, s.max_hp, health_color(s.hp, s.max_hp), u.hp_bar)
-    let low = s.blood * 100 <= s.max_blood * 15
-    let blood: u32 = if low && u.tick / 12 % 2 == 0 { 0xFFADB2 } else { 0xFA4264 }
-    meter(mut g, middle, last - 2, "BLOOD", "${s.blood}/${s.max_blood}", s.blood, s.max_blood, blood, u.blood_bar)
-    let xp = if waits_for_years(s) { "needs a year" } else { "${s.vitae}/${next_level(s)} XP" }
-    meter(mut g, last, w - edge, "LV${s.level}", xp, s.vitae, next_level(s), GOLD, u.xp_bar)
-
-    let hour = s.turn % DAY_LENGTH
-    let night = hour < DAWN
-    let hot = hour >= DAWN - PALING
-    strip(mut g, 0, 1, w, VELVET)
-    let phase = if night { "NIGHT" } else { "DAY" }
-    let time = clock_text(if night { DAWN - hour } else { DAY_LENGTH - hour })
-    let date = if w >= 92 { "YEAR ${s.year}   $phase ${night_of(s)}" } else { "Y${s.year} $phase ${night_of(s)}" }
-    let x = write(mut g, edge, 1, date, ink_on(if hot { GOLD } else { 0xBEB9FF }, VELVET, true))
-    if w >= 112 { x = sky_clock(mut g, x + 1, 10, hour) }
-    let until = if night { "dawn" } else { "dusk" }
-    let _ = write(mut g, x + 2, 1, if w >= 90 { "$time to $until" } else { "$time $until" }, ink_on(if hot { GOLD } else { BONE }, VELVET))
-    let form = if s.fanged { "TRUE FORM" } else { "HUMAN" }
-    let home = nearby_house(s)
-    if home != 0 && !s.fanged { form = "${CORNERS[home]} ${SURNAMES[home]} House" }
-    centered(mut g, 1, form, ink_on(if s.fanged { ROSE } else { BONE }, VELVET, true))
-    let state = if s.crown { "Crowned" } else if w >= 108 { "Suspicion ${s.suspicion}/100  ${alert_name(s)}" } else if alert(s) > 0 { "${alert_name(s)} ${s.suspicion}" } else { "Suspicion ${s.suspicion}" }
-    let changed = u.suspicion_for > 0 && !s.crown
-    if changed {
-        let delta = if u.suspicion_delta > 0 { "+${u.suspicion_delta}" } else { "${u.suspicion_delta}" }
-        state = if w >= 92 { "Suspicion $delta   ${s.suspicion}/100  ${alert_name(s)}" } else { "Suspicion $delta   ${s.suspicion}" }
-    }
-    let status = "${s.coins} coins   $state"
-    let at = write(mut g, w - edge - status.len().to_i64(), 1, "${s.coins} coins", ink_on(GOLD, VELVET))
-    let _ = write(mut g, at + 3, 1, state, if changed { ink_on(PAPER, if u.suspicion_delta > 0 { ROSE } else { GOLD }, true) } else { ink_on(if alert(s) > 0 && !s.crown { alert_color(s) } else { BONE }, VELVET) })
-
-    // Things that need you now, under the bars.
     let y: i64 = 2
+    if u.layout > 0 && u.mode == .World && !in_lesson(s) {
+        y = quiet_hud(mut g,u)
+    } else {
+        let edge = std.num.max((w - 136) / 2, 1)
+        let third = (w - 2 * edge) / 3
+        let middle = edge + third
+        let last = middle + third
+        clear_rows(mut g, 0, 1)
+        meter(mut g, edge, middle - 2, "HP", "${s.hp}/${s.max_hp}", s.hp, s.max_hp, health_color(s.hp, s.max_hp), u.hp_bar)
+        let low = s.blood * 100 <= s.max_blood * 15
+        let blood: u32 = if low && u.tick / 12 % 2 == 0 { 0xFFADB2 } else { 0xFA4264 }
+        meter(mut g, middle, last - 2, "BLOOD", "${s.blood}/${s.max_blood}", s.blood, s.max_blood, blood, u.blood_bar)
+        let xp = if waits_for_years(s) { "needs a year" } else { "${s.vitae}/${next_level(s)} XP" }
+        meter(mut g, last, w - edge, "LV${s.level}", xp, s.vitae, next_level(s), GOLD, u.xp_bar)
+
+        let hour = s.turn % DAY_LENGTH
+        let night = hour < DAWN
+        let hot = hour >= DAWN - PALING
+        strip(mut g, 0, 1, w, VELVET)
+        let phase = if night { "NIGHT" } else { "DAY" }
+        let time = clock_text(if night { DAWN - hour } else { DAY_LENGTH - hour })
+        let date = if w >= 92 { "YEAR ${s.year}   $phase ${night_of(s)}" } else { "Y${s.year} $phase ${night_of(s)}" }
+        let x = write(mut g, edge, 1, date, ink_on(if hot { GOLD } else { 0xBEB9FF }, VELVET, true))
+        if w >= 112 { x = sky_clock(mut g, x + 1, 10, hour) }
+        let until = if night { "dawn" } else { "dusk" }
+        let _ = write(mut g, x + 2, 1, if w >= 90 { "$time to $until" } else { "$time $until" }, ink_on(if hot { GOLD } else { BONE }, VELVET))
+        let form = if s.fanged { "TRUE FORM" } else { "HUMAN" }
+        let home = nearby_house(s)
+        if home != 0 && !s.fanged { form = "${CORNERS[home]} ${SURNAMES[home]} House" }
+        centered(mut g, 1, form, ink_on(if s.fanged { ROSE } else { BONE }, VELVET, true))
+        let state = if s.crown { "Crowned" } else if w >= 108 { "Suspicion ${s.suspicion}/100  ${alert_name(s)}" } else if alert(s) > 0 { "${alert_name(s)} ${s.suspicion}" } else { "Suspicion ${s.suspicion}" }
+        let changed = u.suspicion_for > 0 && !s.crown
+        if changed {
+            let delta = if u.suspicion_delta > 0 { "+${u.suspicion_delta}" } else { "${u.suspicion_delta}" }
+            state = if w >= 92 { "Suspicion $delta   ${s.suspicion}/100  ${alert_name(s)}" } else { "Suspicion $delta   ${s.suspicion}" }
+        }
+        let status = "${s.coins} coins   $state"
+        let at = write(mut g, w - edge - status.len().to_i64(), 1, "${s.coins} coins", ink_on(GOLD, VELVET))
+        let _ = write(mut g, at + 3, 1, state, if changed { ink_on(PAPER, if u.suspicion_delta > 0 { ROSE } else { GOLD }, true) } else { ink_on(if alert(s) > 0 && !s.crown { alert_color(s) } else { BONE }, VELVET) })
+    }
+    // Things that need you now, under the bars.
     if s.fanged && !in_lesson(s) {
         let _ = write(mut g, 1, y, if in_town(s.x, s.y) { " Witnesses can report you. ${cap_for(u, 't')} to look human " } else { " Burning blood   ${cap_for(u, 't')} to look human " }, lit_up())
         y += 1
@@ -143,6 +146,22 @@ priv fn field_cap(u: Ui, cols: i64, code: u32) -> str {
 priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
     let s = u.s
     let actions: Vec<FieldAction> = []
+    if u.layout != 0 {
+        let items = [(terminal.KEY_TAB,"Guide"), ('m',"Map"), ('c',"Character"), ('j',"Journal"), (terminal.KEY_ESCAPE,"Menu")]
+        let x: i64 = 1
+        for (code,label) in items {
+            if u.layout == 4 && code != 'm' && code != terminal.KEY_ESCAPE { continue }
+            let key = " ${cap_for(u,code)} "
+            let width = (key.len()+label.len()).to_i64()+1
+            if x+width > cols && code != terminal.KEY_ESCAPE { continue }
+            actions.push(FieldAction { at: x, cap: key.clone(), label: label.clone(), ready: true, active: code == 'j' && unread(u)>0, code })
+            x += width+2
+        }
+        for action in mut actions {
+            action.at += if u.layout == 3 { 0 } else if u.layout == 4 { cols-x } else { (cols-x)/2 }
+        }
+        return actions
+    }
     let spend = if s.class != .Unsworn { points(s) } else { 0 }
     let fresh = unread(u)
     let shift = if !form_ready(s) { "Locked" } else if s.fanged { "Look human" } else { "True form" }
@@ -179,8 +198,8 @@ priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
 }
 
 priv fn draw_actions(mut g: terminal.Grid, u: Ui) {
-    let row = g.rows.to_i64() - 1
-    clear_rows(mut g, row, 1)
+    let row = g.rows.to_i64() - (if u.layout == 2 { 2 } else { 1 })
+    if u.layout == 0 || u.layout == 5 { clear_rows(mut g, row, 1) }
     for action in field_actions(u, g.cols.to_i64()) {
         let x = write(mut g, action.at, row, action.cap, if action.active { ink_on(PAPER, GOLD, true) } else { ink_on(if action.ready { GOLD } else { FAINT }, VELVET, true) })
         let _ = write(mut g, x + 1, row, action.label, ink_on(if action.active { GOLD } else if action.ready { BONE } else { FAINT }, PAPER))
@@ -275,6 +294,7 @@ priv fn draw_lines(mut g: terminal.Grid, u: Ui, x: i64, y: i64, w: i64, most: u6
 priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
+    if showing_steps(u) { draw_steps(mut g,u); return }
     let free = draw_hud(mut g, u)
     if u.mode == .World && in_lesson(u.s) { draw_lesson(mut g, u); return }
     let w = std.num.min(cols - 4, 76)
@@ -314,8 +334,10 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     draw_banner(mut g, u, free)
     draw_actions(mut g, u)
     let line = prompt(u, hint(u.s))
-    let end = rows - 2
-    if u.left == 0 && !line.is_empty() {
+    let next = next_step(u)
+    if !next.is_empty() { line = next.clone() }
+    let end = rows - (if u.layout == 2 { 3 } else { 2 })
+    if (u.left == 0 || !next.is_empty()) && !line.is_empty() {
         let hints = wrap(line, (cols - 2).to_u64())
         end -= hints.len().to_i64() - 1
         let color = if faced(u.s) is .Some(i) && u.s.mobs[i].kind.hostile() { ink_on(threat_color(u.s, u.s.mobs[i].kind), PAPER, true) } else { lit_up() }

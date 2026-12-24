@@ -54,8 +54,9 @@ priv fn learn_opening(mut s: State) {
     if s.lesson == .Rat && (s.beasts > 0 || s.y < BELOW) { s.lesson = .Climb }
     if s.lesson == .Climb && s.y < BELOW {
         meet_bram(mut s)
+        approach_bram(mut s)
     }
-    if s.lesson == .SeekBram { approach_bram(mut s) }
+    if s.lesson == .SeekBram && elder(s) is .None { approach_bram(mut s) }
 }
 
 /// What to do next out in the world, or nothing.

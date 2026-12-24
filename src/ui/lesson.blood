@@ -10,28 +10,67 @@ priv fn lesson_button(s: State) -> (str, str) {
     }
 }
 
+/// Leave time for the cry and the wave before the first footfall. A blocked
+/// door or a missing resident in an older save can never hold the player here.
+const SQUARE_START: i64 = 18
+const SQUARE_END: i64 = 114
+
+priv fn crossing_square(u: Ui) -> bool {
+    u.s.lesson is .Seen | .Counsel && u.lesson_tick < SQUARE_END && !u.s.square.is_empty()
+}
+
+priv fn advance_lesson(mut u: Ui) {
+    if u.mobs_left > 0 { u.mobs_left = std.num.max(0, u.mobs_left - 3) }
+    if !crossing_square(u) { return }
+    u.lesson_tick += 1
+    if u.lesson_tick < SQUARE_START || u.mobs_left > 0 { return }
+    if u.lesson_tick < SQUARE_END && square_step(mut u.s) {
+        u.mobs_left = BEAT
+        return
+    }
+    u.lesson_tick = SQUARE_END
+    if u.lesson_pending {
+        let key: u32 = if u.s.lesson == .Seen { 't' } else { terminal.KEY_ENTER }
+        lesson_key(mut u, key)
+    }
+}
+
 priv fn lesson_key(mut u: Ui, code: u32) {
     let lesson = u.s.lesson
+    if crossing_square(u) {
+        if (lesson == .Seen && code == 't') || (lesson == .Counsel && is_confirm(code)) { u.lesson_pending = true }
+        return
+    }
+    u.lesson_pending = false
     if lesson == .Prove || lesson == .Seen {
         if code != 't' { return }
-        act(mut u, .Shift)
+        if lesson == .Prove && u.s.blood < SHIFT_BLOOD { u.s.blood = SHIFT_BLOOD }
+        if u.s.fanged == (lesson == .Seen) { act(mut u, .Shift) }
+        u.lesson_tick = 0
+        u.mobs_left = 0
         if lesson == .Prove && u.s.fanged {
             first_sighting(mut u.s)
-            u.mobs_left = BEAT
             u.s.lesson = .Seen
         } else if lesson == .Seen && !u.s.fanged {
             u.s.lesson = .Counsel
         }
     } else if is_confirm(code) {
         if lesson == .Dare { u.s.lesson = .Prove } else {
+            // Older saves gave Bram's scripted witness a fresh report.
+            if u.s.square.is_empty() && u.s.first_witness > 0 {
+                for m in mut u.s.mobs {
+                    if m.who == u.s.first_witness && m.tell == TELL && m.tale == 12 { hush(mut m) }
+                }
+            }
             u.s.lesson = .Done
             u.s.first_witness = 0
+            u.s.square.clear()
             // The scene has already shown the sighting. Keep the journal copy.
             u.told = u.s.journal.len()
             u.told_for = 0
-            note(mut u.s, "Bram taught you true form. Stronger and faster, it burns blood. Change back before strangers see you.")
+            note(mut u.s, "Bram kept your secret. Other witnesses can report your true form. At 50 suspicion, hunters come.")
             u.seen = u.s.log.len()
-            announce(mut u.s, "Bram points west. Check under the pillow in my hut. Ask the Millers for work on the way. Open the map or your first nights in the guide.")
+            announce(mut u.s, "Bram points west. \"Ask the Millers for work. Then look under the pillow in my hut. I left you something.\"")
         }
     }
     u.save_due = true
@@ -42,6 +81,7 @@ priv fn draw_lesson(mut g: terminal.Grid, u: Ui) {
     let w = std.num.min(g.cols.to_i64() - 4, 68)
     let y = g.rows.to_i64() - 8
     let name = first_name(s)
+    let child = find(s, s.first_witness) is .Some(i) && !is_grown(s, s.people[i])
     let (title, a, b, c) = match s.lesson {
         .Dare => ("BRAM DIGGER   /   THE OLD GRAVEDIGGER",
             "Bram taps his spade against the stones.",
@@ -51,19 +91,24 @@ priv fn draw_lesson(mut g: terminal.Grid, u: Ui) {
             "He laughs. Your jaw tightens.",
             "Something in you rises, aching to show him.",
             "True form gives you speed and strength. It burns blood."),
-        .Seen => ("BRAM STANDS HIS GROUND",
-            "\"Afraid to die? I've dug my own grave twice already.\"",
-            if name.is_empty() { "Bram keeps your secret." } else { "$name saw your fangs and is running away from you." },
-            "Hide your fangs before anyone else sees."),
+        .Seen => (if child { "A CHILD'S CRY   /   BRAM STANDS HIS GROUND" } else { "BRAM STANDS HIS GROUND" },
+            if name.is_empty() { "Bram barely flinches at the sight of your fangs." }
+            else { "$name screams.  \"AAAH! A monster!\"" },
+            if s.square.is_empty() { "Bram lowers his voice." } else { "Feet pound the cobbles. Doors slam shut." },
+            "Bram whispers, \"Quick. Put those teeth away.\""),
         _ => ("BRAM   /   A SECRET BETWEEN US",
-            "\"I'll keep your secret. Earn their trust and so will they.\"",
-            if name.is_empty() { "Strangers can report your true form." } else { "$name will warn the town. Watch the timer." },
-            "Reports raise suspicion. At 50, hunters come. J recalls news."),
+            if s.square.is_empty() { "Bram leans close. \"I'll keep your secret.\"" }
+            else { "Bram waves them back. \"Come on out! It's safe!\"" },
+            if s.square.is_empty() { "\"Next time, someone might tell the whole town.\"" }
+            else { "\"Just a shadow, folks. A trick of the moonlight.\"" },
+            "You can review past events in your journal (J)."),
     }
     panel(mut g, (g.cols.to_i64() - w) / 2, y, w, 8, title)
     centered(mut g, y + 2, a, ink_on(BONE, PAPER))
     centered(mut g, y + 3, b, ink_on(BONE, PAPER))
     centered(mut g, y + 4, prompt(u,c), ink_on(GOLD, PAPER))
     let (key, label) = lesson_button(s)
-    shortcuts(mut g, u, y + 6, [(key,label)])
+    if u.lesson_pending {
+        centered(mut g, y + 6, if s.lesson == .Seen { "Waiting for the square to clear..." } else { "The villagers return..." }, ink_on(FAINT, PAPER))
+    } else { shortcuts(mut g, u, y + 6, [(key,label)]) }
 }

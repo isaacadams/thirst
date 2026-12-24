@@ -1,0 +1,129 @@
+/// Four-second studies on the Character sheet. All poses are from the game.
+/// A study reads the hero but never changes the campaign, rolls dice or advances time.
+namespace thirst
+
+priv fn example_class(s: State, topic: u64, t: i64) -> Class {
+    if topic == 6 { return CLASSES[(t / 40).to_u64()] }
+    if topic == 7 && s.class == .Unsworn { return .Shade }
+    s.class
+}
+
+priv fn example_color(s: State, topic: u64, t: i64) -> u32 {
+    match topic {
+        1 => 0xFFD075,
+        2 => 0xFF6947,
+        3 => 0xBB78FF,
+        4 => 0x78DCFF,
+        5 => 0xFF285A,
+        _ => aura(example_class(s, topic, t)),
+    }
+}
+
+/// Show the real battle animation on each rank, or trade the human guise for fangs.
+priv fn show_forms(mut c: Canvas, s: State, topic: u64, t: i64, x: i64, w: i64, feet: i64) {
+    let class = example_class(s, topic, t)
+    let stage = if topic == 7 { (t / 40).to_u64() + 1 } else if topic == 6 { 1 } else { rank(s) }
+    let line = if class == s.class { s.line } else { 0 }
+    let human = topic == 0 && (t < 30 || t >= 98)
+    let change = if topic == 0 { std.num.min((t - 30).abs(), (t - 98).abs()) } else { t % 40 }
+    let hit = if topic == 0 { t - 57 } else { t % 40 - 14 }
+    let pose = if hit < 0 { 0 } else { combat_pose(hit / 2) }
+    let tint = if change < 7 { ((7 - change) * 28).to_u32() } else { 0 }
+    let d = Show { fit: (w - 6, feet - 8), lock_scale: true, tint: 0xFFE5D7, tint_by: tint }
+    draw_pool(mut c, x, feet, w / 3, 96)
+    if human {
+        if human_fighter(s) is .Some(n) { c.form(n, x, feet, d) }
+        else { c.form(person(human_at(s), 1, 0, 0), x, feet, d) }
+        return
+    }
+    draw_aura(mut c, [aura(class)], x, feet, w - 4, feet - 6, t)
+    if hero_at(class, stage, false, line) is .Some(at) {
+        c.form(at + pose, x + (if pose == 2 { 2 } else { 0 }), feet, d)
+        if hit >= 4 && hit < 20 { draw_strike(mut c, class, true, x + w / 3, feet - w / 4, w / 4, (hit - 4) / 2) }
+    }
+}
+
+/// A wall, the last solid footfall, then light passing through stone.
+priv fn show_mist(mut c: Canvas, s: State, t: i64, x: i64, w: i64, feet: i64) {
+    let reach = w * 31 / 100
+    let size = w / 3
+    let height = size * 3 / 2
+    let age = std.num.clamp(t - 32, 0, 46)
+    let here = x - reach + age * reach * 2 / 46
+    let gone = std.num.clamp(std.num.min(t - 20, 90 - t), 0, 16)
+    for i in 0i64..std.num.max(2, size / CELL + 1) {
+        c.piece(CRYPT_WALL_TILE, x - CELL / 2, feet - CELL * (i + 1))
+    }
+    let walk = if t < 20 || t > 90 { 0 } else { t / 4 % 4 }
+    let n = if s.fanged { world_form(s.class, rank(s), false, 1, 0, walk, t, s.line).0 } else { person(human_at(s), 1, 0, walk) }
+    draw_pool(mut c, here, feet, size / 2, 110)
+    c.form(n, here, feet, Show { scale: 3, fit: (size, height), gone, tint: 0x86DFFF, tint_by: (gone * 13).to_u32(), lock_scale: true })
+    if gone == 0 { return }
+    for i in 0..gone * 2 {
+        let v = (t + i * 7) % 16
+        let sx = here + size * (8 - v) / 22
+        let sy = feet - size / 2 + RING[(i % 8).to_u64()].1 * size / 40 + i % 5
+        c.disc(sx, sy, if v < 9 { 1 } else { 0 }, mix(0x9EE9FF, c.at(sx, sy), (v * 14).to_u32()))
+    }
+}
+
+/// A human pledge, a frightened retreat, a violet bond or a new vampire.
+priv fn show_pledge(mut c: Canvas, s: State, topic: u64, t: i64, x: i64, w: i64, feet: i64) {
+    let color = example_color(s, topic, t)
+    let stride = t / 5 % 4
+    let closing = std.num.min(t, 30)
+    let follow = std.num.clamp(t - 74, 0, 20)
+    let size = w * 35 / 100
+    let height = size * 3 / 2
+    let you = x - w / 3 + closing * w / 240 - (if topic == 3 { follow * w / 160 } else { 0 })
+    let recoil = if topic == 2 { std.num.clamp(t - 41, 0, 16) * w / 140 }
+        else if topic == 3 { 0 - follow * w / 150 } else { 0 }
+    let them = x + w / 5 + recoil
+    let bonded = t >= 58
+    let walk = if t < 30 || (topic == 3 && t >= 74 && t < 94) { stride } else { 0 }
+    let face = if topic == 3 && t >= 74 { -1 } else { 1 }
+    let n = if topic == 2 || topic == 5 { world_form(s.class, rank(s), false, face, 0, walk, t, s.line).0 } else { person(human_at(s), face, 0, walk) }
+    let motive = if topic == 1 { STALL_TILE } else if topic == 3 { EYE_STONE_TILE } else { LAMP_TILE }
+    c.piece(motive, x - CELL / 2, feet - CELL - 2, 0, (t / 5).to_u64(), Show { tint: 0x180D21, tint_by: 90 })
+    draw_pool(mut c, you, feet, size / 2, 100)
+    draw_pool(mut c, them, feet, size / 2, 100)
+    let d = Show { scale: 3, fit: (size, height), lock_scale: true }
+    c.form(n, you, feet - walk % 2, Show { flip: face < 0, ..d })
+    let running = topic == 2 && t >= 41 && t < 57
+    let step = if running || (topic == 3 && t >= 74 && t < 94) { stride } else { 0 }
+    let bow = if topic == 1 && t >= 53 && t < 88 { 3 } else { 0 }
+    let tint: u32 = if bonded && topic == 5 { SILVER_HAIR } else { color }
+    let by: u32 = if bonded && topic != 2 { if topic == 5 { 106 } else { 56 } } else { 0 }
+    if bonded && topic != 2 { draw_aura(mut c, [color], them, feet, size, height, t) }
+    let villager = person(FOUNDERS_WALK_AT, 1, 0, step)
+    c.form(villager, them, feet - step % 2, Show { flip: !running, lean: 0 - bow, tint, tint_by: by, ..d })
+    if t >= 31 && t < 70 {
+        let line = Stroke { x0: you + size / 5, y0: feet - size / 2, x1: them, y1: feet - size, bend_x: 0, bend_y: 0 - size / 3, thick: 1 }
+        draw_stroke(mut c, line, (t - 48) * 3, (t - 31) * 3, color)
+    }
+    if topic == 5 && bonded { draw_aura(mut c, [0xFF2548], them, feet - size / 2, size / 2, size, t) }
+}
+
+pub fn mechanic_demo(mut c: Canvas, s: State, topic: u64, t: i64, start: i64, w: i64) {
+    draw_backdrop(mut c)
+    let x = start + w / 2
+    let feet = c.h / 2 + std.num.min(c.h / 4, 38)
+    let color = example_color(s, topic, t)
+    let r = std.num.min(w / 2 - 2, c.h / 3)
+    let cy = feet - r
+    c.disc(x, cy, r, mix(0x211020, color, 168))
+    c.disc(x, cy, r - 1, mix(0x190D21, color, 49))
+    draw_aura(mut c, [color], x, feet, w - 4, r * 2, t / 3)
+    for i in 0..w / CELL + 1 {
+        c.piece(if topic == 4 { CRYPT_FLOOR_TILE } else { PATH_TILE }, start + i * CELL, feet - 3, i.to_u64(), 0, Show { tint: 0x1A0B18, tint_by: 98 })
+    }
+    if topic == 0 || topic >= 6 {
+        show_forms(mut c, s, topic, t, x, w, feet)
+    } else if topic == 4 {
+        show_mist(mut c, s, t, x, w, feet)
+    } else {
+        show_pledge(mut c, s, topic, t, x, w, feet)
+    }
+    c.rect(start + 4, c.h - 13, w - 8, 1, 0x6B394F)
+    c.rect(start + 4, c.h - 13, (w - 8) * (t + 1) / 120, 1, color)
+}

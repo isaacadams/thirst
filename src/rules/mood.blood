@@ -94,17 +94,19 @@ priv fn errand(s: State, m: Mob) -> Option<(i64, i64)> {
         .Loyal => mood(s) == .Loyal && !is_day(s) && (!is_late(s) || is_child(s, m)),
         _ => false,
     } }
-    if homeward {
-        // Nobody stops in the doorway, or whoever comes after them couldn't get in.
-        let door = hearth(m.home)
-        if home_at(m.x, m.y) == m.home && tile(m.x, m.y) != '+' && !(m.x == door.0 && m.y == door.1) { return .None }
-        let h = HOUSES[m.home]
-        for y in h.y0 + 1..h.y1 { for x in h.x0 + 1..h.x1 { if (x != door.0 || y != door.1) && free(s, x, y) { return .Some((x, y)) } } }
-        return if home_at(m.x, m.y) == m.home { .None } else { .Some(door) }
-    }
+    if homeward { return shelter_spot(s, m) }
     if asleep(s, m) || !is_late(s) || is_child(s, m) || !(turned || (rule == .Loyal && mood(s) == .Loyal)) { return .None }
     let spot = SPOTS[m.who % SPOTS.len()]
     if dist(m.x, m.y, spot.0, spot.1) <= 1 { .None } else { .Some(spot) }
+}
+
+/// Nobody stops in the doorway, or whoever comes after them couldn't get in.
+priv fn shelter_spot(s: State, m: Mob) -> Option<(i64, i64)> {
+    let door = hearth(m.home)
+    if home_at(m.x, m.y) == m.home && tile(m.x, m.y) != '+' && !(m.x == door.0 && m.y == door.1) { return .None }
+    let h = HOUSES[m.home]
+    for y in h.y0 + 1..h.y1 { for x in h.x0 + 1..h.x1 { if (x != door.0 || y != door.1) && free(s, x, y) { return .Some((x, y)) } } }
+    if home_at(m.x, m.y) == m.home { .None } else { .Some(door) }
 }
 
 /// Sends someone one step along the shortest way to a cell above ground, through no house but their

@@ -27,7 +27,7 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 - **Bloodline powers.** Something sleeps in a few families' blood and wakes in their descendants. Feed too early and it's gone. The longer you wait, the stronger it is.
 - **Depravity and devotion.** Feeding on the unwilling still counts against devotion. Physical decay and its effects are paused. Saves keep your history.
 - **Suspicion.** They can't catch a vampire who's awake, so they hang garlic, hire hunters, bless the streets, and come for you while you sleep.
-- **A journal.** J recalls recent events with news timed from the start of the night. Story scenes wait for input. P revisits memories, clues and the old map.
+- **A journal.** Review past events in your journal (J). Each entry shows when it happened. Story scenes wait for input. P revisits memories, clues and the old map.
 - **Day and night.** Hunt after dark. By day, sleep in a coffin or fight ghouls in the catacombs.
 - **Two places to shop.** The peddler below sells permanent combat upgrades and blood vials. When loyalty is the dominant rule across at least two houses, visit the night market after dusk for healing, a full blood refill, a feast that lowers unrest, or cheaper travel gear and alibis. Inspect with the arrows or number keys and buy with Enter.
 - **Reading the road.** Enemy labels compare their level with yours. Green `-` means lower, yellow `=` means equal and red `!` means higher. A warning names the direction or destination when a stronger enemy is ahead, including beyond ladders. Equipment and skills still matter.
@@ -81,7 +81,8 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 | Name | Try this |
 |---|---|
 | `night1` | Wake in the sealed grave. Follow the ring, the rat and the ladder to Bram. |
-| `bram` | Answer Bram. Press T twice to reveal and hide your fangs. Watch the witness. |
+| `steps` | Start just after the first rat. Take the west ladder, open M and click Bram's name. |
+| `bram` | Answer Bram. Press T to reveal your fangs. Watch Wren and the villagers, then press T again to see Bram wave everyone back. |
 | `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
 | `night3` | Press Enter and choose Rule Miller House. Compare the terms, then use O for jobs. |
 | `mist` | Press X, face right, press Enter, then X again for a free return. |
@@ -113,13 +114,19 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 | Tab / H in the world | Night guide with your next goal / how to play |
 | Esc | Menu and help |
 
+**Find a villager.** After the first rat, First Steps walks you through the ladder, map and first introductions. Press M and click a marker or a name in Walk To. You can also select a name with the arrows and press Enter. You'll walk there one step at a time. Press a movement key to take over. When you arrive, press Enter to talk.
+
+**Preview abilities.** Open C → Mechanics. Click a card or use arrows or 1–8 to see the ability in action, its cost and what unlocks it. Enter replays the example without spending anything.
+
+**Compare layouts.** Open Esc → HUD and use Left or Right to switch between Classic, Nocturne, Duet, Watchtower, Veil and Grimoire. The browser build also has a `?compare=hud` page showing all five alternatives in the village and on pause. Each link opens a practice game. A layout chosen in the menu is remembered separately from your campaign.
+
 **Your first three nights.** N opens a checklist. Each night suggests a focus and unfinished goals stay available. Learn true form with Bram, then inspect the bed in the western hut for a credit of 10 coins toward your first claws or leather. Help a family for shelter. Ask an adult about their house to compare Loyalty, Fear and Mind, then use O to assign work.
 
 **Ladders and Mist.** A ladder protects you from ambush on either side. When you step off, cover lasts up to three seconds within two steps. Press Enter to engage deliberately. From level 4, mist across the square pool or face the violet stone below your grave and west of the southeast ladder. X inside either vault always carries you back for free. Each treasure can be collected once.
 
 **At level 5**, use Left/Right to compare Shade, Beast and Noble. The highlighted class holds still. Use Up/Down or tap a small portrait to bring a bloodline forward. Press Enter to see its evolution. Use the same arrows to compare forms, or Tab to compare skills. Esc goes back and remembers your last preview for each class. Enter opens the review. Only confirming there makes your choice permanent. In the browser you can also click or tap portraits, bloodlines and buttons. After confirmation, select a skill to inspect it and use Learn to spend a point.
 
-**Human or true form?** Meet Bram and follow his prompts to transform and change back. Older saves past the opening retain the ability. Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
+**Human or true form?** Meet Bram and follow his prompts to transform and change back. Wren screams and the square empties. Bram covers for you this once, so the lesson costs no suspicion. Older saves past the opening retain the ability. Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
 
 **Reports and unrest.** A red exclamation mark means a witness is fleeing you. The timer names the next person to report. Changing back stops new sightings. Existing witnesses can still raise town suspicion. Watch for whispers at 25, wards and hunters at 50, a manhunt at 75 and a reckoning at 100. Fear is a way of ruling a house. Each ruled house tracks its own unrest in O. At 70 the family is near revolt.
 

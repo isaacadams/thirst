@@ -1,0 +1,84 @@
+/// The iron ring. The chamber is already open in the save, but the player sees
+/// the two halves of the old door withdraw before the passage comes into view.
+namespace thirst
+
+const UNSEAL_TICKS: i64 = 78
+
+/// Smoothstep in 256ths, with a still frame at either end.
+priv fn door_ease(t: i64, start: i64, end: i64) -> i64 {
+    let d = end - start
+    let k = std.num.clamp(t - start, 0, d)
+    k * k * (3 * d - 2 * k) * 256 / (d * d * d)
+}
+
+/// From the sealed room down to the scratching in the passage, then back to the
+/// normal, edge-clamped camera. Keep the player's head inside the shot.
+priv fn door_camera(t: i64, height: i64, normal: i64) -> i64 {
+    let start = SLAB_Y * CELL - CELL / 2 - height / 2
+    let travel = CELL / 2 * door_ease(t, 0, 16) / 256 + CELL * door_ease(t, 24, 48) / 256
+    let at = std.num.min(start + travel, SLAB_Y * CELL - 2 * CELL + 2)
+    at + (normal - at) * door_ease(t, 51, 73) / 256
+}
+
+/// Slide the painted halves into the jambs. The untouched cave floor shows through the gap.
+priv fn moving_door(mut c: Canvas, mut lamps: Vec<Lamp>, x: i64, y: i64, t: i64) {
+    let half = CELL / 2
+    let gap = (half * door_ease(t, 12, 40) + 128) / 256
+    if gap < half {
+        let door = Canvas.new(CELL, CELL)
+        door.piece(CRYPT_FRONT_TILE, 0, 0, 3)
+        let rim = (door_ease(t, 6, 16) - door_ease(t, 18, 38)) * 3 / 4
+        for row in 0..CELL { for col in 0..half - gap {
+            let shine = if col + gap == half - 1 { rim.to_u32() } else { 0 }
+            c.put(x + col, y + row, mix(door.at(col + gap, row), 0xFFE3A6, shine))
+            c.put(x + CELL - 1 - col, y + row, mix(door.at(CELL - 1 - col - gap, row), 0xFFE3A6, shine))
+        } }
+    }
+    // The light spills down the tunnel, then dies away.
+    let glow = (20 + 18 * door_ease(t, 4, 25) / 256) * (256 - door_ease(t, 29, 57)) / 256
+    if glow > 0 { lamps.push(lamp(x + half, y + half + gap * 3, glow)) }
+    for start in [13i64, 22, 34] {
+        let age = t - start
+        if age >= 0 && age < 10 {
+            draw_tracks(mut c, [Effect { look: .Dust, age, x: x + half, y: y + CELL - 2 }], 0, 0, 0)
+        }
+    }
+}
+
+/// Darkness gives way from the crack outward. The first frame covers exactly the
+/// ground outside the five-by-three chamber used by in_sight.
+priv fn reveal_passage(mut c: Canvas, x: i64, y: i64, t: i64) {
+    if t >= 62 { return }
+    let edge = door_ease(t, 15, 62) * (c.w + c.h + 24) / 256
+    let dark = light(0x101018, 0x8E82B4)
+    for py in 0..c.h {
+        let dy = std.num.max(std.num.max(y - CELL * 2 - py, py - y - CELL + 1), 0)
+        for px in 0..c.w {
+            let dx = std.num.max(std.num.max(x - CELL * 2 - px, px - x - CELL * 3 + 1), 0)
+            if dx == 0 && dy == 0 { continue }
+            let by = std.num.clamp((dx * 2 + dy + 16 - edge) * 16, 0, 256)
+            if by > 0 { c.put(px, py, mix(c.at(px, py), dark, by.to_u32())) }
+        }
+    }
+}
+
+priv fn draw_unseal(mut c: Canvas, s: State, t: i64, tick: i64, even: bool) {
+    // Push in on the lock, then frame both the player and rat even at close zoom.
+    let zoom = std.num.clamp(c.h * 256 / 60, 256, 768)
+    let wide = std.num.min(256, c.h * 256 / 96)
+    let scale = 256 + (zoom - 256) * door_ease(t, 0, 17) / 256
+        - (zoom - wide) * door_ease(t, 24, 50) / 256 + (256 - wide) * door_ease(t, 55, 73) / 256
+    let now = Motion { unsealing: true, elapsed: t, even }
+    if scale == 256 {
+        let _ = draw_world(mut c, s, tick, now, [])
+    } else {
+        let view = Canvas.new(c.w * 256 / scale, c.h * 256 / scale)
+        let _ = draw_world(mut view, s, tick, now, [])
+        for y in 0..c.h { for x in 0..c.w {
+            c.put(x, y, view.at((2 * x + 1) * view.w / (2 * c.w), (2 * y + 1) * view.h / (2 * c.h)))
+        } }
+    }
+    if t >= 65 && dreaming(s) is .Some(_) {
+        c.wash(0x0C0614, (150 * door_ease(t, 65, UNSEAL_TICKS - 1) / 256).to_u32())
+    }
+}

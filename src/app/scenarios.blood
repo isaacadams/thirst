@@ -1,7 +1,7 @@
 /// Stable one-based scenario numbers shared with the browser bridge.
 namespace thirst
 
-const SCENARIOS: [(str, str); 13] = [
+const SCENARIOS: [(str, str); 14] = [
     ("village", "Explore Karsby as a fledgling"),
     ("classes", "Choose a class and bloodline"),
     ("vesper", "Cross the water"),
@@ -15,6 +15,7 @@ const SCENARIOS: [(str, str); 13] = [
     ("night1", "Wake under stone and find Bram"),
     ("night2", "Meet the peddler and find shelter"),
     ("night3", "Decide how to rule the Millers"),
+    ("steps", "Leave the dungeon and walk to Bram"),
 ]
 
 priv fn scenario_id(name: str) -> Option<u32> {
@@ -140,8 +141,18 @@ priv fn sample(mut u: Ui, which: u32) {
             }
         }
     }
+    if which == 14 {
+        u.s = begin(27, .Unsworn, .Easy)
+        u.s.dreams = 0
+        u.s.memories = (1u64 << WAKING) | (1u64 << FIRST_ANIMAL) | (1u64 << FROM_INSIDE)
+        u.s.lesson = .Climb
+        u.s.beasts = 1
+        u.s.x = SLAB_X
+        u.s.y = SLAB_Y - 1
+    }
     u.safe = .Some(u.s.clone())
     enter(mut u)
+    if which == 14 { u.first_steps = true }
     if which == 6 { open_house(mut u) }
     if which == 2 { begin_choice(mut u) }
     if which == 3 { cross_to_vesper(mut u) }

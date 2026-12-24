@@ -34,6 +34,7 @@ priv fn is_confirm(code: u32) -> bool { code == terminal.KEY_ENTER || code == ' 
 
 /// Stops you walking, whatever keys are down.
 priv fn halt(mut u: Ui) {
+    u.walk_to = 0
     u.reading = 0
     u.held.clear()
     u.next = .None
@@ -67,6 +68,7 @@ priv fn pause_key(mut u: Ui, code: u32) -> bool {
         if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { PAUSE_ITEMS - 1 })) % PAUSE_ITEMS }
         if dx != 0 && u.pick == 1 { change_fps(mut u) }
         if dx != 0 && u.pick == 2 { change_zoom(mut u) }
+        if dx != 0 && u.pick == LAYOUT_ROW { cycle_layout(mut u, dx) }
         return false
     }
     if !is_confirm(code) { return false }
@@ -85,7 +87,8 @@ priv fn pause_key(mut u: Ui, code: u32) -> bool {
         },
         4 => u.help = true,
         5 => { u.controls = true; u.binding = 0; u.changed_key = "" },
-        6 => if u.practice != 0 && !u.sharp { u.chooser = .Some(u.practice.to_u64() - 1) } else { setup(mut u) },
+        6 => cycle_layout(mut u, 1),
+        7 => if u.practice != 0 && !u.sharp { u.chooser = .Some(u.practice.to_u64() - 1) } else { setup(mut u) },
         _ => return true,
     }
     false
@@ -135,6 +138,7 @@ priv fn setup_key(mut u: Ui, code: u32) {
 
 priv fn open_page(mut u: Ui, page: u64) {
     u.reading = 0
+    u.mechanics = false
     u.mode = .Sheet
     u.sheet = page
     u.pick = 0
@@ -179,6 +183,7 @@ priv fn page_key(code: u32) -> Option<u64> {
 priv fn sheet_key(mut u: Ui, code: u32) {
     u.reading = 0
     let page = u.sheet
+    if page == YOU_PAGE && mechanic_key(mut u, code) { return }
     if code == terminal.KEY_TAB || code == '\t' {
         open_page(mut u, (page + 1) % PAGES.len())
         return
@@ -327,6 +332,14 @@ priv fn reply_typing(u: Ui) -> bool { reply_ticks(u) > std.num.max(u.tick - u.he
 /// Handles a key press. Returns true to quit.
 pub fn press(mut u: Ui, code: u32) -> bool {
     u.idle = 0
+    if u.mode == .World && u.walk_to != 0 {
+        u.walk_to = 0
+        if code == terminal.KEY_ESCAPE { return false }
+    }
+    if showing_steps(u) {
+        u.first_steps = false
+        if is_confirm(code) || code == terminal.KEY_ESCAPE { return false }
+    }
     if u.chooser is .Some(at) { return scenario_key(mut u, at, code) }
     if u.practice != 0 && !u.sharp && code == 'i' {
         halt(mut u)
@@ -355,7 +368,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         .MotionRoom => motion_key(mut u.motion, code, u.tick),
         .Vesper => vesper_key(mut u, code),
         .Book => book_key(mut u, code),
-        .Atlas => if is_confirm(code) || code == terminal.KEY_ESCAPE || code == 'm' { u.mode = .World },
+        .Atlas => atlas_key(mut u, code),
         .Shop => shop_key(mut u, code),
         .Setup => setup_key(mut u, code),
         .Sheet => sheet_key(mut u, code),
@@ -466,6 +479,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             }
         },
         .World => {
+            if u.unseal > 0 { return false }
             if in_lesson(u.s) {
                 lesson_key(mut u, code)
                 return false
@@ -490,10 +504,14 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 return false
             }
             if code == 'x' && u.lunge == 0 { act(mut u, .Mist); return false }
-            if code == 'm' { halt(mut u); u.mode = .Atlas; return false }
+            if code == 'm' { halt(mut u); u.contact = 0; u.mode = .Atlas; return false }
             if u.left > 0 { return false }
             if is_confirm(code) || code == 'f' {
-                if faced(u.s) is .Some(i) && is_child(u.s, u.s.mobs[i]) {
+                if u.s.lesson == .SeekBram && elder(u.s) is .Some(bram) && dist(u.s.x,u.s.y,u.s.mobs[bram].x,u.s.mobs[bram].y) == 1 && (faced(u.s) is .None || faced(u.s) is .Some(k) && k == bram) {
+                    approach_bram(mut u.s)
+                    halt(mut u)
+                    u.save_due = true
+                } else if faced(u.s) is .Some(i) && is_child(u.s, u.s.mobs[i]) {
                     act(mut u, .Talk)
                 } else if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Villager {
                     u.mode = .Villager

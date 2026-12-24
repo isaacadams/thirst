@@ -280,6 +280,7 @@ function open() {
       if (!game.web_scenario(page, at, save.length)) throw new Error('Unknown practice start')
     } else if (!blocked) report(lastRead ? 'Continue available' : 'New campaign')
   } finally { if (at) game.blood_free(at, save.length) }
+  game.web_layout(page, Number(query.get('hud') ?? store.get('thirst.layout')) || 0)
   const bindings = new TextEncoder().encode(store.get(BINDINGS))
   if (bindings.length && bindings.length <= 512) {
     const ptr = game.blood_alloc(bindings.length, 16) >>> 0
@@ -311,6 +312,7 @@ function keepSettings() {
     if (length) store.set(BINDINGS, new TextDecoder().decode(new Uint8Array(game.memory.buffer, ptr, length)))
   } finally { game.blood_free(ptr, 512) }
   const packed = game.web_settings(page)
+  if (packed >>> 9) store.set('thirst.layout', String((packed >>> 9) - 1))
   store.set(SETTINGS, `${packed & 255} ${packed & 256 ? 'far' : 'close'}`)
 }
 
@@ -487,20 +489,56 @@ function listen() {
   new ResizeObserver(() => { if (!stopped) guard(fit) }).observe(stage)
 }
 
+// Render the actual HUD and pause menu with a disposable practice page.
+// No campaign is opened and no storage listeners run on the comparison page.
+function compareLayouts() {
+  const view = document.getElementById('comparison').content.cloneNode(true)
+  const cols = 120, rows = 39, width = cols * 8, height = rows * 16
+  const size = width * height * 4
+  const ptr = game.blood_alloc(size, 16) >>> 0
+  try {
+    for (const [index, section] of view.querySelectorAll('section').entries()) {
+      const practice = game.web_open(0n, 27n, 60, true, 0, 0)
+      try {
+        game.web_sample(practice, 1)
+        game.web_layout(practice, index + 1)
+        const pair = section.appendChild(document.createElement('article'))
+        for (const label of ['In the village', 'Paused']) {
+          if (pair.childElementCount) game.web_key(practice, KEYS.Escape, PRESS)
+          game.web_frame(practice, BigInt(pair.childElementCount * 40_000_000), 0n, cols, rows, ptr, size / 4)
+          const fig = pair.appendChild(document.createElement('figure'))
+          fig.appendChild(document.createElement('figcaption')).textContent = label
+          const shot = fig.appendChild(document.createElement('canvas'))
+          shot.width = width
+          shot.height = height
+          const pixels = new Uint8ClampedArray(game.memory.buffer, ptr, size)
+          shot.getContext('2d').putImageData(new ImageData(pixels, width, height), 0, 0)
+        }
+      } finally { game.web_close(practice) }
+    }
+  } finally { game.blood_free(ptr, size) }
+  document.title = 'Thirst · Compare layouts'
+  document.body.className = 'comparing'
+  document.body.replaceChildren(view)
+}
+
 try {
   const reply = await fetch('thirst.wasm')
   if (!reply.ok) throw Error(`thirst.wasm: ${reply.status}`)
   game = (await WebAssembly.instantiate(await reply.arrayBuffer(), {})).instance.exports
   game.__wasm_call_ctors?.()
-  saveControls()
-  open()
-  message.hidden = true
-  canvas.hidden = false
-  fit()
-  listen()
-  canvas.focus()
-  frame()
-  if (query.get('saves') === '1') browseSaves()
+  if (query.get('compare') === 'hud') compareLayouts()
+  else {
+    saveControls()
+    open()
+    message.hidden = true
+    canvas.hidden = false
+    fit()
+    listen()
+    canvas.focus()
+    frame()
+    if (query.get('saves') === '1') browseSaves()
+  }
 } catch (error) {
   stopped = true
   console.error(error)

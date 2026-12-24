@@ -57,7 +57,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     let gold = ink_on(GOLD, PAPER, true)
     let plain = ink_on(BONE, PAPER)
     let faint = ink_on(FAINT, PAPER)
-    let name = " ${title(s).upper()}  /  LV ${s.level} "
+    let name = if u.sheet == YOU_PAGE && u.mechanics { demo_caption(u.s, u.pick, demo_tick(u)) } else { " ${title(s).upper()}  /  LV ${s.level} " }
     let _ = write(mut g, x - left + std.num.max((left - name.len().to_i64()) / 2, 0), g.rows.to_i64() - 2, name, gold)
     if u.sheet == TREE_PAGE && s.class != .Unsworn {
         // Keep the interior open for the skill icons beneath the words.
@@ -88,12 +88,17 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         draw_families(mut g, u, x, y)
         return
     }
+    if u.mechanics {
+        draw_mechanics(mut g, u, x, y)
+        return
+    }
+    mechanic_button(mut g, u, x, y)
     // Compare the same attacks with and without the disguise.
     let (low, high) = claw_power(s, true)
     let (human, upper) = claw_power(s, false)
-    let mist = if can_mist(s) { "${mist_cost(s)} blood, ${mist_reach(s)} cells" } else { "at level $MIST_LEVEL" }
+    let mist = if can_mist(s) { "${mist_cost(s)} blood, ${mist_reach(s)} cells" } else { "Locked   Unlocks at Lv $MIST_LEVEL" }
     let rows = [
-        ("Bloodline", if s.class == .Unsworn { "None yet. You choose at level $AWAKENING" } else { "${s.class.name()} / ${s.class.line_name(s.line)}" }),
+        ("Bloodline", if s.class == .Unsworn { if awakening(s) { "Choose a bloodline" } else { "Locked   Unlocks at Lv $AWAKENING" } } else { "${s.class.name()} / ${s.class.line_name(s.line)}" }),
         ("Awake for", "${s.age} year${if s.age == 1 { "" } else { "s" }}   (level ${level_cap(s)} at most)"),
         ("Level", if waits_for_years(s) { "${s.level}   (the next needs another year)" } else { "${s.level}   (${s.vitae}/${next_level(s)} XP to the next)" }),
         ("Health", "${s.hp}/${s.max_hp}"),
@@ -109,7 +114,9 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     ]
     for i in 0..rows.len() {
         let (what, value) = rows[i]
-        let _ = write(mut g, x + 3, y + 3 + i.to_i64(), what, faint)
+        let link = mechanic_link(i.to_i64() + 3) != 0
+        if link { let _ = write(mut g, x + 1, y + 3 + i.to_i64(), ">", gold) }
+        let _ = write(mut g, x + 3, y + 3 + i.to_i64(), what, if link { gold } else { faint })
         let _ = write(mut g, x + 14, y + 3 + i.to_i64(), value, plain)
     }
     let elapsed = if s.date > 0 { std.num.clamp(u.wall - s.date, 0, YEAR) } else { 0 }

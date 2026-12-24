@@ -93,7 +93,7 @@ pub const MEMORIES: [Memory; 11] = [
         "You pull. A key comes away, black with grave dirt.",
         "A mouth carved into its bow waits for a name.",
         "Both the name and the key will open the eastern crypt.",
-        "P   Read your clues      J   Reread the discovery",
+        "Review your clues in Past or read your journal.",
     ] },
 ]
 

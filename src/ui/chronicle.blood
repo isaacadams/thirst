@@ -99,8 +99,9 @@ priv fn book_text(mut g: terminal.Grid, u: Ui) {
 priv fn draw_atlas(mut c: Canvas, s: State) {
     let place = place_at(s.y)
     let rows = place.to - place.from
-    let z = std.num.min((c.w - 16) / MAP_W, (c.h - 32) / rows)
-    let left = (c.w - MAP_W * z) / 2
+    let width = atlas_width(c.w / 2,s) * 2
+    let z = std.num.min((width - 16) / MAP_W, (c.h - 32) / rows)
+    let left = (width - MAP_W * z) / 2
     let top = (c.h - rows * z) / 2
     c.fade(c.h, 20, 0x28192A, 0x100F20, 12)
     for k in [6i64, 4, 2] {
@@ -137,7 +138,7 @@ priv fn atlas_text(mut g: terminal.Grid, u: Ui) {
     centered(mut g, 1, if s.y >= BELOW { " THE CATACOMBS " } else { " KARSBY   /   THE VILLAGE " }, ink_on(GOLD, PAPER, true))
     if s.y < BELOW {
         // Label the four plots just outside their walls. Leave beds, doors and the player visible.
-        let w = g.cols.to_i64() * 2
+        let w = atlas_width(g.cols.to_i64(),s) * 2
         let h = g.rows.to_i64() * 4
         let z = std.num.min((w - 16) / MAP_W, (h - 32) / BELOW)
         let left = (w - MAP_W * z) / 2
@@ -147,11 +148,8 @@ priv fn atlas_text(mut g: terminal.Grid, u: Ui) {
         if s.bram_trust && !s.found_bed {
             at_center(mut g, (left + 6 * z) / 2, (top + 3 * z) / 4 - 1, " Hut ", ink_on(GOLD, PAPER, true))
         }
-        if s.lesson == .SeekBram && elder(s) is .Some(i) {
-            let m = s.mobs[i]
-            let bx = (left + m.x * z + z / 2) / 2
-            let by = (top + m.y * z + z / 2) / 4
-            at_center(mut g, bx, if py >= by { by - 2 } else { by + 2 }, " BRAM ", ink_on(GOLD, PAPER, true))
+        if bram_label(s,g.cols.to_i64(),g.rows.to_i64()) is .Some((bx,by)) {
+            at_center(mut g,bx,by," BRAM ",ink_on(GOLD,PAPER,true))
         }
         if !s.sire_dead && (knows_name(s) || remembers(s, THE_CRYPT) || s.crypt_key) {
             at_center(mut g, (left + CRYPT_X * z) / 2, (top + 8 * z) / 4, " Crypt ", ink_on(GOLD, PAPER, true))
@@ -164,10 +162,16 @@ priv fn atlas_text(mut g: terminal.Grid, u: Ui) {
             if px >= mid - 5 - z / 2 && px <= mid + 5 + z / 2 && py >= row - 1 && py <= row + 1 {
                 row += if home <= 2 { 3 } else { -3 }
             }
+            if z < 3 {
+                // Half-cell markers can otherwise write through the family name.
+                mid = w / 4 + (if home%2 == 1 { -7 } else { 7 })
+                row = if home <= 2 { top/4 - 2 } else { (top+BELOW*z)/4+2 }
+            }
             let rule = rule_of(s, home)
             at_center(mut g, mid, row, " ${SURNAMES[home]} ", ink_on(if rule == .Free { BONE } else { rule_color(rule) }, PAPER, true))
         }
     }
+    draw_contacts(mut g,u)
     let y = g.rows.to_i64() - 2
     let x = g.cols.to_i64() / 2 - 29
     for (label, color) in [(" YOU ", 0xFF5970u32), ("  BED ", 0xFEA3DE), ("  LADDER ", 0x64F5EB), (if s.y >= BELOW { "  MIST " } else { "  WATER " }, if s.y >= BELOW { 0xA878FF } else { 0x76BAD6 }), ("  PATH ", 0xF8D89B), (prompt(u, "   M / Esc  close "), BONE)] {

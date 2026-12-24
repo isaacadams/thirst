@@ -171,7 +171,7 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
             (if u.sharp && u.binds.is_empty() { "Mist X/Ctrl" } else { "Mist   X" }, "Lv $MIST_LEVEL   Lose pursuers or dodge. Seals stop mist."),
             ("Dawn", "Find a roof, sleep in a bed or head below."),
             ("", ""),
-            ("KARSBY", "O  Unrest at 70 risks revolt. J  Reread news."),
+            ("KARSBY", "Review past events in your journal (J)."),
             ("Bloodline", "Choose at level $AWAKENING. Open skills with K."),
             ("Your past", "Press P to review clues to the crypt."),
         ]
@@ -192,9 +192,11 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
         "Resume", "Frame rate: ${u.fps} fps", if u.far { "View: far" } else { "View: close" }, if u.back == .World { "Night guide     [Tab]" } else if u.sharp { "Show keys" } else if u.record { "Stop recording" } else { "Record a video" },
         if u.practice == 0 && u.sharp && u.back != .World { "Save slots and backups" } else { "How to play" },
         "Controls",
+        "HUD   ${LAYOUTS[u.layout]}",
         if u.practice != 0 { if u.sharp { "New game (practice only)" } else { "Scenarios       [I]" } } else if u.saved && u.sharp { "New game in a free slot" } else if u.saved { "New game (erases save)" } else { "New game" },
         if u.practice != 0 { if u.sharp { "Restart practice" } else { "Quit practice" } } else if u.sharp { if u.playing { "Save and return to title" } else { "Return to title" } } else if u.playing { "Save and quit" } else { "Quit" },
     ]
+    if u.layout != 0 { layout_pause(mut g, u, items); return }
     let x = w / 2 - 24
     let y = rows / 2 - 7
     panel(mut g, x, y, 48, 15, "THIRST")
@@ -204,10 +206,10 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
         let at = y + 3 + i.to_i64()
         if on { strip(mut g, x + 4, at, 40, WINE) }
         entry(mut g, x + 5, at, prompt(u, items[i]), on)
-        if i == 1 || i == 2 {
+        if i == 1 || i == 2 || i == LAYOUT_ROW {
             let _ = write(mut g, x + 37, at, "<  >", ink_on(GOLD, if on { WINE } else { PAPER }))
         }
     }
-    centered(mut g, y + 11, prompt(u,"Up/Down to choose"), faint)
+    centered(mut g, y + 12, prompt(u,"Up/Down to choose"), faint)
     shortcuts(mut g, u, y + 13, [("Enter", "Select"), ("Esc", "Resume")])
 }

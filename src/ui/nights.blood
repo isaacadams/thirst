@@ -36,3 +36,42 @@ priv fn draw_nights(mut g: terminal.Grid, u: Ui) {
     centered(mut g, y + 16, "Lv 3   Fear (true form) -10 humanity    Mind -15 blood", ink_on(BONE, PAPER))
     shortcuts(mut g, u, y + 18, [("Esc", "Night guide")])
 }
+
+priv fn showing_steps(u: Ui) -> bool {
+    u.first_steps && u.mode == .World && u.s.lesson == .Climb && dreaming(u.s) is .None && u.grown == 0
+}
+
+priv fn draw_steps(mut g: terminal.Grid, u: Ui) {
+    let x = g.cols.to_i64()/2-28
+    let y = g.rows.to_i64()/2-7
+    panel(mut g,x,y,56,15," NIGHT ONE   /   FIRST STEPS ")
+    let _ = write(mut g,x+4,y+2,"Your hunger eases. Somewhere above, a bell.",ink_on(FAINT,PAPER))
+    let lines = [
+        "Leave the dungeon by the ladder to the west.",
+        "Open the village map (M).",
+        if u.sharp { "Click Bram Digger to walk to him." } else { "Select Bram Digger and press Enter to walk." },
+        "Talk to Bram (Enter).",
+        "Ask a Miller for work and earn shelter.",
+    ]
+    for i in 0..lines.len() {
+        let row = y+4+i.to_i64()
+        if i == 0 { strip(mut g,x+2,row,52,VELVET) }
+        let _ = write(mut g,x+4,row,"${i+1}   ${prompt(u,lines[i])}",ink_on(if i == 0 { GOLD } else { BONE },if i == 0 { VELVET } else { PAPER },i==0))
+    }
+    centered(mut g,y+10,prompt(u,"Review your goals in First Nights (N)."),ink_on(FAINT,PAPER))
+    shortcuts(mut g,u,y+12,[("Enter","Find the ladder")])
+}
+
+priv fn next_step(u: Ui) -> str {
+    let s = u.s
+    if destination(s,u.walk_to) is .Some(i) { return "Walking to ${villager_name(s,s.mobs[i])}    ${cap_for(u,terminal.KEY_ESCAPE)}  Stop" }
+    if s.lesson == .SeekBram && s.y < BELOW && elder(s) is .Some(i) {
+        if dist(s.x,s.y,s.mobs[i].x,s.mobs[i].y) == 1 && (faced(s) is .None || faced(s) is .Some(k) && k == i) { return prompt(u,"Talk to Bram Digger (Enter)") }
+        return prompt(u,if u.sharp { "Open the map (M) and click Bram Digger." } else { "Open the map (M) and select Bram Digger." })
+    }
+    if s.lesson == .Climb && hint(s).is_empty() { return "Leave the dungeon   /   ${guide(s)}" }
+    if s.y < BELOW && first_contact(s) is .Some(i) && !starving(s) && !is_bedtime(s) && !faces_bed(s) && (faced(s) is .None || faced(s) is .Some(j) && is_bram(s,s.mobs[j])) {
+        return "Ask ${villager_name(s,s.mobs[i])} for work. Find them on the map (${cap_for(u,'m')})."
+    }
+    ""
+}

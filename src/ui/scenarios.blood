@@ -26,6 +26,8 @@ priv fn scenario_key(mut u: Ui, at: u64, code: u32) -> bool {
     }
     if is_confirm(code) {
         let next = Ui.new(27)
+        next.layout = u.layout
+        next.layout_changed = u.layout_changed
         next.binds = u.binds.clone()
         next.binding_dirty = u.binding_dirty
         next.fps = u.fps
