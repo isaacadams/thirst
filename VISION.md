@@ -163,9 +163,13 @@ Karsby is the main campaign. Vesper is a playable excursion after the Sire. Test
 ### Next: finish the first town
 
 - [ ] Measure time to level 5 on fresh campaigns after the rat quest and gear discount changes.
-- [ ] Try a different first favour for the Millers so it feels distinct from Bram's rats.
-- [ ] Test whether new players find a safe bed before dawn and understand the first offer of loyalty.
-- [ ] Explore how recovered memories might eventually unlock powers without revealing the protagonist's secret too early.
+
+### Priorities after PR #12
+
+- [ ] **Give each family a distinctive first favour.** Let the task reveal what that household cares about. Start by replacing the Millers' three-rat hunt so it doesn't repeat Bram's first quest.
+- [ ] **Make dawn feel urgent.** Give an unmistakable warning while there's still time to act. Show a clear route to shelter the player can actually use. Test whether a first-time player can reach safety before sunrise.
+- [ ] **Introduce ruling through a request for protection.** Have a family approach the player with a threat they can't handle alone. Let that conversation lead into the first chance to rule a house and explain what each side promises in return.
+- [ ] **Make memories a path to power.** Show connections between discoveries in the Chronicle so the player can gradually piece together their past. Let key revelations advance the story and unlock powers unique to the protagonist. Keep the source of those powers a mystery in Karsby.
 
 ### Later
 
