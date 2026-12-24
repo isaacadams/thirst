@@ -1216,11 +1216,11 @@ test "a family you wipe out pays nothing and can't revolt" {
     s.homes[0].unrest = 90
     step(mut s, .Feed)
     assert !ruled(s, 1)
-    let lines = s.log.len()
+    let lines = s.journal.len()
     let coins = s.coins
     town_dusk(mut s)
     assert s.coins == coins
-    for i in lines..s.log.len() { assert !s.log[i].starts_with("REVOLT") }
+    for i in lines..s.journal.len() { assert !s.journal[i].what.starts_with("REVOLT") }
 }
 
 test "fear pays only the first time" {
@@ -1338,4 +1338,121 @@ test "nobody can hold a doorway against you, but garlic can" {
     t.y = 5
     step(mut t, .Beat)
     assert t.mobs[0].y == 6
+}
+
+priv fn wrote(s: State, what: str) -> bool {
+    for e in s.journal { if e.what.contains(what) { return true } }
+    false
+}
+
+/// What's written on a screen, one line to a row.
+priv fn screen(u: Ui, w: u64, h: u64) -> str {
+    let g = terminal.new_grid(w, h)
+    let c = Canvas.new(1, 1)
+    draw(mut g, mut c, u)
+    let out: Vec<u8> = []
+    for row in 0..h {
+        for col in 0..w {
+            let ch = terminal.unpack_glyph(g.next_a.get(row * w + col))
+            out.push(if ch >= 32 && ch < 127 { ch.to_u8() } else { ' ' })
+        }
+        out.push('\n')
+    }
+    (std.text.from_utf8_slice(out) ?? "").clone()
+}
+
+test "all of a bad morning's news is told, even around a fight" {
+    let u = Ui.new(3)
+    u.playing = true
+    u.mode = .World
+    // Under the hut, with nobody near.
+    u.s.x = 10
+    u.s.y = 28
+    u.s.mobs.retain { m => m.kind == .Villager }
+    u.s.suspicion = 20
+    u.s.stolen = 1
+    u.s.missing = 2
+    u.s.turn = DAWN - 1
+    act(mut u, .Beat)
+    for what in ["counts its missing: 2", "savings are gone", "whispering", "The sun rises"] { assert wrote(u.s, what) }
+    assert screen(u, 80, 24).contains("counts its missing")
+    // A ghoul cuts in before anyone could read that.
+    for _ in 0..30 { advance(mut u) }
+    u.s.mobs.push(new_mob(.Ghoul, u.s.x + 1, u.s.y))
+    act(mut u, .Beat)
+    assert u.mode == .Fight
+    let told = u.told
+    for _ in 0..400 { advance(mut u) }
+    assert u.told == told && u.mode == .Fight
+    u.s.mobs[u.s.mobs.len() - 1].hp = 1
+    let _ = press(mut u, '1')
+    for _ in 0..60 { advance(mut u) }
+    assert u.mode == .World && screen(u, 80, 24).contains("counts its missing")
+    // Then each piece gets its turn at the top, for as long as it takes to read.
+    let first: Vec<u64> = []
+    for _ in 0..1200 {
+        if u.told < u.s.journal.len() && (first.is_empty() || first[first.len() - 1] != u.told) { first.push(u.told) }
+        advance(mut u)
+    }
+    assert first.len() >= 4 && u.told == u.s.journal.len()
+    assert !screen(u, 80, 24).contains("counts its missing")
+    // The journal still has it.
+    let _ = press(mut u, 'j')
+    assert u.mode == .Sheet && screen(u, 70, 22).contains("counts its missing: 2")
+}
+
+test "a line said in the world stays long enough to read" {
+    let u = chat()
+    say(mut u.s, "One.")
+    for _ in 0..60 { advance(mut u) }
+    say(mut u.s, "Two.")
+    for _ in 0..30 { advance(mut u) }
+    let seen = screen(u, 80, 24)
+    assert seen.contains("One.") && seen.contains("Two.")
+    for _ in 0..200 { advance(mut u) }
+    assert !screen(u, 80, 24).contains("Two.")
+}
+
+test "lines wrap between words" {
+    assert wrap("the quick brown fox", 9) == ["the quick", "brown fox"]
+    assert wrap("", 9) == [""] && wrap("abcdefghijkl", 5) == ["abcde", "fghij", "kl"]
+}
+
+test "the journal is saved, scrolls, and may be missing from an older save" {
+    let s = new_game(5)
+    s.journal.clear()
+    for i in 0..REMEMBERED + 50 {
+        s.turn = i * 40
+        if i % 3 == 0 { announce(mut s, "News $i") } else { note(mut s, "Thing $i") }
+    }
+    let text = encode_save(.Some(s.clone()), .None)
+    let .Found(save) = decode_save(text) else { assert false; return }
+    let .Some(t) = save.now else { assert false; return }
+    assert t.journal.len() == REMEMBERED && t.journal[REMEMBERED - 1].what == "News 249" && t.journal[REMEMBERED - 1].news
+    let u = Ui.new(3)
+    u.s = t.clone()
+    u.mode = .World
+    let _ = press(mut u, 'j')
+    assert screen(u, 70, 22).contains("News 249")
+    for _ in 0..500 { let _ = press(mut u, terminal.KEY_DOWN) }
+    let end = screen(u, 70, 22)
+    assert end.contains("Thing 50") && !end.contains("News 249")
+    let _ = press(mut u, terminal.KEY_UP)
+    assert screen(u, 70, 22) != end
+    // Before there was a journal.
+    s.journal.clear()
+    let old = encode_save(.Some(s), .None).replace("\"journal\":[],", "")
+    assert !old.contains("journal")
+    assert decode_save(old) is .Found { .. }
+}
+
+test "the keys for what you can do are always on screen" {
+    let u = chat()
+    u.s.class = .Noble
+    u.s.turn = 5000
+    for (w, h) in [(70u64, 22u64), (120, 36)] {
+        let seen = screen(u, w, h)
+        for what in ["True form", "Mist", "Skills: 1", "Town", "Journal", "Menu"] { assert seen.contains(what) }
+        assert seen.contains("Families") == (w > 100)
+    }
 }

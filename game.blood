@@ -178,6 +178,8 @@ pub struct State {
     pub slew: i64 = 0
     /// Lives you were given.
     pub given: i64 = 0
+    /// Everything that has happened, oldest first.
+    pub journal: Vec<Entry> = []
     pub mobs: Vec<Mob>
     pub log: Vec<str>
 }
@@ -244,8 +246,8 @@ pub fn new_game(seed: u64) -> State {
     }
     populate(mut s, 0, MAP_H)
     found(mut s)
-    say(mut s, "You wake in a woodcutter's hut. You are so thirsty.")
-    say(mut s, "The Sire who made you sleeps in the crypt, far to the east.")
+    note(mut s, "You wake in a woodcutter's hut. You are so thirsty.")
+    note(mut s, "The Sire who made you sleeps in the crypt, far to the east.")
     s
 }
 
@@ -328,8 +330,27 @@ pub fn settle(mut s: State) {
     }
 }
 
+/// Something that happened, for the journal. News is also shown to you until you've had time to
+/// read it.
+@derive(std.Json)
+pub struct Entry { pub turn: u64, pub what: str, pub news: bool = false }
+
+/// Tells you something that only matters now.
 pub fn say(mut s: State, line: str) {
     s.log.push(line.clone())
+}
+
+/// Tells you something worth writing down.
+pub fn note(mut s: State, line: str) {
+    say(mut s, line)
+    // Nobody needs to read the same small talk twice.
+    for i in 0..std.num.min(s.journal.len(), 6) { if s.journal[s.journal.len() - 1 - i].what == line { return } }
+    s.journal.push(Entry { turn: s.turn, what: line.clone() })
+}
+
+/// Breaks news.
+pub fn announce(mut s: State, line: str) {
+    s.journal.push(Entry { turn: s.turn, what: line.clone(), news: true })
 }
 
 /// A random number in `0..n`.
@@ -509,7 +530,7 @@ pub fn step(mut s: State, cmd: Cmd) {
     if s.hp <= 0 && gift(s, .Deathless) > 0 && s.saved != night {
         s.saved = night
         s.hp = std.num.max(s.max_hp * gift(s, .Deathless) * 15 / 100, 1)
-        say(mut s, "You die. Then you don't. Your heart beats, once, out of spite.")
+        announce(mut s, "You die. Then you don't. Your heart beats, once, out of spite.")
     }
     if s.hp <= 0 {
         s.hp = 0
@@ -653,11 +674,11 @@ priv fn open_chest(mut s: State) {
     if has(s, .Shade, 4) { coins = coins * 3 / 2 }
     s.coins += coins
     if home == 0 {
-        say(mut s, "You force the chest open. (+$coins coins)")
+        note(mut s, "You force the chest open. (+$coins coins)")
     } else if trusts(s, home) {
-        say(mut s, "The ${FAMILIES[home]} left something in here for you. (+$coins coins)")
+        note(mut s, "The ${FAMILIES[home]} left something in here for you. (+$coins coins)")
     } else {
-        say(mut s, "You empty the ${FAMILIES[home]}' savings into your coat. (+$coins coins)")
+        note(mut s, "You empty the ${FAMILIES[home]}' savings into your coat. (+$coins coins)")
         if !has(s, .Shade, 4) { s.stolen += 1 }
     }
     if s.y + s.dy == LOCKET_Y && s.x + s.dx == LOCKET_X { credit(mut s, 2) }
@@ -698,7 +719,7 @@ priv fn sleep(mut s: State) {
                 s.hp = std.num.max(s.hp - 4, 1)
                 s.homes[home - 1].cross = true
                 witness(mut s, i, 35)
-                say(mut s, "You wake to a scream and a poker in the ribs. It is still day.")
+                note(mut s, "You wake to a scream and a poker in the ribs. It is still day.")
                 return
             }
         }
@@ -708,11 +729,11 @@ priv fn sleep(mut s: State) {
     if trusted {
         s.hp = s.max_hp
         s.blood = std.num.min(s.blood + 10, s.max_blood)
-        say(mut s, "The ${FAMILIES[home]} keep watch, and leave you a cup. (+${s.hp - hp} HP, +10 blood)")
+        note(mut s, "The ${FAMILIES[home]} keep watch, and leave you a cup. (+${s.hp - hp} HP, +10 blood)")
     } else {
         s.hp = std.num.min(s.hp + s.max_hp / 2, s.max_hp)
         s.blood = std.num.max(s.blood - SLEEP_COST, 0)
-        say(mut s, "You sleep like the dead until nightfall. (+${s.hp - hp} HP, -$SLEEP_COST blood)")
+        note(mut s, "You sleep like the dead until nightfall. (+${s.hp - hp} HP, -$SLEEP_COST blood)")
     }
     town_dusk(mut s)
 }
@@ -746,7 +767,7 @@ priv fn buy(mut s: State, item: u64) {
             s.hp = std.num.min(s.hp + 5, s.max_hp)
         },
     }
-    say(mut s, "\"${WARES[item].name}. A fine choice.\"")
+    note(mut s, "\"${WARES[item].name}. A fine choice.\"")
 }
 
 /// A new day in the catacombs: the chests fill and the ghouls come back.
@@ -778,9 +799,9 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
     s.mobs[i].dx = s.x - m.x
     s.mobs[i].dy = s.y - m.y
     if m.kind == .Sire {
-        say(mut s, "\"My child. Have you come to kneel, or to die?\"")
+        note(mut s, "\"My child. Have you come to kneel, or to die?\"")
     } else if m.kind == .Priest {
-        say(mut s, "\"Kneel in the light, or burn in it!\"")
+        note(mut s, "\"Kneel in the light, or burn in it!\"")
     } else if how.is_empty() {
         say(mut s, "A ${m.kind.name()} attacks you!")
     } else {
@@ -817,10 +838,10 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                         let p = m.kind.prey()
                         s.blood = std.num.min(s.blood + p.blood / 2, s.max_blood)
                         s.coins += p.coins
-                        say(mut s, "You tear the $name apart and lick your claws. (+${p.blood / 2} blood, +${p.vitae / 2} XP)")
+                        note(mut s, "You tear the $name apart and lick your claws. (+${p.blood / 2} blood, +${p.vitae / 2} XP)")
                         gain(mut s, p.vitae / 2)
                     } else {
-                        say(mut s, "You tear the $name apart. The blood is wasted. (no XP)")
+                        note(mut s, "You tear the $name apart. The blood is wasted. (no XP)")
                     }
                     count_death(mut s, m)
                 }
@@ -894,7 +915,7 @@ priv fn change_humanity(mut s: State, by: i64) {
     s.humanity = std.num.clamp(s.humanity + by, 0, 100)
     let after = path_name(s)
     if before != after {
-        say(mut s, match after {
+        announce(mut s, match after {
             "Trusted" => "The village has begun to trust you.",
             "Dreaded" => "Your name is a curse now. Your claws grow longer.",
             _ => "You aren't sure what you are any more.",
@@ -938,14 +959,14 @@ priv fn sip(mut s: State) {
     s.hp = std.num.min(s.hp + 3, s.max_hp)
     let xp: i64 = if has(s, .Beast, 2) { 5 } else { 3 }
     let willing = rule_of(s, s.mobs[i].home) == .Loyal
-    say(mut s, "${if willing { "They hold out a wrist, and look away." } else { "You take a few drops, and they sway on their feet." }} (+$drops blood, +$xp XP)")
+    note(mut s, "${if willing { "They hold out a wrist, and look away." } else { "You take a few drops, and they sway on their feet." }} (+$drops blood, +$xp XP)")
     gain(mut s, xp)
     taste(mut s, s.mobs[i].who)
     if willing { return }
     change_humanity(mut s, -3)
     sully(mut s, 1)
     if roll(mut s, 4) == 0 && !sleeping && !has(s, .Noble, 5) && s.mobs[i].dazed == 0 && !ruled(s, s.mobs[i].home) && !s.crown {
-        say(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.")
+        note(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.")
         change_humanity(mut s, -4)
         witness(mut s, i, 12)
     }
@@ -1000,7 +1021,7 @@ priv fn drain(mut s: State, i: u64) {
     let coins = if p.coins > 0 { ", +${p.coins} coins" } else { "" }
     let how = if person_of(s, m) is .Some(p) { "You drain ${p.full()} dry." } else if m.kind == .Villager { "You drain them dry." } else { "You drain the ${m.kind.name()}." }
     let xp = p.vitae + (if has(s, .Beast, 2) { 2 } else { 0 })
-    say(mut s, "$how (+${p.blood} blood, +$xp XP$coins)")
+    note(mut s, "$how (+${p.blood} blood, +$xp XP$coins)")
     count_death(mut s, m)
     if m.kind == .Villager {
         s.killed += 1
@@ -1010,7 +1031,7 @@ priv fn drain(mut s: State, i: u64) {
             s.homes[m.home - 1].grudge = s.year
             if s.homes[m.home - 1].rule is .Loyal | .Fear {
                 s.homes[m.home - 1].unrest = std.num.min(s.homes[m.home - 1].unrest + 40, 99)
-                say(mut s, "The ${FAMILIES[m.home]} won't forget this.")
+                note(mut s, "The ${FAMILIES[m.home]} won't forget this.")
             }
             // Nobody is left to serve you. The town finds the empty house at dawn.
             let left = false
@@ -1034,8 +1055,8 @@ priv fn gain(mut s: State, vitae: i64) {
         s.max_hp += 6
         s.hp += 6
         s.max_blood += 5
-        say(mut s, "Power floods your veins. Level ${s.level}! (+6 HP, +5 blood, +1 claw damage, +1 skill point)")
-        if s.level == 2 && !has(s, .Shade, 1) { say(mut s, "You can now turn into mist. Press m to pass through walls.") }
+        note(mut s, "Power floods your veins. Level ${s.level}! (+6 HP, +5 blood, +1 claw damage, +1 skill point)")
+        if s.level == 2 && !has(s, .Shade, 1) { note(mut s, "You can now turn into mist. Press m to pass through walls.") }
     }
 }
 
@@ -1067,7 +1088,7 @@ priv fn drift(mut s: State) {
 priv fn win(mut s: State) {
     s.phase = .Won
     s.sire_dead = true
-    say(mut s, "The Sire is dead.")
+    note(mut s, "The Sire is dead.")
 }
 
 /// The ending your choices earned, as two lines.
@@ -1170,13 +1191,13 @@ priv fn shift(mut s: State, i: u64, dx: i64, dy: i64) -> bool {
 priv fn pass_time(mut s: State) {
     let hour = s.turn % DAY_LENGTH
     let roof = sheltered(s.x, s.y)
-    if hour == DAWN - PALING { say(mut s, "The sky is paling. Find a roof, a bed or a way below.") }
+    if hour == DAWN - PALING { announce(mut s, "The sky is paling. Find a roof, a bed or a way below.") }
     if hour == DAWN {
         dawn(mut s)
-        say(mut s, "The sun rises. Sleep in a bed or coffin, or go down a hatch and hunt.")
+        announce(mut s, "The sun rises. Sleep in a bed or coffin, or go down a hatch and hunt.")
     }
     if hour == 0 {
-        say(mut s, "Night falls.")
+        announce(mut s, "Night falls.")
         town_dusk(mut s)
     }
     watch(mut s)

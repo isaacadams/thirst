@@ -86,7 +86,7 @@ priv fn suspect(mut s: State, by: i64) {
     if has(s, .Noble, 0) { more = more * 7 / 10 }
     s.suspicion = std.num.clamp(s.suspicion + std.num.max(more, 1), 0, 100)
     if alert(s) > before {
-        say(mut s, match alert(s) {
+        announce(mut s, match alert(s) {
             1 => "The town is whispering about you. People watch more closely.",
             2 => "Garlic hangs on every door, and the town has sent for a hunter.",
             3 => "The whole town is hunting you. More hunters will come at dusk.",
@@ -99,7 +99,7 @@ priv fn calm(mut s: State, by: i64) {
     s.suspicion = std.num.max(s.suspicion - by, 0)
     if s.holy && s.suspicion < 50 {
         s.holy = false
-        say(mut s, "Rain washes the salt from the streets. The town lets you back in.")
+        announce(mut s, "Rain washes the salt from the streets. The town lets you back in.")
     }
 }
 
@@ -132,7 +132,7 @@ priv fn murder_seen(mut s: State, x: i64, y: i64) {
         witness(mut s, i, 30)
         seen += 1
     }
-    if seen > 0 { say(mut s, "$seen saw you do it! Silence them before they tell the town.") }
+    if seen > 0 { note(mut s, "$seen saw you do it! Silence them before they tell the town.") }
 }
 
 /// One beat of being watched: strangers in your home, and tales on their way.
@@ -148,7 +148,7 @@ priv fn watch(mut s: State) {
             s.mobs[i].tell -= 1
             if s.mobs[i].tell <= 0 {
                 hush(mut s.mobs[i])
-                say(mut s, "Word spreads through the town: \"I saw it with my own eyes!\"")
+                announce(mut s, "Word spreads through the town: \"I saw it with my own eyes!\"")
                 suspect(mut s, m.tale)
             }
             continue
@@ -160,7 +160,7 @@ priv fn watch(mut s: State) {
             if rule_of(s, m.home) == .Fear && !s.homes[m.home - 1].awed {
                 s.homes[m.home - 1].awed = true
                 s.homes[m.home - 1].unrest = std.num.max(s.homes[m.home - 1].unrest - 20, 0)
-                say(mut s, "The ${FAMILIES[m.home]} see what you are, and remember to be afraid. (-20 unrest)")
+                note(mut s, "The ${FAMILIES[m.home]} see what you are, and remember to be afraid. (-20 unrest)")
             } else if !ruled(s, m.home) && !s.crown {
                 witness(mut s, i, 12)
                 seen += 1
@@ -182,7 +182,7 @@ priv fn watch(mut s: State) {
             by = .Some(i)
         }
     }
-    if seen > 0 { say(mut s, "$seen saw your true form! They're running to tell the town.") }
+    if seen > 0 { note(mut s, "$seen saw your true form! They're running to tell the town.") }
     if notice == 0 {
         s.alarm = std.num.max(s.alarm - 1, 0)
         return
@@ -196,12 +196,12 @@ priv fn watch(mut s: State) {
         s.mobs[i].dy = if s.mobs[i].dx != 0 { 0 } else if s.y > s.mobs[i].y { 1 } else { -1 }
         if home == 0 || trusts(s, home) || s.homes[home - 1].cross {
             witness(mut s, i, 12)
-            say(mut s, if starving(s) { "\"Your eyes! They're glowing!\" Feed soon, or hide your face." } else { "\"Your FACE! What are you?\" You can't pass for human any more." })
+            note(mut s, if starving(s) { "\"Your eyes! They're glowing!\" Feed soon, or hide your face." } else { "\"Your FACE! What are you?\" You can't pass for human any more." })
             return
         }
         s.homes[home - 1].cross = true
         witness(mut s, i, 25)
-        say(mut s, "\"There's someone in my house!\" Silence them before they tell the town.")
+        note(mut s, "\"There's someone in my house!\" Silence them before they tell the town.")
     }
 }
 
@@ -214,9 +214,9 @@ priv fn credit(mut s: State, home: u64) {
     let n = s.homes[home - 1].count
     if n >= NEEDED[home] {
         s.homes[home - 1].bond = .Done
-        say(mut s, "The ${FAMILIES[home]}' favour is done. Go and tell them.")
+        announce(mut s, "The ${FAMILIES[home]}' favour is done. Go and tell them.")
     } else {
-        say(mut s, "For the ${FAMILIES[home]}: $n of ${NEEDED[home]}.")
+        note(mut s, "For the ${FAMILIES[home]}: $n of ${NEEDED[home]}.")
     }
 }
 
@@ -238,7 +238,7 @@ priv fn count_death(mut s: State, m: Mob) {
             s.rivals += 1
             credit(mut s, 4)
             if s.suspicion > 0 && m.y < BELOW {
-                say(mut s, "The town finds a dead vampire, and blames it for everything.")
+                announce(mut s, "The town finds a dead vampire, and blames it for everything.")
                 calm(mut s, 15)
             }
         },
@@ -254,7 +254,7 @@ priv fn accept(mut s: State, i: u64) {
     s.blood = std.num.min(s.blood + 12, s.max_blood)
     s.hp = std.num.min(s.hp + 6, s.max_hp)
     s.coins += 10
-    say(mut s, "\"You protect us. Take a little of mine, and this.\" (+12 blood, +10 coins)")
+    note(mut s, "\"You protect us. Take a little of mine, and this.\" (+12 blood, +10 coins)")
 }
 
 priv fn talk(mut s: State) {
@@ -267,7 +267,7 @@ priv fn talk(mut s: State) {
         return
     }
     if is_child(s, m) {
-        say(mut s, if s.fanged { "The child stares up at you, and doesn't run. \"Are you a dragon?\"" } else { match (m.look + s.turn / 30) % 4 {
+        note(mut s, if s.fanged { "The child stares up at you, and doesn't run. \"Are you a dragon?\"" } else { match (m.look + s.turn / 30) % 4 {
             0 => "\"I can hold my breath for a hundred. Can you?\" You can.",
             1 => "\"Grandma says don't stay out late. Why do you get to?\"",
             2 => "\"When I'm big I'm going to be taller than you.\"",
@@ -285,7 +285,7 @@ priv fn talk(mut s: State) {
     }
     let owed = m.home >= 1 && m.home <= 4 && s.homes[m.home - 1].bond == .Done && s.humanity > DREADED
     if ruled(s, m.home) && !owed {
-        say(mut s, match rule_of(s, m.home) {
+        note(mut s, match rule_of(s, m.home) {
             .Loyal => "\"Good evening, my lord. All is well in your town.\"",
             .Fear => "\"P-please. We did everything you asked. Everything!\"",
             .Mind => "\"We serve,\" they say, looking straight through you.",
@@ -294,40 +294,40 @@ priv fn talk(mut s: State) {
         return
     }
     if s.humanity <= DREADED {
-        say(mut s, "\"Monster! Stay away from me!\"")
+        note(mut s, "\"Monster! Stay away from me!\"")
         return
     }
     if m.home >= 1 && m.home <= 4 {
         let family = FAMILIES[m.home]
         if s.homes[m.home - 1].cross {
-            say(mut s, "\"I know it was you in our house. Leave me alone.\"")
+            note(mut s, "\"I know it was you in our house. Leave me alone.\"")
             return
         }
         match s.homes[m.home - 1].bond {
             .Enemy => {
-                say(mut s, "\"You've taken one of the $family. There's nothing to say.\"")
+                note(mut s, "\"You've taken one of the $family. There's nothing to say.\"")
                 return
             },
             .Stranger => {
                 if alert(s) >= 3 {
-                    say(mut s, "\"I can't be seen talking to you. Not now.\"")
+                    note(mut s, "\"I can't be seen talking to you. Not now.\"")
                     return
                 }
                 s.homes[m.home - 1].bond = .Asked
                 if m.home == 2 { s.opened.retain { at => at != LOCKET_Y * MAP_W + LOCKET_X } }
                 // There must be someone left to kill.
                 if m.home == 4 { ensure_rival(mut s) }
-                say(mut s, match m.home {
+                note(mut s, match m.home {
                     1 => "\"Rats are eating us Millers out of our grain. Get rid of 3?\"",
                     2 => "\"Grave robbers took the Weavers' locket. It's in a chest below, far east.\"",
                     3 => "\"We Diggers bury them and they get up again! Put down 4 ghouls?\"",
                     _ => "\"A vampire in the graveyard follows our girl home. Kill it for us Smiths.\"",
                 })
-                say(mut s, "Do this for the $family and their home is open to you.")
+                note(mut s, "Do this for the $family and their home is open to you.")
                 return
             },
             .Asked => {
-                say(mut s, "\"Any luck? ${FAVOURS[m.home]}.\" (${s.homes[m.home - 1].count}/${NEEDED[m.home]})")
+                note(mut s, "\"Any luck? ${FAVOURS[m.home]}.\" (${s.homes[m.home - 1].count}/${NEEDED[m.home]})")
                 return
             },
             .Done => {
@@ -335,11 +335,11 @@ priv fn talk(mut s: State) {
                 let coins: i64 = if has(s, .Noble, 0) { 38 } else { 25 }
                 s.coins += coins
                 let thanks = if ruled(s, m.home) { "You kept your word, my lord." } else { "You're one of us now. Our door is always open." }
-                say(mut s, "\"$thanks\" (+$coins coins, +8 XP)")
+                note(mut s, "\"$thanks\" (+$coins coins, +8 XP)")
                 change_humanity(mut s, 5)
                 calm(mut s, 15)
                 gain(mut s, 8)
-                if count_ruled(s) == 0 { say(mut s, "They'd do more than open a door for you. Approach them and choose Rule.") }
+                if count_ruled(s) == 0 { note(mut s, "They'd do more than open a door for you. Approach them and choose Rule.") }
                 return
             },
             .Trusted => (),
@@ -349,7 +349,7 @@ priv fn talk(mut s: State) {
         accept(mut s, i)
         return
     }
-    say(mut s, match (m.look + s.turn / 30) % 5 {
+    note(mut s, match (m.look + s.turn / 30) % 5 {
         0 => "\"You're so pale, friend. Are you eating enough?\"",
         1 => "\"Sleep at ours if the sun catches you. We won't ask why.\"",
         2 => "\"There are deer in the west woods, if you're hungry.\"",
@@ -383,7 +383,7 @@ priv fn mesmerize(mut s: State) {
     s.alarm = 0
     let home = s.mobs[i].home
     if home >= 1 && home <= 4 { s.homes[home - 1].cross = false }
-    say(mut s, "\"You were never here,\" you say. \"You were never here,\" they agree.")
+    note(mut s, "\"You were never here,\" you say. \"You were never here,\" they agree.")
 }
 
 // ---- Days and nights ----
@@ -393,7 +393,7 @@ priv fn town_dawn(mut s: State) {
     let crimes = false
     if s.missing > 0 {
         crimes = true
-        say(mut s, "The town counts its missing: ${s.missing}.")
+        announce(mut s, "The town counts its missing: ${s.missing}.")
         suspect(mut s, s.missing * 12)
         s.missing = 0
     }
@@ -406,13 +406,13 @@ priv fn town_dawn(mut s: State) {
             s.homes[home - 1].silent = true
             release(mut s, home)
             crimes = true
-            say(mut s, "The ${FAMILIES[home]}' house stands silent. People are afraid.")
+            announce(mut s, "The ${FAMILIES[home]}' house stands silent. People are afraid.")
             suspect(mut s, 12)
         }
     }
     if s.stolen > 0 {
         crimes = true
-        say(mut s, "Someone's savings are gone, and the town knows it.")
+        announce(mut s, "Someone's savings are gone, and the town knows it.")
         suspect(mut s, s.stolen * 6)
         s.stolen = 0
     }
@@ -420,13 +420,13 @@ priv fn town_dawn(mut s: State) {
     if has(s, .Noble, 5) { for m in mut s.mobs { m.sipped = false } }
     if s.crown && !conquered(s) {
         s.crown = false
-        say(mut s, "Nobody is left to rule.")
+        announce(mut s, "Nobody is left to rule.")
     }
     settlers(mut s)
     last_stand(mut s)
     if alert(s) >= 4 && !s.holy && anyone_left(s) {
         s.holy = true
-        say(mut s, "The priest walks the streets with salt and holy water. The town itself will burn you.")
+        announce(mut s, "The priest walks the streets with salt and holy water. The town itself will burn you.")
     }
 }
 
@@ -446,10 +446,10 @@ priv fn town_dusk(mut s: State) {
     let want = alert(s) - 1 - living(s, .Hunter).to_i64()
     if want <= 0 { return }
     let stopped = std.num.min(guards(s), want)
-    if stopped > 0 { say(mut s, "Your guards turn back $stopped of the hunters the town sent for.") }
+    if stopped > 0 { announce(mut s, "Your guards turn back $stopped of the hunters the town sent for.") }
     want -= stopped
     if want <= 0 { return }
-    say(mut s, if want > 1 { "A bell rings. $want hunters have come for you." } else { "A bell rings. A hunter has come for you." })
+    announce(mut s, if want > 1 { "A bell rings. $want hunters have come for you." } else { "A bell rings. A hunter has come for you." })
     call_hunters(mut s, want)
 }
 
@@ -476,7 +476,7 @@ priv fn to_the_stake(mut s: State) {
     s.dx = 0
     s.dy = 1
     s.pyre = 1
-    say(mut s, "You wake to torchlight. They found you sleeping, and tied you to a stake.")
+    note(mut s, "You wake to torchlight. They found you sleeping, and tied you to a stake.")
 }
 
 /// The chance out of 100 that breaking the ropes, or begging, works.
@@ -516,6 +516,6 @@ priv fn escape(mut s: State, how: str) {
     s.pyre = 0
     s.suspicion = 70
     s.holy = true
-    say(mut s, how)
-    say(mut s, "The streets are holy ground now, until the town calms down.")
+    note(mut s, how)
+    note(mut s, "The streets are holy ground now, until the town calms down.")
 }

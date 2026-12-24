@@ -48,11 +48,16 @@ pub fn sound(s: State) -> bool {
     true
 }
 
-/// A copy to save, with only the end of the message log.
+/// How much of the journal is saved.
+pub const REMEMBERED: u64 = 200
+
+/// A copy to save, with only the end of the message log and of the journal.
 priv fn trimmed(s: State) -> State {
     let t = s.clone()
     let n = t.log.len()
     if n > 10 { t.log = t.log.slice(n - 10, n) }
+    let m = t.journal.len()
+    if m > REMEMBERED { t.journal = t.journal.slice(m - REMEMBERED, m) }
     t
 }
 

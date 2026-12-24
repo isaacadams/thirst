@@ -143,26 +143,26 @@ priv fn claim(mut s: State, rule: Rule) {
     match rule {
         .Loyal => {
             s.coins -= 30
-            say(mut s, "The $family kneel, one by one. \"Our house is yours, my lord.\"")
+            note(mut s, "The $family kneel, one by one. \"Our house is yours, my lord.\"")
         },
         .Fear => {
             s.homes[at].unrest = std.num.max(unrest, if s.class == .Beast { 15 } else { 40 })
             if fresh {
                 s.coins += 15
-                say(mut s, "The $family fall to their knees. \"Anything. Take anything!\" (+15 coins)")
+                note(mut s, "The $family fall to their knees. \"Anything. Take anything!\" (+15 coins)")
             } else {
-                say(mut s, "The $family fall to their knees. They have nothing left to give but fear.")
+                note(mut s, "The $family fall to their knees. They have nothing left to give but fear.")
             }
             change_humanity(mut s, -10)
             if s.class != .Beast { suspect(mut s, 15) }
         },
         .Mind => {
             s.blood -= 15
-            say(mut s, "The $family' eyes turn violet. \"We serve,\" they say, all at once.")
+            note(mut s, "The $family' eyes turn violet. \"We serve,\" they say, all at once.")
         },
         _ => {
             s.blood -= 20
-            say(mut s, "By midnight the $family are cold. By morning they are hungry, and yours.")
+            note(mut s, "By midnight the $family are cold. By morning they are hungry, and yours.")
             change_humanity(mut s, -8)
             sully(mut s, TURNING)
             turn_home(mut s, m.home)
@@ -170,7 +170,7 @@ priv fn claim(mut s: State, rule: Rule) {
         },
     }
     if fresh { gain(mut s, 10) }
-    if count_ruled(s) == 1 && fresh { say(mut s, "Your first family. Press o to give them work.") }
+    if count_ruled(s) == 1 && fresh { note(mut s, "Your first family. Press o to give them work.") }
     last_stand(mut s)
 }
 
@@ -191,7 +191,7 @@ priv fn last_stand(mut s: State) {
         for x in 27i64..36 {
             if free(s, x, y) && in_town(x, y) && dist(x, y, s.x, s.y) >= 3 {
                 spawn(mut s, .Priest, x, y)
-                say(mut s, "Bells! The priest strides into the square. \"This town belongs to God, monster!\"")
+                announce(mut s, "Bells! The priest strides into the square. \"This town belongs to God, monster!\"")
                 return
             }
         }
@@ -208,7 +208,7 @@ priv fn take_town(mut s: State) {
     s.missing = 0
     s.stolen = 0
     for m in mut s.mobs { hush(mut m) }
-    say(mut s, "THE TOWN IS YOURS. Walk its streets in any form you like.")
+    announce(mut s, "THE TOWN IS YOURS. Walk its streets in any form you like.")
 }
 
 /// What tonight will bring: coins, blood, and the blood it costs.
@@ -258,12 +258,12 @@ priv fn collect(mut s: State) {
                 paid += cost
             } else if r == .Mind {
                 free_family(mut s, home)
-                say(mut s, "You're too thirsty to hold the ${FAMILIES[home]}. They wake up, and remember.")
+                announce(mut s, "You're too thirsty to hold the ${FAMILIES[home]}. They wake up, and remember.")
                 suspect(mut s, 15)
                 continue
             } else {
                 more = 35
-                say(mut s, "The ${FAMILIES[home]} went hungry tonight, and they blame you.")
+                announce(mut s, "The ${FAMILIES[home]} went hungry tonight, and they blame you.")
             }
         }
         s.homes[home - 1].unrest = std.num.clamp(s.homes[home - 1].unrest + more, 0, 100)
@@ -271,7 +271,7 @@ priv fn collect(mut s: State) {
     }
     if coins > 0 || blood > 0 || paid > 0 {
         let cost = if paid > 0 { ", -$paid blood to hold them" } else { "" }
-        say(mut s, "Your families pay their dues. (+$coins coins, +$blood blood$cost)")
+        announce(mut s, "Your families pay their dues. (+$coins coins, +$blood blood$cost)")
     }
     for home in 1u64..5 {
         if !ruled(s, home) || s.homes[home - 1].unrest < 70 { continue }
@@ -280,7 +280,7 @@ priv fn collect(mut s: State) {
             .Loyal => "Be kinder, or post guards.",
             _ => "Keep enough blood to feed them, or post guards.",
         }
-        say(mut s, "The ${FAMILIES[home]} are close to revolt. $cure")
+        announce(mut s, "The ${FAMILIES[home]} are close to revolt. $cure")
     }
     if !s.crown && count_job(s, .Spy) > 0 { calm(mut s, 12 * count_job(s, .Spy)) }
 }
@@ -298,12 +298,12 @@ priv fn free_family(mut s: State, home: u64) {
     s.homes[home - 1].grudge = s.year
     if s.crown {
         s.crown = false
-        say(mut s, "The town is no longer yours.")
+        announce(mut s, "The town is no longer yours.")
     }
 }
 
 priv fn revolt(mut s: State, home: u64) {
-    say(mut s, "REVOLT! The ${FAMILIES[home]} throw off your rule.")
+    announce(mut s, "REVOLT! The ${FAMILIES[home]} throw off your rule.")
     free_family(mut s, home)
     if s.grade == .Nightmare {
         // They won't be back. The rules clear away anyone at no health on their next turn.
@@ -311,7 +311,7 @@ priv fn revolt(mut s: State, home: u64) {
         for i in 0..s.people.len() { if s.people[i].lives() && s.people[i].home == home { bury(mut s, i, .Gone) } }
         s.homes[home - 1].silent = true
         s.homes[home - 1].shunned = true
-        say(mut s, "They flee into the night, and they will never return.")
+        announce(mut s, "They flee into the night, and they will never return.")
     }
     suspect(mut s, 25)
 }
@@ -320,7 +320,7 @@ priv fn revolt(mut s: State, home: u64) {
 priv fn raid(mut s: State) {
     if living(s, .Hunter) > 0 {
         for i in 0..s.homes.len() { if s.homes[i].rule != .Free { s.homes[i].unrest = std.num.min(s.homes[i].unrest + 15, 99) } }
-        say(mut s, "Hunters still walk your streets, and your people lose faith.")
+        announce(mut s, "Hunters still walk your streets, and your people lose faith.")
         return
     }
     let odds: u64 = match s.grade { .Easy => 35, .Hard => 45, .Nightmare => 55 }
@@ -328,7 +328,7 @@ priv fn raid(mut s: State) {
     if roll(mut s, 100) >= odds { return }
     let come: i64 = if s.grade == .Nightmare { 3 } else { 2 }
     let stopped = std.num.min(guards(s), come)
-    if stopped > 0 { say(mut s, "Hunters raid the town! Your guards stop $stopped of $come.") } else { say(mut s, "$come hunters raid your town, and nobody stands guard!") }
+    if stopped > 0 { announce(mut s, "Hunters raid the town! Your guards stop $stopped of $come.") } else { announce(mut s, "$come hunters raid your town, and nobody stands guard!") }
     call_hunters(mut s, come - stopped)
 }
 
@@ -338,7 +338,7 @@ priv fn settlers(mut s: State) {
     for home in 1u64..5 {
         if !s.homes[home - 1].silent || roll(mut s, 3) != 0 { continue }
         if !settle_home(mut s, home) { continue }
-        say(mut s, "Settlers take the empty house. They know whose town this is.")
+        announce(mut s, "Settlers take the empty house. They know whose town this is.")
         return
     }
 }

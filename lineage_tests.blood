@@ -15,6 +15,7 @@ priv fn meeting(id: u64, seed: u64 = 1) -> State {
 
 priv fn logged(s: State, what: str) -> bool {
     for line in s.log { if line.contains(what) { return true } }
+    for e in s.journal { if e.what.contains(what) { return true } }
     false
 }
 
