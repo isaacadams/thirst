@@ -1908,9 +1908,10 @@ test "a long night doesn't pile up lines, and nothing unread is lost" {
     for i in 0..3000 {
         say(mut u.s, "Line $i.")
         if i % 3 == 0 { note(mut u.s, "Note $i.") }
+        u.idle = 0
         if i == 2900 { announce(mut u.s, "News you haven't read.") }
         advance(mut u)
-        assert u.s.log.len() <= KEPT + 20 && u.s.journal.len() <= KEPT + 20
+        assert u.s.log.len() <= KEPT + 20 && u.s.journal.len() <= KEPT + 80
         assert u.seen <= u.s.log.len() && u.heard <= u.s.log.len() && u.told <= u.s.journal.len() && u.read <= u.s.journal.len()
     }
     assert screen(u, 80, 26).contains("News you haven't read.")

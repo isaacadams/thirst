@@ -650,10 +650,10 @@ const KEPT: u64 = 2 * REMEMBERED
 priv fn trim_lines(mut u: Ui) {
     let n = u.s.log.len()
     if n > KEPT {
-        let gone = std.num.min(n - REMEMBERED, std.num.min(u.seen, u.heard))
+        let gone = std.num.min(n - REMEMBERED, u.seen)
         u.s.log = u.s.log.slice(gone, n)
         u.seen -= gone
-        u.heard -= gone
+        u.heard = if u.heard > gone { u.heard - gone } else { 0 }
     }
     let m = u.s.journal.len()
     if m > KEPT {
