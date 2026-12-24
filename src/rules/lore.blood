@@ -61,11 +61,11 @@ pub const MEMORIES: [Memory; 11] = [
         "His servant took the key to the oldest grave in the northeast.",
     ] },
     Memory { title: "WHAT HE REMEMBERED: THE ROAD", lines: [
-        "You taste his last hunt. Rain. Your pulse against his lips.",
-        "At the first swallow he felt his strength pour into YOU.",
-        "He tore his teeth free, terrified, and left you breathing.",
-        "Even as he fled, the strength kept draining out of him.",
-        "He locked himself in the crypt. His town never saw him again.",
+        "His memory. Your living pulse against his teeth.",
+        "He swallows. His knees buckle. He lets you fall, alive.",
+        "Nine centuries of feeding. Never this terror of a human.",
+        "Miles away, he can still feel his strength draining.",
+        "He bolts the crypt from inside. Karsby waits in vain.",
     ] },
     Memory { title: "WHAT HE REMEMBERED: THE MARK", lines: [
         "As he fled he saw your clasp. He knew that mark.",
@@ -209,7 +209,7 @@ pub fn past_lines(s: State) -> Vec<(str, u64)> {
     }
     out.push(("WHO YOU ARE", 2))
     page_lines(mut out, if knows_past(s) {
-        "The instant he drank from you, his power began draining into you. He fled in terror, leaving you alive. The draining continued. He shut himself in the crypt and abandoned Karsby. Who buried you?"
+        "His hands shook as he drank from you. You felt his terror. His strength kept draining long after he fled. He locked himself away and never ruled again. What did he fear in a human? Who buried you?"
     } else if knows_name(s) {
         "Ambrus Kars is behind the crypt's door. He bit you. Perhaps he's more to you than that."
     } else {

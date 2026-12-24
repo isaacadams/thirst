@@ -72,6 +72,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         draw_threats(mut g, u, cam, z, marks)
     }
     let rows = g.rows.to_i64()
+    if u.chooser is .Some(at) { draw_scenarios(mut g, at); return }
     match u.mode {
         .MotionRoom => motion_text(mut g, u.motion, u.tick),
         .Vesper => draw_vesper_text(mut g, u),
@@ -116,7 +117,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
                 centered(mut g, y + 1, "YOU DIED", ink_on(RED, PAPER, true))
                 centered(mut g, y + 3, if u.s.grade == .Nightmare { "One life, and it is spent." } else { "The thirst outlives you." }, ink_on(BONE, PAPER))
             }
-            let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    q: quit" } else if u.s.phase == .Won { "Enter: the night goes on    q: save and quit" } else { "Enter: play again    q: quit" }
+            let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    q: quit" } else if u.s.phase == .Won { if u.practice != 0 { "Enter: the night goes on" } else { "Enter: the night goes on    q: save and quit" } } else { "Enter: play again    q: quit" }
             centered(mut g, y + (if won { 11 } else { 7 }), again, ink_on(FAINT, PAPER))
         },
         _ => {
@@ -199,7 +200,7 @@ priv fn draw_level(mut g: terminal.Grid, u: Ui) {
     }
     if u.rise >= GROWN_FOR {
         let n = points(s)
-        centered(mut g, rows - 4, if s.class != .Unsworn && n > 0 { " K: spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " } else if s.level < MIST_LEVEL { " Lv 4  Mist     Lv 5  Class & skills " } else if s.level < AWAKENING { " Next   Lv 5  Class & skills " } else { " Your blood runs deeper " }, ink_on(PAPER, GOLD, true))
+        centered(mut g, rows - 4, if s.class != .Unsworn && n > 0 { " K: spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " } else if s.level < MIST_LEVEL { " Lv 4  Mist     Lv 5  Class & skills " } else if s.level < AWAKENING { " M  Mist through violet stone below or across the town pool " } else { " Your blood runs deeper " }, ink_on(PAPER, GOLD, true))
         centered(mut g, rows - 3, "any other key: carry on", ink_on(FAINT, PAPER))
     }
 }

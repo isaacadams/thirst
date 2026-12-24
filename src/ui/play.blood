@@ -95,7 +95,7 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.save_due = true
         u.curtain = 14
     }
-    if cmd is .Buy { .. } | .Open | .Read | .Learn { .. } | .Claim { .. } | .Settle { .. } | .Assign { .. } | .Answer { .. } { u.save_due = true }
+    if cmd is .Buy { .. } | .Sleep | .Mist | .Open | .Read | .Learn { .. } | .Claim { .. } | .Settle { .. } | .Assign { .. } | .Answer { .. } { u.save_due = true }
     if rank(u.s) > form {
         u.mode = .Rise
         u.rise = 0
@@ -189,6 +189,9 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     }
     // Changing layer jumps, so hide it.
     if (y >= BELOW) != (u.s.y >= BELOW) {
+        u.passing = false
+        u.met = .None
+        u.push = 0
         u.curtain = 14
         halt(mut u)
     }
@@ -371,8 +374,9 @@ priv fn leave_fight(mut u: Ui) {
 pub fn advance(mut u: Ui) {
     if u.note_left > 0 { u.note_left -= 1 }
     if u.record_wait > 0 { u.record_wait -= 1 }
-    if u.mode == .Paused { return }
+    if u.mode == .Paused || u.chooser is .Some(_) { return }
     u.tick += 1
+    if u.mode == .Setup && u.page == PICK_CLASS { advance_orbits(mut u) }
     if u.mode == .Pledge {
         u.rise += 1
         if u.rise >= PLEDGE_TICKS { end_pledge(mut u) }

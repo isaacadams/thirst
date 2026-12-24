@@ -60,6 +60,35 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 |---|---|
 | `--record` | Start recording a video right away |
 | `--fps N` | Frames drawn per second, 10 to 120 |
+| `--dev` | Open the interactive practice selector. Use I to switch scenes at any time. |
+| `--list-scenarios` | List playable practice starts |
+| `--scenario NAME` | Start a fresh practice session without reading or writing campaign saves |
+
+## Practice a scene
+
+From a checkout with dependencies installed, run any of these commands.
+
+```sh
+blood run --release -- --dev
+blood run --release -- --list-scenarios
+blood run --release -- --scenario bram
+blood run --release -- --scenario crypt
+blood run --release -- --scenario lord
+```
+
+For quick retries, build once and use `./thirst --scenario mist`. Each command starts an interactive game. Press I to restart or jump to another scene in the terminal. The browser's **Practice · no saves** menu and `?demo=NAME` use the same setups in [scenarios.blood](src/app/scenarios.blood). Practice cannot replace or erase a campaign, including on death or quit.
+
+| Name | Try this |
+|---|---|
+| `night1` | Wake in the sealed grave. Follow the ring, the rat and the ladder to Bram. |
+| `bram` | Answer Bram. Press T twice to reveal and hide your fangs. Watch the witness. |
+| `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
+| `night3` | Press Enter and choose Rule Miller House. Compare the terms, then use O for jobs. |
+| `mist` | Press M, face right, press Enter, then M again for a free return. |
+| `classes` | Compare all twelve forms, preview skills and confirm a line. |
+| `crypt` | Face the oldest grave with two clues already found. Press Enter to search. |
+| `lord` | Choose Drain and follow Ambrus's last memories. |
+| `village`, `houses`, `market`, `vesper`, `motion` | Free exploration, pledges, shopping, ferry and animation inspection. |
 
 ## Controls
 
@@ -76,10 +105,15 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 | `p` | Your past: memories, clues and the old map |
 | `z` | Zoom in or out |
 | `r` | Start or stop recording (needs `ffmpeg`) |
+| N | First three nights, with live progress and the costs of ruling |
 | Tab / H in the world | Night guide with your next goal / how to play |
 | Esc | Menu and help |
 
-**At level 5**, use the arrows or WASD to compare Shade, Beast and Noble. Press Enter on a class to see its four bloodlines. Use the same arrows to compare forms, or Tab to compare skills. Esc goes back and remembers your last preview for each class. Enter opens the review. Only confirming there makes your choice permanent. In the browser you can also click or tap portraits, bloodlines and buttons. After confirmation, select a skill to inspect it and use Learn to spend a point.
+**Your first three nights.** N opens a checklist. Each night suggests a focus and unfinished goals stay available. Learn true form with Bram, then inspect the bed in the western hut for a credit of 10 coins toward your first claws or leather. Help a family for shelter. Ask an adult about their house to compare Loyalty, Fear and Mind, then use O to assign work.
+
+**Ladders and Mist.** A ladder protects you from ambush on either side. When you step off, cover lasts up to three seconds within two steps. Press Enter to engage deliberately. From level 4, mist across the square pool or face the violet stone below your grave and west of the southeast ladder. M inside either vault always carries you back for free. Each treasure can be collected once.
+
+**At level 5**, use Left/Right to compare Shade, Beast and Noble. The highlighted class holds still. Use Up/Down or tap a small portrait to bring a bloodline forward. Press Enter to see its evolution. Use the same arrows to compare forms, or Tab to compare skills. Esc goes back and remembers your last preview for each class. Enter opens the review. Only confirming there makes your choice permanent. In the browser you can also click or tap portraits, bloodlines and buttons. After confirmation, select a skill to inspect it and use Learn to spend a point.
 
 **Human or true form?** Meet Bram and follow his prompts to transform and change back. Older saves past the opening retain the ability. Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
 

@@ -1,0 +1,55 @@
+/// Advice follows the clock. Opportunities stay open after their night.
+namespace thirst
+
+priv fn bram_bed(s: State) -> bool {
+    s.bram_trust && !s.found_bed && faces_bed(s) && house_at(s.x, s.y) is .Some(0)
+}
+
+priv fn bram_discount(s: State) -> bool {
+    s.found_bed && s.claws == 0 && s.leather == 0
+}
+
+priv fn chapter_at_dusk(mut s: State) {
+    if !s.bram_trust || s.sire_dead || s.lesson != .Done { return }
+    if night_of(s) == 2 {
+        announce(mut s, if s.claws + s.leather == 0 {
+            "Night 2   Survival. Below the west hut, the peddler sharpens claws. Help a family to earn a safer bed. N shows your progress."
+        } else { "Night 2   Survival. A family that trusts you will keep watch and share blood while you sleep. N shows your progress." })
+    } else if night_of(s) == 3 {
+        announce(mut s, if count_ruled(s) == 0 {
+            "Night 3   Ambition. Ask a villager about ruling their house. Loyalty takes two nights of protection. Fear and Mind open at level 3. N compares the costs."
+        } else { "Night 3   Ambition. Open Town (O) to change a family's work. Jobs pay at dusk. Watch their unrest." })
+    }
+}
+
+priv fn has_shelter(s: State) -> bool {
+    for h in s.homes { if h.bond == .Trusted && !h.silent { return true } }
+    false
+}
+
+/// A short nudge between interactions. Local danger and specific jobs take
+/// priority. The long version stays available on N after the third night.
+priv fn opening_tip(s: State) -> str {
+    if !s.bram_trust || s.sire_dead || s.lesson != .Done || night_of(s) > 3 { return "" }
+    if starving(s) { return "Hunt for blood before the town sees your eyes glow." }
+    if is_bedtime(s) { return "Dawn   Face a bed or coffin and press Enter to sleep." }
+    if s.fanged && in_town(s.x, s.y) { return "T   Hide your fangs before approaching villagers." }
+    if night_of(s) == 3 {
+        if count_ruled(s) > 0 { return if s.gave_order { "" } else { "O   Town   Change a house job with Left / Right" } }
+        if s.level >= 3 { return "Talk to a villager and choose Rule   N  Compare paths" }
+    }
+    for i in 0..s.homes.len() {
+        let h = s.homes[i]
+        if h.silent || h.rule != .Free { continue }
+        if h.bond == .Done { return "Return to the ${FAMILIES[i+1]} for shelter.   G  Map" }
+        if h.bond == .Asked { return "${FAMILIES[i+1]}   ${DEEDS[i+1]}   ${h.count}/${need(i+1)}    O  Town" }
+    }
+    if !s.found_bed { return "Check the bed in the west hut.   G  Map    N  Nights" }
+    if night_of(s) >= 2 && bram_discount(s) {
+        if s.coins < price(s, 0) { return "Find ${price(s,0)-s.coins} more coins in chests below the village." }
+        return "Visit the peddler below the west hut.   N  Nights"
+    }
+    if !has_shelter(s) && count_ruled(s) == 0 { return "Ask a family for work.   G  Map    N  Nights" }
+    if night_of(s) == 3 && s.level < 3 { return "Hunt to level 3 for Fear and Mind.   N  Nights" }
+    ""
+}

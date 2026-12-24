@@ -12,10 +12,18 @@ priv fn begin_choice(mut u: Ui) {
     u.pick = 0
     u.class = 0
     u.lines = [0, 0, 0]
+    u.orbit = [0, 0, 0]
+    u.pinned = [false, false, false]
     halt(mut u)
 }
 
 priv fn choice_key(mut u: Ui, code: u32) {
+    if u.page == PICK_CLASS && code >= ORBIT_CLICK && code < ORBIT_CLICK + 12 {
+        let at = (code - ORBIT_CLICK).to_u64()
+        u.class = at / LINES
+        preview_line(mut u, at % LINES)
+        return
+    }
     if code == terminal.KEY_ESCAPE {
         u.page = if u.page == REVIEW_LINE || u.page == VIEW_SKILLS { PICK_LINE } else { PICK_CLASS }
         return
@@ -30,6 +38,10 @@ priv fn choice_key(mut u: Ui, code: u32) {
         let current = if u.page == PICK_CLASS { u.class } else { u.lines[u.class] }
         let next = current
         if direction(code) is .Some(.Move { dx, dy }) {
+            if u.page == PICK_CLASS && dy != 0 {
+                preview_line(mut u, (u.lines[u.class] + (if dy > 0 { 1 } else { LINES - 1 })) % LINES)
+                return
+            }
             next = (current + (if dx + dy > 0 { 1 } else { n - 1 })) % n
         } else if code >= '1' && code < '1' + n.to_u32() {
             next = (code - '1').to_u64()
@@ -38,7 +50,7 @@ priv fn choice_key(mut u: Ui, code: u32) {
             u.page = if u.page == PICK_CLASS { PICK_LINE } else if u.page == VIEW_SKILLS { PICK_LINE } else { REVIEW_LINE }
             return
         }
-        if u.page == PICK_CLASS { u.class = next } else { u.lines[u.class] = next }
+        if u.page == PICK_CLASS { u.class = next } else { u.lines[u.class] = next; u.pinned[u.class] = true; u.orbit[u.class] = 0 }
         return
     }
     if !is_confirm(code) { return }
@@ -82,7 +94,15 @@ priv fn choice_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
         }
     }
     if u.page == PICK_CLASS && y >= top + 4 && y < bottom - 4 && x >= left && x < left + 3 * span {
-        return '1' + ((x - left) / span).to_u32()
+        let i = ((x - left) / span).to_u64()
+        let mid = left + i.to_i64() * span + span / 2
+        for slot in 1..LINES {
+            let (cx, cy, half, size) = orbit_box(slot, u.orbit[i], mid * 2, (top + 4) * 4, (bottom - 8) * 4, span)
+            if x * 2 + 1 >= cx - half && x * 2 <= cx + half && y * 4 + 3 >= cy - size / 2 && y * 4 < cy + size / 2 {
+                return ORBIT_CLICK + (i * LINES + (u.lines[i] + slot) % LINES).to_u32()
+            }
+        }
+        return '1' + i.to_u32()
     }
     if (u.page == PICK_LINE || u.page == VIEW_SKILLS) && y >= top + 4 && y <= top + 6 {
         let size = line_span(w)
@@ -105,7 +125,7 @@ priv fn choice_picture(mut c: Canvas, u: Ui) {
     if u.page == PICK_CLASS {
         for i in 0..CLASSES.len() {
             let x = left + i.to_i64() * span + span / 2
-            draw_portrait(mut c, CLASSES[i], u.lines[i], 3, x * 2, (top + 4) * 4, (bottom - 8) * 4, span - 2, i == u.class, u.tick)
+            draw_orbit(mut c, u, i, x * 2, (top + 4) * 4, (bottom - 8) * 4, span)
         }
     } else if u.page == REVIEW_LINE {
         draw_portrait(mut c, class, line, 1, c.w / 2, (top + 4) * 4, (bottom - 8) * 4, span, true, u.tick)
@@ -130,7 +150,7 @@ priv fn draw_choice(mut g: terminal.Grid, u: Ui) {
     for i in 0..steps.len() {
         at_center(mut g, w / 2 + (i.to_i64() - 1) * 18, top, steps[i], if stage == i + 1 { ink_on(GOLD, VELVET, true) } else { ink_on(FAINT, PAPER) })
     }
-    let heading = if u.page == PICK_CLASS { "Choose how you want to play" }
+    let heading = if u.page == PICK_CLASS { "Left / Right   Class       Up / Down   Preview bloodline" }
         else if u.page == REVIEW_LINE { "${class.name()}   /   $name" }
         else if u.page == VIEW_SKILLS { "$name skills     /     Preview only" }
         else { "Choose a ${class.name()} bloodline" }
@@ -150,6 +170,7 @@ priv fn draw_choice(mut g: terminal.Grid, u: Ui) {
             let label = CLASSES[i].name().upper()
             strip(mut g, mid - span / 2 + 1, bottom - 8, span - 2, bg)
             at_center(mut g, mid, bottom - 8, if on { ">  $label  <" } else { label }, ink_on(if on { PAPER } else { BONE }, bg, true))
+            at_center(mut g, mid, bottom - 7, CLASSES[i].line_name(u.lines[i]), ink_on(if on { GOLD } else { FAINT }, PAPER))
             at_center(mut g, mid, bottom - 6, styles[i].0, ink_on(BONE, PAPER))
             at_center(mut g, mid, bottom - 5, styles[i].1, ink_on(BONE, PAPER))
         }

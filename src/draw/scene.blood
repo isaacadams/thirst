@@ -103,7 +103,7 @@ priv fn standing(t: u8) -> Option<Piece> {
         '<' => .Some(LADDER_TILE),
         'l' => .Some(LAMP_TILE),
         'i' => .Some(TORCH_TILE),
-        '*' => .Some(CHEST_TILE),
+        '*' | 'v' => .Some(CHEST_TILE),
         _ => .None,
     }
 }
@@ -423,9 +423,13 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
             let y = my * CELL - cam_y
             if !in_sight(s, mx, my) || (house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n)) { continue }
             let t = tile(mx, my)
+            let mouth = vault_mouth(mx, my)
+            if (mouth != 0 && s.relics & mouth == 0) || (t == 'v' && !is_open(s, mx, my)) {
+                lamps.push(lamp(x + CELL / 2, y + CELL / 2, 28 + flicker(tick, mx, my), 1))
+            }
             if standing(t) is .Some(p) {
                 if t == 'T' { draw_shadow(mut c, x, y) }
-                let kind = if t == '*' { if is_open(s, mx, my) { 1u64 } else { 0 } } else if t == 'l' { if lamp_lit(s, mx) { 0 } else { 1 } } else { grain(mx, my) }
+                let kind = if t == '*' || t == 'v' { if is_open(s, mx, my) { 1u64 } else { 0 } } else if t == 'l' { if lamp_lit(s, mx) { 0 } else { 1 } } else { grain(mx, my) }
                 let bend = if t == 'T' || t == 'f' { wind(mx, my, tick) } else { 0 }
                 c.piece(p, x, y, kind, (tick / 5).to_u64(), Show { lean: bend })
             }

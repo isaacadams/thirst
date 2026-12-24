@@ -9,7 +9,7 @@ test "bloodlines can be compared at awakening before the permanent choice" {
         for _ in 0..j { let _ = press(mut u, terminal.KEY_RIGHT) }
         let intro = screen(u, 70, 22)
         assert intro.contains("SHADE") && intro.contains("BEAST") && intro.contains("NOBLE")
-        assert !intro.contains("Lamplighter") && !intro.contains("Soft Step")
+        assert intro.contains("Lamplighter") && !intro.contains("Soft Step")
         let _ = press(mut u, terminal.KEY_ENTER)
         for _ in 0..line { let _ = press(mut u, terminal.KEY_DOWN) }
         let c = CLASSES[j]

@@ -31,7 +31,7 @@ priv fn lesson_key(mut u: Ui, code: u32) {
             u.told_for = 0
             note(mut u.s, "Bram taught you true form (T). Stronger and faster, it burns blood. Change back before strangers see you.")
             u.seen = u.s.log.len()
-            announce(mut u.s, "Talk to a Miller for a favour. G shows their home. O tracks it.")
+            announce(mut u.s, "Bram points west. Check under the pillow in my hut. Ask the Millers for work on the way. G shows the map. N tracks your first nights.")
         }
     }
     u.save_due = true

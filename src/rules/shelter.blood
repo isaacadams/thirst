@@ -11,15 +11,17 @@ pub fn is_bedtime(s: State) -> bool { s.turn % DAY_LENGTH >= DAWN - PALING }
 pub fn faces_bed(s: State) -> bool { ahead(s) == 'b' || ahead(s) == 'c' }
 
 pub fn is_open(s: State, x: i64, y: i64) -> bool {
+    if tile(x, y) == 'v' { return s.relics & vault(x, y) != 0 }
     for at in s.opened { if at == y * MAP_W + x { return true } }
     false
 }
 
 /// Whether you are facing a chest that still has something in it.
-pub fn faces_chest(s: State) -> bool { ahead(s) == '*' && !is_open(s, s.x + s.dx, s.y + s.dy) }
+pub fn faces_chest(s: State) -> bool { (ahead(s) == '*' || ahead(s) == 'v') && !is_open(s, s.x + s.dx, s.y + s.dy) }
 
 priv fn open_chest(mut s: State) {
     if !faces_chest(s) { return }
+    if ahead(s) == 'v' { open_relic(mut s, vault(s.x + s.dx, s.y + s.dy)); return }
     s.opened.push((s.y + s.dy) * MAP_W + s.x + s.dx)
     let home = home_at(s.x + s.dx, s.y + s.dy)
     let coins = 10 + roll(mut s, 9).to_i64()
@@ -42,6 +44,13 @@ priv fn open_chest(mut s: State) {
 
 priv fn sleep(mut s: State) {
     if !faces_bed(s) { return }
+    if bram_bed(s) {
+        s.found_bed = true
+        if bram_discount(s) {
+            announce(mut s, "Under the pillow, a note in Bram's hand. The peddler below the west hut owes me ten coins. Put it toward claws or leather.")
+        } else { announce(mut s, "Bram left a blanket and a note. This bed is yours. Sleep here when dawn draws near.") }
+        if !is_bedtime(s) { return }
+    }
     if !is_bedtime(s) {
         say(mut s, "You're wide awake. The night is for hunting.")
         return

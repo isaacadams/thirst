@@ -43,6 +43,7 @@ priv fn pause(mut u: Ui, item: u64) {
     u.mode = .Paused
     u.help = false
     u.directory = false
+    u.nights = false
     u.pick = item
     halt(mut u)
 }
@@ -82,7 +83,7 @@ priv fn pause_key(mut u: Ui, code: u32) -> bool {
             resume(mut u)
         },
         4 => u.help = true,
-        5 => setup(mut u),
+        5 => if u.practice != 0 && !u.sharp { u.chooser = .Some(u.practice.to_u64() - 1) } else { setup(mut u) },
         _ => return true,
     }
     false
@@ -322,6 +323,12 @@ priv fn reply_typing(u: Ui) -> bool { reply_ticks(u) > std.num.max(u.tick - u.he
 /// Handles a key press. Returns true to quit.
 pub fn press(mut u: Ui, code: u32) -> bool {
     u.idle = 0
+    if u.chooser is .Some(at) { return scenario_key(mut u, at, code) }
+    if u.practice != 0 && !u.sharp && code == 'i' {
+        halt(mut u)
+        u.chooser = .Some(u.practice.to_u64() - 1)
+        return false
+    }
     if code == 'r' && u.mode != .MotionRoom {
         if u.record_wait == 0 { u.record = !u.record }
         u.record_wait = 20
@@ -449,10 +456,11 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 act(mut u, .Shift)
                 return false
             }
-            if code == terminal.KEY_TAB || code == '\t' || code == 'h' {
+            if code == terminal.KEY_TAB || code == '\t' || code == 'h' || code == 'n' {
                 pause(mut u, 0)
                 u.directory = true
                 u.help = code == 'h'
+                u.nights = code == 'n'
                 return false
             }
             if direction(code) is .Some(c) {

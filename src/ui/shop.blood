@@ -78,7 +78,7 @@ priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
     let market = faces_stall(s)
     let stock = shop_stock(s)
     panel(mut g, x, y, 68, 18, if market { "THE NIGHT MARKET" } else { "THE PEDDLER" })
-    let heading = if market { "Remedies, travel gear and town favors" } else { "Catacomb arms and provisions" }
+    let heading = if market { "Remedies, travel gear and town favors" } else if bram_discount(s) { "Bram pays 10 toward claws or leather" } else { "Catacomb arms and provisions" }
     let _ = write(mut g, x + 3, y + 1, heading, ink_on(BONE, PAPER, true))
     let purse = " ${s.coins} coins "
     let _ = write(mut g, x + 65 - purse.len().to_i64(), y + 1, purse, ink_on(PAPER, GOLD, true))

@@ -79,6 +79,11 @@ priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
         y += 1
     }
 
+    if !in_lesson(s) && (on_ladder(s) || landing_safe(s)) {
+        let text = if on_ladder(s) { " Ladder safe   3s of cover within two steps " } else { " Landing cover   ${clock_text(s.landing)}   Stay near the ladder " }
+        let _ = write(mut g, 1, y, text, ink_on(0xA0F0D0, PAPER, true))
+        y += 1
+    }
     if s.stiff > 0 {
         let _ = write(mut g, 1, y, " STIFF FROM YEARS WITHOUT BLOOD. -${s.stiff * 10}% damage until you feed ", ink_on(PAPER, 0xC8C0D8, true))
         y += 1
@@ -179,6 +184,16 @@ priv fn alert_color(s: State) -> u32 {
 
 /// What Enter would do to what you're facing, or nothing.
 priv fn hint(s: State) -> str {
+    if vault(s.x, s.y) != 0 {
+        if faces_chest(s) { return "Enter  Take relic      M  Return for free" }
+        return if s.relics & vault(s.x, s.y) != 0 { "M  Return for free" } else { "Face the chest and press Enter    M  Free return" }
+    }
+    let mouth = vault_mouth(s.x, s.y)
+    if mouth != 0 && s.relics & mouth == 0 {
+        let way = if s.y == 29 { "south" } else { "north" }
+        return if can_mist(s) { "Violet light   Face $way and press M to cross the stone" } else { "Sealed vault   Return with Mist at level $MIST_LEVEL" }
+    }
+    if can_mist(s) && over_pool(s) && s.relics & OFFERING == 0 { return "Something glitters below   M  Mist across the pool" }
     if faced(s) is .Some(i) {
         if s.mobs[i].tale > 0 { return "${witness_name(s, s.mobs[i])} is fleeing you. Changing back won't stop this report." }
         let kind = s.mobs[i].kind
@@ -219,6 +234,7 @@ priv fn hint(s: State) -> str {
     if ahead(s) == 'N' { return "Enter: read the oldest grave" }
     if ahead(s) == '+' && sealed(s, s.x + s.dx, s.y + s.dy) { return lock_hint(s) }
     if ahead(s) == 'n' { return epitaph(s, grave_at(s.x + s.dx, s.y + s.dy)) }
+    if bram_bed(s) { return "Enter  Check the note under the pillow" }
     if faces_bed(s) { return if is_bedtime(s) { "Enter: sleep until nightfall" } else { "You can sleep here once dawn is near" } }
     ""
 }

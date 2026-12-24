@@ -144,7 +144,7 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     let w = g.cols.to_i64()
     let rows = g.rows.to_i64()
     let faint = ink_on(FAINT, PAPER)
-    if u.help && u.sharp && u.back != .World && u.pick == 4 {
+    if u.practice == 0 && u.help && u.sharp && u.back != .World && u.pick == 4 {
         panel(mut g, w / 2 - 30, rows / 2 - 5, 60, 10, "CAMPAIGNS")
         centered(mut g, rows / 2 - 3, "Pick a slot below the game to load its title screen.", ink_on(BONE, PAPER))
         centered(mut g, rows / 2 - 1, "New game keeps your old slot. Export saves a copy.", ink_on(BONE, PAPER))
@@ -189,12 +189,14 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     if u.directory { draw_directory(mut g, u); return }
     let items = [
         "Resume", "Frame rate: ${u.fps} fps", if u.far { "View: far" } else { "View: close" }, if u.back == .World { "Night guide     [Tab]" } else if u.sharp { "Show keys" } else if u.record { "Stop recording" } else { "Record a video" },
-        if u.sharp && u.back != .World { "Save controls" } else { "How to play" }, if u.saved && u.sharp { "New game in a free slot" } else if u.saved { "New game (erases save)" } else { "New game" }, if u.sharp { if u.playing { "Save and return to title" } else { "Return to title" } } else if u.playing { "Save and quit" } else { "Quit" },
+        if u.practice == 0 && u.sharp && u.back != .World { "Save controls" } else { "How to play" },
+        if u.practice != 0 { if u.sharp { "New game (practice only)" } else { "Scenarios       [I]" } } else if u.saved && u.sharp { "New game in a free slot" } else if u.saved { "New game (erases save)" } else { "New game" },
+        if u.practice != 0 { if u.sharp { "Restart practice" } else { "Quit practice" } } else if u.sharp { if u.playing { "Save and return to title" } else { "Return to title" } } else if u.playing { "Save and quit" } else { "Quit" },
     ]
     let x = w / 2 - 24
     let y = rows / 2 - 7
     panel(mut g, x, y, 48, 15, "THIRST")
-    centered(mut g, y + 1, "PAUSED", ink_on(GOLD, PAPER, true))
+    centered(mut g, y + 1, if u.practice != 0 { "PRACTICE   /   NO SAVES" } else { "PAUSED" }, ink_on(GOLD, PAPER, true))
     for i in 0..items.len() {
         let on = i == u.pick
         let at = y + 3 + i.to_i64()

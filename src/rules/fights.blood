@@ -4,6 +4,7 @@ namespace thirst
 priv fn start_fight(mut s: State, i: u64, how: str) {
     let m = s.mobs[i]
     s.foe = .Some(i)
+    s.landing = 0
     s.veiled = false
     s.fresh = true
     s.masked = !s.fanged

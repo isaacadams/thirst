@@ -33,9 +33,11 @@ Your first six fights also explain whichever move you're pointing at.
 
 ## The story
 
-**The old lord.** Ambrus Kars is about 900. He owns the town and hasn't ruled it for centuries, because he got bored. People think Karsby is named after the rocks. Every autumn someone leaves a goat at the crypt, and nobody knows why. He was once a full horror, and is still marked, because depravity never heals all the way.
+**The old lord.** Ambrus Kars is about 900. He fled his last hunt in terror. Even behind a locked door he kept losing strength. His retreat left Karsby without an active lord for centuries. People think Karsby is named after the rocks. Every autumn someone leaves a goat at the crypt, and nobody knows why. He was once a full horror, and is still marked, because depravity never heals all the way.
 
-**You.** About 300 years ago he bit a stranger on the road and left them for dead. Your line is far older and stronger than his, and the two bloods fought all that time while you lay still. After one taste of you, everything else he drank tasted of water. He never knew why.
+**You.** About 300 years ago he bit a stranger on the road and left them for dead. He had fed for nine centuries. One swallow of an ordinary human's blood brought him to his knees. He never knew why.
+
+**For writers, to reveal much later.** Only the protagonist can drain other vampires, weaken them and take some of their strength and memories. Even as a human, they could do it when Ambrus drank from them. The player should experience the road through his eyes before they understand whose gift this is. Leave the cause, the limits and the reason for the long sleep unanswered in Karsby.
 
 **The false trail.** He calls you "my child", and you're meant to suspect he's your father. His blood shows he isn't. He bit you, and that's all he was to you.
 
@@ -43,7 +45,7 @@ Your first six fights also explain whichever move you're pointing at.
 
 **The stone.** Your grave only opened from the inside. Whoever buried you didn't lock you in. They gave you the only key.
 
-**How it's told.** Memories come back at first times: waking, the ring, your first animal, your first person, your blood waking, the crypt. Five clues lead to his name (the goat, the oldest grave, the peddler, a ledger, a guard's last words), and any three open his door. He starts stiff and gets faster each time he bites you.
+**How it's told.** Memories come back at first times: waking, the ring, your first animal, your first person, your blood waking, the crypt. Five clues lead to his name (the goat, the oldest grave, the peddler, a ledger, a guard's last words), and it takes three clues and the key from the oldest grave to open his door. He starts stiff and gets faster each time he bites you.
 
 ## Two forms
 

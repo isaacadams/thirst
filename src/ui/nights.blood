@@ -1,0 +1,37 @@
+/// A rehearsal or a campaign can do these in any order. Show live progress
+/// on the same sheet as the goals, without revealing the lord's story.
+namespace thirst
+
+priv fn draw_nights(mut g: terminal.Grid, s: State) {
+    let x = g.cols.to_i64() / 2 - 32
+    let y = g.rows.to_i64() / 2 - 10
+    let night = night_of(s)
+    panel(mut g, x, y, 64, 20, "FIRST THREE NIGHTS    /    NIGHT $night")
+    let willing = has_shelter(s)
+    let ruled_one = count_ruled(s) > 0
+    let gear = s.claws + s.leather > 0
+    let tasks = [
+        (s.lesson != .Ring, "Pull the iron ring in the grave."),
+        (remembers(s, FIRST_ANIMAL), "Claw the rat, then drain it when it staggers."),
+        (form_ready(s), "Climb up and find Bram by the square. T changes form."),
+        (s.found_bed || willing, if s.bram_trust { "Check the bed in the west hut. Sleep near dawn." } else { "Find a bed or coffin. Sleep near dawn." }),
+        (gear, if bram_discount(s) { "Peddler below west hut. Bram pays 10 toward gear." } else { "Buy claws or leather below the west hut." }),
+        (willing, "Finish a family favour for shelter. G map, O progress."),
+        (ruled_one, "Ask a villager to Rule their house. Compare terms."),
+        (s.gave_order, "O  Town. Use Left / Right to give your first order."),
+    ]
+    for i in 0..3u64 {
+        let label = ["1   IDENTITY", "2   SURVIVAL", "3   AMBITION"][i]
+        let on = night == i + 1
+        let _ = write(mut g, x + 3, y + 1 + i.to_i64() * 5, if on { ">  $label" } else { "   $label" }, ink_on(if on { GOLD } else { BRASS }, PAPER, true))
+    }
+    for i in 0..tasks.len() {
+        let (done, label) = tasks[i]
+        let row = y + 2 + i.to_i64() + 2 * (i / 3).to_i64()
+        let _ = write(mut g, x + 3, row, if done { "[x]" } else { "[ ]" }, ink_on(if done { 0x8EE0A4 } else { FAINT }, PAPER))
+        let _ = write(mut g, x + 7, row, label, ink_on(if done { FAINT } else { BONE }, PAPER))
+    }
+    centered(mut g, y + 15, "Loyalty   Trust + 2 nightly hunts, 60 humanity, 30 coins", ink_on(BONE, PAPER))
+    centered(mut g, y + 16, "Lv 3   Fear (true form) -10 humanity    Mind -15 blood", ink_on(BONE, PAPER))
+    shortcuts(mut g, y + 18, [("Esc", "Night guide")])
+}

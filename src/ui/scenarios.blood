@@ -1,0 +1,39 @@
+/// Native practice selector. The browser has its own selector below the game.
+namespace thirst
+
+priv fn draw_scenarios(mut g: terminal.Grid, at: u64) {
+    let x = g.cols.to_i64() / 2 - 32
+    let y = g.rows.to_i64() / 2 - 10
+    panel(mut g, x, y, 64, 20, "PRACTICE    /    NO SAVES")
+    for i in 0..SCENARIOS.len() {
+        let (name, what) = SCENARIOS[i]
+        let row = y + 2 + i.to_i64()
+        let bg = if i == at { WINE } else { PAPER }
+        if i == at { strip(mut g, x + 2, row, 60, bg) }
+        let _ = write(mut g, x + 4, row, name, ink_on(if i == at { GOLD } else { BRASS }, bg, true))
+        let _ = write(mut g, x + 16, row, what, ink_on(BONE, bg))
+    }
+    centered(mut g, y + 16, "Each start resets practice. Press I to return here.", ink_on(FAINT, PAPER))
+    shortcuts(mut g, y + 18, [("Arrows", "Choose"), ("Enter", "Start"), ("Esc", "Back"), ("Q", "Quit")])
+}
+
+priv fn scenario_key(mut u: Ui, at: u64, code: u32) -> bool {
+    if code == 'q' { return true }
+    if code == terminal.KEY_ESCAPE || code == 'i' { u.chooser = .None }
+    if direction(code) is .Some(.Move { dx, dy }) {
+        let n = SCENARIOS.len()
+        u.chooser = .Some((at + (if dx + dy > 0 { 1 } else { n - 1 })) % n)
+    }
+    if is_confirm(code) {
+        let next = Ui.new(27)
+        next.fps = u.fps
+        next.far = u.far
+        next.fps_changed = u.fps_changed
+        next.far_changed = u.far_changed
+        next.releases = u.releases
+        next.record = u.record
+        sample(mut next, (at + 1).to_u32())
+        u = move next
+    }
+    false
+}

@@ -1,0 +1,61 @@
+/// Two sealed rooms and the submerged offering in Karsby. These treasures
+/// survive the five-night refill of ordinary chests.
+namespace thirst
+
+const WEST_VAULT: u64 = 1
+const EAST_VAULT: u64 = 2
+const OFFERING: u64 = 4
+
+priv fn vault(x: i64, y: i64) -> u64 {
+    if x >= 14 && x <= 17 && y >= 31 && y <= 33 { return WEST_VAULT }
+    if x >= 43 && x <= 46 && y >= 32 && y <= 33 { return EAST_VAULT }
+    0
+}
+
+priv fn vault_mouth(x: i64, y: i64) -> u64 {
+    if x == 15 && y == 29 { return WEST_VAULT }
+    if x == 44 && y == 35 { return EAST_VAULT }
+    0
+}
+
+priv fn open_relic(mut s: State, id: u64) {
+    if id == 0 || s.relics & id != 0 { return }
+    s.relics |= id
+    if id == WEST_VAULT {
+        s.max_blood += 5
+        drink(mut s, 5)
+        announce(mut s, "A glass heart, still warm. +5 maximum blood. Another violet light burns north of the southeast ladder.")
+    } else if id == EAST_VAULT {
+        s.max_hp += 4
+        mend(mut s, 4)
+        announce(mut s, "A rib of silver under your own. +4 maximum HP. Someone carved a heart in the lid and an arrow pointing west.")
+    } else {
+        s.coins += 12
+        announce(mut s, "You gather twelve coins from the bottom of the square pool. Each bears the face of a man with his eyes scratched out. +12 coins.")
+    }
+}
+
+priv fn over_pool(s: State) -> bool {
+    s.x >= 28 && s.x <= 30 && ((s.y == 9 && s.dy == 1) || (s.y == 12 && s.dy == -1))
+}
+
+/// Keep an exit even when the last drop of blood paid for entry.
+priv fn leave_vault(mut s: State, id: u64) {
+    s.x = if id == WEST_VAULT { 15 } else { 44 }
+    s.y = if id == WEST_VAULT { 29 } else { 35 }
+    s.dx = 0
+    s.dy = if id == WEST_VAULT { -1 } else { 1 }
+    let _ = lose_pursuit(mut s)
+    say(mut s, "The violet current carries you back. No blood spent.")
+}
+
+priv fn lose_pursuit(mut s: State) -> bool {
+    let escaped = false
+    for m in mut s.mobs {
+        if m.kind.hostile() && m.kind != .Sire && same_layer(m.y, s.y) && dist(m.x, m.y, s.x, s.y) <= 4 {
+            m.dazed = std.num.max(m.dazed, 6)
+            escaped = true
+        }
+    }
+    escaped
+}

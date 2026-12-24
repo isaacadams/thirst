@@ -67,7 +67,7 @@ pub fn guide(s: State) -> str {
             else if s.x > 4 { "Walk left to the ladder by the peddler." }
             else { "Walk into the ladder to reach the village." },
         .SeekBram => bram_way(s),
-        .Done => "",
+        .Done => opening_tip(s),
         _ => "Bram waits for your answer.",
     }
 }

@@ -40,7 +40,9 @@ pub fn list_price(s: State, item: u64) -> i64 { WARES[item].price * (owned(s, it
 pub fn price(s: State, item: u64) -> i64 {
     let full = list_price(s, item)
     if faces_stall(s) && (item == 3 || item == 4 || item == 6) { full = full * 4 / 5 }
-    if count_job(s, .Smith) > 0 { full * 3 / 4 } else { full }
+    if count_job(s, .Smith) > 0 { full = full * 3 / 4 }
+    if bram_discount(s) && item <= 1 { full -= 10 }
+    full
 }
 
 pub fn sold_out(s: State, item: u64) -> bool { WARES[item].most > 0 && owned(s, item) >= WARES[item].most }

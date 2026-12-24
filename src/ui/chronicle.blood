@@ -118,9 +118,11 @@ priv fn draw_atlas(mut c: Canvas, s: State) {
             let y = top + (row - place.from) * z
             c.rect(x, y, z, z, mix(ink, 0x4B3033, ((row * 71 + col * 47) % 34).to_u32()))
             if t == 'T' { c.put(x, y, 0x81805F) }
-            if is_ladder(t) || t == 'b' || t == 'c' {
+            let mouth = vault_mouth(col, row)
+            let mist = mouth != 0 && s.relics & mouth == 0
+            if mist || is_ladder(t) || t == 'b' || t == 'c' {
                 c.rect(x - 1, y - 1, z + 2, z + 2, 0x382634)
-                c.rect(x, y, z, z, if is_ladder(t) { 0x64F5EB } else { 0xD697FF })
+                c.rect(x, y, z, z, if mist { 0xA878FF } else if is_ladder(t) { 0x64F5EB } else { 0xFEA3DE })
             }
         }
     }
@@ -141,6 +143,9 @@ priv fn atlas_text(mut g: terminal.Grid, s: State) {
         let top = (h - BELOW * z) / 2
         let px = (left + s.x * z + z / 2) / 2
         let py = (top + s.y * z + z / 2) / 4
+        if s.bram_trust && !s.found_bed {
+            at_center(mut g, (left + 6 * z) / 2, (top + 3 * z) / 4 - 1, " Hut ", ink_on(GOLD, PAPER, true))
+        }
         if s.lesson == .SeekBram && elder(s) is .Some(i) {
             let m = s.mobs[i]
             let bx = (left + m.x * z + z / 2) / 2
@@ -164,7 +169,7 @@ priv fn atlas_text(mut g: terminal.Grid, s: State) {
     }
     let y = g.rows.to_i64() - 2
     let x = g.cols.to_i64() / 2 - 29
-    for (label, color) in [(" YOU ", 0xFF5970u32), ("  BED ", 0xD697FF), ("  LADDER ", 0x64F5EB), ("  WATER ", 0x76BAD6), ("  PATH ", 0xF8D89B), ("   G / Esc  close ", BONE)] {
+    for (label, color) in [(" YOU ", 0xFF5970u32), ("  BED ", 0xFEA3DE), ("  LADDER ", 0x64F5EB), (if s.y >= BELOW { "  MIST " } else { "  WATER " }, if s.y >= BELOW { 0xA878FF } else { 0x76BAD6 }), ("  PATH ", 0xF8D89B), ("   G / Esc  close ", BONE)] {
         x = write(mut g, x, y, label, ink_on(color, PAPER, true))
     }
 }

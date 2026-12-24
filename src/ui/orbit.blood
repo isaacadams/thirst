@@ -1,0 +1,49 @@
+/// The front is slot zero. A signed countdown slides each portrait from
+/// its previous slot, using the same coordinates for pointer selection.
+namespace thirst
+
+const ORBIT_CLICK: u32 = 0xE100
+const TURN_FRAMES: i64 = 12
+
+priv fn preview_line(mut u: Ui, line: u64) {
+    let i = u.class
+    let delta = (line + LINES - u.lines[i]) % LINES
+    u.pinned[i] = true
+    u.lines[i] = line
+    u.orbit[i] = if delta == LINES - 1 { -TURN_FRAMES } else { delta.to_i64() * TURN_FRAMES }
+}
+
+priv fn advance_orbits(mut u: Ui) {
+    for i in 0..CLASSES.len() {
+        if u.orbit[i] > 0 { u.orbit[i] -= 1 }
+        else if u.orbit[i] < 0 { u.orbit[i] += 1 }
+        else if i != u.class && !u.pinned[i] && u.tick % 120 == 0 {
+            u.lines[i] = (u.lines[i] + 1) % LINES
+            u.orbit[i] = TURN_FRAMES
+        }
+    }
+}
+
+priv fn orbit_box(slot: u64, turn: i64, mid: i64, top: i64, bottom: i64, span: i64) -> (i64, i64, i64, i64) {
+    let h = bottom - top
+    let side = span * 68 / 100
+    let small = span * 29 / 100
+    let boxes = [(0i64, h * 65 / 100, span - 2, h * 70 / 100),
+        (side, h * 19 / 100, small, h * 31 / 100), (0, h / 7, small, h * 29 / 100),
+        (-side, h * 19 / 100, small, h * 31 / 100)]
+    // Tapping the opposite portrait traverses two quarter-turns.
+    let step = if turn > TURN_FRAMES { (slot + 1) % LINES } else { slot }
+    let left = if turn > TURN_FRAMES { turn - TURN_FRAMES } else { turn }
+    let (x, y, r, height) = boxes[step]
+    let (a, b, c, d) = boxes[(step + (if turn < 0 { LINES - 1 } else { 1 })) % LINES]
+    let t = left * left
+    let n = TURN_FRAMES * TURN_FRAMES
+    (mid + x + (a-x)*t/n, top + y + (b-y)*t/n, r + (c-r)*t/n, height + (d-height)*t/n)
+}
+
+priv fn draw_orbit(mut c: Canvas, u: Ui, i: u64, mid: i64, top: i64, bottom: i64, span: i64) {
+    for slot in [2u64, 3, 1, 0] {
+        let (x, y, half, h) = orbit_box(slot, u.orbit[i], mid, top, bottom, span)
+        draw_portrait(mut c, CLASSES[i], (u.lines[i] + slot) % LINES, 3, x, y - h / 2, y + h / 2, half, i == u.class && slot == 0, u.tick)
+    }
+}

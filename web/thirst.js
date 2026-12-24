@@ -18,7 +18,9 @@ try {
 } catch { /* store.get reports blocked storage */ }
 slot.value = Array.from(slot.options).some(o => o.value === choice) ? choice : '1'
 let selected = slot.value
-const sample = ['village','classes','vesper','motion','market','houses','bram','crypt','lord'].indexOf(selected) + 1
+// Even a mistyped practice URL must never drop into a real save slot.
+if (query.has('demo') && Number(selected)) selected = slot.value = 'village'
+const sample = !Number(selected)
 let GAME = keyFor(selected)
 const SETTINGS = 'thirst.settings'
 let backup = GAME + '.previous'
@@ -264,17 +266,19 @@ function validSave(text) { return !!summary(text) }
 
 function open() {
   lastRead = sample ? '' : store.get(GAME)
-  const save = new TextEncoder().encode(lastRead)
+  const save = new TextEncoder().encode(sample ? selected : lastRead)
   const [fps, view] = store.get(SETTINGS).split(' ')
   let at = 0
   if (save.length) {
     at = game.blood_alloc(save.length, 16) >>> 0
     new Uint8Array(game.memory.buffer, at, save.length).set(save)
   }
-  page = game.web_open(nanoseconds(), BigInt(Date.now()), Number(fps) || 60, view !== 'close', at, save.length)
-  if (at) game.blood_free(at, save.length)
-  if (sample) game.web_sample(page, sample)
-  else if (!blocked) report(lastRead ? 'Continue available' : 'New campaign')
+  try {
+    page = game.web_open(nanoseconds(), BigInt(Date.now()), Number(fps) || 60, view !== 'close', at, sample ? 0 : save.length)
+    if (sample) {
+      if (!game.web_scenario(page, at, save.length)) throw new Error('Unknown practice start')
+    } else if (!blocked) report(lastRead ? 'Continue available' : 'New campaign')
+  } finally { if (at) game.blood_free(at, save.length) }
 }
 
 function keep(leaving) {

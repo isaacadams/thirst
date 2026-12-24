@@ -1,0 +1,149 @@
+/// Stable one-based scenario numbers shared with the browser bridge.
+namespace thirst
+
+const SCENARIOS: [(str, str); 13] = [
+    ("village", "Explore Karsby as a fledgling"),
+    ("classes", "Choose a class and bloodline"),
+    ("vesper", "Cross the water"),
+    ("motion", "Inspect movement and attack frames"),
+    ("market", "Shop at the night market"),
+    ("houses", "Try a pledge with the Millers"),
+    ("bram", "Show Bram your true form"),
+    ("crypt", "Read the oldest grave for the key"),
+    ("lord", "Drain Ambrus and see his memories"),
+    ("mist", "Press M to enter the western vault"),
+    ("night1", "Wake under stone and find Bram"),
+    ("night2", "Meet the peddler and find shelter"),
+    ("night3", "Decide how to rule the Millers"),
+]
+
+priv fn scenario_id(name: str) -> Option<u32> {
+    for i in 0..SCENARIOS.len() { if SCENARIOS[i].0 == name { return .Some((i + 1).to_u32()) } }
+    .None
+}
+
+priv fn sample(mut u: Ui, which: u32) {
+    u.practice = which
+    if which == 4 {
+        u.mode = .MotionRoom
+        u.motion = MotionRoom {}
+        return
+    }
+    u.s = begin(27, if which == 3 { .Shade } else if which >= 5 && which <= 9 && which != 7 { .Noble } else { .Unsworn }, .Easy)
+    u.s.lesson = .Done
+    u.s.x = 22
+    u.s.y = 9
+    u.s.dreams = 0
+    u.s.memories = (1u64 << MEMORIES.len()) - 1
+    if which > 1 && which <= 9 && which != 7 {
+        u.s.age = 8
+        u.s.level = 12
+        u.s.max_hp = 65
+        u.s.hp = 65
+        u.s.coins = 36
+        u.s.max_blood = 100
+        u.s.blood = 100
+    }
+    if which == 3 {
+        u.s.sire_dead = true
+        for m in mut u.s.mobs { if m.kind == .Sire { m.hp = 0 } }
+    }
+    if which == 5 {
+        u.s.x = 22
+        u.s.y = 11
+        u.s.dx = 0
+        u.s.dy = -1
+        u.s.turn = SET_OUT
+        u.s.coins = 90
+        u.s.hp = 43
+        u.s.blood = 48
+        u.s.humanity = 70
+        for i in 0u64..2 {
+            u.s.homes[i].bond = .Trusted
+            u.s.homes[i].rule = .Loyal
+            u.s.homes[i].patrols = 2
+            u.s.homes[i].unrest = 30
+        }
+    }
+    if which == 7 {
+        u.s.memories = (1u64 << WAKING) | (1u64 << FIRST_ANIMAL)
+        u.s.x = 22
+        u.s.y = 11
+        meet_bram(mut u.s)
+        approach_bram(mut u.s)
+    }
+    if which == 8 || which == 9 {
+        u.s.memories = 1u64 << WAKING
+        u.s.clues = (1u64 << GOAT) | (1u64 << LEDGER)
+        u.s.dx = 0
+        u.s.dy = -1
+        if which == 8 {
+            u.s.x = 53
+            u.s.y = 3
+        } else {
+            u.s.crypt_key = true
+            u.s.clues = u.s.clues | (1u64 << OLD_GRAVE)
+            u.s.x = CRYPT_X
+            u.s.y = 7
+            for i in 0..u.s.mobs.len() {
+                if u.s.mobs[i].kind == .Sire {
+                    u.s.mobs[i].hp = 1
+                    start_fight(mut u.s, i, "")
+                    break
+                }
+            }
+        }
+    }
+    if which == 6 {
+        // Face the Miller who starts beside the town square.
+        u.s.x = 26
+        u.s.y = 11
+        u.s.dx = -1
+        u.s.dy = 0
+        u.s.humanity = 80
+        u.s.homes[0].bond = .Trusted
+        u.s.homes[0].patrols = 2
+    }
+    if which >= 10 {
+        u.s.memories = (1u64 << WAKING) | (1u64 << FIRST_ANIMAL) | (1u64 << FROM_INSIDE)
+        u.s.bram_trust = true
+        u.s.dx = 0
+        u.s.dy = 1
+        if which == 10 {
+            u.s.x = 15
+            u.s.y = 29
+            u.s.level = MIST_LEVEL
+        } else if which == 11 {
+            u.s = begin(27, .Unsworn, .Easy)
+            seal_in(mut u.s)
+        } else {
+            u.s.x = 6
+            u.s.y = 27
+            u.s.dx = 1
+            u.s.dy = 0
+            u.s.level = 2
+            u.s.turn = DAY_LENGTH
+            u.s.found_bed = true
+            u.s.coins = 15
+            if which == 13 {
+                u.s.level = 3
+                u.s.claws = 1
+                u.s.x = 26
+                u.s.y = 11
+                u.s.dx = -1
+                u.s.turn = DAY_LENGTH * 2
+                u.s.homes[0].bond = .Trusted
+                u.s.homes[0].patrols = 2
+                u.s.homes[0].last_patrol = 3
+                u.s.humanity = 65
+                u.s.coins = 40
+            }
+        }
+    }
+    u.safe = .Some(u.s.clone())
+    enter(mut u)
+    if which == 6 { open_house(mut u) }
+    if which == 2 { begin_choice(mut u) }
+    if which == 3 { cross_to_vesper(mut u) }
+    if which == 5 { open_shop(mut u) }
+}

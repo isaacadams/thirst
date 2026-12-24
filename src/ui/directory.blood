@@ -18,6 +18,7 @@ priv fn destinations(s: State) -> u64 { if s.sire_dead { LINKS.len() } else { LI
 
 priv fn objective(s: State) -> str {
     if s.lesson != .Done { return guide(s) }
+    if vault(s.x, s.y) != 0 { return "Take the relic with Enter. M takes you back for free." }
     if starving(s) { return "Hunt before anyone sees your eyes glow." }
     if s.turn % DAY_LENGTH >= DAWN - PALING && !sheltered(s.x, s.y) { return "Find a roof or take a ladder underground." }
     for i in 0..s.homes.len() {
@@ -48,6 +49,11 @@ priv fn objective(s: State) -> str {
             return "The ${FAMILIES[home]} are ready. Ask them for loyalty."
         }
     }
+    let tip = opening_tip(s)
+    if !tip.is_empty() { return tip }
+    if can_mist(s) && s.relics & OFFERING == 0 { return "Face south at the square pool. Mist across it with M." }
+    if can_mist(s) && s.relics & WEST_VAULT == 0 { return "Below your grave, mist south through the violet light." }
+    if can_mist(s) && s.relics & EAST_VAULT == 0 { return "West of the SE ladder below, mist north at violet light." }
     if s.coins >= 20 && s.claws == 0 && s.leather == 0 { return "Visit the peddler below the west hut for stronger claws." }
     if s.homes.len() > 0 && s.homes[0].bond == .Stranger && !ruled(s, 1) && s.level < 4 { return "Ask a Miller for a favour at the northwest house." }
     if s.y >= BELOW { return "Find a ladder to Karsby or explore the tunnels." }
@@ -56,6 +62,7 @@ priv fn objective(s: State) -> str {
 }
 
 priv fn draw_directory(mut g: terminal.Grid, u: Ui) {
+    if u.nights { draw_nights(mut g, u.s); return }
     let x = g.cols.to_i64() / 2 - 32
     let y = g.rows.to_i64() / 2 - 10
     panel(mut g, x, y, 64, 20, "NIGHT GUIDE")
@@ -82,12 +89,18 @@ priv fn draw_directory(mut g: terminal.Grid, u: Ui) {
         let _ = write(mut g, x + 8, at, name, ink_on(BONE, bg, true))
         let _ = write(mut g, x + 25, at, detail, ink_on(if on { BONE } else { FAINT }, bg))
     }
+    centered(mut g, y + 15, " N   Your first three nights ", ink_on(BONE, VELVET, true))
     centered(mut g, y + 16, "${count_ruled(u.s)}/4 houses    ${u.s.coins} coins    Humanity ${u.s.humanity}", ink_on(GOLD, PAPER))
     centered(mut g, y + 17, "Suspicion ${s.suspicion}/100   25 Whispers   50 Wards   75 Hunted", ink_on(BONE, PAPER))
     shortcuts(mut g, y + 18, [("Arrows", "Choose"), ("Enter", "Open"), ("Esc", "Resume")])
 }
 
 priv fn directory_key(mut u: Ui, code: u32) {
+    if u.nights {
+        if code == terminal.KEY_ESCAPE || code == 'n' || code == terminal.KEY_TAB || is_confirm(code) { u.nights = false }
+        return
+    }
+    if code == 'n' { u.nights = true; return }
     if direction(code) is .Some(.Move { dx, dy }) { move_pick(mut u, dx + dy, destinations(u.s)); return }
     if code == terminal.KEY_ESCAPE || code == terminal.KEY_TAB || code == '\t' { resume(mut u); return }
     for i in 0..destinations(u.s) {
@@ -178,6 +191,8 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
         if x < w / 2 - 31 || x >= w / 2 + 31 || row < 0 || row >= 9 { return 0 }
         u.pick = (row / 3).to_u64()
     } else if u.mode == .Paused && !u.help {
+        if u.directory && u.nights { return if y == h / 2 + 8 { terminal.KEY_ESCAPE } else { 0 } }
+        if u.directory && y == h / 2 + 5 && x >= w / 2 - 15 && x < w / 2 + 15 { return 'n' }
         if y == h / 2 + (if u.directory { 8 } else { 6 }) && x >= w / 2 + 5 { return terminal.KEY_ESCAPE }
         if u.directory {
             let row = y - (h / 2 - 5)

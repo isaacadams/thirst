@@ -120,7 +120,9 @@ pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: 
     draw_notes(mut p.grid, p.u)
     web_paint(p.grid, p.canvas, mut out)
     let said = WEB_DREW
-    if p.u.erase_due { said += WEB_ERASE } else if p.u.save_due { said += WEB_SAVE }
+    if !p.practice {
+        if p.u.erase_due { said += WEB_ERASE } else if p.u.save_due { said += WEB_SAVE }
+    }
     if p.broken { said += WEB_BROKEN }
     p.broken = false
     p.u.erase_due = false
@@ -221,105 +223,23 @@ pub fn web_valid(save: [u8]) -> bool {
     decode_save(std.text.from_utf8_slice(save) ?? "") is .Found(_)
 }
 
-/// Browser-only sample starts. The host isolates these from every campaign slot.
+/// Resolve the same names as --scenario without duplicating numeric IDs in JavaScript.
+@export("web_scenario")
+pub fn web_scenario(page: u64, name: [u8]) -> bool {
+    let .Some(id) = scenario_id(std.text.from_utf8_slice(name) ?? "") else { return false }
+    web_sample(page, id)
+}
+
+/// Keep numeric entry points for pages already open on an older client.
 @export("web_sample")
 pub fn web_sample(page: u64, which: u32) -> bool {
-    if which < 1 || which > 9 { return false }
+    if which < 1 || which.to_u64() > SCENARIOS.len() { return false }
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
     defer { std.hot.box_put<Page>(page, move p) }
     p.practice = true
     sample(mut p.u, which)
     p.stale = true
     true
-}
-
-priv fn sample(mut u: Ui, which: u32) {
-    if which == 4 {
-        u.mode = .MotionRoom
-        u.motion = MotionRoom {}
-        return
-    }
-    u.s = begin(27, if which == 3 { .Shade } else if which >= 5 && which != 7 { .Noble } else { .Unsworn }, .Easy)
-    u.s.lesson = .Done
-    u.s.x = 22
-    u.s.y = 9
-    u.s.dreams = 0
-    u.s.memories = (1u64 << MEMORIES.len()) - 1
-    if which > 1 && which != 7 {
-        u.s.age = 8
-        u.s.level = 12
-        u.s.max_hp = 65
-        u.s.hp = 65
-        u.s.coins = 36
-        u.s.max_blood = 100
-        u.s.blood = 100
-    }
-    if which == 3 {
-        u.s.sire_dead = true
-        for m in mut u.s.mobs { if m.kind == .Sire { m.hp = 0 } }
-    }
-    if which == 5 {
-        u.s.x = 22
-        u.s.y = 11
-        u.s.dx = 0
-        u.s.dy = -1
-        u.s.turn = SET_OUT
-        u.s.coins = 90
-        u.s.hp = 43
-        u.s.blood = 48
-        u.s.humanity = 70
-        for i in 0u64..2 {
-            u.s.homes[i].bond = .Trusted
-            u.s.homes[i].rule = .Loyal
-            u.s.homes[i].patrols = 2
-            u.s.homes[i].unrest = 30
-        }
-    }
-    if which == 7 {
-        u.s.memories = (1u64 << WAKING) | (1u64 << FIRST_ANIMAL)
-        u.s.x = 22
-        u.s.y = 11
-        meet_bram(mut u.s)
-        approach_bram(mut u.s)
-    }
-    if which == 8 || which == 9 {
-        u.s.memories = 1u64 << WAKING
-        u.s.clues = (1u64 << GOAT) | (1u64 << LEDGER)
-        u.s.dx = 0
-        u.s.dy = -1
-        if which == 8 {
-            u.s.x = 53
-            u.s.y = 3
-        } else {
-            u.s.crypt_key = true
-            u.s.clues = u.s.clues | (1u64 << OLD_GRAVE)
-            u.s.x = CRYPT_X
-            u.s.y = 7
-            for i in 0..u.s.mobs.len() {
-                if u.s.mobs[i].kind == .Sire {
-                    u.s.mobs[i].hp = 1
-                    start_fight(mut u.s, i, "")
-                    break
-                }
-            }
-        }
-    }
-    if which == 6 {
-        // Face the Miller who starts beside the town square.
-        u.s.x = 26
-        u.s.y = 11
-        u.s.dx = -1
-        u.s.dy = 0
-        u.s.humanity = 80
-        u.s.homes[0].bond = .Trusted
-        u.s.homes[0].patrols = 2
-    }
-    u.safe = .Some(u.s.clone())
-    enter(mut u)
-    if which == 6 { open_house(mut u) }
-    if which == 2 { begin_choice(mut u) }
-    if which == 3 { cross_to_vesper(mut u) }
-    if which == 5 { open_shop(mut u) }
 }
 
 /// Before the final choice, the browser can reserve an unused slot for a new story.

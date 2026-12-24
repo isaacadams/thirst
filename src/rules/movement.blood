@@ -16,9 +16,23 @@ pub fn can_mist(s: State) -> bool { s.level >= MIST_LEVEL }
 /// How far mist carries you, in cells.
 pub fn mist_reach(s: State) -> i64 { 3 + s.mist + (if has(s, .Shade, RANK_TWO) { 1 } else { 0 }) + (if knows(s, .Silk) { 2 } else { 0 }) }
 
+/// Ladders are neutral ground. After leaving, there's time to get your bearings.
+const LANDING_BEATS: u64 = 3 * BEATS
+
+priv fn on_ladder(s: State) -> bool { is_ladder(tile(s.x, s.y)) }
+
+priv fn landing_safe(s: State) -> bool {
+    if s.landing == 0 { return false }
+    for l in LADDERS {
+        if dist(s.x, s.y, l.x, l.y) <= 2 || dist(s.x, s.y, l.to_x, l.to_y) <= 2 { return true }
+    }
+    false
+}
+
 priv fn walk(mut s: State, dx: i64, dy: i64) {
     s.dx = dx
     s.dy = dy
+    if on_ladder(s) { s.landing = LANDING_BEATS }
     let x = s.x + dx
     let y = s.y + dy
     if sealed(s, x, y) {
@@ -27,7 +41,10 @@ priv fn walk(mut s: State, dx: i64, dy: i64) {
         return
     }
     if mob_at(s, x, y) is .Some(i) {
-        if s.mobs[i].kind.hostile() { start_fight(mut s, i, "You leap at") }
+        if s.mobs[i].kind.hostile() {
+            if landing_safe(s) || on_ladder(s) { say(mut s, "Safe landing. Press Enter to engage.") }
+            else { start_fight(mut s, i, "You leap at") }
+        }
         return
     }
     if !walkable(x, y) || blocked(s, x, y) { return }
@@ -37,7 +54,12 @@ priv fn walk(mut s: State, dx: i64, dy: i64) {
     }
     s.x = x
     s.y = y
-    if !is_ladder(tile(x, y)) { return }
+    if !is_ladder(tile(x, y)) {
+        // Walking beyond the covered area ends protection immediately.
+        if !landing_safe(s) { s.landing = 0 }
+        return
+    }
+    s.landing = LANDING_BEATS
     for l in LADDERS {
         if l.x == x && l.y == y {
             s.x = l.to_x
@@ -61,6 +83,7 @@ priv fn pass(mut s: State) {
     if !yields(s.mobs[i]) || sealed(s, s.x + s.dx, s.y + s.dy) { return }
     let x = s.x + s.dx
     let y = s.y + s.dy
+    if is_ladder(tile(x, y)) { return }
     if warded(s, x, y) {
         say(mut s, "Garlic and salt on the doorstep. You can't cross it uninvited.")
         return
@@ -69,18 +92,20 @@ priv fn pass(mut s: State) {
     for side in [1i64, -1] {
         let ax = x + s.dy * side
         let ay = y + s.dx * side
-        if free(s, ax, ay) && tile(ax, ay) != '+' && !is_ladder(tile(ax, ay)) {
+        if vault_mouth(ax, ay) == 0 && free(s, ax, ay) && tile(ax, ay) != '+' && !is_ladder(tile(ax, ay)) {
             to_x = ax
             to_y = ay
             break
         }
     }
+    if vault_mouth(to_x, to_y) != 0 || is_ladder(tile(to_x, to_y)) { return }
     s.mobs[i].px = x
     s.mobs[i].py = y
     s.mobs[i].x = to_x
     s.mobs[i].y = to_y
     s.x = x
     s.y = y
+    if !landing_safe(s) { s.landing = 0 }
 }
 
 /// Whether a villager would rather run from you than be near you.
@@ -99,6 +124,9 @@ pub fn warded(s: State, x: i64, y: i64) -> bool {
 
 /// Turns to mist and drifts a few cells, through walls and people.
 priv fn drift(mut s: State) {
+    let room = vault(s.x, s.y)
+    if room != 0 { leave_vault(mut s, room); return }
+    if s.lesson == .Ring { say(mut s, "Pull the iron ring first."); return }
     if !can_mist(s) {
         say(mut s, "You can't become mist until level $MIST_LEVEL.")
         return
@@ -107,7 +135,10 @@ priv fn drift(mut s: State) {
         say(mut s, "You need ${mist_cost(s)} blood to become mist.")
         return
     }
-    let most = mist_reach(s)
+    let mouth = vault_mouth(s.x, s.y)
+    let crossing = over_pool(s)
+    let aimed = (mouth == WEST_VAULT && s.dy == 1) || (mouth == EAST_VAULT && s.dy == -1)
+    let most = if aimed { 3 } else { mist_reach(s) }
     for step_no in 1i64..most + 1 {
         if sealed(s, s.x + s.dx * step_no, s.y + s.dy * step_no) {
             say(mut s, "Mist breaks against the seal. ${lock_hint(s)}")
@@ -121,16 +152,12 @@ priv fn drift(mut s: State) {
         if free(s, x, y) && same_layer(y, s.y) && !is_ladder(tile(x, y)) && !sealed(s, x, y) {
             s.x = x
             s.y = y
+            s.landing = 0
             s.blood -= mist_cost(s)
             // Break pursuit on landing. A wolf or hunter can't immediately start another fight.
-            let escaped = false
-            for m in mut s.mobs {
-                if m.kind.hostile() && m.kind != .Sire && same_layer(m.y, y) && dist(m.x, m.y, x, y) <= 4 {
-                    m.dazed = std.num.max(m.dazed, 6)
-                    escaped = true
-                }
-            }
-            if escaped { say(mut s, "Mist hides your trail. Nearby pursuers lose you for two seconds.") }
+            let escaped = lose_pursuit(mut s)
+            if crossing && far >= 3 && s.relics & OFFERING == 0 { open_relic(mut s, OFFERING) }
+            else if escaped { say(mut s, "Mist hides your trail. Nearby pursuers lose you for two seconds.") }
             return
         }
     }
@@ -138,6 +165,7 @@ priv fn drift(mut s: State) {
 }
 
 priv fn move_mobs(mut s: State) {
+    let safe = on_ladder(s) || landing_safe(s)
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
         if s.lesson == .SeekBram && (is_bram(s, m) || (s.first_witness > 0 && m.who == s.first_witness)) { continue }
@@ -146,6 +174,10 @@ priv fn move_mobs(mut s: State) {
             continue
         }
         let d = dist(m.x, m.y, s.x, s.y)
+        if safe && m.kind.hostile() && same_layer(m.y, s.y) && d <= 3 {
+            if d <= 2 { approach(mut s, i, -1) }
+            continue
+        }
         let sight: i64 = if !same_layer(m.y, s.y) { 0 } else { match m.kind {
             .Hunter => 80,
             .Sire => 2,
@@ -250,7 +282,7 @@ priv fn shift(mut s: State, i: u64, dx: i64, dy: i64) -> bool {
     // The big ones keep to the deep woods, so the trees by your hut are safe.
     if m.kind is .Wolf | .Bear && (m.y + dy < DEEP || m.x + dx > 18) { return false }
     if m.kind == .Bear && dist(m.x + dx, m.y + dy, DEN_X, DEN_Y) > STRAYS { return false }
-    if (dx == 0 && dy == 0) || !free(s, m.x + dx, m.y + dy) || is_ladder(tile(m.x + dx, m.y + dy)) { return false }
+    if vault_mouth(m.x + dx, m.y + dy) != 0 || (dx == 0 && dy == 0) || !free(s, m.x + dx, m.y + dy) || is_ladder(tile(m.x + dx, m.y + dy)) { return false }
     s.mobs[i].dx = dx
     s.mobs[i].dy = dy
     s.mobs[i].x += dx

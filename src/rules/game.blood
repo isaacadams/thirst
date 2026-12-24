@@ -33,6 +33,8 @@ pub fn step(mut s: State, cmd: Cmd) {
             }
             s.turn += 1
             move_mobs(mut s)
+            if on_ladder(s) { s.landing = LANDING_BEATS }
+            else if s.landing > 0 { s.landing -= 1 }
             pass_time(mut s)
         } else {
             if cmd != .Shift {

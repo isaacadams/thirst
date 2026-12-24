@@ -573,6 +573,7 @@ pub fn anyone_left(s: State) -> bool {
 /// Hunters answer the town's call at nightfall.
 priv fn town_dusk(mut s: State) {
     wander_in(mut s)
+    chapter_at_dusk(mut s)
     keep_vigil(mut s)
     champions_win(mut s)
     collect(mut s)

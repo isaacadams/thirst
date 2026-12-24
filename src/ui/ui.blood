@@ -49,6 +49,8 @@ pub fn Gauge.follow(mut a: Gauge, real: i64) {
 pub struct Ui {
     pub s: State
     pub mode: Mode = Mode.Title
+    pub practice: u32 = 0
+    pub chooser: Option<u64> = Option<u64>.None
     pub motion: MotionRoom = MotionRoom {}
     pub tick: i64 = 0
     /// Ticks left in the current step.
@@ -83,6 +85,8 @@ pub struct Ui {
     pub grade: Grade = Grade.Easy
     pub class: u64 = 0
     pub lines: [u64; 3] = [0, 0, 0]
+    pub orbit: [i64; 3] = [0, 0, 0]
+    pub pinned: [bool; 3] = [false, false, false]
     pub reader: u64 = 0
     pub page: u64 = 0
     /// Which of `PAGES` the sheet shows.
@@ -106,6 +110,7 @@ pub struct Ui {
     pub back: Mode = Mode.Title
     pub help: bool = false
     pub directory: bool = false
+    pub nights: bool = false
     pub fps: u64 = 60
     /// Whether whoever shows the frames can show the canvas itself, as a web page can, instead of
     /// letters that stand for a few pixels each.
