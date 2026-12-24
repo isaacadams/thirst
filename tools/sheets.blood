@@ -135,10 +135,8 @@ priv fn Baker.piece(mut b: Baker, words: [str], photos: [(str, Photo)]) -> str {
     let (.Some(x), .Some(y)) = (if words.len() > 1 { number(words[1]) } else { Option<i64>.None }, if words.len() > 2 { number(words[2]) } else { Option<i64>.None }) else { return "write its name, then its column and row, counting from 0." }
     let (wide, tall, kinds, frames): (i64, i64, i64, i64) = (1, 1, 1, 1)
     let patch = false
-    let refine = false
     for i in 3..words.len() {
         let w = words[i]
-        if w == "refine" { refine = true; continue }
         if w == "patch" { patch = true; continue }
         if w.starts_with("~") || w.starts_with("x") {
             let .Some(n) = number(w[1..w.len()]) else { return "`$w` needs a number." }
@@ -168,7 +166,7 @@ priv fn Baker.piece(mut b: Baker, words: [str], photos: [(str, Photo)]) -> str {
         pics.push(p)
     }
     b.names.push((name, b.tiles.len(), kinds, frames, patch))
-    b.add(mut pics, .None, refine)
+    b.add(mut pics, .None)
     ""
 }
 
@@ -249,8 +247,8 @@ priv fn Baker.figures(mut b: Baker, photos: [(str, Photo)], file: str, rows: i64
 }
 
 /// Turns pictures that share a colour table into text.
-priv fn Baker.add(mut b: Baker, mut pics: [Pic], glow: Option<u32>, refine: bool = false) {
-    let used = few(mut pics, refine)
+priv fn Baker.add(mut b: Baker, mut pics: [Pic], glow: Option<u32>) {
+    let used = few(mut pics)
     let table = b.inks.len()
     if glow is .None {
         // Shares a table that has room, and doesn't glow.
@@ -384,7 +382,7 @@ priv fn apart(a: u32, b: u32) -> i64 {
 
 /// Brings pictures down to as many colours as a table holds, and returns those. Painted art has
 /// thousands, most of them nearly the same, so the closest pair becomes one until few enough are left.
-priv fn few(mut pics: [Pic], refine: bool) -> Vec<u32> {
+priv fn few(mut pics: [Pic]) -> Vec<u32> {
     let step: u32 = 1
     let seen: Vec<(u32, u64)> = []
     // First the ones nobody could tell apart, as coarsely as it takes to make the rest quick.
@@ -417,26 +415,13 @@ priv fn few(mut pics: [Pic], refine: bool) -> Vec<u32> {
         seen[b] = seen[seen.len() - 1]
         seen.truncate(seen.len() - 1)
     }
-    let palette = [c for (c, _) in seen]
-    // Rounding a whole landscape into buckets can turn almost all the
-    // shadows black. Recenter each ink on its original pixels before baking.
-    let passes: u64 = if refine { 6 } else { 0 }
-    for pass in 0..passes + 1 {
-        let sums = [(0u64, 0u64, 0u64, 0u64); 52]
-        for pic in mut pics { for c in mut pic.px {
-            if c == CLEAR { continue }
-            let best: u64 = 0
-            for s in 1..palette.len() { if apart(palette[s], c) < apart(palette[best], c) { best = s } }
-            if pass == passes { c = palette[best]; continue }
-            let (n, r, g, b) = sums[best]
-            sums[best] = (n + 1, r + (c >> 16).to_u64(), g + (c >> 8 & 255).to_u64(), b + (c & 255).to_u64())
-        } }
-        for i in 0..palette.len() {
-            let (n, r, g, b) = sums[i]
-            if n > 0 { palette[i] = ((r / n) << 16 | (g / n) << 8 | (b / n)).to_u32() }
-        }
-    }
-    palette
+    for pic in mut pics { for c in mut pic.px {
+        if c == CLEAR { continue }
+        let best: u64 = 0
+        for s in 1..seen.len() { if apart(seen[s].0, c) < apart(seen[best].0, c) { best = s } }
+        c = seen[best].0
+    } }
+    [c for (c, _) in seen]
 }
 priv fn rounded(c: u32, step: u32) -> u32 { (c >> 16 & 255) / step * step << 16 | (c >> 8 & 255) / step * step << 8 | (c & 255) / step * step }
 

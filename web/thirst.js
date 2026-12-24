@@ -1,7 +1,7 @@
 // Runs the game (thirst.wasm, built from web.blood) in this page: sends it keys and the time,
 // shows its picture, and keeps its save in localStorage.
 
-const DREW = 1, SAVE = 2, ERASE = 4, QUIT = 8, BROKEN = 16, BROWSE = 32
+const DREW = 1, SAVE = 2, ERASE = 4, QUIT = 8, BROKEN = 16
 const PRESS = 1, REPEAT = 2, RELEASE = 3
 const ACTION_BIT = 0x1000000, CTRL_TAP = 57442, BINDINGS = 'thirst.controls'
 const slot = document.getElementById('slot')
@@ -499,7 +499,6 @@ function key(code, kind) {
   guard(() => {
     if (!sample && kind === PRESS && game.web_starting(page, code) && !prepareNewGame()) return
     const said = game.web_key(page, code, kind)
-    if (said & BROWSE) { browseSaves(); return }
     if (kind === PRESS) keepSettings()
     if (said & QUIT) {
       keep(true)

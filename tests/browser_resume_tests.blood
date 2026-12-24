@@ -49,35 +49,3 @@ test "campaign labels read the actual continuation without touching the save" {
     }
     assert web_summary(std.bytes.of_str("unreadable"), mut buf) == 0
 }
-
-test "the title opens the browser picker without starting a new game or changing a save" {
-    for saved in [false, true] {
-        let text = if saved { encode_save(.Some(new_game(27)), .None) } else { "" }
-        let page = web_open(0, 19, 60, false, std.bytes.of_str(text))
-        let out: Vec<u32> = []
-        let _ = web_frame(page, 0, 0, 70, 22, mut out)
-        let row: i64 = if saved { 19 } else { 17 }
-        assert web_point(page, 18, row - 1) == 0
-        let key = web_point(page, 18, row)
-        assert key == terminal.KEY_ENTER
-        assert web_key(page, key | ACTION_BIT, terminal.KEY_PRESS.to_u32()) == WEB_BROWSE
-        assert web_key(page, key | ACTION_BIT, terminal.KEY_RELEASE.to_u32()) == 0
-        let .Some(p) = std.hot.try_box_take<Page>(page) else { assert false; return }
-        assert p.u.mode == .Title && p.u.saved == saved && !p.u.playing && !p.u.save_due
-        std.hot.box_put<Page>(page, move p)
-        let _ = web_key(page, terminal.KEY_DOWN, terminal.KEY_PRESS.to_u32())
-        let _ = web_key(page, terminal.KEY_UP, terminal.KEY_PRESS.to_u32())
-        assert web_key(page, terminal.KEY_ENTER, terminal.KEY_PRESS.to_u32()) == WEB_BROWSE
-        assert web_close(page)
-    }
-}
-
-test "title reflections stay on the canvas across narrow and wide resizes" {
-    let u = a_ui()
-    u.sharp = true
-    u.offer(SaveFile { version: 7, now: .Some(new_game(11)), safe: .None })
-    for (w, h) in [(95u64, 27u64), (240, 22), (70, 90), (160, 47)] {
-        let view = screen(u, w, h)
-        for label in ["Continue", "Saved campaigns", "New game in a free slot"] { assert view.contains(label) }
-    }
-}

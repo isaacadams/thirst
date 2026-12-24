@@ -12,7 +12,6 @@ It writes `src/draw/sheets.blood`. Don't edit that by hand. After changing the a
 
 | Source | Contents |
 |---|---|
-| `blood-moon.png` and `thirst.png` | Title panorama adapted from the owner's river scene and a transparent wordmark. The menu draws the lettering separately to keep the moon round across window sizes. |
 | `village-ground.png` | Grass, paths, moving water, cave, rock, boards, flagstones, carpet, six shingle colors and modular timber and crypt fronts |
 | `village-props.png` | Four trees, lit and unlit lamps, torch, pillar, open and closed chest, coffin, flowers and grave |
 | `terrain.png` | Original edge patches, signs, household and rule markers, furnishings and market props. The old art in the other cells is inactive |
@@ -58,7 +57,6 @@ One thing to a line. Anything after `#` is a note. Columns and rows count from 0
 | `sheet terrain.png 16 26` | The pieces below are on this picture, which is 16 squares across and 26 down |
 | `grass 0 0 x8` | A piece called `grass` at column 0, row 0, and seven more kinds to its right |
 | `tree 0 20 2x2` | A piece two squares wide and two tall |
-| `blood_moon 0 0 40x23 refine` | Refine the palette against the source pixels to preserve close shades in a large illustration |
 | `water 0 1 ~6` | Six frames of movement, side by side |
 | `path_edge 0 3 patch` | A patch, explained below |
 

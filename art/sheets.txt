@@ -211,10 +211,3 @@ walk foes/wick-deer-walk.png QUARRY_WALK +36 23
 walk foes/wisp-deer-walk.png QUARRY_WALK +45 23
 walk foes/briar-bear-walk.png QUARRY_WALK +54 23
 walk foes/moon-wolf-walk.png QUARRY_WALK +63 19 glow E0BC38
-
-# The title scene and its transparent lettering
-clear none
-sheet blood-moon.png 40 23
-blood_moon 0 0 40x23 refine
-sheet thirst.png 24 8
-wordmark 0 0 24x8 refine
