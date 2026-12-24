@@ -121,7 +121,11 @@ Where the game is going is in [VISION.md](VISION.md).
 
 ### Browser demo
 
-Click Continue or press Enter at the title. New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
+Click Continue or press Enter at the title. When the browser loses focus the current screen freezes until you return. Esc opens the pause menu.
+
+Choose **All saves** below the game to compare campaigns and backups by level, night, location, coins and difficulty. Export downloads that entry as it was saved. Open slot takes you to its title screen. Restore copy places a backup in a free slot. You can also open the list directly with `?saves=1`.
+
+New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
 
 Choose **Night market** under Practice or add `?demo=market` to try buying supplies and managing two loyal houses. Press Esc to see the square and O to inspect the houses. Practice sessions reset on reload and never change campaign slots.
 

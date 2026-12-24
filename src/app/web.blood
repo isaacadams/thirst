@@ -20,6 +20,8 @@ struct Page {
     pace: Pace
     broken: bool
     practice: bool = false
+    /// An embedded game can lose focus without the player opening a menu.
+    suspended: bool = false
     /// Whether something changed that time passing doesn't explain, such as a key.
     stale: bool
 }
@@ -58,6 +60,7 @@ pub fn web_key(page: u64, code: u32, kind: u32) -> u32 {
     defer { std.hot.box_put<Page>(page, move p) }
     p.stale = true
     // A page always hears when a key is let go.
+    if kind == terminal.KEY_PRESS { p.suspended = false }
     p.u.releases = true
     let quit = on_event(mut p.u, terminal.Event.Key { code, mods: 0, kind: kind.to_u8(), key: 0 })
     if p.u.record {
@@ -67,13 +70,27 @@ pub fn web_key(page: u64, code: u32, kind: u32) -> u32 {
     if quit { WEB_QUIT } else { 0 }
 }
 
-/// The player looked away from the page.
+/// Freeze the current screen in place. In particular a focus bounce just after
+/// Continue must not replace the world with the pause menu.
 @export("web_blur")
 pub fn web_blur(page: u64) {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
     defer { std.hot.box_put<Page>(page, move p) }
+    p.suspended = true
+    halt(mut p.u)
+    p.u.push = 0
+    p.u.passing = false
+    p.u.met = .None
+}
+
+@export("web_focus")
+pub fn web_focus(page: u64, now: u64) {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
+    defer { std.hot.box_put<Page>(page, move p) }
+    if !p.suspended { return }
+    p.suspended = false
+    p.pace = Pace { due: now, tick_due: now }
     p.stale = true
-    let _ = on_event(mut p.u, terminal.Event.Focus { gained: false })
 }
 
 /// Plays up to `now`, in nanoseconds, and draws if a frame is due and would look different. `wall`
@@ -84,7 +101,7 @@ pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: 
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
     if now < p.pace.due { return 0 }
-    let (ticks, half) = p.pace.frame(now, p.u.fps)
+    let (ticks, half) = if p.suspended { (0u64, false) } else { p.pace.frame(now, p.u.fps) }
     p.u.wall = wall
     // While it's paused, only a note about the program can come or go.
     let paused = p.u.mode == .Paused
@@ -96,7 +113,7 @@ pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: 
         p.stale = true
     }
     // Between ticks, only someone halfway through a step moves.
-    let moved = if paused && p.u.mode == .Paused { ticks > 0 && noted } else { ticks > 0 || p.u.left > 0 || p.u.mobs_left > 0 }
+    let moved = if p.suspended { false } else if paused && p.u.mode == .Paused { ticks > 0 && noted } else { ticks > 0 || p.u.left > 0 || p.u.mobs_left > 0 }
     if !p.stale && !moved { return 0 }
     p.stale = false
     draw(mut p.grid, mut p.canvas, p.u)
@@ -181,6 +198,21 @@ pub fn web_paint(g: terminal.Grid, c: Canvas, mut out: [u32]) {
             }
         }
     }
+}
+
+/// Keep the slot picker consistent with Continue, including older versions
+/// and campaigns that can only wake at their last shelter.
+@export("web_summary")
+pub fn web_summary(save: [u8], mut out: [u8]) -> u32 {
+    let .Found(file) = decode_save(std.text.from_utf8_slice(save) ?? "") else { return 0 }
+    let .Some(s) = (if file.now is .Some(_) { file.now } else { file.safe }) else { return 0 }
+    let place = if s.vesper.away { "Vesper" } else if s.y >= BELOW { "Catacombs" } else { "Karsby" }
+    let name = if s.class == .Unsworn { "Fledgling" } else { s.class.line_name(s.line) }
+    let mark = "Lv ${s.level} $name | Night ${night_of(s)} | $place | ${s.coins} coins | ${s.grade.name()}"
+    let bytes = std.bytes.of_str(mark)
+    if bytes.len() > out.len() { return 0 }
+    let _ = out.copy_bytes(bytes)
+    bytes.len().to_u32()
 }
 
 /// Imports pass through the same validation and migrations as Continue.

@@ -1,0 +1,51 @@
+namespace thirst
+
+test "browser Continue survives a focus handoff without losing the first move" {
+    let s = new_game(88)
+    s.level = 4
+    s.dreams = 0
+    s.mobs.clear()
+    let text = encode_save(.Some(s), .None)
+    let page = web_open(0, 15, 60, true, std.bytes.of_str(text))
+    let out: Vec<u32> = []
+    let _ = web_frame(page, 0, 0, 90, 30, mut out)
+    let code = web_point(page, 30, 20)
+    assert code == terminal.KEY_ENTER
+    let _ = web_key(page, code, terminal.KEY_PRESS.to_u32())
+    let _ = web_key(page, code, terminal.KEY_RELEASE.to_u32())
+    web_blur(page)
+    for i in 1u64..50 { let _ = web_frame(page, i * TICK_NS, 0, 90, 30, mut out) }
+    let .Some(frozen) = std.hot.try_box_take<Page>(page) else { assert false; return }
+    assert frozen.u.mode == .World && frozen.u.s.turn == 0 && frozen.u.s.level == 4
+    std.hot.box_put<Page>(page, move frozen)
+    web_focus(page, 50 * TICK_NS)
+    let _ = web_key(page, 'd', terminal.KEY_PRESS.to_u32())
+    web_blur(page)
+    web_focus(page, 51 * TICK_NS)
+    let .Some(active) = std.hot.try_box_take<Page>(page) else { assert false; return }
+    assert active.u.mode == .World && active.u.held.is_empty() && active.u.s.dx == 1
+    std.hot.box_put<Page>(page, move active)
+    let _ = web_key(page, terminal.KEY_ESCAPE, terminal.KEY_PRESS.to_u32())
+    web_blur(page)
+    web_focus(page, 60 * TICK_NS)
+    let .Some(manual) = std.hot.try_box_take<Page>(page) else { assert false; return }
+    assert manual.u.mode == .Paused
+    std.hot.box_put<Page>(page, move manual)
+    assert web_close(page)
+}
+
+test "campaign labels read the actual continuation without touching the save" {
+    let s = new_game(9)
+    s.level = 4
+    s.coins = 57
+    s.turn = DAY_LENGTH * 2
+    let full = encode_save(.Some(s.clone()), .Some(new_game(11)))
+    let shelter = encode_save(.None, .Some(s))
+    let buf = [0u8; 160]
+    for text in [full, shelter] {
+        let n = web_summary(std.bytes.of_str(text), mut buf)
+        let label = std.text.from_utf8_slice(buf[0..n.to_u64()]) ?? ""
+        assert label.contains("Lv 4 Fledgling") && label.contains("Night 3") && label.contains("57 coins")
+    }
+    assert web_summary(std.bytes.of_str("unreadable"), mut buf) == 0
+}

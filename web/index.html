@@ -20,6 +20,18 @@
   footer { background:#170e19; border-top:1px solid #453143; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px 12px; font-size:12px }
   footer button, footer select { background:#251626; border:1px solid #543549; color:#f5d6ad; font:inherit; cursor:pointer; border-radius:4px; padding:4px 7px }
   footer button:hover, footer select:hover { border-color:#dbac65 }
+  #slot { max-width:min(47vw, 17em) }
+  #saves { border:1px solid #af805b; background:#180f1a; color:#fff0d6; width:min(590px,95vw); padding:20px; max-height:88dvh }
+  #saves::backdrop { background:#090510cf }
+  #saves h2 { margin:0 0 6px; color:#ffcf75; letter-spacing:.04em; font-size:18px }
+  #saves p { margin:6px 0 16px; color:#d6bcb7 }
+  #saves article { border-top:1px solid #503545; padding:12px 0; display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+  #saves article div { flex:1 0 min(260px,100%) }
+  #saves strong { display:block; color:#ffcf75; margin-bottom:4px }
+  #saves button { font:inherit; cursor:pointer; padding:7px 10px; background:#381927; color:#ffe6c1; border:1px solid #80546a; border-radius:4px }
+  #saves button:hover, #saves button:focus-visible { border-color:#ffcf75; background:#872139 }
+  #saves #closeSaves { float:right }
+  #saves #saveError { color:#ff8e9e; margin:0 }
   #status { color:#dfc0bc }
   #status.error { color:#ff8e9e }
   a { color: #f0c050 }
@@ -70,12 +82,20 @@
     <optgroup label="Saved campaigns"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></optgroup>
     <optgroup label="Practice · no saves"><option value="village">Village</option><option value="market">Night market</option><option value="classes">Class choice</option><option value="vesper">Vesper</option><option value="motion">Motion room</option></optgroup>
   </select>
+  <button id="browse">All saves</button>
   <span id="status" role="status"></span>
   <button id="export">Export</button><button id="import">Import</button>
   <button id="restore" hidden>Restore backup</button><button id="recover" hidden>Export backup</button>
   <input type="file" id="file" accept=".json,application/json" hidden>
   <a href="font-license.txt">Font license</a>
 </footer>
+<dialog id="saves" aria-labelledby="saveHeading">
+  <button type="button" id="closeSaves" autofocus>Close</button>
+  <h2 id="saveHeading">Saved campaigns</h2>
+  <p>Only saves from this browser are shown. Restoring a backup makes a separate copy in a free slot.</p>
+  <div id="saveList"></div>
+  <p role="alert" id="saveError"></p>
+</dialog>
 <script type="module" src="thirst.js"></script>
 </body>
 </html>

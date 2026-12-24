@@ -12,8 +12,8 @@ function addSlot(id) {
 }
 try {
   for (const key of Object.keys(localStorage).sort()) {
-    const id = key.match(/^thirst\.save\.([1-9]\d*)$/)?.[1]
-    if (Number(id) > 3) addSlot(id)
+    const id = key.match(/^thirst\.save\.([1-9]\d*)(?:\.previous)?$/)?.[1]
+    if (Number(id) > 3 && !Array.from(slot.options).some(o => o.value === id)) addSlot(id)
   }
 } catch { /* store.get reports blocked storage */ }
 slot.value = Array.from(slot.options).some(o => o.value === choice) ? choice : '1'
@@ -24,6 +24,7 @@ const SETTINGS = 'thirst.settings'
 let backup = GAME + '.previous'
 const restore = document.getElementById('restore')
 const recover = document.getElementById('recover')
+const saves = document.getElementById('saves')
 const status = document.getElementById('status')
 let unreadable = false
 let lastRead = '', pending = '', blocked = false
@@ -81,7 +82,7 @@ function writeSave(text) {
     report('Save failed. Export before closing.', true)
     return
   }
-  if (!lastRead) labelSlots()
+  labelSlot(slot.selectedOptions[0], text)
   lastRead = text
   pending = ''
   report('Saved in this browser')
@@ -131,18 +132,68 @@ function changeSlot(next) {
   location.assign(url)
 }
 
+function labelSlot(option, text) {
+  const state = text ? summary(text).split(' | ')[0] || 'Unreadable' : 'Empty'
+  option.textContent = 'Slot ' + option.value + ' · ' + state
+}
+
 function labelSlots() {
-  for (const option of slot.querySelector('optgroup').children) {
-    const id = option.value
-    const state = store.get(keyFor(id)) ? 'Saved' : 'Empty'
-    option.textContent = 'Slot ' + id + ' · ' + state
+  for (const option of slot.querySelector('optgroup').children) labelSlot(option, store.get(keyFor(option.value)))
+}
+
+function browseSaves() {
+  const list = document.getElementById('saveList')
+  const error = document.getElementById('saveError')
+  error.textContent = ''
+  list.replaceChildren()
+  if (!stopped) game.web_blur(page)
+  function entry(id, previous) {
+    const key = keyFor(id) + (previous ? '.previous' : '')
+    const text = store.get(key)
+    if (!text) return
+    const row = document.createElement('article')
+    const info = document.createElement('div')
+    const heading = document.createElement('strong')
+    heading.textContent = 'Slot ' + id + (previous ? ' · Backup' : id === selected ? ' · Selected' : '')
+    const details = summary(text)
+    const [level, ...progress] = details.split(' | ')
+    if (level) heading.textContent += ' · ' + level
+    info.append(heading, details ? progress.join(' · ') : 'Unreadable save · original kept')
+    row.append(info)
+    function button(title, action) {
+      const item = document.createElement('button')
+      item.textContent = title
+      item.onclick = action
+      row.append(item)
+    }
+    if (details) button(previous ? 'Restore copy' : 'Open slot', () => {
+      if (store.get(key) !== text) { error.textContent = 'This save changed. Reopen All saves to refresh.'; return }
+      if (!previous && id === selected && !stopped && text === lastRead) { saves.close(); return }
+      if (!sample && !stopped) keep(true)
+      if (pending) { error.textContent = 'Export your unsaved progress before switching.'; return }
+      const target = previous ? freeSlot() : id
+      if (previous && !store.set(keyFor(target), text)) { error.textContent = 'Could not copy backup. Original kept.'; return }
+      stopped = true
+      changeSlot(target)
+    })
+    button('Export', () => download(text, id + (previous ? '-backup' : '')))
+    list.append(row)
   }
+  for (const option of slot.querySelector('optgroup').children) {
+    entry(option.value, false)
+    entry(option.value, true)
+  }
+  if (!list.children.length) list.textContent = 'No saved campaigns found in this browser.'
+  saves.showModal()
 }
 
 function saveControls() {
   labelSlots()
+  document.getElementById('browse').onclick = browseSaves
+  document.getElementById('closeSaves').onclick = () => saves.close()
+  saves.onclose = () => { canvas.focus(); regainFocus() }
   document.querySelector('footer').addEventListener('click', event => {
-    if (event.target.closest('button')) canvas.focus()
+    if (!saves.open && event.target.closest('button')) canvas.focus()
   })
   slot.onchange = () => {
     const next = slot.value
@@ -196,15 +247,20 @@ function saveControls() {
 
 const nanoseconds = () => BigInt(Math.round(performance.now() * 1e6))
 
-function validSave(text) {
+function summary(text) {
   const bytes = new TextEncoder().encode(text)
-  const ptr = game.blood_alloc(bytes.length || 1, 16) >>> 0
-  if (!ptr) return false
+  const capacity = 256
+  const ptr = game.blood_alloc(bytes.length + capacity, 16) >>> 0
+  if (!ptr) return ''
   try {
     new Uint8Array(game.memory.buffer, ptr, bytes.length).set(bytes)
-    return game.web_valid(ptr, bytes.length)
-  } finally { game.blood_free(ptr, bytes.length || 1) }
+    const out = ptr + bytes.length
+    const length = game.web_summary(ptr, bytes.length, out, capacity)
+    return new TextDecoder().decode(new Uint8Array(game.memory.buffer, out, length))
+  } finally { game.blood_free(ptr, bytes.length + capacity) }
 }
+
+function validSave(text) { return !!summary(text) }
 
 function open() {
   lastRead = sample ? '' : store.get(GAME)
@@ -332,6 +388,10 @@ function codeOf(event) {
   return /^[a-z0-9 ]$/.test(letter) ? letter.charCodeAt(0) : 0
 }
 
+function regainFocus() {
+  if (!stopped && !saves.open && !document.hidden) guard(() => game.web_focus(page, nanoseconds()))
+}
+
 function listen() {
   canvas.addEventListener('click', event => {
     canvas.focus()
@@ -344,10 +404,11 @@ function listen() {
       if (code) { key(code, PRESS); key(code, RELEASE) }
     })
   })
-  stage.addEventListener('pointerdown', () => canvas.focus())
+  stage.addEventListener('pointerdown', () => { canvas.focus(); regainFocus() })
   // Which code each key sent, so letting go of Shift first can't leave you walking.
   const down = new Map()
   addEventListener('keydown', event => {
+    if (saves.open) return
     if (event.target instanceof Element && event.target.closest('footer')) {
       if (event.key === 'Escape') { event.preventDefault(); canvas.focus() }
       return
@@ -378,13 +439,18 @@ function listen() {
     })
     button.addEventListener('contextmenu', event => event.preventDefault())
   }
-  addEventListener('blur', () => {
+  addEventListener('focus', regainFocus)
+  function loseFocus() {
     down.clear()
     if (!stopped) guard(() => game.web_blur(page))
-  })
+  }
+  addEventListener('blur', loseFocus)
   const leave = () => { if (!stopped) guard(() => keep(true)) }
   addEventListener('pagehide', leave)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leave() })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { loseFocus(); leave() }
+    else if (document.hasFocus()) regainFocus()
+  })
   new ResizeObserver(() => { if (!stopped) guard(fit) }).observe(stage)
 }
 
@@ -401,6 +467,7 @@ try {
   listen()
   canvas.focus()
   frame()
+  if (query.get('saves') === '1') browseSaves()
 } catch (error) {
   stopped = true
   console.error(error)
