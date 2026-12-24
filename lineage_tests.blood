@@ -380,7 +380,7 @@ test "the years on screen: news, a story, the families and a grave" {
         assert u.mode == .Story
         draw(mut g, mut c, u)
         let _ = press(mut u, '2')
-        assert u.mode == .World && u.s.people[0].chapter == 1
+        assert u.mode == .Villager && u.s.people[0].chapter == 1
         // A power waking gets its own scene, then the world again.
         u.s.people[0].power = .Nightcall
         u.s.people[0].waited = 3

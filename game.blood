@@ -23,6 +23,8 @@ pub enum Phase { Playing, Dead, Won }
 @derive(Copy, Eq)
 pub enum Cmd {
     Move { dx: i64, dy: i64 }
+    /// Gets past the person or animal you're facing: they step aside, or trade places with you.
+    Pass
     Talk
     /// Takes a little blood from a villager without killing them.
     Sip
@@ -485,6 +487,7 @@ pub fn step(mut s: State, cmd: Cmd) {
             s.py = s.y
             match cmd {
                 .Move { dx, dy } => walk(mut s, dx, dy),
+                .Pass => pass(mut s),
                 .Talk => talk(mut s),
                 .Sip => sip(mut s),
                 .Feed => feed(mut s),
@@ -594,6 +597,44 @@ priv fn walk(mut s: State, dx: i64, dy: i64) {
     }
     s.px = s.x
     s.py = s.y
+}
+
+/// Whether someone makes way when you walk into them.
+pub fn yields(m: Mob) -> bool { m.kind is .Villager | .Rat | .Deer }
+
+priv fn pass(mut s: State) {
+    let .Some(i) = faced(s) else { return }
+    if !yields(s.mobs[i]) { return }
+    let x = s.x + s.dx
+    let y = s.y + s.dy
+    if warded(s, x, y) {
+        say(mut s, "Garlic and salt on the doorstep. You can't cross it uninvited.")
+        return
+    }
+    let (to_x, to_y) = (s.x, s.y)
+    for side in [1i64, -1] {
+        let ax = x + s.dy * side
+        let ay = y + s.dx * side
+        if free(s, ax, ay) && tile(ax, ay) != '+' && !is_ladder(tile(ax, ay)) {
+            to_x = ax
+            to_y = ay
+            break
+        }
+    }
+    s.mobs[i].px = x
+    s.mobs[i].py = y
+    s.mobs[i].x = to_x
+    s.mobs[i].y = to_y
+    s.x = x
+    s.y = y
+}
+
+/// Whether a villager would rather run from you than be near you.
+priv fn shuns(s: State, m: Mob) -> bool { s.humanity <= DREADED && (!ruled(s, m.home) || rule_of(s, m.home) == .Fear) }
+
+/// Whether you're looking at someone one or two steps away.
+priv fn regards(s: State, m: Mob) -> bool {
+    (m.x == s.x + s.dx && m.y == s.y + s.dy) || (m.x == s.x + s.dx * 2 && m.y == s.y + s.dy * 2 && walkable(s.x + s.dx, s.y + s.dy))
 }
 
 /// Whether a home's threshold keeps you out. Mist finds other ways in.
@@ -1062,7 +1103,18 @@ priv fn move_mobs(mut s: State) {
             approach(mut s, i, -1)
             continue
         }
+        if m.kind == .Villager && tile(m.x, m.y) == '+' {
+            // Nobody stands in a doorway. Every door is at the bottom of its house.
+            let way: i64 = if m.home == home_at(m.x, m.y) { -1 } else { 1 }
+            if !shift(mut s, i, 0, way) { let _ = shift(mut s, i, 0, 0 - way) }
+            continue
+        }
         if asleep(s, m) || (person_of(s, m) is .Some(p) && p.vigil > 0) { continue }
+        if m.kind == .Villager && regards(s, m) && !shuns(s, m) {
+            // They wait to hear what you want. A stranger in the house gets no such courtesy.
+            if home_at(s.x, s.y) == 0 || trusts(s, home_at(s.x, s.y)) { face_you(mut s, i) }
+            continue
+        }
         if m.kind.hostile() && d == 1 && sight > 0 {
             start_fight(mut s, i, "")
             return
@@ -1071,7 +1123,7 @@ priv fn move_mobs(mut s: State) {
             approach(mut s, i, 1)
         } else if m.kind == .Deer && d <= 3 && roll(mut s, 2) == 0 {
             approach(mut s, i, -1)
-        } else if m.kind == .Villager && s.humanity <= DREADED && d <= 4 && (!ruled(s, m.home) || rule_of(s, m.home) == .Fear) && roll(mut s, 3) != 0 {
+        } else if m.kind == .Villager && shuns(s, m) && d <= 4 && roll(mut s, 3) != 0 {
             approach(mut s, i, -1)
         } else if m.kind != .Sire && m.kind != .Peddler && m.kind != .Priest && roll(mut s, 5) == 0 {
             let (dx, dy): (i64, i64) = match roll(mut s, 4) {

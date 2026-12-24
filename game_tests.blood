@@ -1184,7 +1184,7 @@ test "a Noble can take the town" { assert conquests(.Noble, .Easy, 6, 12) >= 4 }
 
 test "a Shade can take the town" { assert conquests(.Shade, .Easy, 6, 12) >= 4 }
 
-test "a town can be taken on Hard" { assert conquests(.Beast, .Hard, 4, 12) >= 2 }
+test "a town can be taken on Hard" { assert conquests(.Beast, .Hard, 8, 12) >= 4 }
 
 test "a prepared Noble can take the town on Nightmare" { assert conquests(.Noble, .Nightmare, 4, 14, 8, 2) >= 2 }
 
@@ -1266,4 +1266,76 @@ test "a page shows the picture's own pixels, with the words on top" {
         } }
         assert open > 640 * 384 / 2
     }
+}
+
+/// A villager to the right of you, out in the street.
+priv fn chat() -> Ui {
+    let u = Ui.new(3)
+    u.s.mobs.clear()
+    u.s.x = 24
+    u.s.y = 10
+    u.s.dx = 1
+    u.s.dy = 0
+    u.s.mobs.push(new_mob(.Villager, 25, 10))
+    u.s.mobs[0].home = 1
+    u.mode = .World
+    let _ = on_event(mut u, terminal.Event.KittyFlags { flags: 31 })
+    u
+}
+
+test "someone you face waits for you, and talking lasts until you leave" {
+    let u = chat()
+    for _ in 0..600 { advance(mut u) }
+    assert u.s.mobs[0].x == 25 && u.s.mobs[0].y == 10 && u.s.mobs[0].dx == -1
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Villager
+    let lines = u.s.log.len()
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Villager && u.s.log.len() > lines && u.s.homes[0].bond == .Asked
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World
+}
+
+test "walking into someone faces them, and pushing on gets you past" {
+    let u = chat()
+    u.s.dx = 0
+    u.s.dy = 1
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_PRESS, key: 'd' })
+    assert u.s.x == 24 && u.s.dx == 1
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_RELEASE, key: 'd' })
+    for _ in 0..60 { advance(mut u) }
+    assert u.s.x == 24
+    // A second tap means it.
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_PRESS, key: 'd' })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_RELEASE, key: 'd' })
+    for _ in 0..12 { advance(mut u) }
+    assert u.s.x == 25 && u.s.y == 10 && mob_at(u.s, 25, 10) is .None
+    // So does holding the key.
+    let v = chat()
+    let _ = on_event(mut v, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_PRESS, key: 'd' })
+    for _ in 0..30 { advance(mut v) }
+    assert v.s.x >= 25
+}
+
+test "nobody can hold a doorway against you, but garlic can" {
+    // The Millers' door, from the street.
+    let s = new_game(5)
+    s.mobs.clear()
+    s.x = 23
+    s.y = 8
+    s.dx = 0
+    s.dy = -1
+    s.mobs.push(new_mob(.Villager, 23, 7))
+    s.mobs[0].home = 1
+    let t = s.clone()
+    step(mut s, .Pass)
+    assert s.y == 7 && s.mobs[0].x == 23 && s.mobs[0].y == 8
+    t.suspicion = 60
+    step(mut t, .Pass)
+    assert t.y == 8 && t.mobs[0].y == 7
+    // Left alone, they go back in.
+    t.x = 5
+    t.y = 5
+    step(mut t, .Beat)
+    assert t.mobs[0].y == 6
 }

@@ -75,6 +75,11 @@ pub struct Ui {
     /// The direction being held, on terminals that say when a key is let go.
     pub held: Option<Cmd> = Option<Cmd>.None
     pub releases: bool = false
+    /// Where something last stopped your step, how many ticks you've pushed against it since, and
+    /// whether whoever stands there is about to make way.
+    pub met: Option<(i64, i64)> = Option<(i64, i64)>.None
+    pub push: i64 = 0
+    pub passing: bool = false
     pub pick: u64 = 0
     pub blow: Blow = Blow {}
     /// Whoever the fight screen shows, kept so it can fall after it dies.
@@ -123,7 +128,38 @@ const BEAT: i64 = 10
 /// Ticks without a key before the game pauses itself. Longer than a day, so you can wait one out.
 const IDLE: i64 = 30 * 90
 
+/// Ticks of pushing against someone before they make way.
+const PUSH: i64 = 5
+
 // ---- Playing ----
+
+/// Takes a step, or leans on whatever is in the way. Walking up to someone only faces them, so you
+/// can talk or feed. Another `tap`, or holding the key, gets you past.
+priv fn stride(mut u: Ui, cmd: Cmd, tap: bool) {
+    let .Move { dx, dy } = cmd else { act(mut u, cmd); return }
+    let x = u.s.x + dx
+    let y = u.s.y + dy
+    if !(u.met is .Some((mx, my)) && mx == x && my == y) {
+        u.met = .None
+        u.push = 0
+        u.passing = false
+        let from_x = u.s.x
+        let from_y = u.s.y
+        act(mut u, cmd)
+        if u.mode == .World && u.s.x == from_x && u.s.y == from_y { u.met = .Some((x, y)) }
+        return
+    }
+    if let_by(u, x, y) {
+        u.met = .None
+        act(mut u, cmd)
+        return
+    }
+    u.push += 1
+    if tap || u.push >= PUSH { u.passing = true }
+}
+
+/// Whether the way that was blocked is open now.
+priv fn let_by(u: Ui, x: i64, y: i64) -> bool { walkable(x, y) && mob_at(u.s, x, y) is .None && !warded(u.s, x, y) }
 
 /// Sends a command to the rules, then starts whatever the screen should show for it.
 pub fn act(mut u: Ui, cmd: Cmd) {
@@ -350,7 +386,7 @@ pub fn advance(mut u: Ui) {
     if u.left == 0 && u.mode == .World {
         let go = if u.next is .Some(_) { u.next } else { u.held }
         u.next = .None
-        if go is .Some(c) { act(mut u, c) }
+        if go is .Some(c) { stride(mut u, c, false) }
     }
     if u.mobs_left > 0 { u.mobs_left -= 1 }
     if u.mode != .World { return }
@@ -359,6 +395,13 @@ pub fn advance(mut u: Ui) {
     if u.beat >= BEAT {
         u.beat = 0
         act(mut u, .Beat)
+        // On the beat, so whoever makes way slides along with everyone else.
+        if u.passing && u.mode == .World && u.left == 0 {
+            if faced(u.s) is .Some(i) && yields(u.s.mobs[i]) { act(mut u, .Pass) }
+            u.met = .None
+            u.push = 0
+        }
+        u.passing = false
         live_on(mut u)
     }
     if u.idle > IDLE && u.mode == .World { pause(mut u, 0) }
@@ -633,8 +676,10 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 u.pick = u.pick ^ 1
             } else if is_confirm(code) || code == '1' || code == '2' {
                 let pick = if code == '1' { 0 } else if code == '2' { 1 } else { u.pick }
-                u.mode = .World
+                u.mode = .Villager
+                u.pick = 0
                 act(mut u, .Answer { pick })
+                if u.mode == .Villager && !(faced(u.s) is .Some(k) && u.s.mobs[k].hp > 0) { u.mode = .World }
             }
         },
         .Pyre => {
@@ -654,7 +699,9 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             if code == terminal.KEY_ESCAPE { u.mode = .World }
             let noble = has(u.s, .Noble, 1)
             if menu_key(mut u, code, if noble { 6 } else { 5 }) is .Some(i) {
-                u.mode = .World
+                // Talking goes on until you leave.
+                u.pick = i
+                if i > 0 { u.mode = .World }
                 match i {
                     0 => if faced(u.s) is .Some(k) && has_scene(u.s, u.s.mobs[k]) {
                         u.mode = .Story
@@ -685,7 +732,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         .World => {
             if direction(code) is .Some(c) {
                 if u.releases { u.held = .Some(c) }
-                if u.left == 0 { act(mut u, c) } else if u.left <= 3 || !u.releases { u.next = .Some(c) }
+                if u.left == 0 { stride(mut u, c, true) } else if u.left <= 3 || !u.releases { u.next = .Some(c) }
                 return false
             }
             if u.left > 0 { return false }
@@ -696,6 +743,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                     u.mode = .Villager
                     u.pick = 0
                     u.held = .None
+                    u.heard = u.s.log.len()
                 } else if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Peddler {
                     u.mode = .Shop
                     u.pick = 0
@@ -940,6 +988,11 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
         panel(mut g, x, rows - 5, w, 5)
         if has(u.s, .Noble, 1) { draw_menu(mut g, x + 3, rows - 4, 24, NOBLE_MENU, u.pick) } else { draw_menu(mut g, x + 3, rows - 4, 24, TALK_MENU, u.pick) }
         if w >= 70 { let _ = write(mut g, x + w - 13, rows - 2, "Esc: leave", ink_on(FAINT, PAPER)) }
+        let shown = std.num.min(u.s.log.len() - std.num.min(u.heard, u.s.log.len()), 4).to_i64()
+        if shown > 0 {
+            panel(mut g, x, rows - 7 - shown, w, shown + 2)
+            draw_lines(mut g, u, x + 2, rows - 6 - shown, w - 4, 4)
+        }
         return
     }
     if u.mode == .Shop {
