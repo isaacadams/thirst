@@ -660,9 +660,9 @@ priv fn taste(mut s: State, id: u64) {
     if p.power == .Nothing { return }
     s.people[i].tasted = true
     if p.awake() {
-        say(mut s, "It's AWAKE in ${p.called()}'s blood: ${p.power.name()}. Drain them and it's yours.")
+        note(mut s, "It's AWAKE in ${p.called()}'s blood: ${p.power.name()}. Drain them and it's yours.")
     } else {
-        say(mut s, "Under the iron, something old. It's asleep. Not in ${p.called()}, then, but perhaps in a child.")
+        note(mut s, "Under the iron, something old. It's asleep. Not in ${p.called()}, then, but perhaps in a child.")
     }
 }
 
@@ -673,7 +673,7 @@ priv fn take_blood(mut s: State, id: u64, given: bool) {
     bury(mut s, i, if given { .Given } else { .Killed })
     if p.power == .Nothing { return }
     if !p.awake() {
-        say(mut s, if carrier(s, p.power, p.id) is .Some(o) {
+        note(mut s, if carrier(s, p.power, p.id) is .Some(o) {
             "Something ancient flickers in their blood, and goes out. It still sleeps in ${o.full()}."
         } else {
             "Something ancient flickers in their blood, and goes out for ever. You should have waited."
@@ -683,11 +683,11 @@ priv fn take_blood(mut s: State, id: u64, given: bool) {
     let n = std.num.min(p.strength() + (if given { 1 } else { 0 }), STRONGEST)
     let had = gift(s, p.power)
     if n <= had {
-        say(mut s, "${p.power.name()} stirs in their blood, but yours is as strong already.")
+        note(mut s, "${p.power.name()} stirs in their blood, but yours is as strong already.")
         return
     }
     s.gifts[p.power.at()] = n
     if p.power == .RedTide { s.max_blood += (n - had) * 8 }
     s.risen = p.power
-    say(mut s, "${p.power.name().upper()} ${numeral(n)} wakes in you. ${p.power.what(n)}")
+    note(mut s, "${p.power.name().upper()} ${numeral(n)} wakes in you. ${p.power.what(n)}")
 }

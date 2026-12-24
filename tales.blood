@@ -332,15 +332,15 @@ priv fn answer(mut s: State, pick: u64) {
             s.people[i].chapter += 1
             s.people[i].told_year = s.year
             s.people[i].told_night = s.turn / DAY_LENGTH + 1
-            say(mut s, fill(s, p, if pick == 0 { c.said_a } else { c.said_b }))
+            note(mut s, fill(s, p, if pick == 0 { c.said_a } else { c.said_b }))
             gain(mut s, 4)
             change_humanity(mut s, 1)
-            if p.chapter + 1 == CHAPTERS { say(mut s, "You've shared ${p.called()}'s whole story. ${upper_first(p.she())} would do anything for you.") }
+            if p.chapter + 1 == CHAPTERS { note(mut s, "You've shared ${p.called()}'s whole story. ${upper_first(p.she())} would do anything for you.") }
         },
         .Farewell => {
             // They go before the next night.
             s.people[i].vigil = 1
-            say(mut s, if pick == 0 { "The hand in yours is warm, and then a little less so." } else { "\"I know,\" says ${p.called()}. \"That's what I'm counting on.\"" })
+            note(mut s, if pick == 0 { "The hand in yours is warm, and then a little less so." } else { "\"I know,\" says ${p.called()}. \"That's what I'm counting on.\"" })
             change_humanity(mut s, 3)
         },
         .Offer => if pick == 0 {
@@ -349,7 +349,7 @@ priv fn answer(mut s: State, pick: u64) {
             s.people[i].offers = false
             s.people[i].refused += 1
             if p.vigil > 0 { s.people[i].vigil = 1 }
-            say(mut s, "\"Stubborn,\" says ${p.called()}, and holds on to your sleeve.")
+            note(mut s, "\"Stubborn,\" says ${p.called()}, and holds on to your sleeve.")
             change_humanity(mut s, 2)
         },
     }
@@ -363,10 +363,10 @@ priv fn accept_life(mut s: State, m: u64, i: u64) {
     s.max_blood += 5
     s.blood = s.max_blood
     s.given += 1
-    say(mut s, "${p.called()} doesn't make a sound, and doesn't let go. (+5 most blood, +60 XP)")
+    note(mut s, "${p.called()} doesn't make a sound, and doesn't let go. (+5 most blood, +60 XP)")
     gain(mut s, 60)
     take_blood(mut s, p.id, true)
-    say(mut s, "The ${FAMILIES[p.home]} bury ${p.her()} themselves, and leave the gate open for you.")
+    note(mut s, "The ${FAMILIES[p.home]} bury ${p.her()} themselves, and leave the gate open for you.")
 }
 
 /// Whether someone would give you anything: their story is told, their family loves you, and you
@@ -393,11 +393,11 @@ priv fn keep_vigil(mut s: State) {
         if !p.lives() || p.vigil == 0 { continue }
         s.people[i].vigil -= 1
         if p.vigil > 1 {
-            say(mut s, "${p.full()} is dying, and asks for you. (${p.vigil - 1} more night${if p.vigil > 2 { "s" } else { "" }})")
+            announce(mut s, "${p.full()} is dying, and asks for you. (${p.vigil - 1} more night${if p.vigil > 2 { "s" } else { "" }})")
             continue
         }
         bury(mut s, i, .Age)
-        say(mut s, "${p.full()} is gone, aged ${age_of(s, p)}. There's a new grave by the crypt.")
+        announce(mut s, "${p.full()} is gone, aged ${age_of(s, p)}. There's a new grave by the crypt.")
     }
     take_in(mut s)
     empty_homes(mut s)

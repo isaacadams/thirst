@@ -20,6 +20,7 @@ You wake in a woodcutter's hut, newly turned and very thirsty. Hide among people
 - **Bloodline powers.** Something sleeps in a few families' blood and wakes in their descendants. Feed too early and it's gone. The longer you wait, the stronger it is.
 - **Depravity and devotion.** Feeding on the unwilling is quick power, and it rots you into something hideous. Or be worth loving, and someone may offer you their life.
 - **Suspicion.** They can't catch a vampire who's awake, so they hang garlic, hire hunters, bless the streets, and come for you while you sleep.
+- **A journal.** Big news waits on screen until you've had time to read it, and everything that happens is written down.
 - **Day and night.** Hunt after dark. By day, sleep in a coffin or fight ghouls in the catacombs.
 - **A shop,** run by a peddler under your hut.
 - **Easy, Hard and Nightmare.** In Nightmare, death erases your save.
@@ -28,6 +29,8 @@ You wake in a woodcutter's hut, newly turned and very thirsty. Hide among people
 ## Play
 
 You need a truecolor terminal of at least 70 by 22 characters.
+
+The browser version is the main one: it shows the picture in full detail and walks the smoothest. In a terminal, pick one that reports when a key is let go, such as Kitty, Ghostty, WezTerm or foot. Others pause after your first step.
 
 [Install Blood](https://github.com/anomalyco/blood#readme), then:
 
@@ -54,11 +57,11 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 
 | Key | What it does |
 |---|---|
-| Arrows or WASD | Walk; walk into an enemy to fight it |
+| Arrows or WASD | Walk; walk into an enemy to fight it, or keep walking into a villager to get past |
 | Enter | Feed, talk, open, sleep or shop: whatever you face |
 | `t` | Change between your human and true form |
 | `m` | Turn to mist and pass through walls |
-| `c` / `k` / `o` | Character sheet / skill tree / the town you rule |
+| `c` / `k` / `o` / `j` | Character sheet / skill tree / the town you rule / your journal |
 | `l` | The families: who lives, who you remember, and the powers you've gained |
 | `z` | Zoom in or out |
 | `r` | Start or stop recording (needs `ffmpeg`) |
@@ -73,7 +76,7 @@ blood check
 blood test
 ```
 
-The rules live in `game.blood`, `town.blood`, `reign.blood`, `skills.blood`, `lineage.blood` (families and years), `tales.blood` (their stories) and `depravity.blood`, and do no drawing, so the tests can play whole games. `scene.blood` draws the world, `stage.blood` the fights and other big scenes, and `main.blood` has the screens, keys and main loop.
+The rules live in `game.blood`, `town.blood`, `reign.blood`, `skills.blood`, `lineage.blood` (families and years), `tales.blood` (their stories) and `depravity.blood`, and do no drawing, so the tests can play whole games. `scene.blood` draws the world, `effects.blood` what flies through it, `stage.blood` the fights and other big scenes, and `main.blood` has the screens, keys and main loop.
 
 The large figures in `forms.blood` are generated. Change `tools/forms.blood`, then run:
 

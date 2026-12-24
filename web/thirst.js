@@ -42,7 +42,7 @@ function open() {
 }
 
 function keep(leaving) {
-  for (let room = 1 << 16; ;) {
+  for (let room = 1 << 18; ;) {
     const at = game.blood_alloc(room, 16) >>> 0
     if (!at) return
     const length = game.web_save(page, leaving, at, room) >>> 0

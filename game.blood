@@ -23,6 +23,8 @@ pub enum Phase { Playing, Dead, Won }
 @derive(Copy, Eq)
 pub enum Cmd {
     Move { dx: i64, dy: i64 }
+    /// Gets past the person or animal you're facing: they step aside, or trade places with you.
+    Pass
     Talk
     /// Takes a little blood from a villager without killing them.
     Sip
@@ -176,6 +178,13 @@ pub struct State {
     pub slew: i64 = 0
     /// Lives you were given.
     pub given: i64 = 0
+    /// The last exchange of blows, for the screen: what you dealt, whether it was doubled, and what
+    /// you took.
+    pub dealt: i64 = 0
+    pub doubled: bool = false
+    pub taken: i64 = 0
+    /// Everything that has happened, oldest first.
+    pub journal: Vec<Entry> = []
     pub mobs: Vec<Mob>
     pub log: Vec<str>
 }
@@ -242,8 +251,8 @@ pub fn new_game(seed: u64) -> State {
     }
     populate(mut s, 0, MAP_H)
     found(mut s)
-    say(mut s, "You wake in a woodcutter's hut. You are so thirsty.")
-    say(mut s, "The Sire who made you sleeps in the crypt, far to the east.")
+    note(mut s, "You wake in a woodcutter's hut. You are so thirsty.")
+    note(mut s, "The Sire who made you sleeps in the crypt, far to the east.")
     s
 }
 
@@ -326,8 +335,37 @@ pub fn settle(mut s: State) {
     }
 }
 
+/// Something that happened, for the journal. News is also shown to you until you've had time to
+/// read it.
+@derive(std.Json)
+pub struct Entry { pub turn: u64, pub what: str, pub news: bool = false }
+
+/// Tells you something that only matters now.
 pub fn say(mut s: State, line: str) {
     s.log.push(line.clone())
+}
+
+/// Tells you something worth writing down.
+pub fn note(mut s: State, line: str) {
+    say(mut s, line)
+    s.journal.push(Entry { turn: s.turn, what: line.clone() })
+}
+
+/// Tells you what someone says when they have nothing new to say. It's only written down if it
+/// hasn't been lately.
+pub fn small_talk(mut s: State, line: str) {
+    for i in 0..std.num.min(s.journal.len(), 6) {
+        if s.journal[s.journal.len() - 1 - i].what == line {
+            say(mut s, line)
+            return
+        }
+    }
+    note(mut s, line)
+}
+
+/// Breaks news.
+pub fn announce(mut s: State, line: str) {
+    s.journal.push(Entry { turn: s.turn, what: line.clone(), news: true })
 }
 
 /// A random number in `0..n`.
@@ -397,7 +435,10 @@ pub fn faces_chest(s: State) -> bool { ahead(s) == '*' && !is_open(s, s.x + s.dx
 
 pub fn mist_cost(s: State) -> i64 { std.num.max(6 - s.mist * 2 - (if has(s, .Shade, 1) { 2 } else { 0 }), 1) }
 
-pub fn can_mist(s: State) -> bool { s.level >= 2 || has(s, .Shade, 1) }
+/// The level at which anyone can turn to mist.
+pub const MIST_LEVEL: i64 = 2
+
+pub fn can_mist(s: State) -> bool { s.level >= MIST_LEVEL || has(s, .Shade, 1) }
 
 /// How far mist carries you, in cells.
 pub fn mist_reach(s: State) -> i64 { 3 + s.mist + (if has(s, .Shade, RANK_TWO) { 1 } else { 0 }) }
@@ -443,6 +484,9 @@ pub fn dist(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
     dx + dy
 }
 
+/// All the vitae you've ever had.
+pub fn total_vitae(s: State) -> i64 { 5 * s.level * (s.level - 1) + s.vitae }
+
 /// Vitae, which the screen calls XP, needed to reach the next level. Only feeding gives it.
 pub fn next_level(s: State) -> i64 { 10 * s.level }
 
@@ -466,6 +510,9 @@ pub fn step(mut s: State, cmd: Cmd) {
     if s.pyre > 0 {
         burn(mut s, cmd)
     } else if s.foe is .Some(i) {
+        s.dealt = 0
+        s.doubled = false
+        s.taken = 0
         if cmd == .Shift { shift_form(mut s) } else { fight(mut s, i, cmd) }
         // Nobody saw a thing: if you were hiding before the fight, you are again after it.
         if s.foe is .None && s.masked { s.fanged = false }
@@ -485,6 +532,7 @@ pub fn step(mut s: State, cmd: Cmd) {
             s.py = s.y
             match cmd {
                 .Move { dx, dy } => walk(mut s, dx, dy),
+                .Pass => pass(mut s),
                 .Talk => talk(mut s),
                 .Sip => sip(mut s),
                 .Feed => feed(mut s),
@@ -506,7 +554,10 @@ pub fn step(mut s: State, cmd: Cmd) {
     if s.hp <= 0 && gift(s, .Deathless) > 0 && s.saved != night {
         s.saved = night
         s.hp = std.num.max(s.max_hp * gift(s, .Deathless) * 15 / 100, 1)
-        say(mut s, "You die. Then you don't. Your heart beats, once, out of spite.")
+        let line = "You die. Then you don't. Your heart beats, once, out of spite."
+        announce(mut s, line)
+        // News waits until you're out in the world, and this can't.
+        if s.foe is .Some(_) || s.pyre > 0 { say(mut s, line) }
     }
     if s.hp <= 0 {
         s.hp = 0
@@ -596,6 +647,44 @@ priv fn walk(mut s: State, dx: i64, dy: i64) {
     s.py = s.y
 }
 
+/// Whether someone makes way when you walk into them.
+pub fn yields(m: Mob) -> bool { m.kind is .Villager | .Rat | .Deer }
+
+priv fn pass(mut s: State) {
+    let .Some(i) = faced(s) else { return }
+    if !yields(s.mobs[i]) { return }
+    let x = s.x + s.dx
+    let y = s.y + s.dy
+    if warded(s, x, y) {
+        say(mut s, "Garlic and salt on the doorstep. You can't cross it uninvited.")
+        return
+    }
+    let (to_x, to_y) = (s.x, s.y)
+    for side in [1i64, -1] {
+        let ax = x + s.dy * side
+        let ay = y + s.dx * side
+        if free(s, ax, ay) && tile(ax, ay) != '+' && !is_ladder(tile(ax, ay)) {
+            to_x = ax
+            to_y = ay
+            break
+        }
+    }
+    s.mobs[i].px = x
+    s.mobs[i].py = y
+    s.mobs[i].x = to_x
+    s.mobs[i].y = to_y
+    s.x = x
+    s.y = y
+}
+
+/// Whether a villager would rather run from you than be near you.
+priv fn shuns(s: State, m: Mob) -> bool { s.humanity <= DREADED && (!ruled(s, m.home) || rule_of(s, m.home) == .Fear) }
+
+/// Whether you're looking at someone one or two steps away.
+priv fn regards(s: State, m: Mob) -> bool {
+    (m.x == s.x + s.dx && m.y == s.y + s.dy) || (m.x == s.x + s.dx * 2 && m.y == s.y + s.dy * 2 && walkable(s.x + s.dx, s.y + s.dy))
+}
+
 /// Whether a home's threshold keeps you out. Mist finds other ways in.
 pub fn warded(s: State, x: i64, y: i64) -> bool {
     let home = home_at(x, y)
@@ -612,11 +701,11 @@ priv fn open_chest(mut s: State) {
     if has(s, .Shade, 4) { coins = coins * 3 / 2 }
     s.coins += coins
     if home == 0 {
-        say(mut s, "You force the chest open. (+$coins coins)")
+        note(mut s, "You force the chest open. (+$coins coins)")
     } else if trusts(s, home) {
-        say(mut s, "The ${FAMILIES[home]} left something in here for you. (+$coins coins)")
+        note(mut s, "The ${FAMILIES[home]} left something in here for you. (+$coins coins)")
     } else {
-        say(mut s, "You empty the ${FAMILIES[home]}' savings into your coat. (+$coins coins)")
+        note(mut s, "You empty the ${FAMILIES[home]}' savings into your coat. (+$coins coins)")
         if !has(s, .Shade, 4) { s.stolen += 1 }
     }
     if s.y + s.dy == LOCKET_Y && s.x + s.dx == LOCKET_X { credit(mut s, 2) }
@@ -657,7 +746,7 @@ priv fn sleep(mut s: State) {
                 s.hp = std.num.max(s.hp - 4, 1)
                 s.homes[home - 1].cross = true
                 witness(mut s, i, 35)
-                say(mut s, "You wake to a scream and a poker in the ribs. It is still day.")
+                note(mut s, "You wake to a scream and a poker in the ribs. It is still day.")
                 return
             }
         }
@@ -667,11 +756,11 @@ priv fn sleep(mut s: State) {
     if trusted {
         s.hp = s.max_hp
         s.blood = std.num.min(s.blood + 10, s.max_blood)
-        say(mut s, "The ${FAMILIES[home]} keep watch, and leave you a cup. (+${s.hp - hp} HP, +10 blood)")
+        note(mut s, "The ${FAMILIES[home]} keep watch, and leave you a cup. (+${s.hp - hp} HP, +10 blood)")
     } else {
         s.hp = std.num.min(s.hp + s.max_hp / 2, s.max_hp)
         s.blood = std.num.max(s.blood - SLEEP_COST, 0)
-        say(mut s, "You sleep like the dead until nightfall. (+${s.hp - hp} HP, -$SLEEP_COST blood)")
+        note(mut s, "You sleep like the dead until nightfall. (+${s.hp - hp} HP, -$SLEEP_COST blood)")
     }
     town_dusk(mut s)
 }
@@ -705,7 +794,7 @@ priv fn buy(mut s: State, item: u64) {
             s.hp = std.num.min(s.hp + 5, s.max_hp)
         },
     }
-    say(mut s, "\"${WARES[item].name}. A fine choice.\"")
+    note(mut s, "\"${WARES[item].name}. A fine choice.\"")
 }
 
 /// A new day in the catacombs: the chests fill and the ghouls come back.
@@ -737,9 +826,9 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
     s.mobs[i].dx = s.x - m.x
     s.mobs[i].dy = s.y - m.y
     if m.kind == .Sire {
-        say(mut s, "\"My child. Have you come to kneel, or to die?\"")
+        note(mut s, "\"My child. Have you come to kneel, or to die?\"")
     } else if m.kind == .Priest {
-        say(mut s, "\"Kneel in the light, or burn in it!\"")
+        note(mut s, "\"Kneel in the light, or burn in it!\"")
     } else if how.is_empty() {
         say(mut s, "A ${m.kind.name()} attacks you!")
     } else {
@@ -760,7 +849,11 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
         .Claw => {
             let (low, high) = claw_power(s, s.fanged)
             let hit = low + roll(mut s, (high - low + 1).to_u64()).to_i64()
-            if s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2)) { hit *= 2 }
+            if s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2)) {
+                hit *= 2
+                s.doubled = true
+            }
+            s.dealt = hit
             s.fresh = false
             if s.fanged && has(s, .Noble, 6) && s.blood >= 2 { s.blood -= 2 }
             if s.fanged && has(s, .Noble, 2) { s.hp = std.num.min(s.hp + 2, s.max_hp) }
@@ -776,10 +869,10 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                         let p = m.kind.prey()
                         s.blood = std.num.min(s.blood + p.blood / 2, s.max_blood)
                         s.coins += p.coins
-                        say(mut s, "You tear the $name apart and lick your claws. (+${p.blood / 2} blood, +${p.vitae / 2} XP)")
+                        note(mut s, "You tear the $name apart and lick your claws. (+${p.blood / 2} blood, +${p.vitae / 2} XP)")
                         gain(mut s, p.vitae / 2)
                     } else {
-                        say(mut s, "You tear the $name apart. The blood is wasted. (no XP)")
+                        note(mut s, "You tear the $name apart. The blood is wasted. (no XP)")
                     }
                     count_death(mut s, m)
                 }
@@ -794,6 +887,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             // The turned fight beside you in their town.
             if count_rule(s, .Blood) > 0 && s.y < BELOW && (in_town(s.x, s.y) || home_at(s.x, s.y) > 0) && roll(mut s, 3) == 0 {
                 s.mobs[i].hp = std.num.max(s.mobs[i].hp - 4, 1)
+                s.dealt += 4
                 say(mut s, "One of your turned leaps from the dark and bites the $name for 4!")
             }
         },
@@ -833,6 +927,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
     }
     let hit = std.num.max(m.kind.attack() + roll(mut s, 3).to_i64() + s.grade.bite() - armor(s, s.fanged), 1)
     s.hp -= hit
+    s.taken = hit
     if m.kind != .Hunter && roll(mut s, 4) == 0 {
         s.mobs[i].hp = std.num.min(s.mobs[i].hp + 3, m.max_hp)
         say(mut s, "The $name bites you for $hit and drinks.")
@@ -853,7 +948,7 @@ priv fn change_humanity(mut s: State, by: i64) {
     s.humanity = std.num.clamp(s.humanity + by, 0, 100)
     let after = path_name(s)
     if before != after {
-        say(mut s, match after {
+        announce(mut s, match after {
             "Trusted" => "The village has begun to trust you.",
             "Dreaded" => "Your name is a curse now. Your claws grow longer.",
             _ => "You aren't sure what you are any more.",
@@ -897,14 +992,14 @@ priv fn sip(mut s: State) {
     s.hp = std.num.min(s.hp + 3, s.max_hp)
     let xp: i64 = if has(s, .Beast, 2) { 5 } else { 3 }
     let willing = rule_of(s, s.mobs[i].home) == .Loyal
-    say(mut s, "${if willing { "They hold out a wrist, and look away." } else { "You take a few drops, and they sway on their feet." }} (+$drops blood, +$xp XP)")
+    note(mut s, "${if willing { "They hold out a wrist, and look away." } else { "You take a few drops, and they sway on their feet." }} (+$drops blood, +$xp XP)")
     gain(mut s, xp)
     taste(mut s, s.mobs[i].who)
     if willing { return }
     change_humanity(mut s, -3)
     sully(mut s, 1)
     if roll(mut s, 4) == 0 && !sleeping && !has(s, .Noble, 5) && s.mobs[i].dazed == 0 && !ruled(s, s.mobs[i].home) && !s.crown {
-        say(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.")
+        note(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.")
         change_humanity(mut s, -4)
         witness(mut s, i, 12)
     }
@@ -959,7 +1054,7 @@ priv fn drain(mut s: State, i: u64) {
     let coins = if p.coins > 0 { ", +${p.coins} coins" } else { "" }
     let how = if person_of(s, m) is .Some(p) { "You drain ${p.full()} dry." } else if m.kind == .Villager { "You drain them dry." } else { "You drain the ${m.kind.name()}." }
     let xp = p.vitae + (if has(s, .Beast, 2) { 2 } else { 0 })
-    say(mut s, "$how (+${p.blood} blood, +$xp XP$coins)")
+    note(mut s, "$how (+${p.blood} blood, +$xp XP$coins)")
     count_death(mut s, m)
     if m.kind == .Villager {
         s.killed += 1
@@ -969,7 +1064,7 @@ priv fn drain(mut s: State, i: u64) {
             s.homes[m.home - 1].grudge = s.year
             if s.homes[m.home - 1].rule is .Loyal | .Fear {
                 s.homes[m.home - 1].unrest = std.num.min(s.homes[m.home - 1].unrest + 40, 99)
-                say(mut s, "The ${FAMILIES[m.home]} won't forget this.")
+                note(mut s, "The ${FAMILIES[m.home]} won't forget this.")
             }
             // Nobody is left to serve you. The town finds the empty house at dawn.
             let left = false
@@ -985,16 +1080,20 @@ priv fn drain(mut s: State, i: u64) {
     gain(mut s, xp)
 }
 
+/// What each level adds to your most health and blood.
+pub const LEVEL_HP: i64 = 6
+pub const LEVEL_BLOOD: i64 = 5
+
 priv fn gain(mut s: State, vitae: i64) {
     s.vitae += vitae
     while s.vitae >= next_level(s) {
         s.vitae -= next_level(s)
         s.level += 1
-        s.max_hp += 6
-        s.hp += 6
-        s.max_blood += 5
-        say(mut s, "Power floods your veins. Level ${s.level}! (+6 HP, +5 blood, +1 claw damage, +1 skill point)")
-        if s.level == 2 && !has(s, .Shade, 1) { say(mut s, "You can now turn into mist. Press m to pass through walls.") }
+        s.max_hp += LEVEL_HP
+        s.hp += LEVEL_HP
+        s.max_blood += LEVEL_BLOOD
+        // The screen makes a moment of this, so it needs no line of its own.
+        s.journal.push(Entry { turn: s.turn, what: "Power floods your veins. You reach level ${s.level}." })
     }
 }
 
@@ -1026,7 +1125,7 @@ priv fn drift(mut s: State) {
 priv fn win(mut s: State) {
     s.phase = .Won
     s.sire_dead = true
-    say(mut s, "The Sire is dead.")
+    note(mut s, "The Sire is dead.")
 }
 
 /// The ending your choices earned, as two lines.
@@ -1062,7 +1161,18 @@ priv fn move_mobs(mut s: State) {
             approach(mut s, i, -1)
             continue
         }
+        if m.kind == .Villager && tile(m.x, m.y) == '+' {
+            // Nobody stands in a doorway. Every door is at the bottom of its house.
+            let way: i64 = if m.home == home_at(m.x, m.y) { -1 } else { 1 }
+            if !shift(mut s, i, 0, way) { let _ = shift(mut s, i, 0, 0 - way) }
+            continue
+        }
         if asleep(s, m) || (person_of(s, m) is .Some(p) && p.vigil > 0) { continue }
+        // They wait to hear what you want. A stranger in the house gets no such courtesy.
+        if m.kind == .Villager && regards(s, m) && !shuns(s, m) && (home_at(s.x, s.y) == 0 || trusts(s, home_at(s.x, s.y))) {
+            face_you(mut s, i)
+            continue
+        }
         if m.kind.hostile() && d == 1 && sight > 0 {
             start_fight(mut s, i, "")
             return
@@ -1071,7 +1181,7 @@ priv fn move_mobs(mut s: State) {
             approach(mut s, i, 1)
         } else if m.kind == .Deer && d <= 3 && roll(mut s, 2) == 0 {
             approach(mut s, i, -1)
-        } else if m.kind == .Villager && s.humanity <= DREADED && d <= 4 && (!ruled(s, m.home) || rule_of(s, m.home) == .Fear) && roll(mut s, 3) != 0 {
+        } else if m.kind == .Villager && shuns(s, m) && d <= 4 && roll(mut s, 3) != 0 {
             approach(mut s, i, -1)
         } else if m.kind != .Sire && m.kind != .Peddler && m.kind != .Priest && roll(mut s, 5) == 0 {
             let (dx, dy): (i64, i64) = match roll(mut s, 4) {
@@ -1081,10 +1191,11 @@ priv fn move_mobs(mut s: State) {
                 _ => (0, -1),
             }
             if m.kind == .Villager {
-                // They look around even with no room to walk, and keep to their side of the door.
+                // They look around even with no room to walk. The only door they use is
+                // their own, to go home.
                 s.mobs[i].dx = dx
                 s.mobs[i].dy = dy
-                if tile(m.x + dx, m.y + dy) == '+' { continue }
+                if tile(m.x + dx, m.y + dy) == '+' && (home_at(m.x, m.y) > 0 || home_at(m.x + dx, m.y + dy) != m.home) { continue }
             }
             let _ = shift(mut s, i, dx, dy)
         }
@@ -1118,13 +1229,13 @@ priv fn shift(mut s: State, i: u64, dx: i64, dy: i64) -> bool {
 priv fn pass_time(mut s: State) {
     let hour = s.turn % DAY_LENGTH
     let roof = sheltered(s.x, s.y)
-    if hour == DAWN - PALING { say(mut s, "The sky is paling. Find a roof, a bed or a way below.") }
+    if hour == DAWN - PALING { announce(mut s, "The sky is paling. Find a roof, a bed or a way below.") }
     if hour == DAWN {
         dawn(mut s)
-        say(mut s, "The sun rises. Sleep in a bed or coffin, or go down a hatch and hunt.")
+        announce(mut s, "The sun rises. Sleep in a bed or coffin, or go down a hatch and hunt.")
     }
     if hour == 0 {
-        say(mut s, "Night falls.")
+        announce(mut s, "Night falls.")
         town_dusk(mut s)
     }
     watch(mut s)
