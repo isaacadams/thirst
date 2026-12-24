@@ -152,6 +152,10 @@ priv fn no_limit() -> (i64, i64) { (0, 0) }
 pub struct Show {
     pub flip: bool = false
     pub scale: i64 = 1
+    /// Top of the figure moves this many screen pixels right, pivoting at its feet.
+    pub lean: i64 = 0
+    /// For walking stills, lift the left (-1) or right (+1) foot while the other stays planted.
+    pub step: i64 = 0
     /// Limit a painted figure to the room between panels, keeping its feet anchored.
     pub fit: (i64, i64) = no_limit()
     pub eye: u32 = 0x201828
@@ -179,12 +183,13 @@ pub fn Canvas.form(mut c: Canvas, n: u64, x: i64, y: i64, d: Show = Show {}) {
         if n >= first && n < first + count {
             let f = TILES[at + (n - first) / repeat]
             // Give stills a footfall on either step and a breath on the second fight pose.
-            let lift = repeat > 1 && (n - first) % 3 != 0
-            paint(mut c, f, TILE_INKS[f.ink], x, if lift { y - d.scale } else { y }, d)
+            let lift = repeat > 1 && d.step == 0 && (n - first) % 3 != 0
+            // Multi-pose sheets already supply their own footwork.
+            paint(mut c, f, TILE_INKS[f.ink], x, if lift { y - d.scale } else { y }, if repeat == 1 { Show { step: 0, ..d } } else { d })
             return
         }
     }
-    paint(mut c, FORMS[n], INKS[FORMS[n].ink], x, y, d)
+    paint(mut c, FORMS[n], INKS[FORMS[n].ink], x, y, Show { step: 0, ..d })
 }
 
 /// Draws a piece of terrain on the square whose top left is at `x`, `y`. `kind` and `frame` may be
@@ -213,6 +218,7 @@ priv fn paint(mut c: Canvas, f: Form, inks: [u32; 52], x: i64, y: i64, d: Show) 
     let col: i64 = 0
     let row: i64 = 0
     let count: i64 = 0
+    let across = x + d.lean
     let runs: [u8] = f.runs
     for b in runs {
         if b >= '0' && b <= '9' {
@@ -222,6 +228,12 @@ priv fn paint(mut c: Canvas, f: Form, inks: [u32; 52], x: i64, y: i64, d: Show) 
         if b == '/' {
             row += 1
             col = 0
+            if d.lean != 0 {
+                // Round to the nearest pixel so even a one-pixel sway reaches halfway down.
+                let span = std.num.max(1, f.h - 1)
+                let half = if d.lean > 0 { span / 2 } else { 0 - span / 2 }
+                across = x + (d.lean * (span - row) + half) / span
+            }
             continue
         }
         let len = std.num.max(count, 1)
@@ -242,18 +254,27 @@ priv fn paint(mut c: Canvas, f: Form, inks: [u32; 52], x: i64, y: i64, d: Show) 
                 if d.gone > 0 && (k * 7 + row * 13 + k * row * 3) % 16 < d.gone { continue }
                 let a = (f.ox + k) * fit / 256
                 let b = (f.ox + k + 1) * fit / 256
-                if b > a { c.rect(if d.flip { x - b + 1 } else { x + a }, y + top, b - a, bottom - top, color) }
+                if b > a { c.rect(if d.flip { across - b + 1 } else { across + a }, y + top, b - a, bottom - top, color) }
             }
             continue
         }
         let top = y + (f.oy + row) * z
+        if d.step != 0 && d.gone == 0 && row >= f.h * 4 / 5 {
+            // Split even a solid run at the centre. The foot travelling forward clears the ground.
+            for k in from..from + len {
+                let side: i64 = if k * 2 < f.w { -1 } else { 1 }
+                let x0 = if d.flip { across - (f.ox + k) * z } else { across + (f.ox + k) * z }
+                c.rect(x0, top - (if side == d.step { z } else { 0 }), z, z, color)
+            }
+            continue
+        }
         if d.gone == 0 {
-            c.rect(if d.flip { x - (f.ox + from + len - 1) * z } else { x + (f.ox + from) * z }, top, len * z, z, color)
+            c.rect(if d.flip { across - (f.ox + from + len - 1) * z } else { across + (f.ox + from) * z }, top, len * z, z, color)
             continue
         }
         for k in from..from + len {
             if (k * 7 + row * 13 + k * row * 3) % 16 < d.gone { continue }
-            c.rect(if d.flip { x - (f.ox + k) * z } else { x + (f.ox + k) * z }, top, z, z, color)
+            c.rect(if d.flip { across - (f.ox + k) * z } else { across + (f.ox + k) * z }, top, z, z, color)
         }
     }
 }

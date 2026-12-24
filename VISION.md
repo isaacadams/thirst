@@ -60,13 +60,17 @@ Both sides are there from the first night, and they change in different ways:
 - **Human form** stays the same person all game. Choosing a bloodline alters it slightly, for good.
 - **True form** starts as a fledgling's, the same for everyone. A bloodline gives it a shape of its own, which evolves twice more: three evolutions for each bloodline.
 
-The current lines are **Black Hound** for Beast, **Lamplighter** for Shade and **Ruby** for Noble. The Direwolf keeps its black mane, the Umbra carries a lantern under a broad hat, and the Sovereign wears a crown above ruby wings.
+### Four lines within each class
 
-### Later, a choice within each bloodline
+At level 5, compare classes with Left/Right and lines with Up/Down. Tab inspects each of the eight skills while all three true forms stay in view. Enter binds you to that class and line for life. The human guise belongs to the class. The line decides how your true form grows and what the three branches of your skill tree teach you.
 
-Keep the shared fledgling and the first choice of Beast, Shade or Noble. Let the player then choose a line within that class. Each line deserves its own skill tree, a subtle permanent change to the human guise and three linked true forms. Show the tree and all three forms together before the player commits.
+| Class | Original line | Other ways to play |
+|---|---|---|
+| Beast | Black Hound survives wounds and feeds even on a killing blow. | Bloodmane thrives on hunger. White Fang keeps a full reserve and pounces from mist. Ironjaw turns armor into damage. |
+| Shade | Lamplighter slips through homes and strikes first. | Moon Moth heals in mist. Raven steals coins and fights better with a full purse. Reaper drains a foe before it reaches half health. |
+| Noble | Ruby trades blood for power and hides evidence of feeding. | Briar Rose grows thorns that strike back. Eclipse is strongest by day. Puppeteer grows stronger with each house under its rule. |
 
-Keep **Bloodmane**, **White Fang**, **Ironjaw** and **Black Hound** as the four Beast options. Give Shade and Noble the same breadth of choice. For now each class has one line and keeps its current skills. The other designs stay in Sprite Studio.
+Existing characters keep their original line. Each new line keeps one branch from its class and replaces the other two. On the Skills page, learned paths pulse. Learn any two roots to evolve from level 6. Each later skill also needs its matching root. Learn two of those to reach the final form.
 
 ## Taking a town, one family at a time
 
@@ -144,23 +148,27 @@ The browser comes first. It shows the game's own pixels, where a terminal squeez
 
 ## Roadmap
 
-In order. If owning one town isn't fun, more towns won't fix it, so the first town gets finished and played before the second is started.
+Karsby is the main campaign. Vesper is a playable excursion after the Sire. Test both before expanding the map.
 
 ### Next: finish the first town
 
-- [ ] **Painted art.** Everything is ready for it. [art/README.md](art/README.md) lists what to make. Nothing new gets drawn in code, and whatever has no picture uses a placeholder.
+- [ ] **More poses.** Give the new class lines dedicated directional walk cycles and strikes. [art/README.md](art/README.md) lists the slots.
 - [ ] **Play it through** and fix what isn't fun. One question to watch: choosing a bloodline takes about 45 kills, around 20 minutes. Is that too long?
 - [ ] **A new video for the README.** It still shows the old opening.
 
 ### Later
 
 - [ ] **Sound,** in the browser version.
-- [ ] **A second town,** and travel between towns.
 - [ ] **The rest of the map:** a church town on holy ground, a walled city full of hunters, and a town already ruled by another vampire.
 - [ ] **The lords above Ambrus Kars,** starting with Sabine Orlo.
 - [ ] **Endings** that depend on how you ruled.
 
 ### Done
+
+- [x] **The Red Tithe.** Travel to Vesper, meet four residents, and decide whether to sign, publish or cut a name from the ledger. The choice follows you home.
+- [x] **Readable hunts.** Regional wildlife coats, detection cues and feeding thresholds.
+- [x] **The Book of Blood** links generations and explains devotion. The map follows your depth.
+- [x] **Browser campaigns.** Three slots, backups, import and export, and separate practice starts.
 
 **The start**
 - [x] **An opening that teaches:** the sealed grave, the ring, the rat and the way out. Described above.
@@ -169,7 +177,7 @@ In order. If owning one town isn't fun, more towns won't fix it, so the first to
 **You**
 - [x] **One fledgling for everyone,** then a bloodline at level 5. Your human face changes once. Your true form evolves three times.
 - [x] **Two forms from the first night,** with transformations and full-body fights.
-- [x] **Three skill trees,** one for each bloodline.
+- [x] **Twelve illustrated skill trees,** four lines per class.
 - [x] **Bloodline powers** that wake over generations.
 - [x] **Depravity,** its two decayed looks, and lives freely offered.
 
@@ -188,7 +196,7 @@ In order. If owning one town isn't fun, more towns won't fix it, so the first to
 - [x] **Feel:** people who wait and make way, news and a journal, keys always on screen, smoother walking, and kills and levels that land.
 - [x] **Ready for painted art:** all terrain comes from sheets, the map is in layers, and every person, monster and shape of yours has a slot.
 - [x] **Runs in a browser and a terminal** from the same code, with automatic saves that survive updates.
-- [x] **Whole games played by the tests:** simple players win with every bloodline, and random keys are mashed through every screen looking for crashes.
+- [x] **Whole games played by the tests:** simple players win with the original line of each class, and random keys are mashed through every screen looking for crashes.
 
 ## Open questions
 

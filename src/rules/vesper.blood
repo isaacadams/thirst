@@ -1,0 +1,303 @@
+/// The river runs through a single borrowed night. Time in Karsby stands still
+/// like it does in battle. Keep its people and your place there untouched.
+namespace thirst
+
+@derive(Copy, Eq, std.Json)
+pub enum Tithe { Unsettled, Signed, Published, Severed }
+
+@derive(Copy, Eq, std.Json)
+pub enum BellPage {
+    Quiet, Crossing, Rapier, Gate, Book, Trade, Revealed, Reckoning, Result,
+    Ferry, Advice, Watch, Lit, TooPoor, Bleeding, Report
+}
+
+@derive(Copy, std.Json)
+pub struct Vesper {
+    pub away: bool = false
+    pub x: i64 = 8
+    pub y: i64 = 11
+    /// Which way you were looking at home.
+    pub dx: i64 = 0
+    pub dy: i64 = -1
+    pub cuff: bool = false
+    pub ward: bool = false
+    pub ledger: bool = false
+    pub light: bool = false
+    pub rubbing: bool = false
+    pub passage: Rule = Rule.Free
+    pub outcome: Tithe = Tithe.Unsettled
+    /// The task left by your decision, done once.
+    pub settled: bool = false
+    pub told_bram: bool = false
+    pub visits: u64 = 0
+    pub dialogue: BellPage = BellPage.Quiet
+    pub speaker: u64 = 1
+}
+
+/// The abbey is open to the sky. Its nave runs down to the middle bridge.
+/// The other two crossings lead to the lamplighter's street and Rook's stall.
+pub const VESPER: [str; 14] = [
+    "~~~~~~~~~~~~~~~~~",
+    "~TT..#######..TT~",
+    "~..fl#..S..#lf..~",
+    "~....#p.c.p#....~",
+    "~AAA.#..c..#.AAA~",
+    "~DDD.###c###.DDD~",
+    "~.....l.c.l.....~",
+    "~~~==~~===~~==~~~",
+    "~.L..........R.l~",
+    "~....f.V...f....~",
+    "~T.gl.......l.aT~",
+    "~~~~~==..O==~~~~~",
+    "~~~~~~~===~~~~~~~",
+    "~~~~~~~~~~~~~~~~~",
+]
+
+/// Position of each ferryside acquaintance, then the west lamp.
+pub const QUAY: [(i64, i64); 5] = [(7, 9), (9, 11), (8, 2), (13, 8), (2, 8)]
+
+pub fn vesper_tile(x: i64, y: i64) -> u8 {
+    if y < 0 || y >= VESPER.len().to_i64() || x < 0 || x >= VESPER[0].len().to_i64() { return '~' }
+    VESPER[y.to_u64()].byte(x.to_u64())
+}
+
+priv fn open_quay(x: i64, y: i64) -> bool { vesper_tile(x, y) is '.' | '=' | 'c' | 'f' }
+
+/// Refuse impossible story jumps and bad coordinates before the first draw.
+pub fn sound_vesper(s: State) -> bool {
+    let v = s.vesper
+    if !open_quay(v.x, v.y) || v.speaker >= 4 || v.visits > 1_000_000 { return false }
+    if !((v.dx == 0 && (v.dy == 1 || v.dy == -1)) || (v.dy == 0 && (v.dx == 1 || v.dx == -1))) { return false }
+    if v.away && (v.visits == 0 || s.foe is .Some(_) || s.pyre > 0) { return false }
+    if !v.away && v.dialogue != .Quiet { return false }
+    if (v.visits > 0 && !s.sire_dead) || (v.cuff && v.visits == 0) || (v.ward && !v.cuff) { return false }
+    if !v.ward && (v.passage != .Free || (v.y <= 5 && v.x >= 6 && v.x <= 10)) { return false }
+    if (v.ledger && !v.ward) || (v.light && !v.ledger) || (v.rubbing && !v.light) { return false }
+    if v.outcome == .Unsettled { if v.settled || v.told_bram { return false } } else if !v.light { return false }
+    if v.outcome == .Signed && !v.settled { return false }
+    match v.dialogue {
+        .Rapier => v.cuff,
+        .Gate => v.ward,
+        .Book => v.ledger,
+        .Revealed => v.light,
+        .Trade | .TooPoor => v.ledger && !v.light,
+        .Reckoning => v.light && v.outcome == .Unsettled,
+        .Watch | .Bleeding => v.outcome == .Published && !v.settled,
+        .Lit => v.outcome == .Published && v.settled,
+        .Result | .Report => v.outcome != .Unsettled,
+        _ => true,
+    }
+}
+
+pub fn vesper_goal(v: Vesper) -> u64 {
+    if !v.cuff { return 0 }
+    if !v.ledger { return 2 }
+    if !v.light { return 3 }
+    if v.outcome == .Unsettled { return 2 }
+    if v.outcome == .Published && !v.settled { return 4 }
+    1
+}
+
+pub fn at_quay(v: Vesper) -> Option<u64> {
+    for i in 0..QUAY.len() {
+        let (x, y) = QUAY[i]
+        if dist(x, y, v.x, v.y) == 1 && (i != 4 || vesper_goal(v) == 4) { return .Some(i) }
+    }
+    .None
+}
+
+priv fn promised_bram(p: Person) -> bool {
+    p.tale == 3 && p.called() == "Bram" && (choice(p, 2) == 2 || choice(p, 4) == 1)
+}
+
+priv fn tell_bram(mut s: State, p: Person) {
+    if !promised_bram(p) || s.vesper.told_bram || s.vesper.outcome == .Unsettled { return }
+    s.vesper.told_bram = true
+    let ending = match s.vesper.outcome {
+        .Published => "The people voted on what they owed.",
+        .Severed => "The thing that held us has no name now.",
+        _ => "I took the debt myself.",
+    }
+    note(mut s, "You tell Bram how it turned out. $ending Far across the water, Orrin's lantern goes dark.")
+    change_humanity(mut s, 3)
+}
+
+pub fn board_ferry(mut s: State) -> bool {
+    if !s.sire_dead || s.phase != .Playing || s.foe is .Some(_) || s.pyre > 0 || s.vesper.away { return false }
+    s.vesper.away = true
+    s.vesper.visits = std.num.min(s.vesper.visits + 1, 1_000_000)
+    s.vesper.x = 8
+    s.vesper.y = 11
+    s.vesper.dx = s.dx
+    s.vesper.dy = s.dy
+    s.dx = 0
+    s.dy = -1
+    s.vesper.dialogue = .Crossing
+    s.vesper.speaker = 1
+    if s.vesper.visits == 1 {
+        note(mut s, "Under the thorn, Orrin took a copy of a memory. I crossed to Vesper, the city of drowned bells.")
+    }
+    true
+}
+
+priv fn disembark(mut s: State) {
+    s.vesper.away = false
+    s.vesper.dialogue = .Quiet
+    s.dx = s.vesper.dx
+    s.dy = s.vesper.dy
+    if s.vesper.outcome == .Severed && !s.vesper.settled {
+        small_talk(mut s, "Two wakes trail the ferry upstream. A wight will follow at dusk.")
+    } else {
+        say(mut s, "Back in Karsby. The bell is still ringing.")
+    }
+}
+
+/// Stepping on the consecrated marble in true form makes you bleed.
+pub fn vesper_step(mut s: State, dx: i64, dy: i64) -> bool {
+    let v = s.vesper
+    if !v.away || v.dialogue != .Quiet || dist(0, 0, dx, dy) != 1 { return false }
+    s.dx = dx
+    s.dy = dy
+    let (x, y) = (v.x + dx, v.y + dy)
+    if !open_quay(x, y) { return false }
+    if x == 8 && y == 5 && !v.cuff {
+        s.vesper.dialogue = .Advice
+        s.vesper.speaker = 2
+        return false
+    }
+    s.vesper.x = x
+    s.vesper.y = y
+    if x == 8 && y == 5 && !v.ward {
+        s.vesper.ward = true
+        s.vesper.passage = dominant(s)
+        s.vesper.dialogue = .Gate
+        s.vesper.speaker = 0
+        match s.vesper.passage {
+            .Loyal => drink(mut s, 4),
+            .Fear => s.suspicion = std.num.min(s.suspicion + 5, 100),
+            .Blood => s.vesper.y = 3,
+            _ => (),
+        }
+        note(mut s, "The bell drove a hand from the abbey glass. The writing on my cuff shone through my sleeve.")
+    }
+    if s.fanged && y <= 5 && x >= 6 && x <= 10 {
+        burn_form(mut s)
+        burn_form(mut s)
+    }
+    true
+}
+
+pub fn vesper_talk(mut s: State, ferry: bool = false) {
+    let v = s.vesper
+    if !v.away || v.dialogue != .Quiet { return }
+    let contact = if ferry { Option<u64>.Some(1) } else { at_quay(v) }
+    let .Some(who) = contact else { return }
+    s.vesper.speaker = if who == 4 { 2 } else { who }
+    if who == 1 { s.vesper.dialogue = .Ferry; return }
+    if who == 4 { s.vesper.dialogue = .Watch; return }
+    if v.outcome != .Unsettled { s.vesper.dialogue = .Report; return }
+    if who == 0 && !v.cuff {
+        s.vesper.cuff = true
+        s.vesper.dialogue = .Rapier
+        note(mut s, "Vesna's blade left a red line on my cuff. I inherited the old lord's route.")
+    } else if who == 2 && v.ward && !v.ledger {
+        s.vesper.ledger = true
+        s.vesper.dialogue = .Book
+        note(mut s, "Solenne showed me the red tithe. The abbey still charges even the dead.")
+    } else if who == 3 && v.ledger && !v.light {
+        s.vesper.dialogue = .Trade
+    } else if who == 2 && v.light {
+        s.vesper.dialogue = .Reckoning
+    } else {
+        s.vesper.dialogue = .Advice
+    }
+}
+
+priv fn settle_tithe(mut s: State, decision: Tithe) {
+    if !s.vesper.light || s.vesper.outcome != .Unsettled { return }
+    s.vesper.outcome = decision
+    s.vesper.dialogue = .Result
+    match decision {
+        .Signed => {
+            s.max_blood = std.num.min(s.max_blood + 8, 1_000_000)
+            drink(mut s, 8)
+            s.vesper.settled = true
+            note(mut s, "I signed the ledger. Eight more blood will fit in my veins. At every dusk, the bells take two.")
+        },
+        .Published => {
+            change_humanity(mut s, 8)
+            note(mut s, "Rook printed both columns. Vesper voted to halve its tithe. The west street has lost its ward. (+8 humanity)")
+        },
+        .Severed => {
+            s.max_hp = std.num.min(s.max_hp + 8, 1_000_000)
+            mend(mut s, 8)
+            note(mut s, "Vesna cut the old lord's name out. Her blade grew back. Something follows us home. (+8 maximum health)")
+        },
+        .Unsettled => (),
+    }
+}
+
+/// Picks are numbered from one, just like the questions on screen.
+pub fn vesper_answer(mut s: State, pick: u64) {
+    if !s.vesper.away { return }
+    let page = s.vesper.dialogue
+    if page == .Quiet { return }
+    if page == .Ferry && pick == 1 { disembark(mut s); return }
+    if page == .Reckoning {
+        if pick == 1 { settle_tithe(mut s, .Signed) }
+        if pick == 2 { settle_tithe(mut s, .Published) }
+        if pick == 3 { settle_tithe(mut s, .Severed) }
+        return
+    }
+    if page == .Trade || page == .TooPoor {
+        if !s.vesper.ledger || s.vesper.light { return }
+        if pick == 1 {
+            if s.coins < 4 { s.vesper.dialogue = .TooPoor; return }
+            s.coins -= 4
+        } else if pick == 2 {
+            s.vesper.rubbing = true
+            if s.vesper.passage != .Mind { s.suspicion = std.num.min(s.suspicion + 8, 100) }
+        } else { return }
+        s.vesper.light = true
+        s.vesper.dialogue = .Revealed
+        note(mut s, "Daylight woke a second column. Half the tithe fills the bells. Half feeds the thing Ambrus served.")
+        return
+    }
+    if page == .Watch {
+        if pick == 1 && s.vesper.outcome == .Published && !s.vesper.settled {
+            if s.blood < 5 { s.vesper.dialogue = .Bleeding; return }
+            s.blood -= 5
+            if s.blood == 0 { s.fanged = false }
+            s.vesper.settled = true
+            s.vesper.dialogue = .Lit
+            s.max_hp = std.num.min(s.max_hp + 4, 1_000_000)
+            mend(mut s, 4)
+            note(mut s, "Five drops of my blood relit the west lamp. Nobody else paid for that street. (+4 maximum health)")
+            return
+        }
+    }
+    s.vesper.dialogue = .Quiet
+}
+
+/// Even when the river is gone, Karsby remembers what you signed.
+pub fn vesper_dusk(mut s: State) {
+    if s.vesper.outcome == .Signed {
+        let amount = std.num.min(s.blood, 2)
+        s.blood -= amount
+        if s.blood == 0 { s.fanged = false }
+        if amount < 2 {
+            s.suspicion = std.num.min(s.suspicion + 5, 100)
+            announce(mut s, "An empty bottle rolls down the street. Someone else must pay Vesper. (+5 suspicion)")
+        } else { announce(mut s, "A bottle fills itself at your door. The bells of Vesper take two blood.") }
+    }
+    if s.vesper.outcome == .Severed && !s.vesper.settled {
+        for x in [27i64, 28, 29, 30, 31] {
+            if free(s, x, 1) {
+                spawn(mut s, .Wight, x, 1)
+                s.vesper.settled = true
+                announce(mut s, "The second wake reaches Karsby. A wight steps out at the north road.")
+                return
+            }
+        }
+    }
+}

@@ -1,0 +1,118 @@
+/// Small cycles run on picture ticks and world coordinates. Panning the camera can never
+/// move a firefly or advance the game's random number stream.
+namespace thirst
+
+/// Slow gusts travel east through the trees. The trunk stays put.
+priv fn wind(mx: i64, my: i64, tick: i64) -> i64 {
+    let gust: [i64; 16] = [0, 0, 1, 2, 2, 1, 1, 0, -1, 0, 0, 0, 1, 1, 0, 0]
+    gust[((tick / 6 + MAP_W - mx + my / 3) % 16).to_u64()]
+}
+
+/// Two irregular beats, one slower than the other, so flames don't march in time.
+priv fn flicker(tick: i64, mx: i64, my: i64) -> i64 {
+    let t = tick + (grain(mx, my) % 93).to_i64()
+    (t / 4 % 3) + (t / 7 % 3) - 2
+}
+
+/// The light behind the glass. A dead or boarded house stays dark. The spellbound
+/// pulse as one, and free households put out their candles at different hours.
+priv fn firelight(s: State, n: u64, mx: i64, tick: i64) -> i64 {
+    if n == CRYPT || is_day(s) || (n > 0 && n <= s.homes.len() && s.homes[n - 1].silent) { return 0 }
+    let hour = hour_of(s)
+    match rule_of(s, n) {
+        .Fear | .Blood => 0,
+        .Loyal => if is_late(s) { 20 + flicker(tick, mx, n.to_i64()) } else { 11 },
+        .Mind => 18 - (tick / 3 % 14 - 7).abs(),
+        .Free => {
+            let start = 136 + grain(mx, n.to_i64()) % 120
+            if hour >= start && hour < DAWN - PALING { 0 } else { 14 + flicker(tick, mx, n.to_i64()) }
+        },
+    }
+}
+
+/// A point of light with a faint halo.
+priv fn spark(mut c: Canvas, x: i64, y: i64, color: u32, by: u32) {
+    for (a, b) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+        c.put(x + a, y + b, mix(c.at(x + a, y + b), color, by / 4))
+    }
+    c.put(x, y, mix(c.at(x, y), color, by))
+}
+
+/// A pale elliptical wave in the pond. Draw under the bank so the rim masks the water.
+priv fn on_water(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, tick: i64) {
+    let t = (tick + (grain(mx, my) % 97).to_i64()) % 97
+    if t >= 25 { return }
+    let r = std.num.min(1 + t / 4, CELL / 2 - 1)
+    let strength = (25 - t).to_u32() * 8
+    for i in 0 - r..r + 1 {
+        let h = (r * r - i * i) / (r * 2)
+        for side in [-1i64, 1] {
+            let (a, b) = (x + CELL / 2 + i, y + CELL / 2 + h * side)
+            c.put(a, b, mix(c.at(a, b), 0xA6F5FF, strength))
+        }
+    }
+}
+
+/// A curl of woodsmoke. Its oldest puffs are the widest and lightest.
+priv fn chimney(mut c: Canvas, x: i64, y: i64, tick: i64) {
+    for k in 0i64..5 {
+        let age = (tick + 12 * k) % 60
+        let side = (age / 4 % 8 - 4).abs() - 2
+        let cx = x + side + age / 5
+        let cy = y - age / 2
+        let r = 1 + age / 15
+        for j in 0 - r..r + 1 {
+            let w = r - j.abs() / 2
+            for i in 0 - w..w + 1 {
+                c.put(cx + i, cy + j, mix(c.at(cx + i, cy + j), 0xBCD0D8, (60 - age).to_u32() * 2))
+            }
+        }
+    }
+}
+
+/// Wisps run close to the ground under people and trees. Mist is thickest at the graves.
+priv fn low_mist(mut c: Canvas, cam_x: i64, cam_y: i64, tick: i64, below: bool) {
+    let first = if below { BELOW } else { 0 }
+    let last = if below { MAP_H } else { BELOW }
+    let width = MAP_W * CELL
+    for row in first..last {
+        let y = row * CELL - cam_y + (grain(4, row) % CELL.to_u64()).to_i64()
+        if y < -6 || y > c.h + 6 { continue }
+        for k in 0i64..3 {
+            let g = grain(row, k)
+            let mx = ((g % width.to_u64()).to_i64() + tick / (4 + k)) % width
+            if mx < cam_x - 60 || mx > cam_x + c.w + 60 { continue }
+            if !below && in_town(mx / CELL, row) { continue }
+            let a = std.num.min(46, std.num.min(mx, width - mx))
+            let color: u32 = if below { 0x8689BA } else { 0xAECFD9 }
+            for j in -3i64..4 {
+                let w = a - j.abs() * 6
+                if w <= 0 { continue }
+                for i in 0 - w..w + 1 {
+                    let x = mx - cam_x + i
+                    let py = y + j + ((i + 48) / 6 % 6 - 3).abs()
+                    let by = std.num.min(24, w - i.abs()) + (if mx / CELL > 38 { 8 } else { 0 })
+                    c.put(x, py, mix(c.at(x, py), color, by.to_u32()))
+                }
+            }
+        }
+    }
+}
+
+/// Drifting meadow lights in the grass, and small cinders rising from lamps and torches.
+priv fn floating_lights(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, tick: i64) {
+    let t = tile(mx, my)
+    let g = grain(mx, my)
+    let phase = tick + (g % 111).to_i64()
+    if (t == 'f' || (t == ',' && g % 19 == 0)) && !is_day(s) {
+        let fade = (phase % 96 - 48).abs()
+        if fade >= 32 { return }
+        let px = x + (phase / 3 % 22 - 11).abs()
+        let py = y + (phase / 2 % 12 - 6).abs()
+        spark(mut c, px, py, if my >= DEEP { 0x76FFD8 } else { 0xF9EB88 }, (32 - fade).to_u32() * 8)
+    } else if t == 'i' || (t == 'l' && lamp_lit(s, mx) && !is_day(s)) {
+        let age = phase % 38
+        let top = if t == 'i' { y + 4 } else { y - CELL / 6 }
+        spark(mut c, x + CELL / 2 + age / 9, top - age / 2, 0xFFBD61, (38 - age).to_u32() * 5)
+    }
+}

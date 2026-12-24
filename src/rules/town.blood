@@ -485,6 +485,7 @@ priv fn town_dusk(mut s: State) {
     keep_vigil(mut s)
     champions_win(mut s)
     collect(mut s)
+    vesper_dusk(mut s)
     feel_mood(mut s)
     rivals_come(mut s)
     if s.crown {

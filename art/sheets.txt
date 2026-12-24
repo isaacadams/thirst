@@ -121,3 +121,83 @@ fight foes/rival.png RIVAL 172 still
 fight foes/priest.png PRIEST 180 still
 fight foes/sire.png SIRE 196 still
 fight foes/wight.png WIGHT 184 still
+
+# Alternative lines. Three per class after the founding line, 100 slots apart.
+walk heroes/moon-moth-1-walk.png BRANCH_WALK +0 27 single
+fight heroes/moon-moth-1.png BRANCH_HERO +0 152 still
+walk heroes/moon-moth-2-walk.png BRANCH_WALK +9 30 single
+fight heroes/moon-moth-2.png BRANCH_HERO +3 165 still
+walk heroes/moon-moth-3-walk.png BRANCH_WALK +18 33 single
+fight heroes/moon-moth-3.png BRANCH_HERO +6 178 still
+walk heroes/raven-1-walk.png BRANCH_WALK +100 27 single
+fight heroes/raven-1.png BRANCH_HERO +100 152 still
+walk heroes/raven-2-walk.png BRANCH_WALK +109 30 single
+fight heroes/raven-2.png BRANCH_HERO +103 165 still
+walk heroes/raven-3-walk.png BRANCH_WALK +118 33 single
+fight heroes/raven-3.png BRANCH_HERO +106 178 still
+walk heroes/reaper-1-walk.png BRANCH_WALK +200 27 single
+fight heroes/reaper-1.png BRANCH_HERO +200 152 still
+walk heroes/reaper-2-walk.png BRANCH_WALK +209 30 single
+fight heroes/reaper-2.png BRANCH_HERO +203 165 still
+walk heroes/reaper-3-walk.png BRANCH_WALK +218 33 single
+fight heroes/reaper-3.png BRANCH_HERO +206 178 still
+walk heroes/bloodmane-1-walk.png BRANCH_WALK +300 27 single
+fight heroes/bloodmane-1.png BRANCH_HERO +300 152 still
+walk heroes/bloodmane-2-walk.png BRANCH_WALK +309 30 single
+fight heroes/bloodmane-2.png BRANCH_HERO +303 165 still
+walk heroes/bloodmane-3-walk.png BRANCH_WALK +318 33 single
+fight heroes/bloodmane-3.png BRANCH_HERO +306 178 still
+walk heroes/white-fang-1-walk.png BRANCH_WALK +400 27 single
+fight heroes/white-fang-1.png BRANCH_HERO +400 152 still
+walk heroes/white-fang-2-walk.png BRANCH_WALK +409 30 single
+fight heroes/white-fang-2.png BRANCH_HERO +403 165 still
+walk heroes/white-fang-3-walk.png BRANCH_WALK +418 33 single
+fight heroes/white-fang-3.png BRANCH_HERO +406 178 still
+walk heroes/ironjaw-1-walk.png BRANCH_WALK +500 27 single
+fight heroes/ironjaw-1.png BRANCH_HERO +500 152 still
+walk heroes/ironjaw-2-walk.png BRANCH_WALK +509 30 single
+fight heroes/ironjaw-2.png BRANCH_HERO +503 165 still
+walk heroes/ironjaw-3-walk.png BRANCH_WALK +518 33 single
+fight heroes/ironjaw-3.png BRANCH_HERO +506 178 still
+walk heroes/briar-rose-1-walk.png BRANCH_WALK +600 27 single
+fight heroes/briar-rose-1.png BRANCH_HERO +600 152 still
+walk heroes/briar-rose-2-walk.png BRANCH_WALK +609 30 single
+fight heroes/briar-rose-2.png BRANCH_HERO +603 165 still
+walk heroes/briar-rose-3-walk.png BRANCH_WALK +618 33 single
+fight heroes/briar-rose-3.png BRANCH_HERO +606 178 still
+walk heroes/eclipse-1-walk.png BRANCH_WALK +700 27 single
+fight heroes/eclipse-1.png BRANCH_HERO +700 152 still
+walk heroes/eclipse-2-walk.png BRANCH_WALK +709 30 single
+fight heroes/eclipse-2.png BRANCH_HERO +703 165 still
+walk heroes/eclipse-3-walk.png BRANCH_WALK +718 33 single
+fight heroes/eclipse-3.png BRANCH_HERO +706 178 still
+walk heroes/puppeteer-1-walk.png BRANCH_WALK +800 27 single
+fight heroes/puppeteer-1.png BRANCH_HERO +800 152 still
+walk heroes/puppeteer-2-walk.png BRANCH_WALK +809 30 single
+fight heroes/puppeteer-2.png BRANCH_HERO +803 165 still
+walk heroes/puppeteer-3-walk.png BRANCH_WALK +818 33 single
+fight heroes/puppeteer-3.png BRANCH_HERO +806 178 still
+
+# Residents of Vesper.
+walk vesper/vesna-walk.png VESPER_WALK +0 25 still
+fight vesper/vesna.png VESPER_PORTRAIT +0 80 still
+walk vesper/orrin-walk.png VESPER_WALK +9 25 still
+fight vesper/orrin.png VESPER_PORTRAIT +6 80 still
+walk vesper/solenne-walk.png VESPER_WALK +18 25 still
+fight vesper/solenne.png VESPER_PORTRAIT +12 80 still
+walk vesper/rook-walk.png VESPER_WALK +27 25 still
+fight vesper/rook.png VESPER_PORTRAIT +18 80 still
+
+# Other regional coats, with the same hit boxes and stats as their species.
+fight foes/wisp-rat.png WISP_RAT 80 still
+sheet foes/wisp-rat-right.png 2 2
+wisp_rat 0 0 2x2
+fight foes/briar-rat.png BRIAR_RAT 80 still
+sheet foes/briar-rat-right.png 2 2
+briar_rat 0 0 2x2
+fight foes/wick-deer.png WICK_DEER 152 still
+sheet foes/wick-deer-right.png 2 2
+wick_deer 0 0 2x2
+fight foes/briar-deer.png BRIAR_DEER 152 still
+sheet foes/briar-deer-right.png 2 2
+briar_deer 0 0 2x2

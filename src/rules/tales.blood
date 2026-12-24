@@ -424,6 +424,7 @@ priv fn read_grave(mut s: State) {
     if grave == 0 { return }
     say(mut s, epitaph(s, grave))
     let .Some(p) = lies_in(s, grave) else { return }
+    tell_bram(mut s, p)
     let mem = memory(p, p.her(), p.hers(), p.she())
     if !mem.is_empty() { say(mut s, "${upper_first(mem)}.") }
     if p.end == .Killed { say(mut s, "That was you.") } else if p.end == .Given { say(mut s, "You can still feel ${p.her()} in your blood.") }

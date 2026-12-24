@@ -1,0 +1,21 @@
+/// The field controls and facing hints share the bottom of the smallest supported screen.
+namespace thirst
+
+test "field shortcuts and hunting hints fit at dawn after victory" {
+    let u = a_ui()
+    u.mode = .World
+    u.s = facing(.Wolf)
+    let before = screen(u, 70, 22)
+    assert !before.contains("Vesper") && before.contains("Moon Wolf") && before.contains("tier")
+    u.s.fanged = true
+    u.s.sire_dead = true
+    u.s.level = AWAKENING
+    u.s.turn = DAWN
+    announce(mut u.s, "News.")
+    u.s.mobs = [new_mob(.Deer, 6, 5)]
+    let after = screen(u, 70, 22)
+    assert after.contains("DAY") && after.contains(quarry_name(u.s.mobs[0]))
+    for label in ["Book", "Map", "Vesper", "Menu", "Look human", "Skills", "Journal"] {
+        assert after.contains(label)
+    }
+}

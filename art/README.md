@@ -15,11 +15,12 @@ It writes `src/draw/sheets.blood`. Don't edit that by hand. After changing the a
 | `village-ground.png` | Grass, paths, moving water, cave, rock, boards, flagstones, carpet, six shingle colors and modular timber and crypt fronts |
 | `village-props.png` | Four trees, lit and unlit lamps, torch, pillar, open and closed chest, coffin, flowers and grave |
 | `terrain.png` | Original edge patches, signs, household and rule markers, furnishings and market props. The old art in the other cells is inactive |
-| `heroes/` | The shared starter, human guises, Lamplighter, Black Hound and Ruby in three ranks each |
+| `heroes/` | The shared starter, four human guises and twelve lines in three ranks each |
 | `village/` | Walkers and conversation portraits for Edda, Tomas, Bram, Ilse and the peddler |
-| `foes/` | Wick Rat, Wisp Deer, Moon Wolf, Briar Bear, hunter, ghoul, rival, priest, wight and old lord |
+| `vesper/` | Vesna, Orrin, Solenne and Rook walking and in conversation |
+| `foes/` | Wick, Wisp and Briar variants of rats and deer, Moon Wolf, Briar Bear, hunter, ghoul, rival, priest, wight and old lord |
 
-The one-person and one-animal files are transparent PNGs. The art comes from the companion Sprite Studio collection, including new AI-generated terrain, props, wolf, bear and wight art. The game has no runtime dependency on Studio. To refresh the companion library, run its importer against this checkout as described in its `tools/README.md`. Under Tiles, **In game** includes reachable placements and conditional states. **Unused** includes older sheets, studies and variants the current map never requests.
+The one-person and one-animal files are transparent PNGs. The art comes from the companion Sprite Studio collection, including new AI-generated terrain, props, wolf, bear, wight, Moon Moth, Raven and Reaper art. The game has no runtime dependency on Studio. To refresh the companion library, run its importer against this checkout as described in its `tools/README.md`. Under Tiles, **In game** includes reachable placements and conditional states. **Unused** includes older sheets, studies and variants the current map never requests.
 
 ## Swapping in painted terrain
 
@@ -111,7 +112,11 @@ You have two sides, and `src/draw/looks.blood` decides which picture shows each.
 | **Human** | One look, the same for everyone | That look with a subtle touch of the bloodline. It never changes again |
 | **True form** | One basic form, the same for everyone | Three evolutions for each bloodline |
 
-That makes 4 human looks and 10 true forms. Each needs a `walk` picture and a `fight` picture. Decayed versions are optional: a decayed look nobody has painted keeps the old picture, or uses the clean one if there is no old one.
+Lamplighter, Black Hound and Ruby retain their original slots. For the other nine lines, use `BRANCH_WALK` and `BRANCH_HERO`. Each line starts 100 slots after the previous one, ordered Moon Moth, Raven, Reaper, Bloodmane, White Fang, Ironjaw, Briar Rose, Eclipse and Puppeteer. Ranks advance by 9 map slots or 3 combat slots. Each single facing can be mirrored, and stills use the game's movement, lean and impact effects.
+
+Vesper residents use `VESPER_WALK` in steps of 9 and `VESPER_PORTRAIT` in steps of 6 in the order shown above. Extra coats use `WISP_RAT`, `BRIAR_RAT`, `WICK_DEER` and `BRIAR_DEER` for fights, with matching lowercase pieces on the map.
+
+That makes 4 human looks and 37 true forms. Each needs a `walk` picture and a `fight` picture. Decayed versions are optional: a decayed look nobody has painted keeps the old picture, or uses the clean one if there is no old one.
 
 The basic true form uses `heroes/fledgling.png` and `heroes/fledgling-walk.png`. Physical decay is paused by `DECAY_FORMS` in `src/rules/depravity.blood`.
 

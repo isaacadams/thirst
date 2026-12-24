@@ -106,14 +106,20 @@ priv fn setup(mut u: Ui) {
 priv fn setup_key(mut u: Ui, code: u32) {
     if direction(code) is .Some(.Move { dx, dy }) {
         let by: u64 = if dx + dy > 0 { 1 } else { 2 }
-        if u.page == 0 { u.pick = (u.pick + by) % 3 } else { u.class = (u.class + by) % 3 }
+        if u.page == 0 { u.pick = (u.pick + by) % 3 }
+        else if dx != 0 { u.class = (u.class + by) % CLASSES.len() }
+        else { u.line = (u.line + (if dy > 0 { 1 } else { LINES - 1 })) % LINES }
+        return
+    }
+    if u.page == 1 && (code == terminal.KEY_TAB || code == '\t') {
+        u.pick = (u.pick + 1) % SKILLS
         return
     }
     if code == terminal.KEY_ESCAPE {
         // What wakes in you won't wait.
         if u.page == 1 { return }
         if u.playing && u.s.phase == .Playing {
-            u.mode = if u.s.foe is .Some(_) { .Fight } else if u.s.pyre > 0 { .Pyre } else { .World }
+            u.mode = if u.s.foe is .Some(_) { .Fight } else if u.s.pyre > 0 { .Pyre } else if u.s.vesper.away { .Vesper } else { .World }
         } else {
             u.mode = .Title
             u.playing = false
@@ -125,12 +131,16 @@ priv fn setup_key(mut u: Ui, code: u32) {
     if u.page == 0 {
         let grades: [Grade; 3] = [.Easy, .Hard, .Nightmare]
         u.grade = grades[u.pick]
+        u.line = 0
+        u.class = 0
         start(mut u)
         return
     }
     u.s.class = CLASSES[u.class]
+    u.s.line = u.line
+    u.pick = 0
     u.save_due = true
-    note(mut u.s, "You are a ${u.s.class.name()} now. Your true form has a shape of its own, and will change twice more.")
+    note(mut u.s, "You choose ${u.s.class.name()}, of the ${u.s.class.line_name(u.line)} line. Your true form will change twice more.")
     u.mode = .Rise
     u.rise = 0
     u.gained = .Nothing
@@ -302,6 +312,9 @@ pub fn press(mut u: Ui, code: u32) -> bool {
     }
     match u.mode {
         .Paused => (),
+        .Vesper => vesper_key(mut u, code),
+        .Book => book_key(mut u, code),
+        .Atlas => if is_confirm(code) || code == terminal.KEY_ESCAPE || code == 'g' { u.mode = .World },
         .Shop => shop_key(mut u, code),
         .Setup => setup_key(mut u, code),
         .Sheet => sheet_key(mut u, code),
@@ -433,6 +446,13 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 act(mut u, .Shift)
             } else if page_key(code) is .Some(page) {
                 open_page(mut u, page)
+            } else if code == 'v' {
+                cross_to_vesper(mut u)
+            } else if code == 'b' {
+                open_book(mut u)
+            } else if code == 'g' {
+                u.held.clear()
+                u.mode = .Atlas
             } else if code == 'z' {
                 change_zoom(mut u)
             }

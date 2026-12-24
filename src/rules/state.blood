@@ -117,6 +117,8 @@ pub struct State {
     pub coins: i64 = 0
     pub grade: Grade = Grade.Easy
     pub class: Class = Class.Unsworn
+    pub line: u64 = 0
+    pub vesper: Vesper = Vesper {}
     /// One bit for each skill you've learned.
     pub skills: u64 = 0
     /// Whether you're in your true form, and whether you were hiding it when this fight began.

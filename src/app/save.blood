@@ -2,7 +2,7 @@
 /// you reached shelter, which is where you wake up if you die.
 namespace thirst
 
-const SAVE_VERSION: u64 = 6
+const SAVE_VERSION: u64 = 7
 /// The first version in which the town had households.
 const SETTLED: u64 = 3
 /// The first in which the people had names and years.
@@ -26,6 +26,7 @@ pub enum Loaded {
 
 /// Whether a state read from a file is one the rules can play on from.
 pub fn sound(s: State) -> bool {
+    if s.line >= LINES || (s.class == .Unsworn && s.line != 0) || !sound_vesper(s) { return false }
     if !walkable(s.x, s.y) || s.phase != .Playing || s.rng == 0 { return false }
     if s.max_hp < 1 || s.hp < 1 || s.hp > s.max_hp { return false }
     if s.max_blood < 1 || s.blood < 0 || s.blood > s.max_blood { return false }

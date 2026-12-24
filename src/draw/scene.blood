@@ -30,7 +30,8 @@ priv fn draw_ground(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, tick: i64) 
             c.patch(PATH_EDGE_TILE, x, y, paved(mx, my - 1), paved(mx + 1, my), paved(mx, my + 1), paved(mx - 1, my))
         },
         '~' => {
-            c.piece(WATER_TILE, x, y, 0, (tick / 14).to_u64() + g % 5)
+            c.piece(WATER_TILE, x, y, 0, (tick / 9).to_u64() + g % 5)
+            on_water(mut c, x, y, mx, my, tick)
             c.patch(BANK_TILE, x, y, ground(mx, my - 1) == '~', ground(mx + 1, my) == '~', ground(mx, my + 1) == '~', ground(mx - 1, my) == '~')
         },
         // Rock has a cut face where it meets the floor.
@@ -63,7 +64,7 @@ priv fn draw_room(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, n: u64) {
 priv fn has_window(mx: i64, my: i64, h: House) -> bool { my == h.y1 && mx != h.x0 && mx != h.x1 && (mx - h.x0) % 2 == 1 && tile(mx, my) == '#' }
 
 /// A building from outside: its front, or its roof behind that.
-priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n: u64) {
+priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n: u64, glow: i64) {
     let h = HOUSES[n]
     if my != h.y1 {
         // The same shingles at every width. Shade the eaves and the slope away from the light.
@@ -76,8 +77,10 @@ priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n:
     let rule = rule_of(s, n)
     let door = tile(mx, my) == '+'
     let part: u64 = if door { 3 } else if mx == h.x0 { 0 } else if mx == h.x1 { 4 } else if has_window(mx, my, h) { 2 } else { 1 }
-    c.piece(if n == CRYPT { CRYPT_FRONT_TILE } else { FRONT_TILE }, x, y, part)
-    if part == 2 && rule != .Free { c.piece(WINDOW_TILE, x, y, sort_of(rule)) }
+    let dark = part == 2 && n != CRYPT && !is_day(s) && glow == 0
+    let pane = Show { tint: 0x151329, tint_by: if dark { 118 } else { 0 } }
+    c.piece(if n == CRYPT { CRYPT_FRONT_TILE } else { FRONT_TILE }, x, y, part, 0, pane)
+    if part == 2 && rule != .Free { c.piece(WINDOW_TILE, x, y, sort_of(rule), 0, pane) }
     if !door { return }
     if rule != .Free {
         c.piece(EMBLEM_TILE, x, y, sort_of(rule))
@@ -110,6 +113,26 @@ priv fn standing(t: u8) -> Option<Piece> {
 /// The picture of an animal, facing right.
 pub fn animal(k: Kind) -> Option<Piece> { match k { .Rat => .Some(RAT_TILE), .Deer => .Some(DEER_TILE), .Wolf => .Some(WOLF_TILE), .Bear => .Some(BEAR_TILE), _ => .None } }
 
+/// Keep the same coat on the map, in battle and as a fading husk.
+priv fn alternate(m: Mob) -> Option<(Piece, u64)> {
+    if m.kind == .Rat {
+        if coat(m) == WISP { return .Some((WISP_RAT_TILE, WISP_RAT_AT)) }
+        if coat(m) == BRIAR { return .Some((BRIAR_RAT_TILE, BRIAR_RAT_AT)) }
+    } else if m.kind == .Deer {
+        if coat(m) == WICK { return .Some((WICK_DEER_TILE, WICK_DEER_AT)) }
+        if coat(m) == BRIAR { return .Some((BRIAR_DEER_TILE, BRIAR_DEER_AT)) }
+    }
+    .None
+}
+
+pub fn quarry(m: Mob) -> Option<Piece> {
+    if alternate(m) is .Some(pair) { .Some(pair.0) } else { animal(m.kind) }
+}
+
+pub fn quarry_at(m: Mob) -> u64 {
+    if alternate(m) is .Some(pair) { pair.1 } else { foe_at(m.kind) }
+}
+
 // ---- Figures ----
 
 priv fn draw_shadow(mut c: Canvas, x: i64, y: i64) {
@@ -124,33 +147,35 @@ priv fn slide(from: i64, to: i64, left: i64) -> i64 {
 }
 
 priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, left: i64, tick: i64, shine: bool, lift: i64) {
+    let stride = if moving { stride_of(m.x + m.y, left) } else { 0 }
+    let foot = step_side(stride)
+    let lean = if foot == 0 { 0 } else if m.dx == 0 { foot } else { m.dx }
     if !shine { draw_shadow(mut c, x, y) }
-    if animal(m.kind) is .Some(p) {
-        let bob: i64 = if moving && left % 8 >= 4 && m.kind != .Rat { lift } else { 0 }
+    if quarry(m) is .Some(p) {
+        let bob: i64 = if foot == 0 { 0 } else if m.kind == .Deer { lift * 2 } else { lift }
+        if !shine { hunting_ring(mut c, s, m, x, y, tick) }
         // Only a wolf's eye shines.
-        if !shine { c.piece(p, x, y - bob, 0, 0, Show { flip: m.dx < 0 }) } else if m.kind == .Wolf { c.put(if m.dx < 0 { x - 2 } else { x + CELL + 1 }, y + 2 - bob, 0xF8D040) }
+        if !shine { c.piece(p, x, y - bob, 0, 0, Show { flip: m.dx < 0, step: foot }) } else if m.kind == .Wolf { c.put(if m.dx < 0 { x - 2 } else { x + CELL + 1 }, y + 2 - bob, 0xF8D040) }
     } else { match m.kind {
         .Villager | .Peddler => {
-            let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
             let rule = rule_of(s, m.home)
             let turned = is_turned(s, m)
+            let silver = if person_of(s, m) is .Some(p) { silvering(s, p) } else { 0u32 }
             let d = Show {
-                flip: m.dx < 0, shine,
+                flip: m.dx < 0, shine, step: foot, lean,
                 eye: if m.kind == .Peddler { 0xF0C040 } else if turned { 0xFF2030 } else if rule == .Mind { 0xE060FF } else { 0x201828 },
-                tint: 0xC8C8E8, tint_by: if turned { 90 } else { 0 },
+                tint: if turned { 0xC8C8E8 } else { SILVER_HAIR }, tint_by: if turned { 90 } else { silver },
             }
             // Only eyes that aren't human any more shine.
             if shine && rule != .Mind && !turned { return }
             c.form(person(if m.kind == .Peddler { PEDDLER_AT } else { folk_at(s, m) }, m.dx, m.dy, stride), x + CELL / 2, y + CELL - 1, d)
         },
         .Sire => {
-            let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
             let lord = if painted(SIRE_WALK_AT) { person(SIRE_WALK_AT, m.dx, m.dy, stride) } else { SIRE_WORLD_AT }
-            c.form(lord, x + CELL / 2, y + CELL - 1, Show { flip: if lord == SIRE_WORLD_AT { m.dx > 0 } else { m.dx < 0 }, shine, tint: SICKLY, tint_by: (m.rust * 14).to_u32() })
+            c.form(lord, x + CELL / 2, y + CELL - 1, Show { flip: if lord == SIRE_WORLD_AT { m.dx > 0 } else { m.dx < 0 }, shine, step: foot, lean, tint: SICKLY, tint_by: (m.rust * 14).to_u32() })
         },
         _ => {
-            let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
-            c.form(person(foe_walk(m.kind), m.dx, m.dy, stride), x + CELL / 2, y + CELL - 1, Show { flip: m.dx < 0, shine })
+            c.form(person(foe_walk(m.kind), m.dx, m.dy, stride), x + CELL / 2, y + CELL - 1, Show { flip: m.dx < 0, shine, step: foot, lean })
         },
     } }
     if m.dazed > 0 && !shine {
@@ -173,13 +198,30 @@ priv fn folk_at(s: State, m: Mob) -> u64 {
     villager_at(p.look, p.woman(), if age < 14 { 0 } else if age < OLD || p.turned { 1 } else { 2 })
 }
 
+/// The four 25-pixel Studio guises share eye positions but have no separate eye ink.
+/// Use the painted pupil positions from the foot anchor. In profile only the near eye shows.
+priv fn hunger_glint(mut c: Canvas, s: State, cx: i64, feet: i64, tick: i64) {
+    if !starving(s) || (s.dx == 0 && s.dy < 0) { return }
+    let color = mix(BURNING, 0xFFAD71, ((tick % 32 - 16).abs() * 6).to_u32())
+    if s.dx != 0 {
+        spark(mut c, cx + 3 * s.dx, feet - 16, color, 256)
+    } else {
+        spark(mut c, cx - 3, feet - 15, color, 256)
+        spark(mut c, cx + 2, feet - 15, color, 256)
+    }
+}
+
 /// You, in whichever form you're in, with your cell's top left at `x`, `y`. Your true form keeps
 /// facing `side` while it goes up and down, and rises by `lift` with each stride.
 priv fn draw_you(mut c: Canvas, s: State, x: i64, y: i64, stride: i64, tick: i64, burst: i64, shine: bool, side: i64, lift: i64) {
     let (form, turned) = your_world_form(s, stride, tick, side)
     let d = Show { flip: if s.fanged { turned } else { s.dx < 0 }, eye: if s.fanged { BURNING } else { human_eye(s) }, tint_by: if burst > 4 { ((burst - 4) * 28).to_u32() } else { sickness(s) }, tint: if burst > 4 { 0xFFFFFF } else { SICKLY }, shine }
+    d.step = step_side(stride)
+    if d.step != 0 { d.lean = if s.dx == 0 { d.step } else if s.fanged { 2 * s.dx } else { s.dx } }
     if !s.fanged {
-        if !shine || starving(s) { c.form(person(human_at(s), s.dx, s.dy, stride), x + CELL / 2, y + CELL - 1, d) }
+        let n = person(human_at(s), s.dx, s.dy, stride)
+        if !shine || starving(s) { c.form(n, x + CELL / 2, y + CELL - 1, d) }
+        if starving(s) && painted(n) { hunger_glint(mut c, s, x + CELL / 2 + d.lean, y + CELL - 1, tick) }
         return
     }
     if !shine {
@@ -236,8 +278,10 @@ priv fn mark(mut c: Canvas, art: [str], x: i64, y: i64, color: u32) {
 
 /// Which leg is forward, alternating from cell to cell.
 priv fn stride_of(cell: i64, left: i64) -> i64 {
-    if left > WALK / 3 { if cell % 2 == 0 { 1 } else { 3 } } else { 0 }
+    if left > WALK / 5 && left < WALK { if cell % 2 == 0 { 1 } else { 3 } } else { 0 }
 }
+
+priv fn step_side(stride: i64) -> i64 { if stride == 1 { -1 } else if stride == 3 { 1 } else { 0 } }
 
 // ---- The world ----
 
@@ -318,6 +362,7 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
     let x1 = std.num.min((cam_x + c.w) / CELL, MAP_W - 1)
     let y1 = std.num.min((cam_y + c.h) / CELL, last - 1)
     let inside = house_at(s.x, s.y)
+    let stride = if left > 0 && dist(s.x, s.y, s.px, s.py) == 1 { stride_of(s.x + s.y, left) } else { 0 }
     let lamps: Vec<Lamp> = []
     let marks: Vec<(Mob, i64, i64)> = []
     c.rect(0, 0, c.w, c.h, 0x101018)
@@ -330,12 +375,11 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
             if house_at(mx, my) is .Some(n) {
                 if inside is .Some(i) && i == n {
                     draw_room(mut c, x, y, mx, my, n)
-                    if tile(mx, my) == 'i' { lamps.push(lamp(x + CELL / 2, y + CELL / 3, 44)) }
+                    if tile(mx, my) == 'i' { lamps.push(lamp(x + CELL / 2, y + CELL / 3, 44 + flicker(tick, mx, my))) }
                 } else {
-                    draw_house(mut c, s, x, y, mx, my, n)
-                    // Nobody afraid of you shows a light.
-                    let rule = rule_of(s, n)
-                    if n != CRYPT && has_window(mx, my, HOUSES[n]) && rule != .Fear { lamps.push(lamp(x + CELL / 2, y + CELL / 2, 15, hue_of(rule))) }
+                    let glow = if has_window(mx, my, HOUSES[n]) { firelight(s, n, mx, tick) } else { 0 }
+                    draw_house(mut c, s, x, y, mx, my, n, glow)
+                    if glow > 0 { lamps.push(lamp(x + CELL / 2, y + CELL / 2, glow, hue_of(rule_of(s, n)))) }
                 }
                 continue
             }
@@ -344,7 +388,16 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
         }
     }
 
+    if !shut && inside is .None && (first == BELOW || !is_day(s)) { low_mist(mut c, cam_x, cam_y, tick, first == BELOW) }
+    if first == 0 { for n in 0..CRYPT {
+        let h = HOUSES[n]
+        if inside is .Some(i) && i == n { continue }
+        if firelight(s, n, h.x1 - 1, tick) > 0 { chimney(mut c, h.x1 * CELL - CELL / 2 - cam_x, (h.y0 + 1) * CELL - cam_y, tick + n.to_i64() * 13) }
+    } }
     draw_tracks(mut c, effects, cam_x, cam_y, aura(s.class))
+    if dist(s.x, s.y, s.px, s.py) == 1 {
+        footfall(mut c, s.px * CELL - cam_x + CELL / 2, s.py * CELL - cam_y + CELL - 1, s.px, s.py, left)
+    }
 
     // Tall things and figures, back to front. Two extra rows below catch treetops.
     for my in y0..std.num.min(y1 + 3, last) {
@@ -356,14 +409,15 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
             if standing(t) is .Some(p) {
                 if t == 'T' { draw_shadow(mut c, x, y) }
                 let kind = if t == '*' { if is_open(s, mx, my) { 1u64 } else { 0 } } else if t == 'l' { if lamp_lit(s, mx) { 0 } else { 1 } } else { grain(mx, my) }
-                c.piece(p, x, y, kind, (tick / 5).to_u64())
+                let bend = if t == 'T' || t == 'f' { wind(mx, my, tick) } else { 0 }
+                c.piece(p, x, y, kind, (tick / 5).to_u64(), Show { lean: bend })
             }
             match t {
                 'l' => {
-                    if flag != .Free { c.piece(FLAG_TILE, x, y, sort_of(flag)) }
-                    if lamp_lit(s, mx) { lamps.push(lamp(x + CELL / 2, y - CELL / 6, 34, hue_of(air))) }
+                    if flag != .Free { c.piece(FLAG_TILE, x, y, sort_of(flag), 0, Show { lean: wind(mx, my, tick) }) }
+                    if lamp_lit(s, mx) { lamps.push(lamp(x + CELL / 2, y - CELL / 6, 34 + flicker(tick, mx, my), hue_of(air))) }
                 },
-                'i' => if my >= BELOW { lamps.push(lamp(x + CELL / 2, y + CELL / 3, 46)) },
+                'i' => if my >= BELOW { lamps.push(lamp(x + CELL / 2, y + CELL / 3, 46 + flicker(tick, mx, my))) },
                 '<' => lamps.push(lamp(x + CELL / 2, y + CELL / 6, 26)),
                 _ => (),
             }
@@ -385,6 +439,7 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
             if house_at(m.x, m.y) is .Some(n) && !(inside is .Some(i) && i == n) && tile(m.x, m.y) != '+' { continue }
             let x = m.x * CELL + slide(m.px, m.x, mobs_left) - cam_x
             let y = (m.y * CELL + slide(m.py, m.y, mobs_left)) / snap * snap - cam_y
+            if m.px != m.x || m.py != m.y { footfall(mut c, m.px * CELL - cam_x + CELL / 2, m.py * CELL - cam_y + CELL - 1, m.px, m.py, mobs_left) }
             draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, false, snap)
             marks.push((m, x, y))
         }
@@ -401,7 +456,6 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
                     c.disc(x + (g % 14).to_i64() - 1, y + ((g >> 5) % 14).to_i64() - 3, 1, 0xB8A8D8)
                 }
             } else {
-                let stride = if left > 0 && dist(s.x, s.y, s.px, s.py) == 1 { stride_of(s.x + s.y, left) } else { 0 }
                 draw_you(mut c, s, x, y, stride, tick, burst, false, side, snap)
             }
         }
@@ -416,10 +470,17 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
         // What shines in the dark goes on top of it.
         for (m, x, y) in marks { if m.kind != .Rat && m.kind != .Deer { draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, true, snap) } }
         if left == 0 || dist(s.x, s.y, s.px, s.py) <= 1 {
-            draw_you(mut c, s, you_x - cam_x + leap_x, you_y - cam_y + leap_y, if left > 0 { stride_of(s.x + s.y, left) } else { 0 }, tick, burst, true, side, snap)
+            draw_you(mut c, s, you_x - cam_x + leap_x, you_y - cam_y + leap_y, stride, tick, burst, true, side, snap)
         }
     }
-    for (m, x, y) in marks { draw_mark(mut c, s, m, x + CELL / 2 - 6, y - CELL * 3 / 2, tick) }
+    for my in y0..y1 + 1 { for mx in x0..x1 + 1 {
+        if !in_sight(s, mx, my) || (house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n)) { continue }
+        floating_lights(mut c, s, mx * CELL - cam_x, my * CELL - cam_y, mx, my, tick)
+    } }
+    for (m, x, y) in marks {
+        if house_at(m.x, m.y) == inside { scent(mut c, s, m, x + CELL / 2, y + CELL / 2, you_x - cam_x + CELL / 2, you_y - cam_y, tick) }
+        draw_mark(mut c, s, m, x + CELL / 2 - 6, y - CELL * 3 / 2, tick)
+    }
     draw_drops(mut c, effects, cam_x, cam_y, you_x - cam_x + CELL / 2, you_y - cam_y - (if s.fanged { 14 } else { 0 }))
     draw_burst(mut c, s, you_x - cam_x + CELL / 2, you_y - cam_y - CELL * 2 / 3, burst)
     (cam_x, cam_y)

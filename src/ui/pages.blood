@@ -46,7 +46,14 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     let faint = ink_on(FAINT, PAPER)
     let name = " ${title(s).upper()}  /  LV ${s.level} "
     let _ = write(mut g, x - left + std.num.max((left - name.len().to_i64()) / 2, 0), g.rows.to_i64() - 2, name, gold)
-    panel(mut g, x, y, 50, 22, "YEAR ${s.year}  /  NIGHT ${night_of(s)}")
+    if u.sheet == TREE_PAGE && s.class != .Unsworn {
+        // Keep the interior open for the skill icons beneath the words.
+        let border = ui.tokens.Area.new(x.to_u16(), y.to_u16(), 50, 22)
+        terminal.draw_box(mut g, border, .Rounded, ink_on(BRASS, PAPER))
+        let _ = write(mut g, x + 3, y, " ${s.class.name().upper()}  /  ${s.class.line_name(s.line).upper()} ", ink_on(GOLD, VELVET, true))
+    } else {
+        panel(mut g, x, y, 50, 22, "YEAR ${s.year}  /  NIGHT ${night_of(s)}")
+    }
     let on = lit_up()
     let page = u.sheet
     let tab = x + 1
@@ -72,7 +79,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     let (low, high) = claw_power(s, true)
     let mist = if can_mist(s) { "${mist_cost(s)} blood, ${mist_reach(s)} cells" } else { "at level $MIST_LEVEL" }
     let rows = [
-        ("Bloodline", if s.class == .Unsworn { "None yet. You choose at level $AWAKENING" } else { s.class.name().clone() }),
+        ("Bloodline", if s.class == .Unsworn { "None yet. You choose at level $AWAKENING" } else { "${s.class.name()} / ${s.class.line_name(s.line)}" }),
         ("Awake for", "${s.age} year${if s.age == 1 { "" } else { "s" }}   (level ${level_cap(s)} at most)"),
         ("Level", if waits_for_years(s) { "${s.level}   (the next needs another year)" } else { "${s.level}   (${s.vitae}/${next_level(s)} XP to the next)" }),
         ("Health", "${s.hp}/${s.max_hp}"),
@@ -201,36 +208,37 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let faint = ink_on(FAINT, PAPER)
     if s.class == .Unsworn {
         let _ = write(mut g, x + 3, y + 4, "You are a fledgling, as all vampires were.", ink_on(BONE, PAPER, true))
-        let _ = write(mut g, x + 3, y + 6, "At level $AWAKENING you choose a bloodline. It gives", faint)
-        let _ = write(mut g, x + 3, y + 7, "your true form a new shape, and marks your", faint)
-        let _ = write(mut g, x + 3, y + 8, "human face a little, for good.", faint)
+        let _ = write(mut g, x + 3, y + 6, "At level $AWAKENING you choose a class and a line.", faint)
+        let _ = write(mut g, x + 3, y + 7, "Your points will wait for you.", faint)
+        for i in 0..CLASSES.len() {
+            let class = CLASSES[i]
+            let row = y + 9 + i.to_i64() * 3
+            let _ = write(mut g, x + 3, row, class.name().upper(), ink_on(GOLD, PAPER, true))
+            let names = [class.line_name(k) for k in 0..LINES]
+            let _ = write(mut g, x + 3, row + 1, std.text.join(names, ", "), ink_on(BONE, PAPER))
+        }
         let _ = write(mut g, x + 38, y + 20, "Esc: close", faint)
         return
     }
     let n = points(s)
-    let _ = write(mut g, x + 3, y + 3, "$n skill point${if n == 1 { "" } else { "s" }} to spend, one per level", ink_on(if n > 0 { GOLD } else { FAINT }, PAPER))
-    // Branches first, so the names cover their ends.
-    let line = ink_on(BRASS, PAPER)
-    for (at, all) in [(6i64, true), (9, false), (11, true), (13, true)] {
-        for k in 0i64..3 { if all || k == 1 { terminal.put_char(mut g, (x + 9 + k * 16).to_u64(), (y + at).to_u64(), std.text.Char(0x2502), line) } }
-    }
-    for at in [7i64, 10, 14] { for k in 9i64..42 { terminal.put_char(mut g, (x + k).to_u64(), (y + at).to_u64(), std.text.Char(0x2500), line) } }
+    let _ = write(mut g, x + 3, y + 2, "$n skill point${if n == 1 { "" } else { "s" }}", ink_on(if n > 0 { GOLD } else { FAINT }, PAPER))
+    let _ = write(mut g, x + 24, y + 2, "* Learned    Rank ${rank(s)} / 3", faint)
     for i in 0..SKILLS {
-        let col: i64 = if i == RANK_TWO || i == RANK_THREE { 1 } else if i < 3 { i.to_i64() } else { i.to_i64() - 4 }
-        let row: i64 = if i < 3 { 5 } else if i == RANK_TWO { 8 } else if i < 7 { 12 } else { 15 }
-        let name = s.class.skill(i).name
+        let (col, row) = skill_place(i)
+        let name = s.class.skill(i, s.line).name
         let mine = learned(s, i)
         let open = can_learn(s, i)
         let text = "${if mine { "*" } else { " " }}$name "
         // What you just learned shines, and so does what it opened.
         let shines = u.lit_for / 3 % 2 == 1 && (i == u.lit || (u.opened >> i) & 1 == 1)
         let st = if shines { ink_on(PAPER, if i == u.lit { 0xFFFFFF } else { 0xE0A0FF }, true) } else if i == u.pick { lit_up() } else if mine { ink_on(PAPER, GOLD, true) } else if open { ink_on(BONE, VELVET, true) } else { ink_on(FAINT, PAPER) }
-        let _ = write(mut g, x + 9 + col * 16 - text.len().to_i64() / 2, y + row, text, st)
+        let _ = write(mut g, x + col - text.len().to_i64() / 2, y + row, text, st)
     }
-    let _ = write(mut g, x + 2, y + 18, s.class.skill(u.pick).what, ink_on(BONE, PAPER, true))
-    let need = barred(s, u.pick)
-    let fresh = learned(s, u.pick) && u.pick == u.lit && !u.change.is_empty()
-    let state = if fresh { "Learned: ${u.change}" } else if learned(s, u.pick) { "Learned." } else if !need.is_empty() { need } else if n > 0 { "Enter: learn it" } else { "You have no skill points left." }
-    let _ = write(mut g, x + 2, y + 19, state, if can_learn(s, u.pick) || fresh { ink_on(GOLD, PAPER, true) } else { faint })
-    let _ = write(mut g, x + 38, y + 20, "Esc: close", faint)
+    let pick = u.pick % SKILLS
+    let _ = write(mut g, x + 2, y + 18, s.class.skill(pick, s.line).what, ink_on(BONE, PAPER, true))
+    let need = barred(s, pick)
+    let fresh = learned(s, pick) && pick == u.lit && !u.change.is_empty()
+    let state = if fresh { u.change } else if learned(s, pick) { "Learned." } else if !need.is_empty() { need } else if n > 0 { "Spend one point to learn." } else { "You have no skill points left." }
+    let _ = write(mut g, x + 2, y + 19, state[0..state.floor_char_boundary(std.num.min(state.len(), 47))], if can_learn(s, pick) || fresh { ink_on(GOLD, PAPER, true) } else { faint })
+    let _ = write(mut g, x + 2, y + 20, "Arrows: choose    Enter: learn    Esc: close", faint)
 }

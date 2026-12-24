@@ -1,0 +1,99 @@
+/// Vesper reuses Karsby's tile set. Water runs between the two streets,
+/// and the old lord's chapel is laid open to the night.
+namespace thirst
+
+priv fn quay_floor(mut c: Canvas, mx: i64, my: i64, x: i64, y: i64, tick: i64) {
+    let t = vesper_tile(mx, my)
+    if t == '~' {
+        c.piece(WATER_TILE, x, y, 0, ((tick / 14 + std.num.max(mx, 0) + std.num.max(my, 0)) % 6).to_u64())
+        return
+    }
+    let g = grain(mx, my)
+    match t {
+        'A' => c.piece(if mx < 8 { ROOF_1_TILE } else { ROOF_4_TILE }, x, y),
+        'D' => c.piece(FRONT_TILE, x, y, if mx == 2 || mx == 14 { 3 } else { 2 }),
+        '#' => c.piece(CRYPT_FRONT_TILE, x, y, if mx % 2 == 0 && my != 5 { 2 } else { 1 }),
+        'c' | 'S' => c.piece(CARPET_TILE, x, y),
+        '=' | 'O' => c.piece(FLOOR_TILE, x, y, g),
+        'T' | 'f' | 'g' => c.piece(GRASS_TILE, x, y, g),
+        _ => if mx >= 6 && mx <= 10 && my < 5 {
+            c.piece(CRYPT_FLOOR_TILE, x, y, g)
+        } else { c.piece(PATH_TILE, x, y, g) },
+    }
+}
+
+pub fn draw_vesper(mut c: Canvas, s: State, tick: i64, left: i64 = 0) {
+    let v = s.vesper
+    let px = v.x * CELL - s.dx * CELL * left / WALK
+    let py = v.y * CELL - s.dy * CELL * left / WALK
+    let cam_x = camera(px + CELL / 2 - c.w / 2, 0, VESPER[0].len().to_i64() * CELL, c.w)
+    let cam_y = camera(py - c.h / 2, -CELL, (VESPER.len().to_i64() + 1) * CELL, c.h)
+    let lamps: Vec<Lamp> = []
+    let stride = stride_of(v.x + v.y, left)
+    // Leave room for the trees on the bank, even on a very small screen.
+    let start_x = cam_x / CELL - 1
+    let start_y = cam_y / CELL - 1
+    let end_x = (cam_x + c.w) / CELL + 2
+    let end_y = (cam_y + c.h) / CELL + 3
+    for my in start_y..end_y {
+        for mx in start_x..end_x {
+            quay_floor(mut c, mx, my, mx * CELL - cam_x, my * CELL - cam_y, tick)
+        }
+    }
+    for my in 0..VESPER.len().to_i64() {
+        for mx in 0..VESPER[0].len().to_i64() {
+            let t = vesper_tile(mx, my)
+            let x = mx * CELL - cam_x
+            let y = my * CELL - cam_y
+            match t {
+                'l' | 'L' => {
+                    let lit = (t != 'L' || vesper_goal(v) != 4) && !(mx == 12 && my == 10 && v.told_bram)
+                    c.piece(LAMP_TILE, x, y, if lit { 0 } else { 1 })
+                    if lit { lamps.push(lamp(x + CELL / 2, y, 29)) }
+                },
+                'p' => {
+                    c.piece(PILLAR_TILE, x, y)
+                    lamps.push(lamp(x + CELL / 2, y, 27, 1))
+                },
+                'g' => c.piece(GRAVE_TILE, x, y),
+                'a' => c.piece(STALL_TILE, x, y, 1),
+                'f' => c.piece(FLOWERS_TILE, x, y),
+                'T' => c.piece(TREE_TILE, x, y, grain(mx, my)),
+                'D' => lamps.push(lamp(x + CELL / 2, y + CELL / 2, 13)),
+                _ => (),
+            }
+        }
+        for i in 0..4 {
+            let (mx, row) = QUAY[i]
+            if row != my { continue }
+            let x = mx * CELL - cam_x
+            let y = my * CELL - cam_y
+            let close = dist(v.x, v.y, mx, my) == 1
+            let dx = if close { v.x - mx } else { 0 }
+            let dy = if close { v.y - my } else { 1 }
+            let at = VESPER_WALK_AT + i * 9
+            draw_shadow(mut c, x, y)
+            c.form(person(at, dx, dy, 0), x + CELL / 2, y + CELL - 1, Show { flip: dx < 0 })
+            if i != 1 || !v.told_bram { lamps.push(lamp(x + CELL / 2, y + 2, 18, if i == 0 { 2 } else { 0 })) }
+        }
+        if my == v.y {
+            draw_shadow(mut c, px - cam_x, py - cam_y)
+            draw_you(mut c, s, px - cam_x, py - cam_y, stride, tick, 0, false, s.dx, 1)
+        }
+    }
+    lamps.push(lamp(px + CELL / 2 - cam_x, py - cam_y, 25))
+    shed_light(mut c, lamps, .None, 0x9487CF, 0x9487CF, cam_x, cam_y)
+    draw_you(mut c, s, px - cam_x, py - cam_y, stride, tick, 0, true, s.dx, 1)
+    if v.dialogue == .Quiet {
+        let (gx, gy) = QUAY[vesper_goal(v)]
+        let x = gx * CELL + CELL / 2 - 4 - cam_x
+        let y = gy * CELL - cam_y - 25 - tick / 12 % 2
+        c.rect(x - 2, y - 2, 12, 14, 0x181020)
+        mark(mut c, BANG, x, y, 0xFFD840)
+        return
+    }
+    // The text panel uses the bottom eleven rows, four pixels apiece.
+    c.wash(0x100818, 172)
+    let at = VESPER_PORTRAIT_AT + v.speaker * 6 + BIG_AT
+    if painted(at) { c.form(at, c.w / 2, c.h - 47, Show { fit: (c.w - 8, c.h - 57) }) }
+}

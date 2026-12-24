@@ -1,0 +1,158 @@
+/// Hunting cues depend on the same ranges the animals use to decide their next move.
+namespace thirst
+
+test "wildlife keeps its coat in a chase and its matching fighting form" {
+    let s = new_game(302)
+    let seen: Vec<u64> = []
+    for m in s.mobs {
+        if !m.kind.small() { continue }
+        let at = quarry_at(m)
+        if !seen.contains(at) { seen.push(at) }
+        let .Some(first) = quarry(m) else { assert false; return }
+        let chased = Mob { x: 24, y: 11, ..m }
+        let .Some(second) = quarry(chased) else { assert false; return }
+        assert first.first == second.first && quarry_at(chased) == at
+        for size in [0u64, 3, BIG_AT] { assert painted(at + size + 2) }
+    }
+    for at in [RAT_AT, WISP_RAT_AT, BRIAR_RAT_AT, DEER_AT, WICK_DEER_AT, BRIAR_DEER_AT] { assert seen.contains(at) }
+    // Numbers assigned to mobs in old saves keep their original pictures.
+    assert quarry_at(Mob { look: 5, ..new_mob(.Rat, 10, 18) }) == RAT_AT
+    assert quarry_at(Mob { look: 12, ..new_mob(.Deer, 12, 4) }) == DEER_AT
+    assert quarry_at(new_mob(.Wight, 44, 8)) == WIGHT_AT
+}
+
+test "wildlife senses a true form sooner and wounds slow fleeing deer" {
+    let s = new_game(54)
+    s.x = 12
+    s.y = 11
+    let deer = new_mob(.Deer, 12, 4)
+    assert quarry_name(deer) == "Wick Deer"
+    assert notice(s, deer) < notice(s, new_mob(.Deer, 13, 15))
+    let reach = notice(s, deer)
+    s.fanged = true
+    assert notice(s, deer) > reach
+    deer.hp -= 1
+    assert notice(s, deer) < reach
+    s.mobs = [Mob { x: 13, y: 11, ..deer }]
+    move_mobs(mut s)
+    assert s.mobs[0].x == 14
+    let wolf = new_mob(.Wolf, 10, 16)
+    assert notice(s, wolf) == 2
+    assert notice(s, Mob { dazed: 2, ..wolf }) == 0
+    s.turn = DAWN
+    assert notice(s, wolf) == 0
+    assert notice(s, new_mob(.Bear, 6, 20)) == 2
+}
+
+test "wildlife scent has a range and unhurt prey leaves none" {
+    let s = new_game(45)
+    s.x = 10
+    s.y = 16
+    let deer = new_mob(.Deer, 15, 16)
+    let c = Canvas.new(100, 64)
+    scent(mut c, s, deer, 10, 40, 90, 40, 4)
+    deer.hp -= 1
+    scent(mut c, s, deer, 10, 40, 90, 40, 4)
+    for p in c.px { assert p == 0 }
+    s.fanged = true
+    scent(mut c, s, deer, 10, 40, 90, 40, 4)
+    let lit = false
+    for p in c.px { if p != 0 { lit = true } }
+    assert lit
+}
+
+test "firelight follows household hours and rule" {
+    let s = new_game(8)
+    assert firelight(s, 1, 21, 0) > 0
+    s.turn = DAWN - PALING - 1
+    assert firelight(s, 1, 21, 0) == 0
+    s.homes[0].rule = .Loyal
+    assert firelight(s, 1, 21, 0) > 0
+    s.homes[0].rule = .Mind
+    assert firelight(s, 1, 21, 0) != firelight(s, 1, 21, 18)
+    for rule in [Rule.Blood, .Fear] {
+        s.homes[0].rule = rule
+        assert firelight(s, 1, 21, 0) == 0
+    }
+    s.homes[0].rule = .Loyal
+    s.turn = DAWN
+    assert firelight(s, 1, 21, 0) == 0
+}
+
+test "gusts and footsteps move the picture without moving the ground" {
+    let a = Canvas.new(64, 64)
+    let b = Canvas.new(64, 64)
+    a.piece(TREE_TILE, 24, 40)
+    b.piece(TREE_TILE, 24, 40, 0, 0, Show { lean: 2 })
+    let different = false
+    for i in 0..a.px.len() { if a.px[i] != b.px[i] { different = true } }
+    assert different
+    for i in 0i64..64 { assert a.at(i, 55) == b.at(i, 55) }
+    assert step_side(stride_of(2, WALK / 2)) == -1
+    assert step_side(stride_of(3, WALK / 2)) == 1
+    assert stride_of(2, 0) == 0 && stride_of(2, WALK) == 0
+}
+
+test "wildlife and weather animate without advancing either clock or the random stream" {
+    let s = new_game(56)
+    let seed = s.rng
+    for (x, y) in [(12i64, 15i64), (28, 9), (28, 35)] {
+        s.x = x
+        s.y = y
+        s.px = x - 1
+        s.py = y
+        let a = Canvas.new(244, 132)
+        let b = Canvas.new(244, 132)
+        let motion = Motion { left: WALK / 2 }
+        let _ = draw_world(mut a, s, 10, motion, [])
+        let _ = draw_world(mut b, s, 10, motion, [])
+        for i in 0..a.px.len() { assert a.px[i] == b.px[i] }
+        let _ = draw_world(mut b, s, 89, motion, [])
+        let changed = false
+        for i in 0..a.px.len() { if a.px[i] != b.px[i] { changed = true } }
+        assert changed && s.rng == seed && s.turn == 0
+    }
+}
+
+test "the hunger warning follows the painted human eyes and hides when fed" {
+    let s = new_game(312)
+    for class in [Class.Unsworn, .Beast, .Shade, .Noble] {
+        s.class = class
+        s.max_blood = 40
+        s.blood = 6
+        for side in [-1i64, 0, 1] {
+            s.dx = side
+            s.dy = if side == 0 { 1 } else { 0 }
+            let c = Canvas.new(64, 64)
+            draw_you(mut c, s, 24, 24, 0, 16, 0, true, side, 1)
+            if side == 0 {
+                assert c.at(29, 24) == BURNING && c.at(34, 24) == BURNING
+            } else {
+                assert c.at(32 + 3 * side, 23) == BURNING
+                assert c.at(32 - 3 * side, 23) == 0
+            }
+        }
+        s.dx = 0
+        s.dy = -1
+        let hidden = Canvas.new(64, 64)
+        draw_you(mut hidden, s, 24, 24, 0, 16, 0, true, 1, 1)
+        s.dy = 1
+        s.blood = 7
+        draw_you(mut hidden, s, 24, 24, 0, 16, 0, true, 1, 1)
+        for p in hidden.px { assert p == 0 }
+    }
+}
+
+test "the founders go silver while the turned stay unchanged" {
+    let s = new_game(26)
+    let elders: u64 = 0
+    for p in s.people {
+        if p.tale == 0 || p.tale > FOUNDERS { continue }
+        let elder = Person { born: s.year - OLD, ..p }
+        assert silvering(s, elder) > 0
+        assert silvering(s, Person { born: s.year - 18, ..p }) == 0
+        assert silvering(s, Person { turned: true, ..elder }) == 0
+        elders += 1
+    }
+    assert elders == FOUNDERS
+}

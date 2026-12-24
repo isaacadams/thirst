@@ -27,16 +27,18 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
             .Hunter => "VAMPIRE HUNTER",
             .Ghoul => "GHOUL",
             .Priest => "THE PRIEST",
-            .Rat => "RAT",
-            .Deer => "DEER",
-            .Wolf => "WOLF",
-            .Bear => "BEAR",
+            .Rat | .Deer | .Wolf | .Bear => quarry_name(m).upper(),
             .Wight => "WIGHT",
             _ => "AMBRUS KARS",
         }
         let _ = write(mut g, fx, 0, title, ink_on(BONE, VELVET, true))
         if drainable(u.s, m) && m.hp > 0 { let _ = write(mut g, fx + span - 11, 0, " STAGGERED ", ink_on(PAPER, GOLD, true)) }
         let to = bar(mut g, fx, 1, span - 11, m.hp, m.max_hp, RED, u.foe_bar)
+        let threshold = drain_mark(u.s, m)
+        if threshold > 0 && threshold < m.max_hp {
+            let mark = fx + (span - 11) * threshold / m.max_hp
+            let _ = write(mut g, mark, 1, "|", ink_on(GOLD, if m.hp > threshold { RED } else { PAPER }, true))
+        }
         let _ = write(mut g, to + 1, 1, "${m.hp}/${m.max_hp} HP", ink_on(BONE, PAPER))
     }
     if u.blow.drink > 12 {

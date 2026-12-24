@@ -17,7 +17,10 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 - **Time makes you stronger.** Each year awake raises the level you can reach. Stay away too long without feeding and you come back stiff.
 - **A past to find.** Memories return as you grow. Clues around town lead to the name that opens the crypt, and to a map of the world beyond.
 - **Two forms.** As a human you blend in, but you're weak. Your true form has full power from the first night, and burns blood the whole time. Anyone who sees it runs to tell.
-- **Three bloodlines.** Everyone starts as the same fledgling, and chooses at level 5. Shade (stealth and mist), Beast (claws and healing) and Noble (charm and blood magic). Each has its own skill tree, and a true form with three evolutions, the last of them a giant. Your human face changes a little, for good.
+- **Three classes, twelve bloodlines.** Everyone starts as the same fledgling. At level 5, compare the three evolutions and eight skills of each line before you commit. Your class makes a small permanent change to your human appearance.
+- **A living hunting ground.** Track Wick, Briar and Wisp animals through the village, thickets and tunnels. Watch for amber at the edge of detection, mint when prey bolts and red when it gives chase. The gold mark on an enemy's health gauge shows when you can drain it.
+- **The Book of Blood.** Face someone and open the book to follow their family, read the history of their house and see what holds them back from devotion.
+- **Vesper and the Red Tithe.** Once Ambrus Kars is dead, take Orrin's ferry. Meet Vesna, Solenne and Rook, uncover the ledger and decide who pays. Karsby's clock pauses during the crossing and your visit.
 - **A town to rule.** Take each family by loyalty, fear, mind control or by turning them. Give them jobs, collect coins and blood every night, and stop the raids. The streets change with how you do it, from a lantern market to boarded windows. Push a family too far and it plots against you: find out in time and you can hear them out, punish them or fight.
 - **A town that notices.** Do a family's favour and their home is yours to sleep in. Get caught trespassing and you have seconds to silence the witness.
 - **You outlive everyone.** The town ages by the real calendar, even while the game is closed: eight hours is a year. People marry, have children, grow old and die, and they remember what you said to them.
@@ -65,6 +68,8 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 | Enter | Feed, talk, open, sleep or shop: whatever you face |
 | `t` | Change between your human and true form |
 | `m` | Turn to mist and pass through walls, from level 4 |
+| `b` / `g` | Book of Blood / map of the current depth |
+| `v` | After the Sire, travel to Vesper or call the ferry back. Use Enter or E to interact |
 | `c` / `k` / `o` / `j` | Character sheet / skill tree / the town you rule / your journal |
 | `l` | The families: who lives, who you remember, and the powers you've gained |
 | `p` | Your past: memories, clues and the old map |
@@ -110,7 +115,11 @@ Where the game is going is in [VISION.md](VISION.md).
 
 ### Browser demo
 
-The demo is the same game built for WebAssembly: `src/app/web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `clang` and `lld`, version 19 or newer, and run:
+The browser has three campaign slots. The first keeps the original browser save. Export downloads a copy, Export backup downloads the previous save, and Import validates the file and fills an empty slot. On a storage error, export your run before closing. Nightmare death clears that slot and its backup.
+
+Choose **Village**, **Class choice** or **Vesper** in the same menu to practice. These starts reset when reloaded and never write a campaign. You can also append `?demo=village`, `?demo=classes` or `?demo=vesper` to the game URL. The class start is level 12 for testing. Switch class with left/right and line with up/down. Tab previews skills. Enter commits.
+
+The demo builds the game for WebAssembly. `src/app/web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `clang` and `lld`, version 19 or newer, and run:
 
 ```sh
 blood run --release tools/web.blood

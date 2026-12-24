@@ -1,0 +1,222 @@
+/// Walk the two banks as a player would, including the return to Karsby.
+namespace thirst
+
+priv fn at_ferry() -> State {
+    let s = new_game(31)
+    s.sire_dead = true
+    s.dreams = 0
+    assert board_ferry(mut s)
+    vesper_answer(mut s, 1)
+    s
+}
+
+priv fn bell_walk(mut s: State, dx: i64, dy: i64, n: i64) {
+    for _ in 0..n { assert vesper_step(mut s, dx, dy) }
+}
+
+priv fn at_rook(rule: Rule = Rule.Free) -> State {
+    let s = at_ferry()
+    s.homes[0].rule = rule
+    bell_walk(mut s, 0, -1, 2)
+    vesper_talk(mut s)
+    assert s.vesper.dialogue == .Rapier && s.vesper.cuff
+    vesper_answer(mut s, 1)
+    bell_walk(mut s, 0, -1, 4)
+    assert s.vesper.dialogue == .Gate && s.vesper.passage == rule
+    vesper_answer(mut s, 1)
+    if rule != .Blood { bell_walk(mut s, 0, -1, 2) }
+    vesper_talk(mut s)
+    assert s.vesper.dialogue == .Book && s.vesper.ledger
+    vesper_answer(mut s, 1)
+    bell_walk(mut s, 0, 1, 5)
+    bell_walk(mut s, 1, 0, 4)
+    vesper_talk(mut s)
+    assert s.vesper.dialogue == .Trade
+    s
+}
+
+priv fn before_solenne() -> State {
+    let s = at_rook()
+    s.coins = 4
+    vesper_answer(mut s, 1)
+    assert s.coins == 0 && s.vesper.light && !s.vesper.rubbing
+    vesper_answer(mut s, 1)
+    bell_walk(mut s, -1, 0, 4)
+    bell_walk(mut s, 0, -1, 5)
+    vesper_talk(mut s)
+    assert s.vesper.dialogue == .Reckoning
+    s
+}
+
+test "Vesper opens after the Sire, checks the cuff and burns only true forms" {
+    let s = new_game(31)
+    assert !board_ferry(mut s)
+    s.sire_dead = true
+    assert board_ferry(mut s)
+    assert !board_ferry(mut s)
+    vesper_answer(mut s, 1)
+    assert !vesper_step(mut s, 1, 0)
+    bell_walk(mut s, 0, -1, 5)
+    assert !vesper_step(mut s, 0, -1) && s.vesper.dialogue == .Advice
+    vesper_answer(mut s, 1)
+    bell_walk(mut s, 0, 1, 3)
+    vesper_talk(mut s)
+    vesper_answer(mut s, 1)
+    s.blood = 3
+    s.fanged = true
+    bell_walk(mut s, 0, -1, 4)
+    assert s.blood == 1 && s.fanged
+    vesper_answer(mut s, 1)
+    bell_walk(mut s, 0, -1, 2)
+    assert s.blood == 0 && !s.fanged
+}
+
+test "Vesper lets a penniless player proceed and remembers the households" {
+    for r in [Rule.Free, Rule.Blood, Rule.Mind, Rule.Fear, Rule.Loyal] {
+        let s = at_rook(r)
+        let before = s.suspicion
+        s.coins = 0
+        vesper_answer(mut s, 1)
+        assert s.vesper.dialogue == .TooPoor && !s.vesper.light
+        vesper_answer(mut s, 2)
+        assert s.vesper.rubbing && s.vesper.light
+        assert s.suspicion == before + (if r == .Mind { 0 } else { 8 })
+        assert sound(s)
+    }
+}
+
+test "Vesper charges the signer at dusk and never repeats a reward" {
+    let s = before_solenne()
+    let capacity = s.max_blood
+    vesper_answer(mut s, 1)
+    assert s.max_blood == capacity + 8 && s.vesper.outcome == .Signed
+    vesper_answer(mut s, 1)
+    vesper_talk(mut s)
+    assert s.vesper.dialogue == .Report
+    vesper_answer(mut s, 1)
+    assert s.max_blood == capacity + 8
+    vesper_talk(mut s, true)
+    vesper_answer(mut s, 1)
+    assert !s.vesper.away && sound(s)
+    let before = s.suspicion
+    s.blood = 3
+    vesper_dusk(mut s)
+    assert s.blood == 1 && s.suspicion == before
+    vesper_dusk(mut s)
+    assert s.blood == 0 && s.suspicion == before + 5
+}
+
+test "Publishing in Vesper leaves a lamp to tend, even on another crossing" {
+    let s = before_solenne()
+    s.humanity = 51
+    let hp = s.max_hp
+    vesper_answer(mut s, 2)
+    assert s.vesper.outcome == .Published && s.humanity == 59
+    vesper_answer(mut s, 1)
+    assert vesper_goal(s.vesper) == 4
+    bell_walk(mut s, 0, 1, 5)
+    bell_walk(mut s, -1, 0, 5)
+    s.blood = 4
+    vesper_talk(mut s)
+    vesper_answer(mut s, 1)
+    assert s.vesper.dialogue == .Bleeding && s.blood == 4 && !s.vesper.settled
+    vesper_answer(mut s, 1)
+    vesper_talk(mut s, true)
+    vesper_answer(mut s, 1)
+    s.blood = 5
+    assert board_ferry(mut s)
+    vesper_answer(mut s, 1)
+    bell_walk(mut s, 0, -1, 3)
+    bell_walk(mut s, -1, 0, 5)
+    vesper_talk(mut s)
+    vesper_answer(mut s, 1)
+    assert s.vesper.settled && s.blood == 0 && s.max_hp == hp + 4 && sound(s)
+    assert vesper_goal(s.vesper) == 1
+}
+
+test "Vesper sends just one wight after the name is cut" {
+    let s = before_solenne()
+    let hp = s.max_hp
+    vesper_answer(mut s, 3)
+    assert s.max_hp == hp + 8 && s.vesper.outcome == .Severed
+    vesper_answer(mut s, 1)
+    vesper_talk(mut s, true)
+    vesper_answer(mut s, 1)
+    let n = living(s, .Wight)
+    vesper_dusk(mut s)
+    vesper_dusk(mut s)
+    assert s.vesper.settled && living(s, .Wight) == n + 1 && sound(s)
+}
+
+test "Vesper resumes a saved decision, draws it and sails home" {
+    let s = before_solenne()
+    let .Found(save) = decode_save(encode_save(.Some(s.clone()), .None)) else { assert false; return }
+    let u = Ui.new(1)
+    u.offer(save)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Vesper && u.s.vesper.dialogue == .Reckoning
+    let g = terminal.new_grid(70, 22)
+    let c = Canvas.new(1, 1)
+    draw(mut g, mut c, u)
+    let _ = press(mut u, '3')
+    assert u.s.vesper.outcome == .Severed
+    let _ = press(mut u, 'e')
+    draw(mut g, mut c, u)
+    let _ = press(mut u, 'v')
+    let _ = press(mut u, '1')
+    assert u.mode == .World && !u.s.vesper.away
+    assert u.s.x == s.x && u.s.y == s.y && u.s.dx == s.vesper.dx && u.s.dy == s.vesper.dy
+    u.s.vesper.x = -1
+    assert !sound(u.s)
+}
+
+test "Vesper hotkey, held steps, interaction, cancellation and pause" {
+    let u = Ui.new(1)
+    u.mode = .World
+    u.s.sire_dead = true
+    u.s.dreams = 0
+    let _ = press(mut u, 'v')
+    assert u.mode == .Vesper
+    let _ = press(mut u, 'e')
+    let _ = on_event(mut u, terminal.Event.KittyFlags { flags: 31 })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'w', mods: 0, kind: terminal.KEY_PRESS, key: 'w' })
+    for _ in 0..7 { advance(mut u) }
+    let _ = on_event(mut u, terminal.Event.Key { code: 'w', mods: 0, kind: terminal.KEY_RELEASE, key: 'w' })
+    for _ in 0..12 { advance(mut u) }
+    assert u.s.vesper.y == 9
+    let _ = press(mut u, 'e')
+    assert u.s.vesper.dialogue == .Rapier
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .Vesper && u.s.vesper.dialogue == .Quiet
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .Paused
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .Vesper
+}
+
+test "Vesper lets the player keep the promise at Bram's grave once" {
+    let s = before_solenne()
+    assert s.people[5].called() == "Bram"
+    s.people[5].choices = 2 << 4
+    s.people[5].chapter = 3
+    bury(mut s, 5, .Age)
+    assert lantern_memory(s).contains("Bram")
+    vesper_answer(mut s, 3)
+    vesper_answer(mut s, 1)
+    vesper_talk(mut s, true)
+    vesper_answer(mut s, 1)
+    s.humanity = 50
+    for y in 0..MAP_H {
+        for x in 0..MAP_W {
+            if grave_at(x, y) != s.people[5].grave { continue }
+            s.x = x
+            s.y = y + 1
+            s.dy = -1
+            s.dx = 0
+            read_grave(mut s)
+            read_grave(mut s)
+        }
+    }
+    assert s.vesper.told_bram && s.humanity == 53
+    assert lantern_memory(s).contains("unlit lantern")
+}

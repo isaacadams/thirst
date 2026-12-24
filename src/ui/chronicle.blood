@@ -1,0 +1,140 @@
+/// Links use permanent IDs, so the book includes the dead as well as the living.
+namespace thirst
+
+priv fn open_book(mut u: Ui) {
+    u.held.clear()
+    u.mode = .Book
+    if u.reader >= u.s.people.len() { u.reader = 0 }
+    if faced(u.s) is .Some(i) && find(u.s, u.s.mobs[i].who) is .Some(n) { u.reader = n }
+}
+
+priv fn eldest(s: State, parent: u64) -> u64 {
+    for p in s.people { if p.ma == parent || p.pa == parent { return p.id } }
+    0
+}
+
+priv fn book_key(mut u: Ui, code: u32) {
+    let n = u.s.people.len()
+    if n == 0 || code == 'b' || code == terminal.KEY_ESCAPE || is_confirm(code) { u.mode = .World; return }
+    if direction(code) is .Some(.Move { dx, dy }) {
+        u.reader = (u.reader + (if dx + dy > 0 { 1 } else { n - 1 })) % n
+        return
+    }
+    let p = u.s.people[u.reader]
+    let id = match code { '1' => p.ma, '2' => p.pa, '3' => p.wed, '4' => eldest(u.s, p.id), '5' => p.after, _ => 0 }
+    if find(u.s, id) is .Some(i) { u.reader = i }
+}
+
+priv fn leaf(cols: i64) -> i64 { cols - std.num.clamp(cols / 2, 48, 64) }
+
+priv fn book_portrait(mut c: Canvas, u: Ui) {
+    let w = leaf(c.w / 2) * 2
+    c.fade(c.h, 24, 0x0F0B1A, 0x4D2038, 10)
+    if u.reader >= u.s.people.len() { return }
+    let p = u.s.people[u.reader]
+    let h = std.num.min(c.h - 12, w * 2)
+    let feet = (c.h + h) / 2
+    let col: u32 = if p.lives() { 0xCD9564 } else { 0x998995 }
+    for pad in [3i64, 5] {
+        c.rect(pad, feet - h + pad, w - pad * 2, h - 2 * pad, col)
+        c.rect(pad + 1, feet - h + pad + 1, w - pad * 2 - 2, h - 2 * pad - 2, 0x201626)
+    }
+    c.disc(w / 2, feet - h * 2 / 3, w / 3, if p.turned { 0x84243A } else { 0x604355 })
+    let age = age_of(u.s, p)
+    let founder = p.tale > 0 && p.tale <= FOUNDERS
+    let at = if founder { PORTRAIT_AT + (p.tale - 1) * 6 + 3 } else { villager_at(p.look, p.woman(), if age < 14 { 0 } else if age >= OLD && !p.turned { 2 } else { 1 }) }
+    c.form(at, w / 2, feet - 7, Show { scale: if founder { 2 } else { 5 }, fit: (w - 12, h - 16), tint: SILVER_HAIR, tint_by: if p.lives() { silvering(u.s, p) } else { 152 } })
+}
+
+priv fn kin_name(s: State, id: u64) -> str {
+    if find(s, id) is .Some(i) { return s.people[i].full() }
+    "-"
+}
+
+priv fn devotion_note(s: State, p: Person) -> str {
+    if !p.lives() { return "Remembered by the house." }
+    if p.turned { return "Turned by your hand. Ageless." }
+    if p.offers { return "Wishes to offer you their life." }
+    if is_devoted(s, p) { return "Devoted to you." }
+    if !is_grown(s, p) { return "Still a child." }
+    if p.tale == 0 { return "No tale to tell yet." }
+    if p.chapter < CHAPTERS { return "Hear the rest of their story." }
+    if rule_of(s, p.home) != .Loyal { return "Win the loyalty of their house." }
+    if s.humanity < 50 { return "Devotion requires 50 humanity." }
+    "Devotion needs depravity below $MARKED."
+}
+
+priv fn book_text(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let x = leaf(g.cols.to_i64())
+    let w = g.cols.to_i64() - x
+    let y = (g.rows.to_i64() - 22) / 2
+    panel(mut g, x, y, w, 22, "BOOK OF BLOOD   /   Year ${s.year}")
+    if u.reader >= s.people.len() { return }
+    let p = s.people[u.reader]
+    let age = age_of(s, p)
+    let end = match p.end { .Living => if p.turned { "Undying" } else { "Living" }, .Age => "Old age", .Killed => "Slain", .Given => "Gave their life", .Gone => "Gone" }
+    let _ = write(mut g, x + 3, y + 2, p.full(), ink_on(GOLD, PAPER, true))
+    let _ = write(mut g, x + w - 14, y + 2, "${u.reader + 1} / ${s.people.len()}", ink_on(FAINT, PAPER))
+    let when = if !p.lives() { "Died in year ${p.died}" } else if p.born < 1 { "Here when you woke" } else { "Born in year ${p.born}" }
+    let _ = write(mut g, x + 3, y + 3, "$end, $age   /   $when", ink_on(BONE, PAPER))
+    let _ = write(mut g, x + 3, y + 5, "KIN     /     press a number to follow", ink_on(BRASS, PAPER, true))
+    let ties = [("Mother", p.ma), ("Father", p.pa), ("Spouse", p.wed), ("Eldest", eldest(s, p.id)), ("Predecessor", p.after)]
+    for i in 0..ties.len() {
+        let (role, id) = ties[i]
+        let row = y + 6 + i.to_i64()
+        let _ = write(mut g, x + 3, row, "${i + 1}  $role", ink_on(if id == 0 { FAINT } else { GOLD }, PAPER))
+        let _ = write(mut g, x + 19, row, kin_name(s, id), ink_on(BONE, PAPER))
+    }
+    let _ = write(mut g, x + 3, y + 12, "${rule_of(s, p.home).name().upper()}   /   Story ${p.chapter} of $CHAPTERS", ink_on(BRASS, PAPER, true))
+    let _ = write(mut g, x + 3, y + 13, devotion_note(s, p), ink_on(BONE, PAPER))
+    let gift = if !p.tasted { "Untasted" } else if p.awake() { p.power.name() } else { "Dormant" }
+    let _ = write(mut g, x + 3, y + 14, "Blood   $gift", ink_on(0xFF9DA1, PAPER))
+    let _ = write(mut g, x + 3, y + 16, "Your depravity  ${s.depravity}   /   Scar  ${scar(s)}", ink_on(if s.depravity >= MARKED { RED } else { FAINT }, PAPER))
+    let _ = write(mut g, x + 3, y + 17, "A year without murder heals 2 to the scar.", ink_on(FAINT, PAPER))
+    let _ = write(mut g, x + 3, y + 20, "Arrows  browse            B / Esc  close", ink_on(GOLD, PAPER))
+}
+
+/// Print the ground and obstacle layers used by collision. Keep the two depths separate.
+priv fn draw_atlas(mut c: Canvas, s: State) {
+    let place = place_at(s.y)
+    let rows = place.to - place.from
+    let z = std.num.min((c.w - 16) / MAP_W, (c.h - 32) / rows)
+    let left = (c.w - MAP_W * z) / 2
+    let top = (c.h - rows * z) / 2
+    c.fade(c.h, 20, 0x28192A, 0x100F20, 12)
+    for k in [6i64, 4, 2] {
+        c.rect(left - k, top - k, MAP_W * z + k * 2, rows * z + k * 2, if k == 4 { 0x663D33 } else { 0xDBBA83 })
+    }
+    for row in place.from..place.to {
+        for col in 0..MAP_W {
+            let t = tile(col, row)
+            let ink: u32 = match t {
+                'T' => 0x465647, '~' => 0x558192, '#' | 'X' => 0x523838,
+                '+' => 0xE8AE4E, 'n' | 'N' => 0x867365,
+                '_' => 0xAC6850, '.' | ':' => 0xF8D89B, _ => 0xC89D66,
+            }
+            let x = left + col * z
+            let y = top + (row - place.from) * z
+            c.rect(x, y, z, z, mix(ink, 0x4B3033, ((row * 71 + col * 47) % 34).to_u32()))
+            if t == 'T' { c.put(x, y, 0x81805F) }
+            if is_ladder(t) || t == 'b' || t == 'c' {
+                c.rect(x - 1, y - 1, z + 2, z + 2, 0x382634)
+                c.rect(x, y, z, z, if is_ladder(t) { 0x64F5EB } else { 0xD697FF })
+            }
+        }
+    }
+    let x = left + s.x * z + z / 2
+    let y = top + (s.y - place.from) * z + z / 2
+    c.disc(x, y, z + 1, 0xFFF0C0)
+    c.disc(x, y, z, 0xAF0628)
+}
+
+priv fn atlas_text(mut g: terminal.Grid, s: State) {
+    centered(mut g, 1, if s.y >= BELOW { " THE CATACOMBS " } else { " KARSBY   /   THE VILLAGE " }, ink_on(GOLD, PAPER, true))
+    let y = g.rows.to_i64() - 2
+    let x = g.cols.to_i64() / 2 - 29
+    for (label, color) in [(" YOU ", 0xFF5970u32), ("  BED ", 0xD697FF), ("  LADDER ", 0x64F5EB), ("  WATER ", 0x76BAD6), ("  PATH ", 0xF8D89B), ("   G / Esc  close ", BONE)] {
+        x = write(mut g, x, y, label, ink_on(color, PAPER, true))
+    }
+}

@@ -44,6 +44,15 @@ pub fn human_eye(s: State) -> u32 {
 }
 pub const BURNING: u32 = 0xFF2848
 
+/// The same gentle silver cast on a villager's map figure and portrait. Turned
+/// villagers no longer age, and a memorial keeps the colour of their last year.
+pub const SILVER_HAIR: u32 = 0xCCD4E0
+
+pub fn silvering(s: State, p: Person) -> u32 {
+    if p.turned || (p.lives() && rule_of(s, p.home) == .Blood) { return 0 }
+    std.num.clamp((age_of(s, p) - (OLD - 12)) * 4, 0, 84).to_u32()
+}
+
 // ---- Your true form in a fight
 
 /// Shared by everyone before the choice of bloodline.
@@ -52,10 +61,11 @@ pub const LOST_FLEDGLING_HERO_AT: u64 = 4_000_100
 
 /// The first of three pictures of a true form up close. A middling size follows 9 further on. None is
 /// a fledgling nobody has painted: draw the human with burning eyes.
-pub fn hero_at(class: Class, rank: u64, lost: bool) -> Option<u64> {
+pub fn hero_at(class: Class, rank: u64, lost: bool, line: u64 = 0) -> Option<u64> {
     if rank == 0 || class == .Unsworn {
         return if lost && painted(LOST_FLEDGLING_HERO_AT) { .Some(LOST_FLEDGLING_HERO_AT) } else if painted(FLEDGLING_HERO_AT) { .Some(FLEDGLING_HERO_AT) } else { .None }
     }
+    if !lost && line > 0 { return .Some(BRANCH_HERO_AT + bank(class, line) + (rank - 1) * 3) }
     let at = if lost { match class { .Shade => LOST_SHADE_HERO_AT, .Beast => LOST_BEAST_HERO_AT, _ => LOST_NOBLE_HERO_AT } } else { match class { .Shade => SHADE_HERO_AT, .Beast => BEAST_HERO_AT, _ => NOBLE_HERO_AT } }
     .Some(at + (rank - 1) * 3)
 }
@@ -81,7 +91,8 @@ pub const PORTRAIT_AT: u64 = 7_100_000
 
 /// The figure to draw, and whether it has a side view of its own. One without only ever faces right,
 /// and is turned around to go left.
-pub fn world_form(class: Class, rank: u64, lost: bool, dx: i64, dy: i64, stride: i64, tick: i64) -> (u64, bool) {
+pub fn world_form(class: Class, rank: u64, lost: bool, dx: i64, dy: i64, stride: i64, tick: i64, line: u64 = 0) -> (u64, bool) {
+    if !lost && line > 0 && class != .Unsworn && rank > 0 { return (person(BRANCH_WALK_AT + bank(class, line) + (rank - 1) * 9, dx, dy, stride), false) }
     let at = FLEDGLING_WALK_AT + class.at() * 100 + std.num.max(rank, 1) * 9 - 9
     let ruined = at + LOST_FLEDGLING_WALK_AT - FLEDGLING_WALK_AT
     if lost && painted(ruined) { return (person(ruined, dx, dy, stride), true) }
@@ -94,7 +105,7 @@ pub fn world_form(class: Class, rank: u64, lost: bool, dx: i64, dy: i64, stride:
 
 /// The same for you, as you are now, and whether to turn it around. `side` is the way you last went.
 pub fn your_world_form(s: State, stride: i64, tick: i64, side: i64) -> (u64, bool) {
-    let (n, turns) = world_form(s.class, rank(s), form_of(s) == .Horror, s.dx, s.dy, stride, tick)
+    let (n, turns) = world_form(s.class, rank(s), form_of(s) == .Horror, s.dx, s.dy, stride, tick, s.line)
     (n, if s.dx == 0 { !turns && side < 0 } else { s.dx < 0 })
 }
 
@@ -103,3 +114,15 @@ pub const SICKLY: u32 = 0x60705C
 
 /// How strongly that shows.
 pub fn sickness(s: State) -> u32 { if s.fanged && form_of(s) == .Marked { 46 } else { 0 } }
+
+pub const VESPER_WALK_AT: u64 = 8_200_000
+pub const VESPER_PORTRAIT_AT: u64 = 8_201_000
+pub const WISP_RAT_AT: u64 = 8_202_000
+pub const BRIAR_RAT_AT: u64 = 8_202_100
+pub const WICK_DEER_AT: u64 = 8_202_200
+pub const BRIAR_DEER_AT: u64 = 8_202_300
+pub const BRANCH_WALK_AT: u64 = 10_000_000
+pub const BRANCH_HERO_AT: u64 = 11_000_000
+
+/// Each class reserves three banks for the choices beyond its original line.
+priv fn bank(c: Class, line: u64) -> u64 { ((c.at() - 1) * 3 + line - 1) * 100 }

@@ -47,18 +47,21 @@ priv fn panel(mut g: terminal.Grid, x: i64, y: i64, w: i64, h: i64, caption: str
 
 /// Draws a bar, to half a cell, and returns the column after it. With a gauge it moves: what was
 /// just lost stays pale for a moment, and what was just gained shines.
-priv fn bar(mut g: terminal.Grid, x: i64, y: i64, cells: i64, value: i64, max: i64, color: u32, a: Gauge = Gauge {}) -> i64 {
+priv fn bar(mut g: terminal.Grid, x: i64, y: i64, cells: i64, value: i64, max: i64, color: u32, a: Gauge = Gauge {}, blood: bool = false) -> i64 {
     let shown = if a.shown < 0 { value * 16 } else { a.shown }
     let full = halves(std.num.min(shown, value * 16), max, cells)
     let lost = halves(shown, max, cells)
     let fill = if a.lit > 0 { mix(color, 0xFFFFFF, (a.lit * 14).to_u32()) } else { color }
     for i in 0..cells {
         let ink: [u32; 2] = [0x49303C, 0x49303C]
-        for k in 0i64..2 { if i * 2 + k < full { ink[k.to_u64()] = fill } else if i * 2 + k < lost { ink[k.to_u64()] = 0xF8E8D0 } }
+        // A glassy edge moves with the last drop. Darken each fifth division
+        // of a large reservoir so you can judge what is left at a glance.
+        let tint = if !blood { fill } else if i == (full - 1) / 2 { mix(fill, BONE, 120) } else if cells >= 10 && i % 5 == 4 { shade(fill, 196) } else { mix(0xB81542, fill, (108 + i * 148 / cells).to_u32()) }
+        for k in 0i64..2 { if i * 2 + k < full { ink[k.to_u64()] = tint } else if i * 2 + k < lost { ink[k.to_u64()] = 0xF8E8D0 } }
         if x + i >= g.cols.to_i64() { break }
         // Shade the lower edge except at a half-full cell, which needs both halves.
         let even = ink[0] == ink[1]
-        let lower = if even { shade(ink[1], 184) } else { ink[1] }
+        let lower = if even { shade(ink[1], if blood { 148 } else { 184 }) } else { ink[1] }
         terminal.put_char(mut g, (x + i).to_u64(), y.to_u64(), std.text.Char(if even { 0x2580 } else { 0x258C }), ink_on(ink[0], lower))
     }
     x + cells

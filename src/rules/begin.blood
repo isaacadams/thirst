@@ -72,7 +72,7 @@ priv fn populate(mut s: State, from: i64, to: i64, fresh: bool = false) {
                 if fresh && !(k is .Wolf | .Bear | .Wight) { continue }
                 if fresh && !free(s, x, y) { continue }
                 let m = new_mob(k, x, y)
-                m.look = s.mobs.len()
+                if !k.small() { m.look = s.mobs.len() }
                 if k == .Villager { m.home = kin(x, y) }
                 s.mobs.push(m)
             }

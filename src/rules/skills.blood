@@ -73,14 +73,16 @@ pub fn Class.what(c: Class) -> str {
     }
 }
 
-pub fn Class.skill(c: Class, i: u64) -> Skill {
+pub fn Class.skill(c: Class, i: u64, line: u64 = 0) -> Skill {
+    let t = talent(c, line, i)
+    if t != .Base { return talent_description(t) }
     match c { .Beast => BEAST[i].clone(), .Noble => NOBLE[i].clone(), _ => SHADE[i].clone() }
 }
 
 pub fn learned(s: State, i: u64) -> bool { (s.skills >> i) & 1 == 1 }
 
 /// Whether you are of this bloodline and have this skill.
-pub fn has(s: State, c: Class, i: u64) -> bool { s.class == c && learned(s, i) }
+pub fn has(s: State, c: Class, i: u64) -> bool { s.class == c && learned(s, i) && talent(c, s.line, i) == .Base }
 
 /// The level at which your blood wakes: you choose your bloodline, and spend what you've saved.
 pub const AWAKENING: i64 = 5
@@ -122,7 +124,7 @@ pub fn barred(s: State, i: u64) -> str {
     if i == RANK_TWO { return if roots < 2 { "Needs any two of the first row." } else if s.level < EVOLVES { "Needs level $EVOLVES." } else { "" } }
     if !learned(s, RANK_TWO) { return "Needs ${s.class.skill(RANK_TWO).name}." }
     if i == RANK_THREE { return if limbs >= 2 { "" } else { "Needs any two of the row above." } }
-    if learned(s, i - 4) { "" } else { "Needs ${s.class.skill(i - 4).name}." }
+    if learned(s, i - 4) { "" } else { "Needs ${s.class.skill(i - 4, s.line).name}." }
 }
 
 /// Whether nothing but a point stands between you and a skill.
@@ -139,10 +141,11 @@ priv fn learn(mut s: State, i: u64) {
         .Noble => if i == RANK_TWO { 4 } else if i == RANK_THREE { 8 } else { 0 },
         .Unsworn => 0,
     }
+    hp += match talent(s.class, s.line, i) { .Endure => 8, .Bark => 6, _ => 0 }
     s.max_hp += hp
     s.hp += hp
     if s.class == .Noble && i == RANK_TWO { s.max_blood += 15 }
-    let name = s.class.skill(i).name
+    let name = s.class.skill(i, s.line).name
     say(mut s, if i == RANK_TWO || i == RANK_THREE { "Your body changes. You are $name now." } else { "You learn $name." })
 }
 
@@ -162,6 +165,14 @@ pub fn claw_power(s: State, fanged: bool) -> (i64, i64) {
     if has(s, .Beast, 0) { low += 3 }
     if has(s, .Beast, RANK_THREE) { low += 3 }
     if has(s, .Noble, 6) && s.blood >= 2 { low += 5 }
+    if knows(s, .Hoard) && s.coins >= 15 { low += 2 }
+    if knows(s, .Gilt) && s.coins >= 40 { low += 4 }
+    if knows(s, .Hunger) && s.blood * 2 < s.max_blood { low += 4 }
+    if knows(s, .RedMist) && s.hp * 2 < s.max_hp { low += 6 }
+    if knows(s, .Winter) && s.blood * 2 >= s.max_blood { low += 3 }
+    if knows(s, .Reprisal) { low += armor(s, true) }
+    if knows(s, .Zenith) && is_day(s) { low += 5 }
+    if knows(s, .Court) { low += count_ruled(s) }
     let high = low + 2
     if has(s, .Beast, 4) && s.hp * 2 < s.max_hp { (stiffened(s, low * 3 / 2), stiffened(s, high * 3 / 2)) } else { (stiffened(s, low), stiffened(s, high)) }
 }
@@ -170,17 +181,40 @@ pub fn claw_power(s: State, fanged: bool) -> (i64, i64) {
 priv fn stiffened(s: State, by: i64) -> i64 { std.num.max(by * (10 - s.stiff) / 10, 1) }
 
 /// Taken off every blow you suffer.
-pub fn armor(s: State, fanged: bool) -> i64 { s.leather + (if fanged && has(s, .Beast, 1) { 1 } else { 0 }) }
+pub fn armor(s: State, fanged: bool) -> i64 {
+    let defense = s.leather + (if knows(s, .Mail) { 1 } else { 0 })
+    if !fanged { return defense }
+    if has(s, .Beast, 1) { defense += 1 }
+    if knows(s, .RedPelt) && s.hp * 2 < s.max_hp { defense += 2 }
+    if knows(s, .Frost) && s.blood * 2 >= s.max_blood { defense += 2 }
+    if knows(s, .Strings) { defense += count_ruled(s) / 2 }
+    defense
+}
 
 /// Beats between bites of the sun.
 pub fn sun_bite(s: State) -> u64 {
     let every: u64 = if s.grade == .Nightmare { 1 } else { 2 }
     for _ in 0..s.parasol { every *= 2 }
-    if has(s, .Shade, RANK_THREE) { every *= 2 }
+    if has(s, .Shade, RANK_THREE) || knows(s, .HalfLight) { every *= 2 }
     let sun = gift(s, .Sunblood)
     if sun >= STRONGEST { return 1 << 40 }
     every * (sun + 1).to_u64()
 }
 
 /// Hostile prey fights off a bite until it is weak enough.
-pub fn drainable(s: State, m: Mob) -> bool { can_drain(m) || (has(s, .Shade, 6) && m.hp * 2 <= m.max_hp) }
+pub fn drainable(s: State, m: Mob) -> bool {
+    if can_drain(m) || (has(s, .Shade, 6) && m.hp * 2 <= m.max_hp) { return true }
+    if !knows(s, .Omen) { return false }
+    m.hp * 100 <= m.max_hp * (if knows(s, .Harvest) { 55 } else { 40 })
+}
+
+/// The highest remaining HP that allows feeding. Ask the same rule as the combat command.
+pub fn drain_mark(s: State, m: Mob) -> i64 {
+    let low: i64 = 0
+    let high = m.max_hp
+    while low < high {
+        let mid = (low + high + 1) / 2
+        if drainable(s, Mob { hp: mid, ..m }) { low = mid } else { high = mid - 1 }
+    }
+    low
+}

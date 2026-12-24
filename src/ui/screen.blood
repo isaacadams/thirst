@@ -17,16 +17,22 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     let mode = if u.mode == .Paused { u.back } else { u.mode }
     let small = u.far && mode.outside()
     // The big scenes always get the finer picture.
-    let fine = small || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || mode == .Setup || mode == .Title
+    let fine = small || mode is .Vesper | .Book | .Atlas || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || mode == .Setup || mode == .Title
     let z: i64 = if fine { 2 } else { 1 }
     if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
     let cam: (i64, i64) = (0, 0)
     match mode {
+        .Vesper => draw_vesper(mut c, u.s, u.tick, glide(u.left, u.half, u.pace)),
+        .Book => book_portrait(mut c, u),
+        .Atlas => draw_atlas(mut c, u.s),
         .Title => draw_title(mut c, u.tick),
-        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { draw_forms(mut c, CLASSES[u.class], 8, c.h - 40, u.tick) },
+        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { draw_forms(mut c, CLASSES[u.class], 8, c.h - 40, u.tick, u.line) },
         .Sheet => {
             let (x, left) = sheet_split(w)
             draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick, u.lit_for)
+            if u.sheet == TREE_PAGE && u.s.class != .Unsworn {
+                draw_skill_tree(mut c, u, x, (g.rows.to_i64() - 22) / 2)
+            }
         },
         .Pyre => draw_pyre(mut c, u.s, u.tick),
         .Rise => draw_rise(mut c, u.s, u.rise, u.tick, u.gained),
@@ -61,6 +67,9 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     if u.sharp { leave_open(mut g) } else if fine { c.show_small(mut g) } else { c.show(mut g) }
     let rows = g.rows.to_i64()
     match u.mode {
+        .Vesper => draw_vesper_text(mut g, u),
+        .Book => book_text(mut g, u),
+        .Atlas => atlas_text(mut g, u.s),
         .Paused => draw_pause(mut g, u),
         .Title => draw_title_menu(mut g, u),
         .Fight => if u.curtain == 0 { draw_fight_text(mut g, u) },
@@ -185,15 +194,17 @@ priv fn draw_speaker(mut c: Canvas, u: Ui, z: i64) {
     let .Some(i) = faced(u.s) else { return }
     let m = u.s.mobs[i]
     let which = FOUNDERS
+    let tint: u32 = 0
     if u.mode == .Shop {
         if m.kind != .Peddler || faces_stall(u.s) { return }
     } else {
         let .Some(p) = person_of(u.s, m) else { return }
         if p.tale == 0 || p.tale > FOUNDERS { return }
         which = p.tale - 1
+        tint = silvering(u.s, p)
     }
     let at = PORTRAIT_AT + which * 6
     if !painted(at) { return }
     c.wash(0x100818, 148)
-    c.form(if z == 2 { at + 3 } else { at }, room / 2, c.h - 5 * z, Show { fit: (room - 3, c.h - 12 * z) })
+    c.form(if z == 2 { at + 3 } else { at }, room / 2, c.h - 5 * z, Show { tint: SILVER_HAIR, tint_by: tint, fit: (room - 3, c.h - 12 * z) })
 }

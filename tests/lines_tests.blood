@@ -1,0 +1,123 @@
+/// Every choice is a playable tree, whether reached with keys or from a save.
+namespace thirst
+
+test "bloodlines can be compared at awakening before the permanent choice" {
+    for j in 0..CLASSES.len() { for line in 0..LINES {
+        let u = a_ui()
+        u.mode = .Setup
+        u.page = 1
+        u.s.level = AWAKENING
+        for _ in 0..j { let _ = press(mut u, terminal.KEY_RIGHT) }
+        for _ in 0..line { let _ = press(mut u, terminal.KEY_DOWN) }
+        let c = CLASSES[j]
+        assert u.s.class == .Unsworn && u.s.skills == 0 && u.line == line && u.class == j
+        for i in 0..SKILLS {
+            let skill = c.skill(i, line)
+            assert skill.name.len() <= 13 && skill.what.len() <= 47
+            let words = screen(u, 70, 22)
+            assert words.contains(c.line_name(line)) && words.contains(skill.name) && words.contains(skill.what)
+            let _ = press(mut u, terminal.KEY_TAB)
+        }
+        let _ = press(mut u, terminal.KEY_ENTER)
+        assert u.mode == .Rise && u.s.class == c && u.s.line == line && points(u.s) == 3
+        u.mode = .Sheet
+        u.sheet = TREE_PAGE
+        assert screen(u, 70, 22).contains(c.line_name(line).upper())
+        assert screen(u, 120, 40).contains(c.skill(0, line).what)
+    } }
+}
+
+test "bloodlines preserve their learned skills and branches across a save" {
+    for c in CLASSES { for line in 0..LINES {
+        let s = begin(1, c, .Easy)
+        s.line = line
+        s.level = AWAKENING
+        for i in [0u64, 1, 3] { step(mut s, .Learn { skill: i }) }
+        assert rank(s) == 1 && !can_learn(s, RANK_TWO)
+        s.level = EVOLVES
+        step(mut s, .Learn { skill: RANK_TWO })
+        assert rank(s) == 2 && !can_learn(s, 6)
+        assert barred(s, 6).contains(c.skill(2, line).name)
+        s.level = 8
+        for i in [4u64, 5, 7] { step(mut s, .Learn { skill: i }) }
+        assert rank(s) == 3 && points(s) == 0
+        let .Found(save) = decode_save(encode_save(.Some(s.clone()), .None)) else { assert false; return }
+        let .Some(old) = save.now else { assert false; return }
+        assert old.line == line && old.skills == s.skills && rank(old) == 3 && old.max_hp == s.max_hp
+        let changed = 0u64
+        for i in 0..SKILLS {
+            if c.skill(i, line).name != c.skill(i).name { changed += 1 }
+        }
+        assert changed == (if line == 0 { 0 } else { 4 })
+    } }
+}
+
+priv fn trained_line(c: Class, line: u64) -> State {
+    let s = facing(.Hunter)
+    s.class = c
+    s.line = line
+    s.fanged = true
+    s.level = 10
+    for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
+    assert rank(s) == 3
+    s
+}
+
+test "bloodlines of Shade favor mist, a hoard, or an earlier drain" {
+    let moth = trained_line(.Shade, 1)
+    assert mist_reach(moth) == 6 && mist_cost(moth) == 4 && !has(moth, .Shade, 2)
+    moth.hp = 10
+    start_fight(mut moth, 0, "")
+    step(mut moth, .Mist)
+    assert moth.veiled && moth.hp == 13
+    let reserve = moth.blood
+    step(mut moth, .Claw)
+    assert moth.doubled && moth.blood == reserve + 1
+    let raven = trained_line(.Shade, 2)
+    raven.coins = 0
+    let low = claw_power(raven, true).0
+    raven.coins = 40
+    assert claw_power(raven, true).0 == low + 6 && mist_cost(raven) == 6
+    let reaper = trained_line(.Shade, 3)
+    let m = new_mob(.Hunter, 1, 1)
+    m.hp = 24
+    assert drainable(reaper, m) && !drainable(raven, m)
+    m.hp = 25
+    assert !drainable(reaper, m)
+}
+
+test "bloodlines of Beast reward hunger, high reserves, or heavy armor" {
+    let red = trained_line(.Beast, 1)
+    red.blood = red.max_blood
+    let low = claw_power(red, true).0
+    red.hp = 1
+    red.blood = 5
+    assert claw_power(red, true).0 == low + 10 && armor(red, true) == 2
+    let white = trained_line(.Beast, 2)
+    white.blood = white.max_blood
+    assert armor(white, true) == 2 && mist_cost(white) == 4
+    white.blood = 2
+    assert armor(white, true) == 0
+    let iron = trained_line(.Beast, 3)
+    assert armor(iron, false) == 1 && armor(iron, true) == 2
+    start_fight(mut iron, 0, "")
+    let before = iron.mobs[0].hp
+    step(mut iron, .Claw)
+    assert iron.dealt == before - iron.mobs[0].hp && iron.dealt > claw_power(iron, true).1
+}
+
+test "bloodlines of Noble reward thorns, daylight, or rule over households" {
+    let rose = trained_line(.Noble, 1)
+    rose.mobs[0].hp = 4
+    counter(mut rose, 0)
+    assert rose.mobs[0].hp == 1
+    let eclipse = trained_line(.Noble, 2)
+    let dark = claw_power(eclipse, true).0
+    eclipse.turn = DAWN
+    assert claw_power(eclipse, true).0 == dark + 5 && mist_cost(eclipse) == 4 && sun_bite(eclipse) == 4
+    let court = trained_line(.Noble, 3)
+    let low = claw_power(court, true).0
+    for h in mut court.homes { h.rule = .Loyal }
+    assert claw_power(court, true).0 == low + 4 && armor(court, true) == 2 && mist_cost(court) == 2
+    assert has(court, .Noble, 1) && !has(court, .Noble, 2)
+}

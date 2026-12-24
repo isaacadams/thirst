@@ -1,0 +1,216 @@
+/// The ferryman waits in the same place every time. The answers change.
+namespace thirst
+
+const VESPER_NAMES: [str; 5] = ["Vesna", "Orrin", "Solenne", "Rook", "West lamp"]
+
+pub fn cross_to_vesper(mut u: Ui) {
+    if !board_ferry(mut u.s) {
+        u.tell("The ferry comes for the one who kills Ambrus Kars.")
+        return
+    }
+    halt(mut u)
+    u.mode = .Vesper
+    u.pick = 0
+    u.left = 0
+    u.note_left = 0
+    u.save_due = true
+}
+
+priv fn walk_vesper(mut u: Ui, c: Cmd) {
+    if c is .Move { dx, dy } {
+        let old_y = u.s.vesper.y
+        let moved = vesper_step(mut u.s, dx, dy)
+        u.pace = 6
+        u.left = if moved && u.s.vesper.y == old_y + dy { u.pace } else { 0 }
+        if u.s.vesper.dialogue != .Quiet || !moved { halt(mut u) }
+        if moved || u.s.vesper.dialogue != .Quiet { u.save_due = true }
+    }
+}
+
+/// Preserve taps made during a step without running Karsby's clock.
+pub fn advance_vesper(mut u: Ui) {
+    if u.left > 0 || u.s.vesper.dialogue != .Quiet { return }
+    if u.next is .Some(c) {
+        u.next = .None
+        walk_vesper(mut u, c)
+    } else if !u.held.is_empty() {
+        let c = u.held[u.held.len() - 1]
+        walk_vesper(mut u, c)
+    }
+}
+
+priv fn bell_choices(v: Vesper) -> Vec<str> {
+    match v.dialogue {
+        .Trade | .TooPoor => ["Buy bottled daylight  (-4 coins)", if v.passage == .Mind { "Have your witness supply a clean rubbing" } else { "Give Rook a rubbing of your cuff  (+8 suspicion)" }],
+        .Reckoning => ["Sign  (+8 blood capacity, pay 2 blood each dusk)", "Publish  (+8 humanity, lose the west ward)", "Cut the name  (+8 maximum HP, a wight follows)"],
+        .Watch => ["Relight the west ward  (-5 blood, +4 maximum HP)", "Come back later"],
+        .Ferry => ["Go home to Karsby", "Stay in Vesper"],
+        _ => [],
+    }
+}
+
+pub fn vesper_key(mut u: Ui, code: u32) {
+    let v = u.s.vesper
+    if v.dialogue != .Quiet {
+        let options = bell_choices(v)
+        if code == terminal.KEY_ESCAPE {
+            u.s.vesper.dialogue = .Quiet
+        } else if !options.is_empty() && direction(code) is .Some(.Move { dx, dy }) {
+            u.pick = (u.pick + (if dx + dy > 0 { 1 } else { options.len() - 1 })) % options.len()
+            return
+        } else if is_confirm(code) || code == 'f' {
+            vesper_answer(mut u.s, u.pick + 1)
+        } else if !options.is_empty() && code >= '1' && code <= '3' {
+            let pick: u64 = if code == '1' { 1 } else if code == '2' { 2 } else { 3 }
+            if pick <= options.len() { vesper_answer(mut u.s, pick) }
+        } else { return }
+        u.pick = 0
+        if !u.s.vesper.away {
+            u.mode = .World
+            u.left = 0
+            u.seen = u.s.log.len() - 1
+            u.said.clear()
+            halt(mut u)
+        }
+    } else if direction(code) is .Some(c) {
+        if u.releases {
+            let_go(mut u, c)
+            u.held.push(c)
+        }
+        if u.left > 0 { u.next = .Some(c) } else { walk_vesper(mut u, c) }
+        return
+    } else if code == 't' {
+        shift_form(mut u.s)
+        let line = u.s.log[u.s.log.len() - 1].clone()
+        u.tell(line)
+    } else if is_confirm(code) || code == 'f' || code == 'v' {
+        halt(mut u)
+        vesper_talk(mut u.s, code == 'v')
+        if u.s.vesper.dialogue == .Quiet { u.tell("Stand beside someone to talk. Follow the gold mark.") }
+        else { u.note_left = 0 }
+        u.pick = 0
+    } else if code == terminal.KEY_ESCAPE {
+        pause(mut u, 0)
+        return
+    } else { return }
+    u.save_due = true
+}
+
+priv fn lantern_memory(s: State) -> str {
+    if s.vesper.told_bram { return "Orrin shields an unlit lantern. \"He heard you, then. I'll take you across for nothing.\"" }
+    if s.vesper.visits > 1 { return "The lantern answers him in your voice. From under the bridge another voice answers you. \"Best not to say your name here.\"" }
+    for p in s.people {
+        if promised_bram(p) { return "Orrin takes a copy of a memory for the fare. You hear yourself telling Bram how it all ends. You haven't told him yet." }
+        if p.tale == 2 && p.called() == "Tomas" && choice(p, 4) == 1 { return "The face in Tomas's locket turns to follow the ferry. Orrin lights his lantern with a copy of that memory. The locket stays warm." }
+    }
+    "Orrin takes a copy of a memory. In his lantern Ambrus gives someone directions to your house. \"He paid your fare home. You're the first to use it.\""
+}
+
+priv fn abbey_door(r: Rule) -> str {
+    let voice = match r {
+        .Loyal => "A loyal family sent their seal and four drops of blood for you.",
+        .Fear => "Your family's seal is forged. Someone tells the watch. (+5 suspicion)",
+        .Mind => "Your witness repeats the story perfectly, even when the question changes.",
+        .Blood => "A turned relative slips you through the sluice to the altar.",
+        .Free => "With no seal from Karsby, you follow Vesna along the bell ropes.",
+    }
+    "A great hand rests against the glass. One stroke of the bell and it pulls away. $voice"
+}
+
+/// On later visits, the three witnesses each remember a different cost.
+priv fn tithe_witness(v: Vesper) -> str {
+    match v.outcome {
+        .Signed => match v.speaker {
+            0 => "\"Two drops at dusk. That's how I started.\" She measures her rapier against her forearm. \"Keep an eye on your sleeves.\"",
+            3 => "\"Had to buy a second press. All these receipts. Want to see what the bells pay for ink?\"",
+            _ => "Solenne lifts a tiny bottle to the light. \"All those years collecting. I never knew the color of a collector's blood.\"",
+        },
+        .Published => match v.speaker {
+            0 => "\"Someone pinned the account to my door.\" Vesna holds out a sheet torn down the middle. \"Half a debt. I can live with that.\"",
+            3 => "\"By morning every child in the street could do long division. I should have charged admission.\"",
+            _ => if v.settled { "\"A boy left his boots outside last night. The first time since the vote. Your light held.\""
+            } else { "\"The west street is still dark. There's a lamp on the far left bank. Five drops would be enough.\"" },
+        },
+        .Severed => match v.speaker {
+            0 => "Vesna draws her sword. It takes her two tries to put it away. \"I'll need a longer scabbard.\"",
+            3 => "\"A blank space in a ledger. Do you know what that's worth?\" For once he doesn't name a price.",
+            _ => if v.settled { "\"We heard a footstep from your side of the river. One. Did you see what got out?\""
+            } else { "\"The bells haven't rung since you left. Something's still out there, walking on the riverbed.\"" },
+        },
+        .Unsettled => "",
+    }
+}
+
+priv fn after_tithe(v: Vesper) -> str {
+    match v.outcome {
+        .Published => if v.settled {
+            "Light runs from the lamp to the last house on the street. A boy puts his boots outside again. The ward holds. (+4 maximum HP)"
+        } else {
+            "Rook posts both columns. By a show of hands the tithe is halved. A lamp goes dark. \"The west street,\" Solenne says. \"Who will keep it safe?\""
+        },
+        .Severed => "Vesna cuts one name from the book. Her blade grows back an inch with each letter. Two wakes trail the ferry. At dusk a wight will reach Karsby.",
+        .Signed => "You sign. Both towns keep their wards. A glass bottle rolls against your door at home. At each dusk two drops are due. If you're short, suspicion rises.",
+        .Unsettled => "",
+    }
+}
+
+priv fn bell_words(s: State) -> str {
+    let v = s.vesper
+    match v.dialogue {
+        .Crossing => lantern_memory(s),
+        .Rapier => "Her rapier melts into your cuff. \"You killed the collector. Who did you think would get his route? I killed mine too. Ask Solenne for the ledger.\"",
+        .Gate => abbey_door(v.passage),
+        .Book => "\"A vial from every house, every year. The bells keep the old lords outside.\" A black sun seals the count. Even the dead owe. Rook sells a light that can read this ink.",
+        .Trade => "\"My fireflies only live a day. Good thing it's the day I need.\" Rook unscrews a jar. \"Four coins, or let me copy the red letters on your cuff.\"",
+        .TooPoor => "\"Not quite four. I'll take a rubbing instead.\"",
+        .Revealed => "The light burns your hand. A second column appears. Half the blood fills the bells. The rest goes to the thing Ambrus served. Take the light back to Solenne.",
+        .Reckoning => "\"Now you see the whole account.\" Solenne hands you her pen. Outside, Rook waits with his press. Vesna lays her sword across the page.",
+        .Result | .Lit => after_tithe(v),
+        .Report => tithe_witness(v),
+        .Ferry => if v.outcome == .Unsettled { "\"The river knows the way. Come back when you're ready. Your place in the book is safe.\"" } else { "\"A boat can carry a debt in either direction. Which bank will you sleep on?\"" },
+        .Advice => if !v.cuff { "Only the collector may enter. Find Vesna by the south bridge. Her blade can give you the mark." } else if !v.ledger { "Solenne tends the book in the northern abbey. The marble takes two blood a step in true form. Use T to hide your fangs." } else if !v.light { "Find Rook on the eastern quay. Ask him to show you what the bell keeps for itself." } else { "Solenne is waiting. The ledger is still open." },
+        .Watch => "The west lamp is cold. Five drops from your own hand will guard the street instead of another household's tithe.",
+        .Bleeding => "Too little blood. The lamp can wait. Return to Karsby to feed and visit again.",
+        .Quiet => "",
+    }
+}
+
+priv fn bell_goal(v: Vesper) -> str {
+    let i = vesper_goal(v)
+    let (x, y) = QUAY[i]
+    let where_x = if x == v.x { "" } else if x > v.x { " E${x - v.x}" } else { " W${v.x - x}" }
+    let where_y = if y == v.y { "" } else if y > v.y { " S${y - v.y}" } else { " N${v.y - y}" }
+    let goal = if i == 2 && v.light { "Decide the tithe" } else if i == 2 { "Read the ledger" } else if i == 3 { "Buy daylight" } else if i == 0 { "Take the mark" } else if i == 4 { "Relight the ward" } else { "Return home" }
+    "$goal  /  ${VESPER_NAMES[i]}$where_y$where_x"
+}
+
+pub fn draw_vesper_text(mut g: terminal.Grid, u: Ui) {
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64()
+    let v = u.s.vesper
+    clear_rows(mut g, 0, 2)
+    let guise = if u.s.fanged { "TRUE FORM" } else { "HUMAN" }
+    centered(mut g, 0, " VESPER   /   The Red Tithe     $guise    Blood ${u.s.blood}    Coins ${u.s.coins} ", ink_on(GOLD, PAPER, true))
+    centered(mut g, 1, bell_goal(v), ink_on(BONE, PAPER))
+    if v.dialogue == .Quiet {
+        clear_rows(mut g, h - 2, 2)
+        if at_quay(v) is .Some(i) {
+            centered(mut g, h - 2, " E  ${if i == 4 { "Tend the lamp" } else { "Talk to ${VESPER_NAMES[i]}" }} ", lit_up())
+        } else {
+            centered(mut g, h - 2, "Consecrated marble takes 2 blood a step in true form.", ink_on(FAINT, PAPER))
+        }
+        centered(mut g, h - 1, "Arrows / WASD   E interact   T transform   V ferry   Esc pause", ink_on(BONE, PAPER))
+        return
+    }
+    let x = w / 2 - 33
+    let y = h - 11
+    panel(mut g, x, y, 66, 11, VESPER_NAMES[v.speaker])
+    let lines = wrap(bell_words(u.s), 60)
+    for i in 0..lines.len() { let _ = write(mut g, x + 3, y + 1 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
+    let choices = bell_choices(v)
+    for i in 0..choices.len() {
+        entry(mut g, x + 2, y + 5 + i.to_i64(), "${i + 1}  ${choices[i]}", u.pick == i)
+    }
+    let hint = if choices.is_empty() { "Enter / E  continue" } else { "Arrows + Enter or number to choose   Esc to step away" }
+    centered(mut g, y + 9, hint, ink_on(FAINT, PAPER))
+}

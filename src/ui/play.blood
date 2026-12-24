@@ -296,6 +296,7 @@ priv fn enter(mut u: Ui) {
         u.curtain = 14
     }
     if u.s.pyre > 0 { u.mode = .Pyre }
+    if u.s.vesper.away { u.mode = .Vesper }
     live_on(mut u)
 }
 
@@ -399,6 +400,7 @@ pub fn advance(mut u: Ui) {
         if go is .Some(c) { stride(mut u, c, false) }
     }
     if u.mobs_left > 0 { u.mobs_left -= 1 }
+    if u.mode == .Vesper { advance_vesper(mut u) }
     if u.mode != .World { return }
     listen(mut u)
     u.idle = if !u.held.is_empty() { 0 } else { u.idle + 1 }

@@ -206,7 +206,7 @@ test "a save from before the old lord had a name still works" {
     s.dreams = 0
     s.mobs.retain { m => !(m.kind is .Wolf | .Bear | .Wight) }
     for m in mut s.mobs { if m.kind == .Sire { m.hp = 90; m.max_hp = 90; m.rust = 0 } }
-    let text = encode_save(.Some(s), .None).replace("\"version\":6", "\"version\":5")
+    let text = encode_save(.Some(s), .None).replace("\"version\":7", "\"version\":5")
     for gone in ["\"priest_dead\":false,", "\"age\":0,", "\"stiff\":0,", "\"memories\":0,", "\"dreams\":0,", "\"clues\":0,"] {
         assert text.contains(gone)
         text = text.replace(gone, "")

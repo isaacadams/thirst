@@ -1,7 +1,12 @@
 /// Getting around: you on foot and as mist, and everyone else.
 namespace thirst
 
-pub fn mist_cost(s: State) -> i64 { std.num.max(6 - s.mist * 2 - (if has(s, .Shade, 1) { 2 } else { 0 }), 1) }
+pub fn mist_cost(s: State) -> i64 {
+    let cost = 6 - s.mist * 2
+    if has(s, .Shade, 1) || knows(s, .Snow) || (knows(s, .Dusk) && is_day(s)) { cost -= 2 }
+    if knows(s, .Chorus) { cost -= count_ruled(s) }
+    std.num.max(cost, 1)
+}
 
 /// The level at which anyone can turn to mist.
 pub const MIST_LEVEL: i64 = 4
@@ -9,7 +14,7 @@ pub const MIST_LEVEL: i64 = 4
 pub fn can_mist(s: State) -> bool { s.level >= MIST_LEVEL }
 
 /// How far mist carries you, in cells.
-pub fn mist_reach(s: State) -> i64 { 3 + s.mist + (if has(s, .Shade, RANK_TWO) { 1 } else { 0 }) }
+pub fn mist_reach(s: State) -> i64 { 3 + s.mist + (if has(s, .Shade, RANK_TWO) { 1 } else { 0 }) + (if knows(s, .Silk) { 2 } else { 0 }) }
 
 priv fn walk(mut s: State, dx: i64, dy: i64) {
     s.dx = dx
@@ -131,8 +136,7 @@ priv fn move_mobs(mut s: State) {
             .Vampire => 5,
             .Ghoul => 5,
             // The woods belong to them after dark.
-            .Wolf => if is_day(s) { 0 } else { 2 },
-            .Bear => 2,
+            .Wolf | .Bear => notice(s, m),
             .Wight => 3,
             .Priest => 6,
             _ => 0,
@@ -173,10 +177,10 @@ priv fn move_mobs(mut s: State) {
         }
         if d <= sight {
             approach(mut s, i, 1)
-        } else if m.kind == .Deer && d <= 5 && same_layer(m.y, s.y) {
-            // It bolts, but it can't keep that up.
+        } else if m.kind == .Deer && d <= notice(s, m) {
+            // Wounded deer leave a trail and can't bound as far.
             approach(mut s, i, -1)
-            if roll(mut s, 2) == 0 { approach(mut s, i, -1) }
+            if m.hp == m.max_hp && roll(mut s, 2) == 0 { approach(mut s, i, -1) }
         } else if m.kind == .Villager && shuns(s, m) && d <= 4 && roll(mut s, 3) != 0 {
             approach(mut s, i, -1)
         } else if m.kind != .Sire && m.kind != .Peddler && m.kind != .Priest && m.kind != .Wight && roll(mut s, 5) == 0 {

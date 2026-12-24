@@ -10,7 +10,7 @@ pub const WEB_SAVE: u32 = 2
 pub const WEB_ERASE: u32 = 4
 /// The player quit, so store the game if there is one and start over at the title.
 pub const WEB_QUIT: u32 = 8
-/// The stored game couldn't be read, so move it out of the way.
+/// The stored game could not be read. Keep it intact and warn the player.
 pub const WEB_BROKEN: u32 = 16
 
 struct Page {
@@ -36,7 +36,7 @@ pub fn web_open(now: u64, seed: u64, fps: u32, far: bool, save: [u8]) -> u64 {
             .Found(s) => u.offer(s.clone()),
             .Broken => {
                 broken = true
-                u.tell("Your save couldn't be read, so you'll have to start again.")
+                u.tell("Unreadable save kept. Export it or choose another slot.")
             },
             .Nothing => (),
         }
@@ -180,4 +180,52 @@ pub fn web_paint(g: terminal.Grid, c: Canvas, mut out: [u32]) {
             }
         }
     }
+}
+
+/// Imports pass through the same validation and migrations as Continue.
+@export("web_valid")
+pub fn web_valid(save: [u8]) -> bool {
+    decode_save(std.text.from_utf8_slice(save) ?? "") is .Found(_)
+}
+
+/// Browser-only sample starts. The host isolates these from every campaign slot.
+@export("web_sample")
+pub fn web_sample(page: u64, which: u32) -> bool {
+    if which < 1 || which > 3 { return false }
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
+    defer { std.hot.box_put<Page>(page, move p) }
+    sample(mut p.u, which)
+    p.stale = true
+    true
+}
+
+priv fn sample(mut u: Ui, which: u32) {
+    u.s = begin(27, if which == 3 { .Shade } else { .Unsworn }, .Easy)
+    u.s.lesson = .Done
+    u.s.x = 22
+    u.s.y = 9
+    u.s.dreams = 0
+    u.s.memories = (1u64 << MEMORIES.len()) - 1
+    if which > 1 {
+        u.s.age = 8
+        u.s.level = 12
+        u.s.max_hp = 65
+        u.s.hp = 65
+        u.s.coins = 36
+        u.s.max_blood = 100
+        u.s.blood = 100
+    }
+    if which == 3 {
+        u.s.sire_dead = true
+        for m in mut u.s.mobs { if m.kind == .Sire { m.hp = 0 } }
+    }
+    u.safe = .Some(u.s.clone())
+    enter(mut u)
+    if which == 2 {
+        u.mode = .Setup
+        u.page = 1
+        u.class = 0
+        u.line = 0
+    }
+    if which == 3 { cross_to_vesper(mut u) }
 }

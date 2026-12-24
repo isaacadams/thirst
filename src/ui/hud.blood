@@ -5,8 +5,27 @@ namespace thirst
 priv fn meter(mut g: terminal.Grid, x: i64, end: i64, label: str, amount: str, value: i64, limit: i64, color: u32, gauge: Gauge) {
     let from = write(mut g, x, 0, "$label ", ink_on(color, PAPER, true))
     let to = end - amount.len().to_i64()
-    if to > from + 1 { let _ = bar(mut g, from, 0, to - from - 1, value, limit, color, gauge) }
+    if to > from + 1 { let _ = bar(mut g, from, 0, to - from - 1, value, limit, color, gauge, label == "BLOOD") }
     let _ = write(mut g, to, 0, amount, ink_on(BONE, PAPER))
+}
+
+/// The crescent or sun travels from left to right along a thin horizon.
+/// The final sixth of the night shines gold as dawn approaches.
+priv fn sky_clock(mut g: terminal.Grid, x: i64, cells: i64, hour: u64) -> i64 {
+    let night = hour < DAWN
+    let elapsed = if night { hour } else { hour - DAWN }
+    let length = if night { DAWN } else { DAY_LENGTH - DAWN }
+    let at = (elapsed * cells.to_u64() / length).to_i64()
+    let color: u32 = if hour >= DAWN - PALING { GOLD } else { 0xCBC5FF }
+    for i in 0..cells {
+        if i == at {
+            let _ = write(mut g, x + i, 1, if night { "(" } else { "*" }, ink_on(color, VELVET, true))
+        } else {
+            let glow = if i < at { color } else if night && i * DAWN.to_i64() >= cells * (DAWN - PALING).to_i64() { BRASS } else { 0x745066 }
+            terminal.put_char(mut g, (x + i).to_u64(), 1, std.text.Char(0x2500), ink_on(glow, VELVET))
+        }
+    }
+    x + cells
 }
 
 /// Two rows: how you are, then where you stand. Returns the first row with nothing on it.
@@ -19,7 +38,9 @@ priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     let last = middle + third
     clear_rows(mut g, 0, 1)
     meter(mut g, edge, middle - 2, "HP", "${s.hp}/${s.max_hp}", s.hp, s.max_hp, health_color(s.hp, s.max_hp), u.hp_bar)
-    meter(mut g, middle, last - 2, "BLOOD", "${s.blood}/${s.max_blood}", s.blood, s.max_blood, 0xF34864, u.blood_bar)
+    let low = s.blood * 100 <= s.max_blood * 15
+    let blood: u32 = if low && u.tick / 12 % 2 == 0 { 0xFFADB2 } else { 0xFA4264 }
+    meter(mut g, middle, last - 2, "BLOOD", "${s.blood}/${s.max_blood}", s.blood, s.max_blood, blood, u.blood_bar)
     let xp = if waits_for_years(s) { "needs a year" } else { "${s.vitae}/${next_level(s)} XP" }
     meter(mut g, last, w - edge, "LV${s.level}", xp, s.vitae, next_level(s), GOLD, u.xp_bar)
 
@@ -31,10 +52,13 @@ priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     let label = if w >= 94 { "$phase ${night_of(s)}" } else { phase }
     let time = clock_text(if night { DAWN - hour } else { DAY_LENGTH - hour })
     let x = write(mut g, edge, 1, label, ink_on(if hot { GOLD } else { 0xBEB9FF }, VELVET, true))
-    let until = if w >= 94 { if night { "to dawn" } else { "to night" } } else { "" }
-    x = write(mut g, x + 1, 1, "$time $until", ink_on(if hot { GOLD } else { BONE }, VELVET))
-    let gap = if w >= 94 { (w - 2 * edge - 77) / 4 } else { 2 }
-    x = write(mut g, x + gap, 1, "${s.coins} coins", ink_on(GOLD, VELVET))
+    let until = if w >= 94 { if night { " to dawn" } else { " to night" } } else { "" }
+    let coins = "${s.coins} coins"
+    let span = std.num.clamp(w - edge - x - until.len().to_i64() - coins.len().to_i64() - 49, 4, 15)
+    x = sky_clock(mut g, x + 1, span, hour)
+    x = write(mut g, x + 1, 1, "$time$until", ink_on(if hot { GOLD } else { BONE }, VELVET))
+    let gap = if w >= 94 { std.num.max((w - 2 * edge - 93) / 3, 2) } else { 2 }
+    x = write(mut g, x + gap, 1, coins, ink_on(GOLD, VELVET))
     let mood: u32 = if s.humanity >= TRUSTED { 0x93D6FF } else if s.humanity <= DREADED { RED } else { BONE }
     x = write(mut g, x + gap, 1, "Humanity ${s.humanity}", ink_on(mood, VELVET))
     if s.crown {
@@ -108,39 +132,36 @@ priv fn draw_actions(mut g: terminal.Grid, u: Ui) {
     clear_rows(mut g, row, 1)
     let spend = if s.class != .Unsworn { points(s) } else { 0 }
     let fresh = unread(u)
-    // The key, what it does, whether you can, whether it wants you, and how soon it's
-    // left out: 0 is never, 1 first.
-    let items: [(str, str, bool, bool, i64); 9] = [
-        ("T", if s.fanged { "Look human" } else { "True form" }, s.fanged || s.blood >= SHIFT_BLOOD, false, 0),
-        ("M", "Mist", can_mist(s) && s.blood >= mist_cost(s), false, 0),
-        ("C", "You", true, false, 1),
-        ("K", if spend > 0 { "Skills: $spend" } else { "Skills" }, true, spend > 0, 0),
-        ("O", "Town", true, false, 2),
-        ("L", "Folk", true, false, 1),
-        ("J", if fresh > 0 { "Journal: $fresh" } else { "Journal" }, true, fresh > 0, 0),
-        ("P", "Past", true, false, 1),
-        ("Esc", "Menu", true, false, 0),
-    ]
-    // Leave out no more than it takes to fit.
-    let gone: i64 = 0
-    // Each key has two spaces, a gap before its label and one after.
-    // At 70 columns let a coloured key sit against its label to keep Town visible.
-    let total: i64 = 0
-    let compact = false
-    while true {
-        total = -1
-        for (key, what, _, _, spare) in items {
-            if spare == 0 || spare > gone { total += (key.len() + what.len()).to_i64() + (if compact && key != "Esc" { 3 } else { 4 }) }
+    // First hide the less-used sheet tabs, then trim the key margins. The
+    // narrowest version keeps all direct actions and highlights pending counts.
+    for fit in 0i64..5 {
+        let items: [(str, str, bool, bool, bool); 12] = [
+            ("T", if s.fanged { "Look human" } else { "True form" }, s.fanged || s.blood >= SHIFT_BLOOD, false, true),
+            ("M", "Mist", can_mist(s) && s.blood >= mist_cost(s), false, true),
+            ("C", "You", true, false, fit == 0),
+            ("K", if spend > 0 && fit < 4 { "Skills: $spend" } else { "Skills" }, true, spend > 0, true),
+            ("O", "Town", true, false, fit < 3),
+            ("L", "Folk", true, false, fit == 0),
+            ("J", if fresh > 0 && fit < 4 { "Journal: $fresh" } else { "Journal" }, true, fresh > 0, true),
+            ("P", "Past", true, false, fit == 0),
+            ("B", "Book", true, false, true),
+            ("G", "Map", true, false, true),
+            ("V", "Vesper", true, false, s.sire_dead),
+            ("Esc", "Menu", true, false, true),
+        ]
+        let total: i64 = -1
+        for (key, what, _, _, shown) in items {
+            if shown { total += (key.len() + what.len()).to_i64() + (if fit < 2 { 4 } else if key == "Esc" { 3 } else { 2 }) }
         }
-        if total <= cols || gone == 2 { break }
-        if gone == 1 && !compact { compact = true } else { gone += 1 }
-    }
-    let x = std.num.max((cols - total) / 2, 0)
-    for (key, what, ready, wanted, spare) in items {
-        if spare > 0 && spare <= gone { continue }
-        x = write(mut g, x, row, " $key ", if wanted { ink_on(PAPER, GOLD, true) } else if ready { ink_on(GOLD, VELVET, true) } else { ink_on(FAINT, PAPER) })
-        if !compact || key == "Esc" { x += 1 }
-        x = write(mut g, x, row, what, ink_on(if wanted { GOLD } else if ready { BONE } else { FAINT }, PAPER)) + 1
+        if total > cols { continue }
+        let x = (cols - total) / 2
+        for (key, what, ready, wanted, shown) in items {
+            if !shown { continue }
+            let cap = if fit < 2 { " $key " } else if key == "Esc" { "Esc " } else { key }
+            x = write(mut g, x, row, cap, if wanted { ink_on(PAPER, GOLD, true) } else if ready { ink_on(GOLD, VELVET, true) } else { ink_on(FAINT, PAPER) })
+            x = write(mut g, x + 1, row, what, ink_on(if wanted { GOLD } else if ready { BONE } else { FAINT }, PAPER)) + 1
+        }
+        return
     }
 }
 
@@ -159,9 +180,15 @@ priv fn hint(s: State) -> str {
         }
         if kind == .Villager { return "Enter: approach" }
         if kind == .Peddler { return "Enter: see what the peddler sells" }
-        if kind.hostile() { return "" }
+        let m = s.mobs[i]
+        let name = quarry_name(m)
+        if kind.hostile() {
+            let threat = if drainable(s, m) { "staggered" } else { "tier ${kind.tier()}" }
+            return "Enter: fight $name   ${m.hp}/${m.max_hp} HP   $threat"
+        }
         let p = kind.prey()
-        return "Enter: hunt the ${kind.name()} (+${p.blood} blood, +${worth(s, kind)} XP)"
+        let xp = worth(s, kind) + (if has(s, .Beast, 2) { 2 } else { 0 })
+        return "Enter: hunt $name   ${m.hp}/${m.max_hp} HP   +${p.blood} blood, +$xp XP"
     }
     if faces_slab(s) { return "Enter: pull the iron ring" }
     if faces_stall(s) { return "Enter: see what the market sells" }

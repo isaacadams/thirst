@@ -12,7 +12,7 @@ const FALL: i64 = 22
 const GROWN_FOR: i64 = 20
 
 @derive(Copy, Eq)
-pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Rise, Story, News, Level, Memory }
+pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Rise, Story, News, Level, Memory, Vesper, Book, Atlas }
 
 /// Whether Esc opens the menu here, rather than leaving this screen.
 pub fn Mode.pauses(m: Mode) -> bool { m == .Title || m == .World || m == .Fight || m == .Pyre || m == .Over }
@@ -82,6 +82,8 @@ pub struct Ui {
     /// one, or 1 to choose a bloodline once your blood wakes.
     pub grade: Grade = Grade.Easy
     pub class: u64 = 0
+    pub line: u64 = 0
+    pub reader: u64 = 0
     pub page: u64 = 0
     /// Which of `PAGES` the sheet shows.
     pub sheet: u64 = 0

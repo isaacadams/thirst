@@ -159,22 +159,30 @@ priv fn draw_setup(mut g: terminal.Grid, u: Ui) {
     }
     let class = CLASSES[u.class]
     clear_rows(mut g, 0, 2)
-    centered(mut g, 0, "YOUR BLOOD WAKES. WHAT WILL YOU BECOME?", ink_on(GOLD, PAPER, true))
     for i in 0..CLASSES.len() {
         let name = CLASSES[i].name().upper()
-        let _ = write(mut g, w / 2 - 18 + i.to_i64() * 13, 1, "  $name  ", if i == u.class { lit_up() } else { faint })
+        let _ = write(mut g, w / 2 - 18 + i.to_i64() * 13, 0, "  $name  ", if i == u.class { ink_on(PAPER, GOLD, true) } else { faint })
+    }
+    for i in 0..LINES {
+        let name = " ${class.line_name(i)} "
+        let mid = w / 2 - 24 + i.to_i64() * 16
+        let _ = write(mut g, mid - name.len().to_i64() / 2, 1, name, if i == u.line { lit_up() } else { faint })
     }
     let x = w / 2 - 35
     let y = rows - 8
-    let line = match class { .Beast => "BLACK HOUND", .Shade => "LAMPLIGHTER", .Noble => "RUBY", .Unsworn => "FLEDGLING" }
-    panel(mut g, x, y, 70, 8, "$line   |   ${class.name().upper()}  /  ${class.skill(RANK_TWO).name}  /  ${class.skill(RANK_THREE).name}")
-    centered(mut g, y + 1, class.what(), ink_on(BONE, PAPER, true))
-    for i in 0u64..3 {
-        let a = class.skill(i)
-        let _ = write(mut g, x + 3, y + 3 + i.to_i64(), a.name, ink_on(0xF07088, PAPER, true))
-        let _ = write(mut g, x + 18, y + 3 + i.to_i64(), a.what, ink_on(BONE, PAPER))
+    panel(mut g, x, y, 70, 8, "${class.line_name(u.line).upper()}   /   ${class.name().upper()}   /   PERMANENT CHOICE")
+    centered(mut g, y + 1, class.line_style(u.line), ink_on(BONE, PAPER))
+    // Rows read from left to right. Tab visits each root, rank and branch
+    // in order, without committing the player to the displayed line.
+    let index = u.pick % SKILLS
+    for i in 0..SKILLS {
+        let name = " ${class.skill(i, u.line).name} "
+        let mid = x + 10 + (i % 4).to_i64() * 17
+        let st = if i == index { lit_up() } else if i == RANK_TWO || i == RANK_THREE { ink_on(GOLD, PAPER, true) } else { faint }
+        let _ = write(mut g, mid - name.len().to_i64() / 2, y + 2 + (i / 4).to_i64(), name, st)
     }
-    shortcuts(mut g, y + 6, [("Left/Right", "Compare"), ("Enter", "Choose permanently")])
+    centered(mut g, y + 5, class.skill(index, u.line).what, ink_on(GOLD, PAPER))
+    shortcuts(mut g, y + 6, [("Left/Right", "Class"), ("Up/Down", "Line"), ("Tab", "Skill"), ("Enter", "Choose")])
 }
 
 priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
@@ -183,14 +191,14 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     let faint = ink_on(FAINT, PAPER)
     if u.help {
         let lines = [
-            ("arrows / WASD", "walk; walk into a foe to fight it, and keep walking"),
-            ("", "into a villager to get past them"),
+            ("arrows / WASD", "walk into foes to fight, through villagers to pass"),
+            ("z / r", "zoom / record a video"),
             ("Enter", "feed, talk, open, sleep, shop: whatever you face"),
             ("t", "change form. Your true form is far stronger, but"),
             ("", "it burns blood, and whoever sees it runs to tell"),
             ("m", "turn to mist and pass through walls (level 4)"),
             ("c k o l j p", "you, skills, town, folk, journal, and your past"),
-            ("z / r", "zoom / record a video"),
+            ("b g v", "Book of Blood, map, Vesper ferry after the Sire"),
             ("Blood", "nearly out of it, your eyes glow and people notice"),
             ("Day", "sleep in a bed or coffin, or climb down a hatch"),
             ("Homes", "do a family's favour (?) and they let you in"),
