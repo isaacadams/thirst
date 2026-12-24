@@ -39,6 +39,9 @@ pub struct Home {
     pub unrest: i64 = 0
     /// They've seen your true form since nightfall, and remember who they fear.
     pub awed: bool = false
+    /// The year they came to hate you, and whether nobody will ever live here again.
+    pub grudge: i64 = 0
+    pub shunned: bool = false
 }
 
 priv fn new_homes() -> Vec<Home> {
@@ -102,7 +105,13 @@ priv fn calm(mut s: State, by: i64) {
 
 /// Gives someone a story to tell. Until they've told it, it can still be stopped.
 priv fn witness(mut s: State, i: u64, tale: i64) {
-    if s.crown || ruled(s, s.mobs[i].home) { return }
+    if s.crown || ruled(s, s.mobs[i].home) || is_child(s, s.mobs[i]) { return }
+    let hollow = gift(s, .HollowVoice)
+    if hollow > 0 && s.mobs[i].tale == 0 && roll(mut s, 100).to_i64() < hollow * 15 {
+        s.mobs[i].dazed = std.num.max(s.mobs[i].dazed, 12)
+        say(mut s, "They open their mouth to scream, and can't think why.")
+        return
+    }
     s.mobs[i].tale = std.num.max(s.mobs[i].tale, tale)
     if s.mobs[i].tell == 0 { s.mobs[i].tell = TELL }
 }
@@ -118,7 +127,7 @@ priv fn murder_seen(mut s: State, x: i64, y: i64) {
     let seen: i64 = 0
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
-        if m.kind != .Villager || m.hp <= 0 || m.dazed > 0 || asleep(s, m) || ruled(s, m.home) || s.crown { continue }
+        if m.kind != .Villager || m.hp <= 0 || m.dazed > 0 || asleep(s, m) || ruled(s, m.home) || s.crown || is_child(s, m) { continue }
         if home_at(m.x, m.y) != home_at(x, y) || !same_layer(m.y, y) || dist(m.x, m.y, x, y) > 7 { continue }
         witness(mut s, i, 30)
         seen += 1
@@ -134,7 +143,7 @@ priv fn watch(mut s: State) {
     let seen: i64 = 0
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
-        if m.kind != .Villager || m.hp <= 0 { continue }
+        if m.kind != .Villager || m.hp <= 0 || is_child(s, m) { continue }
         if m.tale > 0 {
             s.mobs[i].tell -= 1
             if s.mobs[i].tell <= 0 {
@@ -165,8 +174,9 @@ priv fn watch(mut s: State) {
             how = if !awake { if near <= 1 { 1 } else { 0 } } else if faces { 3 } else { 1 }
             if alert(s) >= 1 && awake { how += 1 }
         }
-        // Hungry eyes shine, and people can't look away.
-        if starving(s) && awake && near <= 4 { how = std.num.max(how, if faces { 3 } else { 1 }) }
+        if how > 0 && form_of(s) != .Clean { how += 1 }
+        // Hungry eyes shine, and people can't look away. Nor can they from a ruined face.
+        if (starving(s) || form_of(s) == .Horror) && awake && near <= 4 { how = std.num.max(how, if faces { 3 } else { 1 }) }
         if how > notice {
             notice = how
             by = .Some(i)
@@ -186,7 +196,7 @@ priv fn watch(mut s: State) {
         s.mobs[i].dy = if s.mobs[i].dx != 0 { 0 } else if s.y > s.mobs[i].y { 1 } else { -1 }
         if home == 0 || trusts(s, home) || s.homes[home - 1].cross {
             witness(mut s, i, 12)
-            say(mut s, "\"Your eyes! They're glowing!\" Feed soon, or hide your face.")
+            say(mut s, if starving(s) { "\"Your eyes! They're glowing!\" Feed soon, or hide your face." } else { "\"Your FACE! What are you?\" You can't pass for human any more." })
             return
         }
         s.homes[home - 1].cross = true
@@ -254,6 +264,15 @@ priv fn talk(mut s: State) {
     face_you(mut s, i)
     if m.tale > 0 {
         say(mut s, "\"Help! Somebody help!\"")
+        return
+    }
+    if is_child(s, m) {
+        say(mut s, if s.fanged { "The child stares up at you, and doesn't run. \"Are you a dragon?\"" } else { match (m.look + s.turn / 30) % 4 {
+            0 => "\"I can hold my breath for a hundred. Can you?\" You can.",
+            1 => "\"Grandma says don't stay out late. Why do you get to?\"",
+            2 => "\"When I'm big I'm going to be taller than you.\"",
+            _ => "\"You were here when Papa was little! He said so!\"",
+        } })
         return
     }
     if s.fanged && !ruled(s, m.home) {
@@ -352,7 +371,7 @@ priv fn ensure_rival(mut s: State) {
 priv fn mesmerize(mut s: State) {
     if !has(s, .Noble, 1) { return }
     let .Some(i) = faced(s) else { return }
-    if s.mobs[i].kind != .Villager { return }
+    if s.mobs[i].kind != .Villager || spared(mut s, i) { return }
     if s.blood < 5 {
         say(mut s, "You need 5 blood to hold their gaze.")
         return
@@ -378,9 +397,10 @@ priv fn town_dawn(mut s: State) {
         suspect(mut s, s.missing * 12)
         s.missing = 0
     }
+    take_in(mut s)
     for home in 1u64..5 {
         let alive = false
-        for m in s.mobs { if m.home == home && m.hp > 0 { alive = true } }
+        for m in s.mobs { if m.home == home && m.hp > 0 && !is_child(s, m) { alive = true } }
         s.homes[home - 1].cross = false
         if !alive && !s.homes[home - 1].silent {
             s.homes[home - 1].silent = true
@@ -416,6 +436,7 @@ pub fn anyone_left(s: State) -> bool {
 
 /// Hunters answer the town's call at nightfall.
 priv fn town_dusk(mut s: State) {
+    keep_vigil(mut s)
     collect(mut s)
     if s.crown {
         raid(mut s)

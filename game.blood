@@ -40,6 +40,10 @@ pub enum Cmd {
     Learn { skill: u64 }
     /// Changes between your human and your true form.
     Shift
+    /// Answers someone who is telling you their story: 0 or 1.
+    Answer { pick: u64 }
+    /// Reads the grave you're facing.
+    Read
     /// Makes the family of the villager you're facing yours.
     Claim { rule: Rule }
     /// Gives a family the next job, or the one before.
@@ -88,6 +92,8 @@ pub struct Mob {
     pub tell: i64 = 0
     /// Turns before it can start another fight, or notice anything.
     pub dazed: i64 = 0
+    /// Which of the town's people this is, or 0.
+    pub who: u64 = 0
 }
 
 @derive(std.Json)
@@ -150,6 +156,26 @@ pub struct State {
     pub mist: i64 = 0
     /// Chests emptied since dawn, each as `y * MAP_W + x`.
     pub opened: Vec<i64> = []
+    /// Everyone who lives or has lived in the town, how many that is, and the year it is there.
+    pub people: Vec<Person> = []
+    pub births: u64 = 0
+    pub year: i64 = 1
+    /// The real time, in seconds, up to which the town has lived.
+    pub date: i64 = 0
+    pub fates: u64 = 0
+    /// What has happened in the years you haven't been told about yet.
+    pub news: Vec<News> = []
+    /// How strong each of `POWERS` is in you, and one that has just woken.
+    pub gifts: Vec<i64> = []
+    pub risen: Power = Power.Nothing
+    /// The night, from 1, that Deathless last saved you.
+    pub saved: u64 = 0
+    /// What you've done to yourself, from 0 to 100, the worst it has been, and the year you last murdered.
+    pub depravity: i64 = 0
+    pub worst: i64 = 0
+    pub slew: i64 = 0
+    /// Lives you were given.
+    pub given: i64 = 0
     pub mobs: Vec<Mob>
     pub log: Vec<str>
 }
@@ -215,6 +241,7 @@ pub fn new_game(seed: u64) -> State {
         }
     }
     populate(mut s, 0, MAP_H)
+    found(mut s)
     say(mut s, "You wake in a woodcutter's hut. You are so thirsty.")
     say(mut s, "The Sire who made you sleeps in the crypt, far to the east.")
     s
@@ -245,7 +272,7 @@ priv fn spawn(mut s: State, kind: Kind, x: i64, y: i64) {
 priv fn kin(x: i64, y: i64) -> u64 {
     let inside = home_at(x, y)
     if inside > 0 { return inside }
-    if x == 25 { 1 } else if x == 32 { 2 } else if x == 29 { 3 } else { 4 }
+    if x == 25 { 1 } else if x == 33 { 2 } else if x == 29 { 3 } else { 4 }
 }
 
 /// Puts everyone the map shows between two rows in their place.
@@ -468,10 +495,18 @@ pub fn step(mut s: State, cmd: Cmd) {
                 .Mesmerize => mesmerize(mut s),
                 .Shift => shift_form(mut s),
                 .Claim { rule } => claim(mut s, rule),
+                .Answer { pick } => answer(mut s, pick),
+                .Read => read_grave(mut s),
                 _ => (),
             }
             if s.foe is .None { s.mobs.retain { m => m.hp > 0 } }
         }
+    }
+    let night = s.turn / DAY_LENGTH + 1
+    if s.hp <= 0 && gift(s, .Deathless) > 0 && s.saved != night {
+        s.saved = night
+        s.hp = std.num.max(s.max_hp * gift(s, .Deathless) * 15 / 100, 1)
+        say(mut s, "You die. Then you don't. Your heart beats, once, out of spite.")
     }
     if s.hp <= 0 {
         s.hp = 0
@@ -484,7 +519,7 @@ pub fn step(mut s: State, cmd: Cmd) {
 /// Blood you need to take your true form.
 pub const SHIFT_BLOOD: i64 = 3
 /// Beats for your true form to burn one blood.
-const FORM_BEATS: u64 = 6
+priv fn form_beats(s: State) -> u64 { 6 * (100 + gift(s, .StillHeart).to_u64() * 40) / 100 }
 
 priv fn shift_form(mut s: State) {
     if s.fanged {
@@ -500,6 +535,13 @@ priv fn shift_form(mut s: State) {
             _ => "Your blood catches fire. You stop pretending.",
         })
     }
+}
+
+/// What a blow costs your true form. A still heart often pays nothing.
+priv fn tire(mut s: State) {
+    let calm = gift(s, .StillHeart).to_u64() * 40
+    if s.fanged && calm > 0 && roll(mut s, 100 + calm) >= 100 { return }
+    burn_form(mut s)
 }
 
 /// Burns one blood for holding your true form, which fails when there's none left.
@@ -703,6 +745,12 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
     } else {
         say(mut s, "$how the ${m.kind.name()}!")
     }
+    let bats = gift(s, .Nightcall) * 4
+    if bats > 0 && s.mobs[i].hp > 1 {
+        bats = std.num.min(bats, s.mobs[i].hp - 1)
+        s.mobs[i].hp -= bats
+        say(mut s, "A storm of bats falls on the ${m.kind.name()} for $bats!")
+    }
 }
 
 priv fn fight(mut s: State, i: u64, cmd: Cmd) {
@@ -742,7 +790,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             } else {
                 say(mut s, "You ${strike(s).lower()} the $name for $hit.")
             }
-            burn_form(mut s)
+            tire(mut s)
             // The turned fight beside you in their town.
             if count_rule(s, .Blood) > 0 && s.y < BELOW && (in_town(s.x, s.y) || home_at(s.x, s.y) > 0) && roll(mut s, 3) == 0 {
                 s.mobs[i].hp = std.num.max(s.mobs[i].hp - 4, 1)
@@ -756,7 +804,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                 return
             }
             say(mut s, "The $name throws you off. Weaken it first.")
-            burn_form(mut s)
+            tire(mut s)
         },
         .Mist => {
             if !can_mist(s) {
@@ -820,8 +868,15 @@ pub fn path_name(s: State) -> str {
 
 /// Whether this is someone you turned, who has no blood to give.
 priv fn bloodless(mut s: State, i: u64) -> bool {
-    if s.mobs[i].kind != .Villager || rule_of(s, s.mobs[i].home) != .Blood { return false }
+    if s.mobs[i].kind != .Villager || (rule_of(s, s.mobs[i].home) != .Blood && !(person_of(s, s.mobs[i]) is .Some(p) && p.turned)) { return false }
     say(mut s, "There's nothing warm left in them. They're like you now.")
+    true
+}
+
+/// Whether this is a child. There are things even you won't do.
+priv fn spared(mut s: State, i: u64) -> bool {
+    if !is_child(s, s.mobs[i]) { return false }
+    say(mut s, "Not a child. Even you have a line you won't cross.")
     true
 }
 
@@ -829,6 +884,7 @@ priv fn sip(mut s: State) {
     let .Some(i) = faced(s) else { return }
     if s.mobs[i].kind != .Villager { return }
     if bloodless(mut s, i) { return }
+    if spared(mut s, i) { return }
     let sleeping = asleep(s, s.mobs[i])
     if s.mobs[i].sipped {
         say(mut s, "They're too weak. Any more would kill them.")
@@ -836,12 +892,17 @@ priv fn sip(mut s: State) {
     }
     s.mobs[i].sipped = true
     if !sleeping { face_you(mut s, i) }
-    s.blood = std.num.min(s.blood + 14, s.max_blood)
+    let drops = 14 + gift(s, .RedTide) * 2
+    s.blood = std.num.min(s.blood + drops, s.max_blood)
     s.hp = std.num.min(s.hp + 3, s.max_hp)
     let xp: i64 = if has(s, .Beast, 2) { 5 } else { 3 }
-    say(mut s, "You take a few drops, and they sway on their feet. (+14 blood, +$xp XP)")
+    let willing = rule_of(s, s.mobs[i].home) == .Loyal
+    say(mut s, "${if willing { "They hold out a wrist, and look away." } else { "You take a few drops, and they sway on their feet." }} (+$drops blood, +$xp XP)")
     gain(mut s, xp)
+    taste(mut s, s.mobs[i].who)
+    if willing { return }
     change_humanity(mut s, -3)
+    sully(mut s, 1)
     if roll(mut s, 4) == 0 && !sleeping && !has(s, .Noble, 5) && s.mobs[i].dazed == 0 && !ruled(s, s.mobs[i].home) && !s.crown {
         say(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.")
         change_humanity(mut s, -4)
@@ -862,7 +923,7 @@ priv fn feed(mut s: State) {
         say(mut s, "\"My blood turned to dust long ago. Buy something.\"")
         return
     }
-    if bloodless(mut s, i) { return }
+    if bloodless(mut s, i) || spared(mut s, i) { return }
     drain(mut s, i)
 }
 
@@ -872,7 +933,7 @@ pub struct Prey { pub blood: i64, pub vitae: i64, pub heal: i64, pub soul: i64, 
 
 pub fn Kind.prey(k: Kind) -> Prey {
     match k {
-        .Villager => Prey { blood: 30, vitae: 10, heal: 10, soul: -15, coins: 6 },
+        .Villager => Prey { blood: 30, vitae: 14, heal: 10, soul: -15, coins: 6 },
         .Rat => Prey { blood: 8, vitae: 2, heal: 2, soul: 0, coins: 0 },
         .Deer => Prey { blood: 16, vitae: 4, heal: 5, soul: 1, coins: 0 },
         .Vampire => Prey { blood: 25, vitae: 12, heal: 10, soul: 8, coins: 15 },
@@ -896,7 +957,7 @@ priv fn drain(mut s: State, i: u64) {
         return
     }
     let coins = if p.coins > 0 { ", +${p.coins} coins" } else { "" }
-    let how = if m.kind == .Villager { "You drain them dry." } else { "You drain the ${m.kind.name()}." }
+    let how = if person_of(s, m) is .Some(p) { "You drain ${p.full()} dry." } else if m.kind == .Villager { "You drain them dry." } else { "You drain the ${m.kind.name()}." }
     let xp = p.vitae + (if has(s, .Beast, 2) { 2 } else { 0 })
     say(mut s, "$how (+${p.blood} blood, +$xp XP$coins)")
     count_death(mut s, m)
@@ -905,6 +966,7 @@ priv fn drain(mut s: State, i: u64) {
         s.missing += 1
         if m.home >= 1 && m.home <= 4 {
             s.homes[m.home - 1].bond = .Enemy
+            s.homes[m.home - 1].grudge = s.year
             if s.homes[m.home - 1].rule is .Loyal | .Fear {
                 s.homes[m.home - 1].unrest = std.num.min(s.homes[m.home - 1].unrest + 40, 99)
                 say(mut s, "The ${FAMILIES[m.home]} won't forget this.")
@@ -915,6 +977,9 @@ priv fn drain(mut s: State, i: u64) {
             if !left { release(mut s, m.home) }
         }
         murder_seen(mut s, m.x, m.y)
+        s.slew = s.year
+        sully(mut s, MURDER)
+        take_blood(mut s, m.who, false)
     }
     change_humanity(mut s, p.soul)
     gain(mut s, xp)
@@ -997,7 +1062,7 @@ priv fn move_mobs(mut s: State) {
             approach(mut s, i, -1)
             continue
         }
-        if asleep(s, m) { continue }
+        if asleep(s, m) || (person_of(s, m) is .Some(p) && p.vigil > 0) { continue }
         if m.kind.hostile() && d == 1 && sight > 0 {
             start_fight(mut s, i, "")
             return
@@ -1068,7 +1133,7 @@ priv fn pass_time(mut s: State) {
         if s.turn % 12 == 0 { say(mut s, "Holy ground sears your feet! Get out of the village!") }
     }
     if has(s, .Beast, 5) && hour < DAWN && s.turn % 12 == 0 && s.blood > 0 { s.hp = std.num.min(s.hp + 1, s.max_hp) }
-    if s.turn % FORM_BEATS == 0 { burn_form(mut s) }
+    if s.turn % form_beats(s) == 0 { burn_form(mut s) }
     let every = sun_bite(s)
     if hour >= DAWN && !roof && s.turn % every == 0 {
         s.hp -= 1

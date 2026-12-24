@@ -9,6 +9,7 @@ You wake as a starving fledgling in a woodcutter's hut. You end as the ruler of 
 3. **Nobody can catch a vampire who's awake.** Towns fight with garlic, holy ground, hired hunters, and by finding you asleep.
 4. **Light on management.** Give each family one job, then get back to being a vampire.
 5. **Looking insanely cool is a feature.** Reaching a final form must feel like a payoff.
+6. **You outlive everyone.** People grow old while you don't. The best things come from people you knew, waited for, and lost.
 
 ## Two forms
 
@@ -44,6 +45,34 @@ Beasts rule best by fear, Nobles by mind control, Shades by quietly turning peop
 
 Towns must be held: hunters raid, families revolt. A town can be lost and won back, except on Nightmare, where a family that revolts is gone for good.
 
+## Years, and the people who live them
+
+The town ages by the real calendar, even while the game is closed: **eight hours is a year**, so a generation takes about a week. There is no way to skip ahead. One absence ages the town ten years at most, and nothing but life happens while you're gone: no raids, no revolts, no hunger.
+
+- **Everyone has a name,** parents and an age. They wed, have children who look like them, grow old and die. Children can never be fed on, turned or harmed.
+- **Each family has one person worth knowing,** with a story in five chapters spread over their life, and choices they remember. When they die, someone they leave behind takes over, and knows what you did.
+- **Nobody you have a story with dies unseen.** They hold on until you come.
+- **Graves have names,** and grudges die with the people who held them.
+
+## Bloodline powers
+
+A few people carry a power that sleeps in their blood. It wakes in a child, a grandchild or later, and **the longer the wait, the stronger it is.**
+
+- You find it by tasting. You're never told how long it will take.
+- Drain a sleeper and their share is lost. Only a living relative who also carries it can save the line.
+- Drain someone it has woken in and it's yours. Or wait for their children, and risk losing it.
+- Given freely, it's a step stronger.
+
+Sunblood, Deathless, Nightcall, Still Heart, Hollow Voice and Red Tide. Each colours your true form.
+
+Turned families never have children, and minds you hold don't either, so how you rule decides which lines go on.
+
+## Depravity and devotion
+
+Humanity is how the town sees you. **Depravity is what you've done to yourself.** Feeding on the unwilling is the fast way to power, and it shows: first grey skin and sunken eyes, then a face that can't pass for human, and a true form that is a horror of bone, eyes and torn wings. Hideous, but never lame. It fades with years of not killing, but never below half of the worst you've been.
+
+The other way is slow. Someone whose whole story you've shared, in a family that loves you, may **offer you their life.** Taking it costs you nothing but them.
+
 ## The bigger map (not built yet)
 
 Several towns, each a different problem:
@@ -75,5 +104,8 @@ Promised as part of taking the first town, but missing or only partly there.
 
 ### Done
 
+- [x] **Years:** people with names who age, wed, have children and die, and stories with them.
+- [x] **Bloodline powers** that wake over generations.
+- [x] **Depravity,** its two decayed looks, and lives freely offered.
 - [x] **Two forms:** human and true form, transformations and full-body fights.
 - [x] **Taking the first town:** four ways to rule, jobs, income, unrest, hunter raids and the priest's last stand, apart from the gaps above.

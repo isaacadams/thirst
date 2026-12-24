@@ -228,7 +228,7 @@ priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, 
             }
             // Only eyes that aren't human any more shine.
             if shine && rule != .Mind && rule != .Blood { return }
-            c.form(person(if m.kind == .Peddler { PEDDLER_AT } else { villager_at(m.look) }, m.dx, m.dy, stride), x + 6, y + 11, d)
+            c.form(person(if m.kind == .Peddler { PEDDLER_AT } else { folk_at(s, m) }, m.dx, m.dy, stride), x + 6, y + 11, d)
         },
         .Sire => {
             let bob: i64 = if moving && left % 8 >= 4 { 1 } else { 0 }
@@ -247,11 +247,18 @@ priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, 
     }
 }
 
+/// The pictures for one of the town's people, at the age they are.
+priv fn folk_at(s: State, m: Mob) -> u64 {
+    let .Some(p) = person_of(s, m) else { return villager_at(m.look, m.look % 2 == 1, 1) }
+    let age = age_of(s, p)
+    villager_at(p.look, p.woman(), if age < 14 { 0 } else if age < OLD || p.turned { 1 } else { 2 })
+}
+
 /// You, in whichever form you're in, with your cell's top left at `x`, `y`.
 priv fn draw_you(mut c: Canvas, s: State, x: i64, y: i64, stride: i64, tick: i64, burst: i64, shine: bool) {
-    let d = Show { flip: s.dx < 0, eye: human_eye(s), tint_by: if burst > 4 { ((burst - 4) * 28).to_u32() } else { 0 }, shine }
+    let d = Show { flip: s.dx < 0, eye: human_eye(s), tint_by: if burst > 4 { ((burst - 4) * 28).to_u32() } else { sickness(s) }, tint: if burst > 4 { 0xFFFFFF } else { SICKLY }, shine }
     if !s.fanged {
-        if !shine || starving(s) { c.form(person(human_at(s.class), s.dx, s.dy, stride), x + 6, y + 11, d) }
+        if !shine || starving(s) { c.form(person(human_at(s), s.dx, s.dy, stride), x + 6, y + 11, d) }
         return
     }
     if !shine {
@@ -259,7 +266,7 @@ priv fn draw_you(mut c: Canvas, s: State, x: i64, y: i64, stride: i64, tick: i64
             for i in 0 - half..half { c.put(x + 6 + i, y + dy, shade(c.at(x + 6 + i, y + dy), 150)) }
         }
     }
-    c.form(world_form(s.class, rank(s), s.dy < 0, tick), x + 6, y + 11 - (if stride > 0 { 1 } else { 0 }), d)
+    c.form(world_form(s.class, rank(s), s.dy < 0, tick, form_of(s) == .Horror), x + 6, y + 11 - (if stride > 0 { 1 } else { 0 }), d)
 }
 
 /// The colour a way of ruling flies on its banners.
@@ -281,6 +288,11 @@ priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, tick: i64) {
         let on = tick / 4 % 2 == 0
         c.rect(x, top - 2, 12, 14, if on { 0xE01030 } else { 0xFFFFFF })
         mark(mut c, BANG, x + 2, top, if on { 0xFFFFFF } else { 0xE01030 })
+    } else if has_scene(s, m) {
+        // Someone with something to say: three dots, red if it can't wait.
+        c.rect(x - 1, top, 14, 8, if is_urgent(s, m) { 0xD01838 } else { 0xF4ECD8 })
+        c.rect(x + 4, top + 8, 4, 2, if is_urgent(s, m) { 0xD01838 } else { 0xF4ECD8 })
+        for i in 0..std.num.min(tick / 10 % 4, 3) { c.rect(x + 1 + i * 4, top + 3, 2, 2, 0x181020) }
     } else if asleep(s, m) {
         mark(mut c, DOZE, x + 8, top + 4 - tick / 16 % 3 * 2, 0xD8D8FF)
     } else if ruled(s, m.home) {
@@ -290,6 +302,9 @@ priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, tick: i64) {
         if bond == .Done { mark(mut c, BANG, x + 2, top, 0xFFD840) } else { mark(mut c, QUERY, x + 2, top, 0xFFD840) }
     }
 }
+
+/// Whether what they have to say can't wait.
+priv fn is_urgent(s: State, m: Mob) -> bool { person_of(s, m) is .Some(p) && (p.vigil > 0 || p.offers) }
 
 priv fn mark(mut c: Canvas, art: [str], x: i64, y: i64, color: u32) {
     for ay in 0i64..5 {
