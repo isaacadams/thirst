@@ -88,7 +88,8 @@ priv fn choice_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     let (left, top, span) = choice_area(w, h)
     let bottom = h - top
     if y >= bottom - 3 && y < bottom {
-        for (mid, label, key) in choice_actions(u.page) {
+        for (mid, hint, key) in choice_actions(u.page) {
+            let label = prompt(u,hint)
             let start = w / 2 + mid - label.len().to_i64() / 2
             if x >= start && x < start + label.len().to_i64() { return key }
         }
@@ -154,11 +155,11 @@ priv fn draw_choice(mut g: terminal.Grid, u: Ui) {
         else if u.page == REVIEW_LINE { "${class.name()}   /   $name" }
         else if u.page == VIEW_SKILLS { "$name skills     /     Preview only" }
         else { "Choose a ${class.name()} bloodline" }
-    centered(mut g, top + 2, heading, ink_on(BONE, PAPER, true))
+    centered(mut g, top + 2, prompt(u,heading), ink_on(BONE, PAPER, true))
     clear_rows(mut g, bottom - 3, h - bottom + 3)
     for (mid, label, key) in choice_actions(u.page) {
         let primary = key == terminal.KEY_ENTER || u.page == VIEW_SKILLS
-        at_center(mut g, w / 2 + mid, bottom - 2, label, if primary { ink_on(PAPER, GOLD, true) } else { ink_on(BONE, VELVET, true) })
+        at_center(mut g, w / 2 + mid, bottom - 2, prompt(u,label), if primary { ink_on(PAPER, GOLD, true) } else { ink_on(BONE, VELVET, true) })
     }
     if u.page == PICK_CLASS {
         let styles = [("Move unseen", "Strike first"), ("Hit hard", "Heal by feeding"), ("Charm the town", "Wield blood magic")]

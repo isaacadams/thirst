@@ -206,7 +206,7 @@ test "the practice chooser pauses and starts a clean scene even in a fight" {
     let _ = press(mut u, terminal.KEY_DOWN)
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .World && u.s.foe is .None && u.practice == 10 && u.chooser is .None
-    let _ = press(mut u, 'm')
+    let _ = press(mut u, 'x')
     assert vault(u.s.x, u.s.y) == WEST_VAULT
     let _ = press(mut u, 'i')
     let _ = press(mut u, terminal.KEY_ENTER)

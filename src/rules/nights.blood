@@ -41,15 +41,15 @@ priv fn opening_tip(s: State) -> str {
     for i in 0..s.homes.len() {
         let h = s.homes[i]
         if h.silent || h.rule != .Free { continue }
-        if h.bond == .Done { return "Return to the ${FAMILIES[i+1]} for shelter.   G  Map" }
+        if h.bond == .Done { return "Return to the ${FAMILIES[i+1]} for shelter.   M  Map" }
         if h.bond == .Asked { return "${FAMILIES[i+1]}   ${DEEDS[i+1]}   ${h.count}/${need(i+1)}    O  Town" }
     }
-    if !s.found_bed { return "Check the bed in the west hut.   G  Map    N  Nights" }
+    if !s.found_bed { return "Check the bed in the west hut.   M  Map    N  Nights" }
     if night_of(s) >= 2 && bram_discount(s) {
         if s.coins < price(s, 0) { return "Find ${price(s,0)-s.coins} more coins in chests below the village." }
         return "Visit the peddler below the west hut.   N  Nights"
     }
-    if !has_shelter(s) && count_ruled(s) == 0 { return "Ask a family for work.   G  Map    N  Nights" }
+    if !has_shelter(s) && count_ruled(s) == 0 { return "Ask a family for work.   M  Map    N  Nights" }
     if night_of(s) == 3 && s.level < 3 { return "Hunt to level 3 for Fear and Mind.   N  Nights" }
     ""
 }

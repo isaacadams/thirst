@@ -30,7 +30,7 @@ test "practice starts reach a playable screen and the book follows family links"
     let _ = press(mut u, if child.ma == p.id { '1' } else { '2' })
     assert u.reader == 0
     let _ = press(mut u, 'b')
-    let _ = press(mut u, 'g')
+    let _ = press(mut u, 'm')
     assert u.mode == .Atlas && screen(u, 70, 22).contains("KARSBY")
     u.s.y = BELOW + 2
     assert screen(u, 70, 22).contains("CATACOMBS")

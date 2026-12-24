@@ -29,15 +29,16 @@ priv fn lesson_key(mut u: Ui, code: u32) {
             // The scene has already shown the sighting. Keep the journal copy.
             u.told = u.s.journal.len()
             u.told_for = 0
-            note(mut u.s, "Bram taught you true form (T). Stronger and faster, it burns blood. Change back before strangers see you.")
+            note(mut u.s, "Bram taught you true form. Stronger and faster, it burns blood. Change back before strangers see you.")
             u.seen = u.s.log.len()
-            announce(mut u.s, "Bram points west. Check under the pillow in my hut. Ask the Millers for work on the way. G shows the map. N tracks your first nights.")
+            announce(mut u.s, "Bram points west. Check under the pillow in my hut. Ask the Millers for work on the way. Open the map or your first nights in the guide.")
         }
     }
     u.save_due = true
 }
 
-priv fn draw_lesson(mut g: terminal.Grid, s: State) {
+priv fn draw_lesson(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
     let w = std.num.min(g.cols.to_i64() - 4, 68)
     let y = g.rows.to_i64() - 8
     let name = first_name(s)
@@ -62,6 +63,7 @@ priv fn draw_lesson(mut g: terminal.Grid, s: State) {
     panel(mut g, (g.cols.to_i64() - w) / 2, y, w, 8, title)
     centered(mut g, y + 2, a, ink_on(BONE, PAPER))
     centered(mut g, y + 3, b, ink_on(BONE, PAPER))
-    centered(mut g, y + 4, c, ink_on(GOLD, PAPER))
-    shortcuts(mut g, y + 6, [lesson_button(s)])
+    centered(mut g, y + 4, prompt(u,c), ink_on(GOLD, PAPER))
+    let (key, label) = lesson_button(s)
+    shortcuts(mut g, u, y + 6, [(key,label)])
 }

@@ -1,7 +1,7 @@
 /// Native practice selector. The browser has its own selector below the game.
 namespace thirst
 
-priv fn draw_scenarios(mut g: terminal.Grid, at: u64) {
+priv fn draw_scenarios(mut g: terminal.Grid, u: Ui, at: u64) {
     let x = g.cols.to_i64() / 2 - 32
     let y = g.rows.to_i64() / 2 - 10
     panel(mut g, x, y, 64, 20, "PRACTICE    /    NO SAVES")
@@ -14,7 +14,7 @@ priv fn draw_scenarios(mut g: terminal.Grid, at: u64) {
         let _ = write(mut g, x + 16, row, what, ink_on(BONE, bg))
     }
     centered(mut g, y + 16, "Each start resets practice. Press I to return here.", ink_on(FAINT, PAPER))
-    shortcuts(mut g, y + 18, [("Arrows", "Choose"), ("Enter", "Start"), ("Esc", "Back"), ("Q", "Quit")])
+    shortcuts(mut g, u, y + 18, [("Arrows", "Choose"), ("Enter", "Start"), ("Esc", "Back"), ("Q", "Quit")])
 }
 
 priv fn scenario_key(mut u: Ui, at: u64, code: u32) -> bool {
@@ -26,6 +26,8 @@ priv fn scenario_key(mut u: Ui, at: u64, code: u32) -> bool {
     }
     if is_confirm(code) {
         let next = Ui.new(27)
+        next.binds = u.binds.clone()
+        next.binding_dirty = u.binding_dirty
         next.fps = u.fps
         next.far = u.far
         next.fps_changed = u.fps_changed

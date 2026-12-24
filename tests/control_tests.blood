@@ -1,0 +1,110 @@
+namespace thirst
+
+priv fn input_down(mut u: Ui, code: u32) {
+    let _ = on_event(mut u, terminal.Event.Key { code, mods: 0, kind: terminal.KEY_PRESS, key: 0 })
+}
+
+test "the map and mist swap without moving buttons or changing saves" {
+    let u = a_ui()
+    u.sharp = true
+    sample(mut u, 10)
+    assert logical(u, CTRL_TAP) == 'x'
+    input_down(mut u, 'm')
+    assert u.mode == .Atlas
+    input_down(mut u, 'm')
+    input_down(mut u, terminal.KEY_ESCAPE)
+    for _ in 0..5 { input_down(mut u, terminal.KEY_DOWN) }
+    input_down(mut u, terminal.KEY_ENTER)
+    assert u.controls
+    input_down(mut u, terminal.KEY_ENTER)
+    input_down(mut u, 'm')
+    assert u.binding_dirty && !u.capturing
+    assert prompt(u, "M  Map   X  Mist") == "X  Map   M  Mist"
+    for i in 0..BINDINGS.len()-1 { assert logical(u, physical(u,i)) == BINDINGS[i].1 }
+    let copy = a_ui()
+    copy.sharp = true
+    load_bindings(mut copy, std.json.encode(u.binds))
+    assert logical(copy,'x') == 'm' && logical(copy,'m') == 'x'
+    assert logical(copy,ACTION_BIT | 'm') == 'm'
+    input_down(mut u, terminal.KEY_ESCAPE)
+    input_down(mut u, terminal.KEY_ESCAPE)
+    input_down(mut u, 'm')
+    assert vault(u.s.x,u.s.y) == WEST_VAULT
+    u.binds[0] = u.binds[1]
+    let other = a_ui()
+    load_bindings(mut other, std.json.encode(u.binds))
+    assert other.binds.is_empty()
+    controls_key(mut copy,'r')
+    assert copy.binding_dirty && logical(copy,'m') == 'm'
+}
+
+test "the past scrolls on hold and stops on release, focus loss or a new tab" {
+    let u = a_ui()
+    sample(mut u, 1)
+    u.releases = true
+    input_down(mut u,'p')
+    assert u.sheet == PAST && u.leaves.len() > LEAF
+    input_down(mut u,terminal.KEY_DOWN)
+    assert u.pick == 1
+    for _ in 0..24 { advance(mut u) }
+    let at = u.pick
+    assert at > 1
+    let _ = on_event(mut u, terminal.Event.Key { code: terminal.KEY_DOWN, mods: 0, kind: terminal.KEY_RELEASE, key: 0 })
+    for _ in 0..20 { advance(mut u) }
+    assert u.pick == at
+    input_down(mut u,'w')
+    for _ in 0..40 { advance(mut u) }
+    assert u.pick == 0
+    let _ = on_event(mut u, terminal.Event.Focus { gained: false })
+    assert u.reading == 0
+    input_down(mut u,'s')
+    for _ in 0..400 { advance(mut u) }
+    assert u.pick + LEAF == u.leaves.len()
+    input_down(mut u,terminal.KEY_TAB)
+    assert u.reading == 0
+}
+
+test "Ambrus speaks before attacking and remembers the conversation across saves" {
+    let u = a_ui()
+    sample(mut u, 9)
+    for _ in 0..30 { advance(mut u) }
+    input_down(mut u,'2')
+    assert sire_speaks(u) && u.s.sire_speech == 0
+    input_down(mut u,terminal.KEY_ENTER)
+    let .Found(file) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
+    assert file.now is .Some(t) && t.sire_speech == 1 && logged(t,"still hear your heart")
+    input_down(mut u,terminal.KEY_ENTER)
+    assert !sire_speaks(u) && logged(u.s,"ANSWER ME")
+    input_down(mut u,'2')
+    assert u.s.sire_dead
+    let named = false
+    for (line, _) in past_lines(u.s) { if line.contains("Sabine Orlo. His maker") { named = true } }
+    assert named
+}
+
+test "being crowned leaves the lamps outside the crypt alone" {
+    let s = new_game(27)
+    s.x = 45
+    s.y = 14
+    for i in 0..s.homes.len() { s.homes[i].rule = .Loyal }
+    let a = Canvas.new(192, 104)
+    let b = Canvas.new(192, 104)
+    let _ = draw_world(mut a,s,10,Motion {},[])
+    s.crown = true
+    let _ = draw_world(mut b,s,10,Motion {},[])
+    for i in 0..a.px.len() { assert a.px[i] == b.px[i] }
+}
+
+test "browser save slot protection recognizes a remapped confirm and a mouse click" {
+    let u = a_ui()
+    u.sharp = true
+    u.binding = 3
+    bind_key(mut u, 'y')
+    let page = web_open(0, 27, 60, true, [])
+    web_bind(page, std.bytes.of_str(std.json.encode(u.binds)))
+    let _ = web_key(page, 'n', terminal.KEY_PRESS.to_u32())
+    assert !web_starting(page, terminal.KEY_ENTER)
+    assert web_starting(page, 'y')
+    assert web_starting(page, terminal.KEY_ENTER | ACTION_BIT)
+    assert web_close(page)
+}

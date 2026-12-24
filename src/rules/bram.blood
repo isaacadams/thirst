@@ -48,7 +48,7 @@ pub fn bram_way(s: State) -> str {
     let m = s.mobs[i]
     if s.x < 10 && s.y < 10 { return "Walk south to the path, then east to Bram." }
     let way = if s.x < m.x { "east" } else if s.x > m.x { "west" } else if s.y > m.y { "north" } else { "south" }
-    "Go $way to Bram by the square ladder. G shows his location."
+    "Go $way to Bram by the square ladder. M shows his location."
 }
 
 priv fn approach_bram(mut s: State) {

@@ -28,8 +28,20 @@ priv fn draw_journal(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let (line, look) = lines[u.pick + i].clone()
         let _ = write(mut g, x + 2, y + 3 + i.to_i64(), line, match look { 2 => ink_on(0x9098E0, PAPER, true), 1 => ink_on(GOLD, PAPER), _ => ink_on(BONE, PAPER) })
     }
-    let left = if lines.len() > u.pick + LEAF { if u.sheet == PAST { "more below" } else { "older below" } } else { "" }
-    let _ = write(mut g, x + 2, y + 20, "up/down: read  Esc: close   $left", ink_on(FAINT, PAPER))
+    let total = lines.len()
+    if total > LEAF {
+        let height = std.num.max(1, LEAF * LEAF / total)
+        let start = (LEAF - height) * u.pick / (total - LEAF)
+        for i in 0..LEAF {
+            let thumb = i >= start && i < start + height
+            strip(mut g, x + 48, y + 3 + i.to_i64(), 1, if thumb { GOLD } else { VELVET })
+        }
+    }
+    let last = std.num.min(u.pick + LEAF, total)
+    let pos = if total == 0 { "" } else { "${u.pick + 1}-$last / $total" }
+    let nav = prompt(u, "Hold Up/Down   Left/Right page")
+    let _ = write(mut g, x + 2, y + 20, if nav.len() + pos.len() < 46 { nav } else { prompt(u, "Hold Up/Down to scroll") }, ink_on(FAINT, PAPER))
+    let _ = write(mut g, x + 48 - pos.len().to_i64(), y + 20, pos, ink_on(GOLD, PAPER, true))
 }
 
 /// Where the sheet's words start, and the width of the strip to their left where you stand.
@@ -59,7 +71,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     let page = u.sheet
     let tab = x + 1
     for i in 0..PAGES.len() { tab = write(mut g, tab, y + 1, " ${PAGES[i].1} ", if page == i { on } else { faint }) }
-    let _ = write(mut g, x + 43, y + 1, "Tab >", faint)
+    let _ = write(mut g, x + 46 - cap_for(u,terminal.KEY_TAB).len().to_i64(), y + 1, prompt(u,"Tab >"), faint)
     if page == JOURNAL || page == PAST {
         draw_journal(mut g, u, x, y)
         return
@@ -117,7 +129,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         } }
         let _ = write(mut g, x + 14, at, line, ink_on(color, PAPER))
     }
-    let _ = write(mut g, x + 38, y + 20, "Esc: close", faint)
+    let _ = write(mut g, x + 36, y + 20, prompt(u,"Esc: close"), faint)
 }
 
 /// Who lives in each house, who they are to each other, and who is remembered.
@@ -155,7 +167,7 @@ priv fn draw_families(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     for k in 0..gifts.len() {
         let _ = write(mut g, x + 3 + (k % 3).to_i64() * 15, y + (if gifts.len() > 3 { 18 } else { 19 }) + (k / 3).to_i64(), gifts[k], ink_on(0xE0A0FF, PAPER))
     }
-    let _ = write(mut g, x + 2, y + 20, "left/right: family    Year ${s.year}    Esc: close", faint)
+    let _ = write(mut g, x + 2, y + 20, prompt(u,"Left/Right family   Year ${s.year}   Esc close"), faint)
 }
 
 /// What someone is to their family, in a few words each.
@@ -224,12 +236,12 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let bill = if cost > 0 { "   -$cost blood upkeep" } else { "" }
     let _ = write(mut g, x + 2, y + 18, "Tonight   +$coins coins   +$blood blood$bill", ink_on(GOLD, PAPER))
     if can_change_rule(s, at) {
-        let _ = write(mut g, x + 2, y + 19, " 4  Change rule ", ink_on(GOLD, VELVET, true))
+        let _ = write(mut g, x + 2, y + 19, " ${cap_for(u,'4')}  Change rule ", ink_on(GOLD, VELVET, true))
     } else if ruled(s, at) && rule_of(s, at) != .Blood && !exposed(s, at) {
         let _ = write(mut g, x + 2, y + 19, "Speak to the ${FAMILIES[at]} to change their rule.", faint)
     }
-    let _ = write(mut g, x + 2, y + 20, if ruled(s, at) && rule_of(s, at) != .Blood { "Up/down  Family   Left/right  Job" } else { "Up/down  Family" }, faint)
-    let _ = write(mut g, x + 36, y + 20, " Esc  Close ", ink_on(BONE, VELVET))
+    let _ = write(mut g, x + 2, y + 20, if ruled(s, at) && rule_of(s, at) != .Blood { prompt(u,"Up/Down family  Left/Right job") } else { prompt(u,"Up/Down family") }, faint)
+    let _ = write(mut g, x + 36, y + 20, prompt(u, " Esc  Close "), ink_on(BONE, VELVET))
 }
 
 priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
@@ -246,7 +258,7 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
             let names = [class.line_name(k) for k in 0..LINES]
             let _ = write(mut g, x + 3, row + 1, std.text.join(names, ", "), ink_on(BONE, PAPER))
         }
-        let _ = write(mut g, x + 38, y + 20, "Esc: close", faint)
+        let _ = write(mut g, x + 36, y + 20, prompt(u,"Esc: close"), faint)
         return
     }
     let n = points(s)
@@ -270,6 +282,6 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let state = if fresh { u.change } else if learned(s, pick) { "Learned." } else if !need.is_empty() { need } else if n > 0 { "Spend one point to learn." } else { "You have no skill points left." }
     let _ = write(mut g, x + 2, y + 19, state[0..state.floor_char_boundary(std.num.min(state.len(), 47))], if can_learn(s, pick) || fresh { ink_on(GOLD, PAPER, true) } else { faint })
     let _ = write(mut g, x + 2, y + 20, if u.sharp { "Click or arrows" } else { "Arrows  Choose" }, faint)
-    let _ = write(mut g, x + 18, y + 20, "  Enter  Learn ", if can_learn(s, pick) { ink_on(PAPER, GOLD, true) } else { faint })
-    let _ = write(mut g, x + 35, y + 20, "  Esc  Close ", ink_on(BONE, VELVET, true))
+    let _ = write(mut g, x + 18, y + 20, prompt(u,"  Enter  Learn "), if can_learn(s, pick) { ink_on(PAPER, GOLD, true) } else { faint })
+    let _ = write(mut g, x + 35, y + 20, prompt(u, "  Esc  Close "), ink_on(BONE, VELVET, true))
 }

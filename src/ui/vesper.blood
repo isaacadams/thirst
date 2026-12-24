@@ -195,22 +195,22 @@ pub fn draw_vesper_text(mut g: terminal.Grid, u: Ui) {
     if v.dialogue == .Quiet {
         clear_rows(mut g, h - 2, 2)
         if at_quay(v) is .Some(i) {
-            centered(mut g, h - 2, " E  ${if i == 4 { "Tend the lamp" } else { "Talk to ${VESPER_NAMES[i]}" }} ", lit_up())
+            centered(mut g, h - 2, " ${cap_for(u,'e')}  ${if i == 4 { "Tend the lamp" } else { "Talk to ${VESPER_NAMES[i]}" }} ", lit_up())
         } else {
             centered(mut g, h - 2, "Consecrated marble takes 2 blood a step in true form.", ink_on(FAINT, PAPER))
         }
-        centered(mut g, h - 1, "Arrows / WASD   E interact   T transform   V ferry   Esc pause", ink_on(BONE, PAPER))
+        centered(mut g, h - 1, if u.binds.is_empty() { "Arrows / WASD   E interact   T transform   V ferry   Esc pause" } else { prompt(u,"E interact   T transform   V ferry   Esc pause") }, ink_on(BONE, PAPER))
         return
     }
     let x = w / 2 - 33
     let y = h - 11
     panel(mut g, x, y, 66, 11, VESPER_NAMES[v.speaker])
-    let lines = wrap(bell_words(u.s), 60)
+    let lines = wrap(prompt(u,bell_words(u.s)), 60)
     for i in 0..lines.len() { let _ = write(mut g, x + 3, y + 1 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
     let choices = bell_choices(v)
     for i in 0..choices.len() {
-        entry(mut g, x + 2, y + 5 + i.to_i64(), "${i + 1}  ${choices[i]}", u.pick == i)
+        entry(mut g, x + 2, y + 5 + i.to_i64(), "${cap_for(u, '1' + i.to_u32())}  ${choices[i]}", u.pick == i)
     }
     let hint = if choices.is_empty() { " End of conversation  /  Enter or E to leave " } else { "Arrows + Enter or number to choose   Esc to step away" }
-    centered(mut g, y + 9, hint, if choices.is_empty() { ink_on(GOLD, VELVET, true) } else { ink_on(FAINT, PAPER) })
+    centered(mut g, y + 9, prompt(u,hint), if choices.is_empty() { ink_on(GOLD, VELVET, true) } else { ink_on(FAINT, PAPER) })
 }

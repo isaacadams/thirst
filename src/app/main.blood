@@ -88,6 +88,7 @@ pub fn main() -> u8 {
         let u = Ui.new(std.sys.Clock.now())
         u.fps = fps
         u.far = saved_far()
+        if settings_dir() is .Some(dir) { load_bindings(mut u, std.sys.Fs.read_text("$dir/controls.json") ?? "") }
         u.record = record
         if choose && scenario == 0 { scenario = 1 }
         let practice = scenario != 0
@@ -149,6 +150,10 @@ pub fn main() -> u8 {
                     }
                 }
                 draw_notes(mut scr.grid, u)
+                if u.binding_dirty {
+                    save_setting("controls.json", std.json.encode(u.binds))
+                    u.binding_dirty = false
+                }
                 if !practice && u.erase_due {
                     erase_game()
                 } else if !practice && u.save_due && !store_game(if u.s.phase == .Playing { .Some(u.s.clone()) } else { .None }, u.safe) {
@@ -171,6 +176,7 @@ pub fn main() -> u8 {
         }
         let _ = terminal.Host.close(move h)
         for pipe in move pipes { parting = wrap_up(move pipe, reels[0]) }
+        if u.binding_dirty { save_setting("controls.json", std.json.encode(u.binds)) }
         if u.fps_changed { save_setting("fps", "${u.fps}") }
         if u.far_changed { save_setting("view", if u.far { "far" } else { "close" }) }
         if !practice && u.playing && u.s.phase == .Playing && !store_game(.Some(u.s.clone()), u.safe) {

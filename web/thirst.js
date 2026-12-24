@@ -3,6 +3,7 @@
 
 const DREW = 1, SAVE = 2, ERASE = 4, QUIT = 8, BROKEN = 16
 const PRESS = 1, REPEAT = 2, RELEASE = 3
+const ACTION_BIT = 0x1000000, CTRL_TAP = 57442, BINDINGS = 'thirst.controls'
 const slot = document.getElementById('slot')
 const query = new URLSearchParams(location.search)
 const choice = query.get('demo') || query.get('slot') || '1'
@@ -37,7 +38,7 @@ function report(text, error = false) {
 }
 const KEYS = {
   ArrowLeft: 57350, ArrowRight: 57351, ArrowUp: 57352, ArrowDown: 57353,
-  Enter: 13, Escape: 27, Tab: 9,
+  Enter: 13, Escape: 27, Tab: 9, Backspace: 127, Shift: 57441,
 }
 // The game needs 70 by 22 letters, each 8 by 16 pixels.
 const MIN_COLS = 70, MIN_ROWS = 22, MAX_COLS = 240, MAX_ROWS = 90
@@ -279,6 +280,14 @@ function open() {
       if (!game.web_scenario(page, at, save.length)) throw new Error('Unknown practice start')
     } else if (!blocked) report(lastRead ? 'Continue available' : 'New campaign')
   } finally { if (at) game.blood_free(at, save.length) }
+  const bindings = new TextEncoder().encode(store.get(BINDINGS))
+  if (bindings.length && bindings.length <= 512) {
+    const ptr = game.blood_alloc(bindings.length, 16) >>> 0
+    try {
+      new Uint8Array(game.memory.buffer, ptr, bindings.length).set(bindings)
+      game.web_bind(page, ptr, bindings.length)
+    } finally { game.blood_free(ptr, bindings.length) }
+  }
 }
 
 function keep(leaving) {
@@ -296,6 +305,11 @@ function keep(leaving) {
 }
 
 function keepSettings() {
+  const ptr = game.blood_alloc(512, 16) >>> 0
+  try {
+    const length = game.web_bindings(page, ptr, 512)
+    if (length) store.set(BINDINGS, new TextDecoder().decode(new Uint8Array(game.memory.buffer, ptr, length)))
+  } finally { game.blood_free(ptr, 512) }
   const packed = game.web_settings(page)
   store.set(SETTINGS, `${packed & 255} ${packed & 256 ? 'far' : 'close'}`)
 }
@@ -391,7 +405,7 @@ function codeOf(event) {
   if (event.ctrlKey || event.metaKey || event.altKey) return 0
   if (KEYS[event.key]) return KEYS[event.key]
   const letter = event.key.toLowerCase()
-  return /^[a-z0-9 ]$/.test(letter) ? letter.charCodeAt(0) : 0
+  return /^[a-z0-9 ,./=\[\]-]$/.test(letter) ? letter.charCodeAt(0) : 0
 }
 
 function regainFocus() {
@@ -407,12 +421,13 @@ function listen() {
     const y = Math.floor((event.clientY - rect.top) * rows / rect.height)
     guard(() => {
       const code = game.web_point(page, BigInt(x), BigInt(y))
-      if (code) { key(code, PRESS); key(code, RELEASE) }
+      if (code) { key(code | ACTION_BIT, PRESS); key(code | ACTION_BIT, RELEASE) }
     })
   })
   stage.addEventListener('pointerdown', () => { canvas.focus(); regainFocus() })
   // Which code each key sent, so letting go of Shift first can't leave you walking.
   const down = new Map()
+  let ctrlTap = false
   addEventListener('keydown', event => {
     if (saves.open) return
     if (event.target instanceof Element && event.target.closest('footer')) {
@@ -420,6 +435,12 @@ function listen() {
       return
     }
     if (event.target instanceof HTMLAnchorElement && (event.key === 'Enter' || event.key === 'Tab')) return
+    // Wait for release so Ctrl+R, Ctrl+Tab and other chords never cast Mist.
+    if (event.key === 'Control') {
+      if (!event.repeat) ctrlTap = !event.altKey && !event.metaKey && !event.shiftKey
+      return
+    }
+    if (!event.repeat) ctrlTap = false
     const code = codeOf(event)
     if (!code) return
     event.preventDefault()
@@ -427,12 +448,17 @@ function listen() {
     key(code, event.repeat ? REPEAT : PRESS)
   })
   addEventListener('keyup', event => {
+    if (event.key === 'Control' && ctrlTap) {
+      ctrlTap = false
+      key(CTRL_TAP, PRESS)
+      key(CTRL_TAP, RELEASE)
+    }
     const code = down.get(event.code)
     down.delete(event.code)
     if (code) key(code, RELEASE)
   })
   for (const button of document.querySelectorAll('#touch button')) {
-    const code = Number(button.dataset.code)
+    const code = Number(button.dataset.code) | ACTION_BIT
     button.addEventListener('pointerdown', event => {
       event.preventDefault()
       button.setPointerCapture(event.pointerId)
@@ -447,6 +473,7 @@ function listen() {
   }
   addEventListener('focus', regainFocus)
   function loseFocus() {
+    ctrlTap = false
     down.clear()
     if (!stopped) guard(() => game.web_blur(page))
   }

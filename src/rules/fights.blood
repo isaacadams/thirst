@@ -16,7 +16,7 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
     s.mobs[i].dx = s.x - m.x
     s.mobs[i].dy = s.y - m.y
     if m.kind == .Sire {
-        note(mut s, "\"My child. Have you come to kneel, or to die?\"")
+        if s.sire_speech == 0 { note(mut s, "Ambrus recognises you. His hand shakes on the arm of his chair.") }
     } else if m.kind == .Priest {
         note(mut s, "\"Kneel in the light, or burn in it!\"")
     } else if how.is_empty() {

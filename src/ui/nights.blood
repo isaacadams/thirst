@@ -2,7 +2,8 @@
 /// on the same sheet as the goals, without revealing the lord's story.
 namespace thirst
 
-priv fn draw_nights(mut g: terminal.Grid, s: State) {
+priv fn draw_nights(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
     let x = g.cols.to_i64() / 2 - 32
     let y = g.rows.to_i64() / 2 - 10
     let night = night_of(s)
@@ -16,7 +17,7 @@ priv fn draw_nights(mut g: terminal.Grid, s: State) {
         (form_ready(s), "Climb up and find Bram by the square. T changes form."),
         (s.found_bed || willing, if s.bram_trust { "Check the bed in the west hut. Sleep near dawn." } else { "Find a bed or coffin. Sleep near dawn." }),
         (gear, if bram_discount(s) { "Peddler below west hut. Bram pays 10 toward gear." } else { "Buy claws or leather below the west hut." }),
-        (willing, "Finish a family favour for shelter. G map, O progress."),
+        (willing, "Finish a family favour for shelter. M map, O progress."),
         (ruled_one, "Ask a villager to Rule their house. Compare terms."),
         (s.gave_order, "O  Town. Use Left / Right to give your first order."),
     ]
@@ -29,9 +30,9 @@ priv fn draw_nights(mut g: terminal.Grid, s: State) {
         let (done, label) = tasks[i]
         let row = y + 2 + i.to_i64() + 2 * (i / 3).to_i64()
         let _ = write(mut g, x + 3, row, if done { "[x]" } else { "[ ]" }, ink_on(if done { 0x8EE0A4 } else { FAINT }, PAPER))
-        let _ = write(mut g, x + 7, row, label, ink_on(if done { FAINT } else { BONE }, PAPER))
+        let _ = write(mut g, x + 7, row, prompt(u,label), ink_on(if done { FAINT } else { BONE }, PAPER))
     }
     centered(mut g, y + 15, "Loyalty   Trust + 2 nightly hunts, 60 humanity, 30 coins", ink_on(BONE, PAPER))
     centered(mut g, y + 16, "Lv 3   Fear (true form) -10 humanity    Mind -15 blood", ink_on(BONE, PAPER))
-    shortcuts(mut g, y + 18, [("Esc", "Night guide")])
+    shortcuts(mut g, u, y + 18, [("Esc", "Night guide")])
 }

@@ -88,6 +88,14 @@ pub struct Ui {
     pub orbit: [i64; 3] = [0, 0, 0]
     pub pinned: [bool; 3] = [false, false, false]
     pub reader: u64 = 0
+    pub binds: Vec<u32> = []
+    pub controls: bool = false
+    pub binding: u64 = 0
+    pub capturing: bool = false
+    pub binding_dirty: bool = false
+    pub changed_key: str = ""
+    pub reading: u32 = 0
+    pub repeat_in: i64 = 0
     pub page: u64 = 0
     /// Which of `PAGES` the sheet shows.
     pub sheet: u64 = 0
@@ -214,8 +222,8 @@ const GRADES: [(str, str); 3] = [
 ]
 
 const TITLE_MENU: [str; 2] = ["Continue", "New game (erases your save)"]
-const PAUSE_ITEMS: u64 = 7
-const QUIT_ITEM: u64 = 6
+const PAUSE_ITEMS: u64 = 8
+const QUIT_ITEM: u64 = 7
 
 /// Beats between saves while nothing else causes one.
 const SAVE_EVERY: u64 = 90

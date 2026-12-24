@@ -59,7 +59,7 @@ test "the night guide pauses time, shows both forms and opens a selected page" {
     let _ = press(mut u, terminal.KEY_ESCAPE)
     let _ = press(mut u, 'h')
     let _ = press(mut u, terminal.KEY_ESCAPE)
-    let _ = press(mut u, 'g')
+    let _ = press(mut u, 'm')
     assert u.mode == .Atlas
 }
 

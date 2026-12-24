@@ -72,7 +72,7 @@ priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     // Things that need you now, under the bars.
     let y: i64 = 2
     if s.fanged && !in_lesson(s) {
-        let _ = write(mut g, 1, y, if in_town(s.x, s.y) { " Witnesses can report you. T to look human " } else { " Burning blood   T to look human " }, lit_up())
+        let _ = write(mut g, 1, y, if in_town(s.x, s.y) { " Witnesses can report you. ${cap_for(u, 't')} to look human " } else { " Burning blood   ${cap_for(u, 't')} to look human " }, lit_up())
         y += 1
     } else if starving(s) && !in_lesson(s) {
         let _ = write(mut g, 1, y, if s.crown { " YOU'RE STARVING. Feed soon " } else { " YOUR EYES GLOW. Feed before people notice " }, ink_on(0xFFFFFF, 0xB01020, true))
@@ -127,13 +127,18 @@ priv fn draw_banner(mut g: terminal.Grid, u: Ui, y: i64) {
     if rows.is_empty() { return }
     let x = (g.cols.to_i64() - w) / 2
     let h = rows.len().to_i64() + 2
-    panel(mut g, x, y, w, h, "TOWN NEWS    /    J  JOURNAL")
+    panel(mut g, x, y, w, h, "TOWN NEWS    /    ${cap_for(u, 'j')}  JOURNAL")
     for i in 0..rows.len() { let _ = write(mut g, x + 2, y + 1 + i.to_i64(), rows[i].0, ink_on(if rows[i].1 { GOLD } else { BONE }, PAPER, rows[i].1)) }
-    if more > 0 { let _ = write(mut g, x + w - 24, y + h - 1, " $more more. J: journal ", ink_on(FAINT, PAPER)) }
+    if more > 0 { let _ = write(mut g, x + w - 26, y + h - 1, prompt(u, " $more more. J: journal "), ink_on(FAINT, PAPER)) }
 }
 
 /// Keep the next action visible. The guide holds the rest of the shortcuts.
 struct FieldAction { at: i64, cap: str, label: str, ready: bool, active: bool, code: u32 }
+
+priv fn field_cap(u: Ui, cols: i64, code: u32) -> str {
+    if code == 'x' && u.sharp && cols >= 100 { return "${cap_for(u,'x')}/${cap_for(u,CTRL_TAP)}" }
+    cap_for(u,code)
+}
 
 priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
     let s = u.s
@@ -141,28 +146,32 @@ priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
     let spend = if s.class != .Unsworn { points(s) } else { 0 }
     let fresh = unread(u)
     let shift = if !form_ready(s) { "Locked" } else if s.fanged { "Look human" } else { "True form" }
-    let items: [(str, str, bool, bool); 7] = [
-        ("Tab", "Guide", true, false),
-        ("G", "Map", true, false),
-        ("T", shift, true, false),
-        ("M", if can_mist(s) { "Mist" } else { "Mist L$MIST_LEVEL" }, cols >= 90 || spend == 0 || fresh == 0, false),
-        ("K", "Skills: $spend", spend > 0, true),
-        ("J", if fresh > 0 { "Journal: $fresh" } else { "Journal" }, true, fresh > 0),
-        ("Esc", "Menu", true, false),
+    let items: [(u32, str, bool, bool); 7] = [
+        (terminal.KEY_TAB, "Guide", true, false),
+        ('m', "Map", true, false),
+        ('t', shift, true, false),
+        ('x', if can_mist(s) { "Mist" } else { "Mist L$MIST_LEVEL" }, cols >= 90 || spend == 0 || fresh == 0, false),
+        ('k', "Skills: $spend", spend > 0, true),
+        ('j', if fresh > 0 { "Journal: $fresh" } else { "Journal" }, true, fresh > 0),
+        (terminal.KEY_ESCAPE, "Menu", true, false),
     ]
     let gap: i64 = if cols >= 92 { 3 } else { 1 }
     let total = -gap
-    for (key, what, show, _) in items {
+    for (code, what, show, _) in items {
+        let key = field_cap(u,cols,code)
         if show { total += (key.len() + what.len()).to_i64() + 3 + gap }
     }
+    // Leave room for longer custom keys when status counters are visible.
+    let skip_map = total > cols + 10
+    if skip_map { total -= cap_for(u,'m').len().to_i64() + 6 + gap }
     let tight = total > cols
-    if tight { for (key, _, show, _) in items { if show && key != "Esc" { total -= 2 } } }
+    if tight { for (code, _, show, _) in items { if show && !(skip_map && code == 'm') && code != terminal.KEY_ESCAPE { total -= 2 } } }
     let x = (cols - total) / 2
-    for (key, what, show, active) in items {
-        if !show { continue }
-        let ready = (key != "T" || s.fanged || (form_ready(s) && s.blood >= SHIFT_BLOOD)) && (key != "M" || (can_mist(s) && s.blood >= mist_cost(s)))
-        let cap = if tight && key != "Esc" { key.clone() } else { " $key " }
-        let code: u32 = if key == "Tab" { terminal.KEY_TAB } else if key == "Esc" { terminal.KEY_ESCAPE } else { key.lower().byte(0).to_u32() }
+    for (code, what, show, active) in items {
+        let key = field_cap(u,cols,code)
+        if !show || (skip_map && code == 'm') { continue }
+        let ready = (code != 't' || s.fanged || (form_ready(s) && s.blood >= SHIFT_BLOOD)) && (code != 'x' || vault(s.x,s.y) != 0 || (can_mist(s) && s.blood >= mist_cost(s)))
+        let cap = if tight && code != terminal.KEY_ESCAPE { key.clone() } else { " $key " }
         actions.push(FieldAction { at: x, cap: cap.clone(), label: what.clone(), ready, active, code })
         x += (cap.len() + what.len()).to_i64() + 1 + gap
     }
@@ -185,15 +194,15 @@ priv fn alert_color(s: State) -> u32 {
 /// What Enter would do to what you're facing, or nothing.
 priv fn hint(s: State) -> str {
     if vault(s.x, s.y) != 0 {
-        if faces_chest(s) { return "Enter  Take relic      M  Return for free" }
-        return if s.relics & vault(s.x, s.y) != 0 { "M  Return for free" } else { "Face the chest and press Enter    M  Free return" }
+        if faces_chest(s) { return "Enter  Take relic      X  Return for free" }
+        return if s.relics & vault(s.x, s.y) != 0 { "X  Return for free" } else { "Face the chest and press Enter    X  Free return" }
     }
     let mouth = vault_mouth(s.x, s.y)
     if mouth != 0 && s.relics & mouth == 0 {
         let way = if s.y == 29 { "south" } else { "north" }
-        return if can_mist(s) { "Violet light   Face $way and press M to cross the stone" } else { "Sealed vault   Return with Mist at level $MIST_LEVEL" }
+        return if can_mist(s) { "Violet light   Face $way and press X to cross the stone" } else { "Sealed vault   Return with Mist at level $MIST_LEVEL" }
     }
-    if can_mist(s) && over_pool(s) && s.relics & OFFERING == 0 { return "Something glitters below   M  Mist across the pool" }
+    if can_mist(s) && over_pool(s) && s.relics & OFFERING == 0 { return "Something glitters below   X  Mist across the pool" }
     if faced(s) is .Some(i) {
         if s.mobs[i].tale > 0 { return "${witness_name(s, s.mobs[i])} is fleeing you. Changing back won't stop this report." }
         let kind = s.mobs[i].kind
@@ -267,16 +276,16 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
     let free = draw_hud(mut g, u)
-    if u.mode == .World && in_lesson(u.s) { draw_lesson(mut g, u.s); return }
+    if u.mode == .World && in_lesson(u.s) { draw_lesson(mut g, u); return }
     let w = std.num.min(cols - 4, 76)
     let x = (cols - w) / 2
     if u.mode == .Villager {
         let replied = u.heard < u.s.log.len()
         let more = replied && more_to_say(u.s)
-        let head = if !replied { "Arrows + Enter / 1-${choices(u.s).len()}" }
-            else if reply_typing(u) { "Enter to show full reply" }
-            else if more { "More to say  /  1 to continue" }
-            else if u.pick + 1 == choices(u.s).len() { "End of conversation  /  Enter to leave" }
+        let head = if !replied { if u.binds.is_empty() { "Arrows + Enter / 1-${choices(u.s).len()}" } else { prompt(u,"Arrows + Enter") } }
+            else if reply_typing(u) { prompt(u,"Enter to show full reply") }
+            else if more { "More to say  /  ${cap_for(u,'1')} to continue" }
+            else if u.pick + 1 == choices(u.s).len() { prompt(u,"End of conversation  /  Enter to leave") }
             else { "End of conversation  /  Choose an action" }
         panel(mut g, x, rows - 5, w, 5, head)
         let items: Vec<str> = [c.label() for c in choices(u.s)]
@@ -285,8 +294,8 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
             let home = u.s.mobs[i].home
             items[3] = if exposed(u.s, home) { "Settle plot" } else if ruled(u.s, home) { "Manage ${SURNAMES[home]} House" } else { "Rule ${SURNAMES[home]} House" }
         }
-        draw_menu(mut g, x + 3, rows - 4, 24, items, u.pick)
-        let _ = write(mut g, x + w - 16, rows - 5, " Esc: leave ", ink_on(GOLD, PAPER))
+        draw_menu(mut g, u, x + 3, rows - 4, 24, items, u.pick)
+        let _ = write(mut g, x + w - 16, rows - 5, prompt(u, " Esc: leave "), ink_on(GOLD, PAPER))
         let shown = std.num.min(fresh_rows(u, w - 4).len(), 6).to_i64()
         if shown > 0 {
             panel(mut g, x, rows - 7 - shown, w, shown + 2)
@@ -304,7 +313,7 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     }
     draw_banner(mut g, u, free)
     draw_actions(mut g, u)
-    let line = hint(u.s)
+    let line = prompt(u, hint(u.s))
     let end = rows - 2
     if u.left == 0 && !line.is_empty() {
         let hints = wrap(line, (cols - 2).to_u64())
@@ -312,7 +321,7 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
         let color = if faced(u.s) is .Some(i) && u.s.mobs[i].kind.hostile() { ink_on(threat_color(u.s, u.s.mobs[i].kind), PAPER, true) } else { lit_up() }
         for i in 0..hints.len() { centered(mut g, end + i.to_i64(), " ${hints[i]} ", color) }
     } else if !guide(u.s).is_empty() {
-        centered(mut g, end, " ${guide(u.s)} ", ink_on(PAPER, GOLD, true))
+        centered(mut g, end, " ${prompt(u, guide(u.s))} ", ink_on(PAPER, GOLD, true))
     }
     let fighting = u.left == 0 && faced(u.s) is .Some(i) && u.s.mobs[i].kind.hostile()
     if !fighting && danger_cue(u.s) is .Some((warning, color)) {

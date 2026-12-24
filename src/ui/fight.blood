@@ -5,6 +5,16 @@ namespace thirst
 priv fn seen_fanged(u: Ui) -> bool { u.s.fanged || (u.blow.ending() && u.proud) }
 
 priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
+    if sire_speaks(u) {
+        let y = g.rows.to_i64() - 9
+        panel(mut g, g.cols.to_i64() / 2 - 33, y, 66, 8, "AMBRUS KARS")
+        let (a, b, line) = LAST_AUDIENCE[u.s.sire_speech]
+        centered(mut g, y + 2, a, ink_on(FAINT, PAPER))
+        centered(mut g, y + 3, b, ink_on(BONE, PAPER, true))
+        centered(mut g, y + 4, line, ink_on(BONE, PAPER, true))
+        shortcuts(mut g, u, y + 6, [("Enter", if u.s.sire_speech == 0 { "Listen" } else { "Face him" })])
+        return
+    }
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
     let fanged = seen_fanged(u)
@@ -60,8 +70,8 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     let green = form_ready(u.s) && !u.s.fanged && u.s.blood >= SHIFT_BLOOD && u.foe is .Some(m) && threat(u.s, m.kind) == .Higher
     let ripe = u.foe is .Some(m) && m.hp > 0 && drainable(u.s, m)
     if u.foe is .Some(m) && m.hp > 0 && u.s.foe is .Some(_) && (is_green(u.s) || u.pick == 4 || green) { draw_coach(mut g, u, m) }
-    draw_menu(mut g, split + 2, rows - 4, (choices - 4) / 2, items, u.pick, if ripe { .Some(DRAIN_MOVE) } else if green { .Some(MOVES.len() - 1) } else { .None })
-    let _ = write(mut g, split + 3, rows - 1, " Arrows + Enter / 1-5 ", ink_on(GOLD, PAPER))
+    draw_menu(mut g, u, split + 2, rows - 4, (choices - 4) / 2, items, u.pick, if ripe { .Some(DRAIN_MOVE) } else if green { .Some(MOVES.len() - 1) } else { .None })
+    let _ = write(mut g, split + 3, rows - 1, " Arrows + ${cap_for(u, terminal.KEY_ENTER)} ", ink_on(GOLD, PAPER))
 }
 
 /// What to do in the first fight, and what the chosen move does in the first few.
@@ -75,7 +85,7 @@ priv fn draw_coach(mut g: terminal.Grid, u: Ui, m: Mob) {
     }
     // Keep the center open for the combatants, even in a 22-row terminal.
     if !what.is_empty() { centered(mut g, 2, " $what ", ink_on(GOLD, VELVET, true)) }
-    centered(mut g, g.rows.to_i64() - 6, " $help ", ink_on(BONE, PAPER))
+    centered(mut g, g.rows.to_i64() - 6, prompt(u, " $help "), ink_on(BONE, PAPER))
 }
 
 priv fn draw_pyre_text(mut g: terminal.Grid, u: Ui) {
@@ -85,9 +95,9 @@ priv fn draw_pyre_text(mut g: terminal.Grid, u: Ui) {
     let split = cols - 32
     panel(mut g, 0, rows - 5, split, 5, "AT THE STAKE")
     draw_lines(mut g, u, 2, rows - 4, split - 4, 3)
-    panel(mut g, split, rows - 5, 32, 5, "Arrows + Enter / 1-4")
+    panel(mut g, split, rows - 5, 32, 5, prompt(u, "Arrows + Enter"))
     let items: Vec<str> = [p.0.clone() for p in PLEAS]
-    draw_menu(mut g, split + 2, rows - 4, 14, items, u.pick)
+    draw_menu(mut g, u, split + 2, rows - 4, 14, items, u.pick)
     let odds = match u.pick {
         0 => "${struggle_odds(u.s)}% to break the ropes",
         1 => if can_mist(u.s) { "certain, for ${mist_cost(u.s)} blood" } else { "you can't become mist yet" },
@@ -95,4 +105,17 @@ priv fn draw_pyre_text(mut g: terminal.Grid, u: Ui) {
         _ => "the fire won't wait",
     }
     let _ = write(mut g, split + 3, rows - 2, odds, ink_on(FAINT, PAPER))
+}
+
+const LAST_AUDIENCE: [(str, str, str); 2] = [
+    ("He backs away. The silver cup slips from his fingers.",
+     "\"You. I left you for dead on that road.",
+     "Stay back. I can still hear your heart in the rain.\""),
+    ("He grips the throne until the wood splinters.",
+     "\"Three hundred years I've hidden in here. From you!",
+     "Look at my hands! What did you do to me? ANSWER ME!\""),
+]
+
+priv fn sire_speaks(u: Ui) -> bool {
+    u.mode == .Fight && u.s.sire_speech < LAST_AUDIENCE.len() && u.s.foe is .Some(i) && u.s.mobs[i].kind == .Sire
 }

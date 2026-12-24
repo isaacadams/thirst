@@ -127,6 +127,8 @@ pub struct State {
     /// Whether the whole town is yours.
     pub crown: bool = false
     pub sire_dead: bool = false
+    /// The confrontation can resume between lines, even on a reload.
+    pub sire_speech: u64 = 0
     pub crypt_key: bool = false
     /// A safe landing survives reopening a campaign on the ladder.
     pub landing: u64 = 0

@@ -84,25 +84,29 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 | `bram` | Answer Bram. Press T twice to reveal and hide your fangs. Watch the witness. |
 | `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
 | `night3` | Press Enter and choose Rule Miller House. Compare the terms, then use O for jobs. |
-| `mist` | Press M, face right, press Enter, then M again for a free return. |
+| `mist` | Press X, face right, press Enter, then X again for a free return. |
 | `classes` | Compare all twelve forms, preview skills and confirm a line. |
 | `crypt` | Face the oldest grave with two clues already found. Press Enter to search. |
-| `lord` | Choose Drain and follow Ambrus's last memories. |
+| `lord` | Press Enter twice to hear Ambrus, then choose Drain and follow his last memories. |
 | `village`, `houses`, `market`, `vesper`, `motion` | Free exploration, pledges, shopping, ferry and animation inspection. |
 
 ## Controls
+
+Open **Esc → Controls** from the game or title. Left and Right switch groups. Select an action, press Enter, then press its new key. If another action uses it, the two swap. Backspace cancels capture and R restores defaults. The editor keeps its own navigation keys so you can always recover. Controls are saved separately from your campaigns and shared with practice on the same device.
+
+Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser shortcuts still work. X also works while walking and in terminals that cannot report Ctrl alone. You can change both bindings. The browser alternate is in the Other group.
 
 | Key | What it does |
 |---|---|
 | Arrows or WASD | Walk; walk into an enemy to fight it, or keep walking into a villager to get past |
 | Enter | Feed, talk, open, sleep or shop: whatever you face |
 | `t` | Change between your human and true form |
-| `m` | From level 4, cross obstacles and shake nearby pursuers for two seconds. The lord and his seal resist mist. |
-| `b` / `g` | Book of Blood / map of the current depth |
+| `x` or tap Ctrl in the browser | From level 4, cross obstacles and shake nearby pursuers for two seconds. The lord and his seal resist mist. |
+| `b` / `m` | Book of Blood / map of the current depth |
 | `v` | After the Sire, travel to Vesper or call the ferry back. Use Enter or E to interact |
 | `c` / `k` / `o` / `j` | Character sheet / skill tree / the town you rule / your journal |
 | `l` | The families: who lives, who you remember, and the powers you've gained |
-| `p` | Your past: memories, clues and the old map |
+| `p` | Past memories, clues and the old map. Hold Up/Down to scroll or use Left/Right to page through Past and Journal. The gold marker and line count show your position. |
 | `z` | Zoom in or out |
 | `r` | Start or stop recording (needs `ffmpeg`) |
 | N | First three nights, with live progress and the costs of ruling |
@@ -111,7 +115,7 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 
 **Your first three nights.** N opens a checklist. Each night suggests a focus and unfinished goals stay available. Learn true form with Bram, then inspect the bed in the western hut for a credit of 10 coins toward your first claws or leather. Help a family for shelter. Ask an adult about their house to compare Loyalty, Fear and Mind, then use O to assign work.
 
-**Ladders and Mist.** A ladder protects you from ambush on either side. When you step off, cover lasts up to three seconds within two steps. Press Enter to engage deliberately. From level 4, mist across the square pool or face the violet stone below your grave and west of the southeast ladder. M inside either vault always carries you back for free. Each treasure can be collected once.
+**Ladders and Mist.** A ladder protects you from ambush on either side. When you step off, cover lasts up to three seconds within two steps. Press Enter to engage deliberately. From level 4, mist across the square pool or face the violet stone below your grave and west of the southeast ladder. X inside either vault always carries you back for free. Each treasure can be collected once.
 
 **At level 5**, use Left/Right to compare Shade, Beast and Noble. The highlighted class holds still. Use Up/Down or tap a small portrait to bring a bloodline forward. Press Enter to see its evolution. Use the same arrows to compare forms, or Tab to compare skills. Esc goes back and remembers your last preview for each class. Enter opens the review. Only confirming there makes your choice permanent. In the browser you can also click or tap portraits, bloodlines and buttons. After confirmation, select a skill to inspect it and use Learn to spend a point.
 
@@ -123,7 +127,7 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 
 **Earning loyalty.** Complete a favour and report back for shelter. Hunt the family's requested quarry on two separate later nights. If the southwest woods are out of wolves, an eligible wolf hunt brings one back, including on an existing save. You also need 60 humanity and 30 coins to claim loyalty. Press O to track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
 
-**Finding a home.** Press G for the family names on the village map. The location strip identifies the home when you approach the door or step inside. A pledge pans to the family's home as its banner unfurls. Esc skips the scene and O goes straight to that household.
+**Finding a home.** Press M for the family names on the village map. The location strip identifies the home when you approach the door or step inside. A pledge pans to the family's home as its banner unfurls. Esc skips the scene and O goes straight to that household.
 
 **Managing a home.** Choose Manage when facing the family, or press O to see the town. Use left and right to change jobs. To replace the current arrangement, face an adult in the family, open Manage and press 4 for Change rule. Esc keeps the current arrangement. If you rule by Fear or Mind Control you can still talk in human form to earn the family's trust, do their hunts and switch to Loyalty. Turning the family into vampires is permanent.
 

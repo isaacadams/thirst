@@ -11,7 +11,7 @@ const SCENARIOS: [(str, str); 13] = [
     ("bram", "Show Bram your true form"),
     ("crypt", "Read the oldest grave for the key"),
     ("lord", "Drain Ambrus and see his memories"),
-    ("mist", "Press M to enter the western vault"),
+    ("mist", "Press X to enter the western vault"),
     ("night1", "Wake under stone and find Bram"),
     ("night2", "Meet the peddler and find shelter"),
     ("night3", "Decide how to rule the Millers"),

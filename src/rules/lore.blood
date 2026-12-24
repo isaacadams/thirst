@@ -68,11 +68,11 @@ pub const MEMORIES: [Memory; 11] = [
         "He bolts the crypt from inside. Karsby waits in vain.",
     ] },
     Memory { title: "WHAT HE REMEMBERED: THE MARK", lines: [
-        "As he fled he saw your clasp. He knew that mark.",
-        "He'd seen it once, new-made, in the hall of Sabine Orlo,",
-        "who made him, and who had never bowed to anything alive.",
-        "Someone came in wearing it. Sabine Orlo went to her knees.",
-        "He never dared to ask whose it was.",
+        "His first night as a vampire. A woman wipes his mouth.",
+        "Sabine Orlo. His maker. Even kings knelt to her.",
+        "A stranger enters. This time it is Sabine who kneels.",
+        "You catch a glimpse of the clasp at the stranger's throat.",
+        "On the road, as he fled, he saw it again. On you.",
     ] },
     Memory { title: "WHAT HE DIDN'T REMEMBER", lines: [
         "He left you in the rain, on the open road, for dead.",

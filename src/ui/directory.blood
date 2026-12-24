@@ -2,7 +2,7 @@
 namespace thirst
 
 const LINKS: [(u8, str, str); 10] = [
-    ('g', "Map", "Find houses, ladders and the crypt"),
+    ('m', "Map", "Find houses, ladders and the crypt"),
     ('o', "Town", "Check houses and assign work"),
     ('k', "Skills", "Spend skill points"),
     ('c', "Character", "Compare forms and equipment"),
@@ -18,7 +18,7 @@ priv fn destinations(s: State) -> u64 { if s.sire_dead { LINKS.len() } else { LI
 
 priv fn objective(s: State) -> str {
     if s.lesson != .Done { return guide(s) }
-    if vault(s.x, s.y) != 0 { return "Take the relic with Enter. M takes you back for free." }
+    if vault(s.x, s.y) != 0 { return "Take the relic with Enter. X takes you back for free." }
     if starving(s) { return "Hunt before anyone sees your eyes glow." }
     if s.turn % DAY_LENGTH >= DAWN - PALING && !sheltered(s.x, s.y) { return "Find a roof or take a ladder underground." }
     for i in 0..s.homes.len() {
@@ -51,7 +51,7 @@ priv fn objective(s: State) -> str {
     }
     let tip = opening_tip(s)
     if !tip.is_empty() { return tip }
-    if can_mist(s) && s.relics & OFFERING == 0 { return "Face south at the square pool. Mist across it with M." }
+    if can_mist(s) && s.relics & OFFERING == 0 { return "Face south at the square pool. Mist across it with X." }
     if can_mist(s) && s.relics & WEST_VAULT == 0 { return "Below your grave, mist south through the violet light." }
     if can_mist(s) && s.relics & EAST_VAULT == 0 { return "West of the SE ladder below, mist north at violet light." }
     if s.coins >= 20 && s.claws == 0 && s.leather == 0 { return "Visit the peddler below the west hut for stronger claws." }
@@ -62,20 +62,20 @@ priv fn objective(s: State) -> str {
 }
 
 priv fn draw_directory(mut g: terminal.Grid, u: Ui) {
-    if u.nights { draw_nights(mut g, u.s); return }
+    if u.nights { draw_nights(mut g, u); return }
     let x = g.cols.to_i64() / 2 - 32
     let y = g.rows.to_i64() / 2 - 10
     panel(mut g, x, y, 64, 20, "NIGHT GUIDE")
-    let _ = write(mut g, x + 3, y + 2, objective(u.s), ink_on(GOLD, PAPER, true))
+    let _ = write(mut g, x + 3, y + 2, prompt(u,objective(u.s)), ink_on(GOLD, PAPER, true))
     let s = u.s
     let road = if s.class == .Unsworn && s.level < 3 {
         "Locked    Lv 3 Fear & Mind    Lv 4 Mist    Lv 5 Class"
     } else if s.class == .Unsworn && !can_mist(s) {
         "Fear & Mind ready    Locked    Lv 4 Mist    Lv 5 Class"
     } else if s.class == .Unsworn {
-        "M  Mist ready    Locked    Lv 5 Class & skills"
+        "X  Mist ready    Locked    Lv 5 Class & skills"
     } else { "Year ${s.year}   Night ${night_of(s)}   One year every 8 real hours" }
-    let _ = write(mut g, x + 3, y + 3, road, ink_on(FAINT, PAPER))
+    let _ = write(mut g, x + 3, y + 3, prompt(u,road), ink_on(FAINT, PAPER))
     for i in 0..destinations(u.s) {
         let (key, name, base) = LINKS[i]
         let detail = if key == 'k' && s.class == .Unsworn { "Locked until level $AWAKENING" } else if key == 'o' { "Jobs and unrest in each house" } else if key == 'c' { "Time, equipment and suspicion" } else { base }
@@ -84,15 +84,15 @@ priv fn draw_directory(mut g: terminal.Grid, u: Ui) {
         let bg = if on { WINE } else { PAPER }
         if on { strip(mut g, x + 2, at, 60, bg) }
         let cap = if on { GOLD } else { BRASS }
-        strip(mut g, x + 3, at, 3, cap)
-        terminal.put_char(mut g, (x + 4).to_u64(), at.to_u64(), std.text.Char(key.to_u32() - 32), ink_on(PAPER, cap, true))
+        strip(mut g, x + 2, at, 5, cap)
+        at_center(mut g, x + 4, at, cap_for(u, key.to_u32()), ink_on(PAPER, cap, true))
         let _ = write(mut g, x + 8, at, name, ink_on(BONE, bg, true))
         let _ = write(mut g, x + 25, at, detail, ink_on(if on { BONE } else { FAINT }, bg))
     }
-    centered(mut g, y + 15, " N   Your first three nights ", ink_on(BONE, VELVET, true))
+    centered(mut g, y + 15, prompt(u, " N   Your first three nights "), ink_on(BONE, VELVET, true))
     centered(mut g, y + 16, "${count_ruled(u.s)}/4 houses    ${u.s.coins} coins    Humanity ${u.s.humanity}", ink_on(GOLD, PAPER))
     centered(mut g, y + 17, "Suspicion ${s.suspicion}/100   25 Whispers   50 Wards   75 Hunted", ink_on(BONE, PAPER))
-    shortcuts(mut g, y + 18, [("Arrows", "Choose"), ("Enter", "Open"), ("Esc", "Resume")])
+    shortcuts(mut g, u, y + 18, [("Arrows", "Choose"), ("Enter", "Open"), ("Esc", "Resume")])
 }
 
 priv fn directory_key(mut u: Ui, code: u32) {
@@ -114,10 +114,12 @@ priv fn directory_key(mut u: Ui, code: u32) {
 }
 
 priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    if u.controls { return controls_point(mut u,w,h,x,y) }
+    if sire_speaks(u) { return if y >= h - 4 && y < h - 1 { terminal.KEY_ENTER } else { 0 } }
     if u.mode is .Pledge | .Villager | .Claim { return house_point(mut u, w, h, x, y) }
     if u.mode == .Setup && u.page != 0 { return choice_point(u, w, h, x, y) }
     if u.mode == .World && in_lesson(u.s) {
-        if y < h - 3 || y >= h || shortcut_at(x, w, [lesson_button(u.s)]) is .None { return 0 }
+        if y < h - 3 || y >= h || shortcut_at(u, x, w, [lesson_button(u.s)]) is .None { return 0 }
         return if u.s.lesson is .Prove | .Seen { 't' } else { terminal.KEY_ENTER }
     }
     if u.mode == .World && y == h - 1 {
@@ -135,7 +137,7 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
                 if x >= at && x < end && i != u.sheet { return PAGES[i].0.to_u32() }
                 at = end
             }
-            if x >= start + 43 && x < start + 49 { return terminal.KEY_TAB }
+            if x >= start + 46 - cap_for(u,terminal.KEY_TAB).len().to_i64() && x < start + 49 { return terminal.KEY_TAB }
         }
         if u.sheet == TOWN_PAGE {
             let row = y - (h - 22) / 2
@@ -175,7 +177,7 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
         if row == 12 && col >= 2 && col < 12 { return terminal.KEY_ESCAPE }
         if row == 16 {
             let n = shop_stock(u.s).len()
-            if shortcut_at(x, w, shop_keys(n, u.pick >= n)) is .Some(i) {
+            if shortcut_at(u, x, w, shop_keys(u, n, u.pick >= n)) is .Some(i) {
                 if i == 2 { return terminal.KEY_ENTER }
                 if i == 3 { return terminal.KEY_ESCAPE }
             }

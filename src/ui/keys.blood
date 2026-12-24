@@ -34,6 +34,7 @@ priv fn is_confirm(code: u32) -> bool { code == terminal.KEY_ENTER || code == ' 
 
 /// Stops you walking, whatever keys are down.
 priv fn halt(mut u: Ui) {
+    u.reading = 0
     u.held.clear()
     u.next = .None
 }
@@ -83,7 +84,8 @@ priv fn pause_key(mut u: Ui, code: u32) -> bool {
             resume(mut u)
         },
         4 => u.help = true,
-        5 => if u.practice != 0 && !u.sharp { u.chooser = .Some(u.practice.to_u64() - 1) } else { setup(mut u) },
+        5 => { u.controls = true; u.binding = 0; u.changed_key = "" },
+        6 => if u.practice != 0 && !u.sharp { u.chooser = .Some(u.practice.to_u64() - 1) } else { setup(mut u) },
         _ => return true,
     }
     false
@@ -132,6 +134,7 @@ priv fn setup_key(mut u: Ui, code: u32) {
 }
 
 priv fn open_page(mut u: Ui, page: u64) {
+    u.reading = 0
     u.mode = .Sheet
     u.sheet = page
     u.pick = 0
@@ -174,6 +177,7 @@ priv fn page_key(code: u32) -> Option<u64> {
 /// Handles a key on the sheet. In the tree the arrows move around it, and Enter learns. On the
 /// town's page they pick a family and change its job.
 priv fn sheet_key(mut u: Ui, code: u32) {
+    u.reading = 0
     let page = u.sheet
     if code == terminal.KEY_TAB || code == '\t' {
         open_page(mut u, (page + 1) % PAGES.len())
@@ -334,6 +338,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         u.record_wait = 20
         return false
     }
+    if u.controls { controls_key(mut u, code); return false }
     if u.mode == .Paused { return pause_key(mut u, code) }
     if code == 'q' && u.mode != .MotionRoom {
         // Mid-game, a stray q shouldn't close the window.
@@ -350,7 +355,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         .MotionRoom => motion_key(mut u.motion, code, u.tick),
         .Vesper => vesper_key(mut u, code),
         .Book => book_key(mut u, code),
-        .Atlas => if is_confirm(code) || code == terminal.KEY_ESCAPE || code == 'g' { u.mode = .World },
+        .Atlas => if is_confirm(code) || code == terminal.KEY_ESCAPE || code == 'm' { u.mode = .World },
         .Shop => shop_key(mut u, code),
         .Setup => setup_key(mut u, code),
         .Sheet => sheet_key(mut u, code),
@@ -399,6 +404,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         },
         .Pyre => {
             if u.curtain > 0 { return false }
+            if code == 'x' { act(mut u, .Mist); return false }
             if menu_key(mut u, code, PLEAS.len()) is .Some(i) {
                 u.pick = i
                 act(mut u, PLEAS[i].1)
@@ -437,11 +443,23 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             }
         },
         .Fight => {
+            if sire_speaks(u) {
+                if u.curtain == 0 && is_confirm(code) {
+                    let (_, a, b) = LAST_AUDIENCE[u.s.sire_speech]
+                    note(mut u.s, "Ambrus Kars   $a $b")
+                    u.s.sire_speech += 1
+                    u.save_due = true
+                }
+                return false
+            }
             // Wait for the curtain and for blows to land. Once you've drunk your fill, you can go.
             if u.blow.drink > DRINK / 2 { leave_fight(mut u) }
             if u.mode != .Fight || u.curtain > 0 || u.blow.ending() || u.blow.foe > 3 || u.blow.you > 3 { return false }
             if code == 't' {
                 act(mut u, .Shift)
+            } else if code == 'x' {
+                u.pick = 2
+                act(mut u, .Mist)
             } else if menu_key(mut u, code, MOVES.len()) is .Some(i) {
                 u.pick = i
                 act(mut u, MOVES[i])
@@ -471,6 +489,8 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 if u.left == 0 { stride(mut u, c, true) } else { u.next = .Some(c) }
                 return false
             }
+            if code == 'x' && u.lunge == 0 { act(mut u, .Mist); return false }
+            if code == 'm' { halt(mut u); u.mode = .Atlas; return false }
             if u.left > 0 { return false }
             if is_confirm(code) || code == 'f' {
                 if faced(u.s) is .Some(i) && is_child(u.s, u.s.mobs[i]) {
@@ -491,17 +511,12 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 } else if ahead(u.s) == 'n' || ahead(u.s) == 'N' {
                     act(mut u, .Read)
                 }
-            } else if code == 'm' {
-                act(mut u, .Mist)
             } else if page_key(code) is .Some(page) {
                 open_page(mut u, page)
             } else if code == 'v' {
                 cross_to_vesper(mut u)
             } else if code == 'b' {
                 open_book(mut u)
-            } else if code == 'g' {
-                u.held.clear()
-                u.mode = .Atlas
             } else if code == 'z' {
                 change_zoom(mut u)
             }
@@ -528,17 +543,29 @@ pub fn on_event(mut u: Ui, ev: terminal.Event) -> bool {
             false
         },
         terminal.Event.Key { code, mods, kind, key, .. } => {
+            let raw = if key != 0 && code & ACTION_BIT == 0 { key } else { code }
+            let action = logical(u, raw)
             if kind == terminal.KEY_RELEASE {
-                if direction(if key != 0 { key } else { code }) is .Some(c) { let_go(mut u, c) }
+                if action == u.reading { u.reading = 0 }
+                if direction(action) is .Some(c) { let_go(mut u, c) }
                 return false
             }
             if mods & terminal.MOD_CTRL != 0 { return code == 'c' }
-            if kind == terminal.KEY_REPEAT && (u.releases || u.mode != .World) { return false }
-            press(mut u, code)
+            if kind == terminal.KEY_REPEAT && (u.releases || (u.mode != .World && !(u.mode == .Sheet && (u.sheet == PAST || u.sheet == JOURNAL)))) { return false }
+            // The editor always uses physical keys, even if navigation was rebound.
+            if u.controls { controls_key(mut u, raw & 0xFFFFFF); return false }
+            if action == 0 { return false }
+            let read = u.releases && u.mode == .Sheet && (u.sheet == PAST || u.sheet == JOURNAL)
+            let quit = press(mut u, action)
+            if read && direction(action) is .Some(.Move { dy, .. }) && dy != 0 {
+                u.reading = action
+                u.repeat_in = 10
+            }
+            quit
         },
         terminal.Event.Focus { gained } => {
             // Nobody hears a release while another window is in front.
-            if !gained { u.held.clear() }
+            if !gained { halt(mut u); u.capturing = false }
             // The world doesn't wait, so stop it while you're away.
             if !gained && u.mode == .World { pause(mut u, 0) }
             false

@@ -92,7 +92,7 @@ priv fn book_text(mut g: terminal.Grid, u: Ui) {
     let _ = write(mut g, x + 3, y + 14, "Blood   $gift", ink_on(0xFF9DA1, PAPER))
     let _ = write(mut g, x + 3, y + 16, "Your depravity  ${s.depravity}   /   Scar  ${scar(s)}", ink_on(if s.depravity >= MARKED { RED } else { FAINT }, PAPER))
     let _ = write(mut g, x + 3, y + 17, "A year without murder heals 2 to the scar.", ink_on(FAINT, PAPER))
-    let _ = write(mut g, x + 3, y + 20, "Arrows  browse            B / Esc  close", ink_on(GOLD, PAPER))
+    let _ = write(mut g, x + 3, y + 20, prompt(u, "Arrows  browse            B / Esc  close"), ink_on(GOLD, PAPER))
 }
 
 /// Print the ground and obstacle layers used by collision. Keep the two depths separate.
@@ -132,7 +132,8 @@ priv fn draw_atlas(mut c: Canvas, s: State) {
     c.disc(x, y, z, 0xAF0628)
 }
 
-priv fn atlas_text(mut g: terminal.Grid, s: State) {
+priv fn atlas_text(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
     centered(mut g, 1, if s.y >= BELOW { " THE CATACOMBS " } else { " KARSBY   /   THE VILLAGE " }, ink_on(GOLD, PAPER, true))
     if s.y < BELOW {
         // Label the four plots just outside their walls. Leave beds, doors and the player visible.
@@ -169,7 +170,7 @@ priv fn atlas_text(mut g: terminal.Grid, s: State) {
     }
     let y = g.rows.to_i64() - 2
     let x = g.cols.to_i64() / 2 - 29
-    for (label, color) in [(" YOU ", 0xFF5970u32), ("  BED ", 0xFEA3DE), ("  LADDER ", 0x64F5EB), (if s.y >= BELOW { "  MIST " } else { "  WATER " }, if s.y >= BELOW { 0xA878FF } else { 0x76BAD6 }), ("  PATH ", 0xF8D89B), ("   G / Esc  close ", BONE)] {
+    for (label, color) in [(" YOU ", 0xFF5970u32), ("  BED ", 0xFEA3DE), ("  LADDER ", 0x64F5EB), (if s.y >= BELOW { "  MIST " } else { "  WATER " }, if s.y >= BELOW { 0xA878FF } else { 0x76BAD6 }), ("  PATH ", 0xF8D89B), (prompt(u, "   M / Esc  close "), BONE)] {
         x = write(mut g, x, y, label, ink_on(color, PAPER, true))
     }
 }

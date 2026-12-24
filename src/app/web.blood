@@ -77,6 +77,7 @@ pub fn web_blur(page: u64) {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
     defer { std.hot.box_put<Page>(page, move p) }
     p.suspended = true
+    p.u.capturing = false
     halt(mut p.u)
     p.u.push = 0
     p.u.passing = false
@@ -141,6 +142,27 @@ pub fn web_save(page: u64, leaving: bool, mut out: [u8]) -> u32 {
     let text = encode_save(if p.u.s.phase == .Playing { .Some(p.u.s.clone()) } else { .None }, p.u.safe)
     let bytes = std.bytes.of_str(text)
     if bytes.len() <= out.len() { let _ = out.copy_bytes(bytes) }
+    bytes.len().to_u32()
+}
+
+/// Device preferences are separate from every campaign and practice start.
+@export("web_bind")
+pub fn web_bind(page: u64, data: [u8]) {
+    if data.len() > 512 { return }
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
+    defer { std.hot.box_put<Page>(page, move p) }
+    load_bindings(mut p.u, std.text.from_utf8_slice(data) ?? "")
+}
+
+@export("web_bindings")
+pub fn web_bindings(page: u64, mut out: [u8]) -> u32 {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
+    defer { std.hot.box_put<Page>(page, move p) }
+    if !p.u.binding_dirty { return 0 }
+    let bytes = std.bytes.of_str(std.json.encode(p.u.binds))
+    if bytes.len() > out.len() { return 0 }
+    let _ = out.copy_bytes(bytes)
+    p.u.binding_dirty = false
     bytes.len().to_u32()
 }
 
@@ -247,7 +269,7 @@ pub fn web_sample(page: u64, which: u32) -> bool {
 pub fn web_starting(page: u64, code: u32) -> bool {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
     defer { std.hot.box_put<Page>(page, move p) }
-    p.u.mode == .Setup && p.u.page == 0 && is_confirm(code)
+    p.u.mode == .Setup && p.u.page == 0 && is_confirm(logical(p.u, code))
 }
 
 /// Convert a pointer position in the actual grid to a menu key. Keyboard, touch and
@@ -256,5 +278,6 @@ pub fn web_starting(page: u64, code: u32) -> bool {
 pub fn web_point(page: u64, x: i64, y: i64) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
+    p.stale = true
     menu_point(mut p.u, p.grid.cols.to_i64(), p.grid.rows.to_i64(), x, y)
 }

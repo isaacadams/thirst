@@ -72,12 +72,12 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         draw_threats(mut g, u, cam, z, marks)
     }
     let rows = g.rows.to_i64()
-    if u.chooser is .Some(at) { draw_scenarios(mut g, at); return }
+    if u.chooser is .Some(at) { draw_scenarios(mut g, u, at); return }
     match u.mode {
-        .MotionRoom => motion_text(mut g, u.motion, u.tick),
+        .MotionRoom => motion_text(mut g, u),
         .Vesper => draw_vesper_text(mut g, u),
         .Book => book_text(mut g, u),
-        .Atlas => atlas_text(mut g, u.s),
+        .Atlas => atlas_text(mut g, u),
         .Paused => draw_pause(mut g, u),
         .Title => draw_title_menu(mut g, u),
         .Fight => if u.curtain == 0 { draw_fight_text(mut g, u) },
@@ -92,7 +92,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
                 centered(mut g, rows - 3, " ${u.gained.what(gift(u.s, u.gained))} ", ink_on(BONE, PAPER))
             }
             if u.rise >= RISEN {
-                if u.gained == .Nothing { centered(mut g, rows - 1, if rank(u.s) == 1 { "  Enter   Choose skills  " } else { "  Enter   Skill tree  " }, ink_on(PAPER, GOLD, true)) }
+                if u.gained == .Nothing { centered(mut g, rows - 1, if rank(u.s) == 1 { prompt(u,"  Enter   Choose skills  ") } else { prompt(u,"  Enter   Skill tree  ") }, ink_on(PAPER, GOLD, true)) }
                 else { centered(mut g, rows - 1, " any key ", ink_on(FAINT, PAPER)) }
             }
         },
@@ -111,14 +111,14 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
                 for i in 0..lines.len() { centered(mut g, y + 3 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
                 centered(mut g, y + 6, succession(u.s), ink_on(GOLD, PAPER, true))
                 centered(mut g, y + 8, "His memories are yours now.", ink_on(0xE0A0FF, PAPER))
-                centered(mut g, y + 9, "Afterwards   J  Journal     P  Replay memories", ink_on(BONE, PAPER))
+                centered(mut g, y + 9, prompt(u, "Afterwards   J  Journal     P  Replay memories"), ink_on(BONE, PAPER))
             } else {
                 panel(mut g, w / 2 - 28, y, 56, 9)
                 centered(mut g, y + 1, "YOU DIED", ink_on(RED, PAPER, true))
                 centered(mut g, y + 3, if u.s.grade == .Nightmare { "One life, and it is spent." } else { "The thirst outlives you." }, ink_on(BONE, PAPER))
             }
-            let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    q: quit" } else if u.s.phase == .Won { if u.practice != 0 { "Enter: the night goes on" } else { "Enter: the night goes on    q: save and quit" } } else { "Enter: play again    q: quit" }
-            centered(mut g, y + (if won { 11 } else { 7 }), again, ink_on(FAINT, PAPER))
+            let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    Q: quit" } else if u.s.phase == .Won { if u.practice != 0 { "Enter: the night goes on" } else { "Enter: the night goes on    Q: save and quit" } } else { "Enter: play again    Q: quit" }
+            centered(mut g, y + (if won { 11 } else { 7 }), prompt(u,again), ink_on(FAINT, PAPER))
         },
         _ => {
             if u.mode == .World || u.mode == .Villager { draw_words(mut g, u, cam, c.w / w) }
@@ -160,12 +160,12 @@ priv fn draw_memory(mut g: terminal.Grid, u: Ui) {
     if teach && ready {
         let (human, upper) = claw_power(u.s, false)
         let (low, high) = claw_power(u.s, true)
-        centered(mut g, y + 9, if form_ready(u.s) { " T   SWITCH FORMS    /    NEED $SHIFT_BLOOD BLOOD " } else { " TRUE FORM LOCKED   /   MEET BRAM " }, ink_on(GOLD, VELVET, true))
+        centered(mut g, y + 9, if form_ready(u.s) { prompt(u, " T   SWITCH FORMS    /    NEED $SHIFT_BLOOD BLOOD ") } else { " TRUE FORM LOCKED   /   MEET BRAM " }, ink_on(GOLD, VELVET, true))
         centered(mut g, y + 10, "Human   $human-$upper damage. Talk safely and earn trust.", ink_on(BONE, PAPER))
         centered(mut g, y + 11, "True    $low-$high damage. Faster, but it burns blood.", ink_on(ROSE, PAPER))
         centered(mut g, y + 12, if form_ready(u.s) { "Shift in a tough fight. Look human again around witnesses." } else { "Climb out. The old gravedigger waits in the village square." }, ink_on(BONE, PAPER))
     }
-    if u.rise >= GROWN_FOR { centered(mut g, y + (if teach { 13 } else { 9 }), if ready { "Enter to continue    /    P to reread later" } else { "Enter to reveal" }, ink_on(FAINT, PAPER)) }
+    if u.rise >= GROWN_FOR { centered(mut g, y + (if teach { 13 } else { 9 }), if ready { prompt(u, "Enter to continue    /    P to reread later") } else { prompt(u, "Enter to reveal") }, ink_on(FAINT, PAPER)) }
 }
 
 /// Letters of a memory that appear each tick.
@@ -191,16 +191,16 @@ priv fn draw_level(mut g: terminal.Grid, u: Ui) {
     centered(mut g, y + 1, "LEVEL ${s.level}", ink_on(if u.rise % 6 < 3 && u.rise < 24 { 0xFFFFFF } else { GOLD }, PAPER, true))
     if u.rise > 10 { centered(mut g, y + 2, "+${LEVEL_HP * u.grown} health   +${LEVEL_BLOOD * u.grown} most blood   +${u.grown} damage", ink_on(BONE, PAPER, true)) }
     if u.rise > 13 {
-        let next = if mist { "M   turn to mist, cross walls, lose pursuit" }
+        let next = if mist { "${cap_for(u, 'x')}   turn to mist, cross walls, lose pursuit" }
             else if s.level == 3 { "Unlocked   Rule by Fear or Mind Control" }
             else if s.level < 3 { "Next   Lv 3  Rule by Fear or Mind Control" }
             else if awakening(s) { "Unlocked   Choose your class and bloodline" }
-            else { "K   Review your skills" }
+            else { prompt(u, "K   Review your skills") }
         centered(mut g, y + 3, next, ink_on(0xE0A0FF, PAPER))
     }
     if u.rise >= GROWN_FOR {
         let n = points(s)
-        centered(mut g, rows - 4, if s.class != .Unsworn && n > 0 { " K: spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " } else if s.level < MIST_LEVEL { " Lv 4  Mist     Lv 5  Class & skills " } else if s.level < AWAKENING { " M  Mist through violet stone below or across the town pool " } else { " Your blood runs deeper " }, ink_on(PAPER, GOLD, true))
+        centered(mut g, rows - 4, if s.class != .Unsworn && n > 0 { " ${cap_for(u, 'k')}: spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " } else if s.level < MIST_LEVEL { " Lv 4  Mist     Lv 5  Class & skills " } else if s.level < AWAKENING { " ${cap_for(u, 'x')}  Mist through violet stone below or across the town pool " } else { " Your blood runs deeper " }, ink_on(PAPER, GOLD, true))
         centered(mut g, rows - 3, "any other key: carry on", ink_on(FAINT, PAPER))
     }
 }

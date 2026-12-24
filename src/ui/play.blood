@@ -357,7 +357,7 @@ priv fn wake(mut u: Ui, line: str) {
 
 /// After the old lord: back to the night, with a town to rule.
 priv fn carry_on(mut u: Ui) {
-    wake(mut u, "J   Journal     P   His memories and the old map")
+    wake(mut u, prompt(u,"J   Journal     P   His memories and the old map"))
 }
 
 priv fn leave_fight(mut u: Ui) {
@@ -376,6 +376,15 @@ pub fn advance(mut u: Ui) {
     if u.record_wait > 0 { u.record_wait -= 1 }
     if u.mode == .Paused || u.chooser is .Some(_) { return }
     u.tick += 1
+    if u.reading != 0 && u.mode == .Sheet && (u.sheet == PAST || u.sheet == JOURNAL) {
+        u.repeat_in -= 1
+        if u.repeat_in <= 0 {
+            let key = u.reading
+            sheet_key(mut u, key)
+            u.reading = key
+            u.repeat_in = 3
+        }
+    }
     if u.mode == .Setup && u.page == PICK_CLASS { advance_orbits(mut u) }
     if u.mode == .Pledge {
         u.rise += 1

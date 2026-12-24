@@ -276,7 +276,7 @@ test "backing out of a new game keeps the old one" {
     begin_game(mut u)
     u.s.coins = 77
     let _ = press(mut u, terminal.KEY_ESCAPE)
-    u.pick = 5
+    u.pick = 6
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .Setup
     let _ = press(mut u, terminal.KEY_ESCAPE)
