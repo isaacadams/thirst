@@ -46,7 +46,6 @@ priv fn sample(mut u: Ui, which: u32) {
     u.safe = .Some(u.s.clone())
     enter(mut u, scene == .NightOne)
     match scene {
-        .Steps => u.first_steps = true,
         .Houses => open_house(mut u),
         .Classes => begin_choice(mut u),
         .Vesper => cross_to_vesper(mut u),

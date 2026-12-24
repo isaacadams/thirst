@@ -222,7 +222,7 @@ priv fn assign(mut s: State, home: u64, by: i64) {
     // The first is no job at all, which nobody would choose.
     let next = (std.num.max(now, 1) - 1 + by + 5) % 5 + 1
     s.homes[home - 1].job = JOBS[next.to_u64()]
-    if s.bram_trust && !s.gave_order && by != 0 {
+    if !s.gave_order && by != 0 {
         s.gave_order = true
         note(mut s, "Your first order. The ${FAMILIES[home]} get to work at dusk. Press O to check unrest.")
     }

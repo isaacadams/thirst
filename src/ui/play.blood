@@ -73,7 +73,6 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.suspicion_delta = u.s.suspicion - suspicion
         u.suspicion_for = 180
     }
-    if lesson == .Rat && u.s.lesson == .Climb { u.first_steps = true }
     if lesson != u.s.lesson {
         u.save_due = true
         if lesson == .Ring && u.s.lesson == .Rat {
@@ -283,7 +282,6 @@ priv fn remember(mut u: Ui, was_in: bool, fought: bool, turn: u64) {
 
 /// Picks up the game in `u.s`, in the middle of a fight if it was saved in one.
 priv fn enter(mut u: Ui, fresh: bool = false) {
-    u.first_steps = false
     u.unseal = 0
     // Only the first entrance has a moving picture. A save still holds the unread memory.
     u.waking = if fresh && u.s.lesson == .Ring && dreaming(u.s) == .Some(WAKING) { WAKING_TICKS } else { 0 }

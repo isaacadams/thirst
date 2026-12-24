@@ -155,6 +155,8 @@ pub struct State {
     pub clues: u64 = 0
     /// How far you've come through the opening.
     pub lesson: Lesson = Lesson.Done
+    /// Keep First Steps pending through the first blood memory and any reloads.
+    pub steps_read: bool = false
     /// Whether this fight's first claw is still to come.
     pub fresh: bool = false
     /// What the town thinks of you, from 0 to 100, and each household.

@@ -73,6 +73,28 @@ test "the opening teaches you to walk, act, claw, drain and climb out" {
     assert u.s.lesson == .SeekBram && guide(u.s).contains("Bram")
 }
 
+test "Continue keeps First Steps until the player reads it or opens the guide" {
+    let s = practice_start(.Steps)
+    let pending = encode_save(.Some(s), .None)
+    for key in [terminal.KEY_ENTER, terminal.KEY_TAB] {
+        let .Found(file) = decode_save(pending) else { assert false; return }
+        let u = Ui.new(33)
+        u.offer(move file)
+        tap(mut u, terminal.KEY_ENTER)
+        assert showing_steps(u) && screen(u, 70, 22).contains("FIRST STEPS")
+        u.save_due = false
+        let _ = press(mut u, key)
+        assert u.save_due && !showing_steps(u)
+        if key == terminal.KEY_TAB { assert u.mode == .Paused && u.directory }
+
+        let .Found(read) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
+        let back = Ui.new(33)
+        back.offer(move read)
+        tap(mut back, terminal.KEY_ENTER)
+        assert back.mode == .World && back.s.lesson == .Climb && !showing_steps(back)
+    }
+}
+
 test "the rat comes back if you run from it" {
     let s = begin(9, .Unsworn, .Easy)
     seal_in(mut s)

@@ -47,7 +47,7 @@ priv fn draw_nights(mut g: terminal.Grid, u: Ui) {
 }
 
 priv fn showing_steps(u: Ui) -> bool {
-    u.first_steps && u.mode == .World && u.s.lesson == .Climb && dreaming(u.s) is .None && u.grown == 0
+    u.mode == .World && u.s.lesson == .Climb && !u.s.steps_read && dreaming(u.s) is .None && u.grown == 0
 }
 
 priv fn step_keys() -> Vec<(str,str)> { [("Enter","Continue"), ("Tab","Night Guide")] }

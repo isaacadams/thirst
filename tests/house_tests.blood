@@ -1,6 +1,18 @@
 /// A bed, a pledge and a job are three distinct steps in a household's story.
 namespace thirst
 
+test "a first order counts in the Night Guide without Bram's trust" {
+    let s = practice_start(.NightThree)
+    s.bram_trust = false
+    step(mut s, .Assign { home: 1, by: 1 })
+    assert !s.gave_order
+    step(mut s, .Claim { rule: .Loyal })
+    assert ruled(s, 1)
+    let old = s.homes[0].job
+    step(mut s, .Assign { home: 1, by: 1 })
+    assert s.homes[0].job != old && s.gave_order && !s.bram_trust
+}
+
 test "house loyalty takes two later nights of protection and a kind reputation" {
     for home in 1u64..5 {
         let s = ruler(.Beast)

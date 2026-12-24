@@ -391,7 +391,8 @@ pub fn press(mut u: Ui, code: u32) -> bool {
     }
     if showing_steps(u) {
         if !is_confirm(code) && code != terminal.KEY_TAB && code != '\t' { return false }
-        u.first_steps = false
+        u.s.steps_read = true
+        u.save_due = true
         if is_confirm(code) { return false }
     }
     if u.chooser is .Some(at) { return scenario_key(mut u, at, code) }

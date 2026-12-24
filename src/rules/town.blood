@@ -295,7 +295,10 @@ priv fn count_death(mut s: State, m: Mob) {
     match m.kind {
         .Rat => {
             s.beasts += 1
-            if rat_errand(s) { credit(mut s,DIGGERS) } else { credit(mut s,1) }
+            // A lost patron can leave Bram's hunt on the books when the Millers ask.
+            // Each household only takes credit for an outstanding request.
+            if rat_errand(s) { credit(mut s, DIGGERS) }
+            credit(mut s, 1)
         },
         .Deer => s.beasts += 1,
         .Ghoul => {
