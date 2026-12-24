@@ -1,0 +1,65 @@
+/// What and who is where.
+namespace thirst
+
+/// The building a cell belongs to, walls and door included.
+pub fn house_at(x: i64, y: i64) -> Option<u64> {
+    for i in 0..HOUSES.len() {
+        let h = HOUSES[i]
+        if x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1 { return .Some(i) }
+    }
+    .None
+}
+
+/// What is at a cell: the thing standing there, or else the ground.
+pub fn tile(x: i64, y: i64) -> u8 {
+    if x < 0 || y < 0 || x >= MAP_W || y >= MAP_H { return 'T' }
+    let c = THINGS[y.to_u64()].byte(x.to_u64())
+    if c == ' ' { GROUND[y.to_u64()].byte(x.to_u64()) } else { c }
+}
+
+/// The ground at a cell, whatever stands on it.
+pub fn ground(x: i64, y: i64) -> u8 { if x < 0 || y < 0 || x >= MAP_W || y >= MAP_H { ',' } else { GROUND[y.to_u64()].byte(x.to_u64()) } }
+
+pub fn walkable(x: i64, y: i64) -> bool {
+    let t = tile(x, y)
+    t == ',' || t == '.' || t == '_' || t == '+' || t == 'f' || t == ':' || is_ladder(t)
+}
+
+pub fn is_ladder(t: u8) -> bool { t == '>' || t == '<' }
+
+/// Under a roof or under the ground, where the sun can't reach.
+pub fn sheltered(x: i64, y: i64) -> bool { place_at(y).under || house_at(x, y) is .Some(_) }
+
+/// How many of a kind are still standing.
+pub fn living(s: State, kind: Kind) -> u64 {
+    let n: u64 = 0
+    for m in s.mobs { if m.kind == kind && m.hp > 0 { n += 1 } }
+    n
+}
+
+/// The terrain you are facing.
+pub fn ahead(s: State) -> u8 { tile(s.x + s.dx, s.y + s.dy) }
+
+/// Whether two rows are in the same place, rather than one above the other.
+priv fn same_layer(ay: i64, by: i64) -> bool { place_at(ay).from == place_at(by).from }
+
+pub fn mob_at(s: State, x: i64, y: i64) -> Option<u64> {
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if m.hp > 0 && m.x == x && m.y == y { return .Some(i) }
+    }
+    .None
+}
+
+priv fn free(s: State, x: i64, y: i64) -> bool {
+    walkable(x, y) && !blocked(s, x, y) && !(s.x == x && s.y == y) && mob_at(s, x, y) is .None
+}
+
+pub fn dist(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
+    let dx = if ax > bx { ax - bx } else { bx - ax }
+    let dy = if ay > by { ay - by } else { by - ay }
+    dx + dy
+}
+
+/// Whoever you are facing.
+pub fn faced(s: State) -> Option<u64> { mob_at(s, s.x + s.dx, s.y + s.dy) }

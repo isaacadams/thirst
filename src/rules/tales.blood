@@ -1,0 +1,430 @@
+/// The stories of the people worth knowing: five chapters each, with a choice in every one that
+/// they, and whoever comes after them, remember.
+///
+/// `{name}` is whoever is speaking. `{old}` is the one whose place they took, `{kin}` what that was
+/// to them, `{mem}` what you did for them. `{her}` and `{hers}` follow the person being spoken of.
+namespace thirst
+
+pub struct Scene { pub lines: [str; 3], pub a: str, pub b: str, pub said_a: str, pub said_b: str }
+/// `mem_a` and `mem_b` are how the third chapter's choice is remembered.
+pub struct Tale { pub scenes: [Scene; 5], pub mem_a: str, pub mem_b: str }
+
+/// The first tales belong to the first families, by home. Any other can be anyone's.
+pub const FOUNDERS: u64 = 4
+pub const CHAPTERS: u64 = 5
+/// Years to wait before each chapter. The old tell theirs a night at a time.
+const GAPS: [i64; 5] = [0, 1, 5, 9, 14]
+
+pub const TALES: [Tale; 7] = [
+    // Edda, the miller.
+    Tale {
+        scenes: [
+            Scene {
+                lines: ["{name} is kneading dough at an hour when nobody should be awake.", "\"You walk at night and you never eat. I bake at night, and I", "never ask,\" she says. \"I think we could get along.\""],
+                a: "\"What if I'm dangerous?\"", b: "\"I like the smell of bread.\"",
+                said_a: "\"So is the oven,\" she says, and goes on kneading.", said_b: "\"Liar,\" she says, but she smiles at the dough.",
+            },
+            Scene {
+                lines: ["\"My little one dreams about something with red eyes,\" she says.", "She doesn't look at you. \"She says it sits on our roof,", "and keeps the other things away.\""],
+                a: "\"Tell her it will keep watch.\"", b: "\"Tell her dreams can't hurt her.\"",
+                said_a: "\"I already did,\" says {name}.", said_b: "\"No,\" says {name}. \"But she sleeps better when it's there.\"",
+            },
+            Scene {
+                lines: ["The river is in the mill. {name} stands waist deep in it,", "holding the door shut with her back.", "\"If the grain goes, the whole village goes hungry!\""],
+                a: "Hold the door with her until morning.", b: "Carry her out, and let the grain go.",
+                said_a: "At first light the water drops. Neither of you can feel your arms.", said_b: "She hits you all the way to dry land. Then she holds on.",
+            },
+            Scene {
+                lines: ["{name} looks at your face for a long time.", "\"All these years,\" she says. \"I've lost two teeth and a waist.", "You haven't lost a thing.\""],
+                a: "\"I'd trade with you.\"", b: "\"You'd be surprised.\"",
+                said_a: "\"I wouldn't,\" says {name}, and gives you flour to carry.", said_b: "She thinks about that. \"Sit down,\" she says. \"Tell me who.\"",
+            },
+            Scene {
+                lines: ["{name} sets down two cups, though she knows you won't drink.", "\"I worked out what you are the first night,\" she says.", "\"I baked anyway. I'd do it all again.\""],
+                a: "\"So would I.\"", b: "\"You should have run.\"",
+                said_a: "She clinks her cup against yours. It's the best sound in the world.", said_b: "\"From what? The best company I ever had?\"",
+            },
+        ],
+        mem_a: "you held the mill door against the river with {her}", mem_b: "you carried {her} out of the flood",
+    },
+    // Tomas, the weaver.
+    Tale {
+        scenes: [
+            Scene {
+                lines: ["{name} hides something behind the loom. A drawing.", "\"It's only faces,\" he says. \"I draw everyone in the village,", "so they're kept somewhere. I can't get yours right.\""],
+                a: "\"Don't draw me.\"", b: "\"Try again. I'll sit still.\"",
+                said_a: "\"No,\" he says slowly. \"I suppose you'd rather not be kept.\"", said_b: "He draws until the candle dies. He never asks why you don't blink.",
+            },
+            Scene {
+                lines: ["\"My mother's locket,\" says {name}. \"It has room for two faces.", "She left one side empty, and never said who it was for.\"", "He holds it out to you, open."],
+                a: "\"Leave it empty. Let it be a question.\"", b: "\"Put someone you love in it.\"",
+                said_a: "\"She'd have liked you,\" he says.", said_b: "He goes red to the ears, and shuts it very quickly.",
+            },
+            Scene {
+                lines: ["Fever has the village. {name} is grey and shaking at the loom.", "\"Finish it for me,\" he says. \"It's a blanket, for the baby", "next door. I can't feel my hands.\""],
+                a: "Weave until morning.", b: "Fetch the healer, through the snow.",
+                said_a: "It's the ugliest blanket ever made. The baby won't sleep without it.", said_b: "You're back before the snow has filled your footprints.",
+            },
+            Scene {
+                lines: ["{name} has years of drawings spread over the floor.", "Everyone in them has grown older but one. \"I got you right at", "last,\" he says. \"I only had to stop correcting it.\""],
+                a: "\"Burn it, for your own sake.\"", b: "\"Keep it somewhere safe.\"",
+                said_a: "He nods, and puts it inside his shirt instead.", said_b: "\"I always have,\" he says.",
+            },
+            Scene {
+                lines: ["{name} presses the locket into your cold hand. One side holds", "his mother. In the other, very small, is you. \"She left it", "empty for someone who'd outlast it,\" he says."],
+                a: "\"I'll carry it.\"", b: "\"Give it to whoever comes after you.\"",
+                said_a: "It weighs nothing. You feel it all night.", said_b: "\"With you still in it,\" he says. \"So they'll know.\"",
+            },
+        ],
+        mem_a: "you finished the weaving when {hers} hands failed", mem_b: "you ran through the snow to fetch {her} a healer",
+    },
+    // Bram, the gravedigger.
+    Tale {
+        scenes: [
+            Scene {
+                lines: ["Old {name} leans on his spade and looks you up and down.", "\"Forty years I've put them in the ground. I know what a dead", "one looks like, friend. You're very well turned out.\""],
+                a: "\"You're not afraid?\"", b: "\"You're mistaken, old man.\"",
+                said_a: "\"At my age? You'd be saving me the stairs.\"", said_b: "\"Often,\" he agrees. \"Never about that.\"",
+            },
+            Scene {
+                lines: ["\"Dig with me,\" says {name}. \"My back's gone, and it's a small", "one.\" He doesn't say whose.", "The ground is half frozen."],
+                a: "Take the spade.", b: "Hold the lantern.",
+                said_a: "You could finish in a minute. You take all night, like he would.", said_b: "He talks to it while he works. You pretend not to listen.",
+            },
+            Scene {
+                lines: ["\"I've picked my spot,\" says {name}. \"By the thorn, where the", "deer come. Trouble is, they get up again, some of them.", "I don't want to get up.\""],
+                a: "Swear that he'll rest.", b: "Swear that you'll come and talk to him.",
+                said_a: "He spits in his palm and holds it out. You shake on it.", said_b: "\"I'll be a better listener than I was,\" he says.",
+            },
+            Scene {
+                lines: ["{name} has brought a bottle, and two cups out of habit.", "\"The young ones won't listen. You will. You've got time,\"", "he says, and drinks them both."],
+                a: "\"Tell me about your wife.\"", b: "\"Tell me what you regret.\"",
+                said_a: "He does, until the bottle's empty and the birds start.", said_b: "\"Not a lot,\" he says, much later. \"Going home early.\"",
+            },
+            Scene {
+                lines: ["\"Know what I envy? Not the years,\" says {name}. \"You'll see", "how it all turns out. The village. The children.", "Come and tell me, will you? I'll be just over there.\""],
+                a: "\"Every year.\"", b: "\"I don't know how it turns out either.\"",
+                said_a: "He pats your arm, and doesn't mind that it's cold.", said_b: "\"No,\" he says, delighted. \"But you'll get to find out!\"",
+            },
+        ],
+        mem_a: "you swore that {she} would rest in peace", mem_b: "you swore to come and talk to {her} afterwards",
+    },
+    // Ilse, the smith's daughter.
+    Tale {
+        scenes: [
+            Scene {
+                lines: ["{name} has a hammer in her hand, and doesn't put it down.", "\"There are things in the graveyard that follow me home. They", "walk like you do,\" she says. \"Friends of yours?\""],
+                a: "\"No. And they won't follow you again.\"", b: "\"Keep the hammer close.\"",
+                said_a: "\"I didn't ask for help,\" says {name}. After a moment: \"Thanks.\"", said_b: "\"I sleep with it,\" she says. She means it.",
+            },
+            Scene {
+                lines: ["\"Everyone wants me settled by spring,\" she says at the anvil.", "\"I want to make a blade nobody's ever made.\"", "Sparks land on your sleeve. Neither of you moves."],
+                a: "\"Make the blade.\"", b: "\"Why not both?\"",
+                said_a: "She grins, for the first time since you met her.", said_b: "\"Because there's one of me,\" she says. \"But go on.\"",
+            },
+            Scene {
+                lines: ["Hunters have {name} against the forge wall, asking about you.", "She's told them nothing. Her lip is bleeding.", "They haven't seen you in the doorway."],
+                a: "Let them see you.", b: "Put out the lamps.",
+                said_a: "They drop everything they're holding. One of them drops his boots.", said_b: "In the dark there's only you, and her laughing.",
+            },
+            Scene {
+                lines: ["{name} shows you a sword as black as a river at night.", "\"All those years of getting it wrong,\" she says. \"It's for", "killing your sort. I wanted you to see it first.\""],
+                a: "\"It's beautiful.\"", b: "\"Would it work?\"",
+                said_a: "\"I know,\" says {name}. She hangs it where you can both see it.", said_b: "\"There's a flaw in it,\" she says. \"Only I know where.\"",
+            },
+            Scene {
+                lines: ["{name} has let the forge go cold, for the first time in years.", "\"I was going to be the one who killed you. I had it all", "planned,\" she says. \"Then I got to know you. Stupid.\""],
+                a: "\"There's still time.\"", b: "\"I'm glad you didn't.\"",
+                said_a: "She laughs until she has to sit down.", said_b: "\"So am I,\" she says. \"Don't tell anyone.\"",
+            },
+        ],
+        mem_a: "you let the hunters see you, to get them away from {her}", mem_b: "you put out the lamps, and the hunters ran from {her}",
+    },
+    // Someone bold.
+    Tale {
+        scenes: [
+            Scene {
+                lines: ["{name} steps into your path, chin up.", "\"Everyone crosses the road when you come. I don't.\"", "It's said a little too loudly."],
+                a: "\"Good evening to you, too.\"", b: "\"Perhaps you should.\"",
+                said_a: "\"Good evening,\" says {name}, and forgets what came next.", said_b: "\"Perhaps,\" says {name}, and stays where {she} is.",
+            },
+            Scene {
+                lines: ["\"Race you to the well!\" says {name}, already running.", "You could be there before the second step.", "You both know it."],
+                a: "Let {her} win.", b: "Be sitting on the well when {she} gets there.",
+                said_a: "\"You let me!\" says {name}, furious, and very pleased.", said_b: "\"That's cheating,\" {name} pants. \"Do it again.\"",
+            },
+            Scene {
+                lines: ["{name} is stuck on the roof of the crypt, and the sky is pale.", "\"I wanted to see if the stories were true!\"", "You have minutes until the sun."],
+                a: "Climb up, and carry {her} down.", b: "Talk {her} down, one step at a time.",
+                said_a: "Your hands are smoking by the time you're both on the ground.", said_b: "The last step and the first sunlight come together.",
+            },
+            Scene {
+                lines: ["\"I always meant to leave, you know,\" says {name}.", "\"To see the sea. But there was always another harvest.\"", "It's a warm night. You can smell the hay."],
+                a: "\"The sea is cold, and very loud.\"", b: "\"Go. I'll watch the house.\"",
+                said_a: "\"Tell me anyway,\" says {name}. So you do.", said_b: "{name} is back within the month. \"It was fine,\" {she} says.",
+            },
+            Scene {
+                lines: ["\"I told the young ones about you,\" says {name}. \"I made you", "taller.\" There's a silence, the easy kind. \"I was never", "scared of you. Only of you going away.\""],
+                a: "\"I don't go away.\"", b: "\"I was scared of the same thing.\"",
+                said_a: "\"No,\" says {name}. \"I do. That's the trouble with it.\"", said_b: "{name} leans against your shoulder, cold as it is.",
+            },
+        ],
+        mem_a: "you carried {her} off the crypt roof as the sun rose", mem_b: "you talked {her} down from the crypt roof",
+    },
+    // Someone quiet.
+    Tale {
+        scenes: [
+            Scene {
+                lines: ["{name} is feeding a crow with a bent wing, and doesn't look up.", "\"Animals hide when you come. He isn't hiding,\" {she} says.", "\"So I've decided not to.\""],
+                a: "\"He can't fly away.\"", b: "\"What's his name?\"",
+                said_a: "\"He could hop,\" says {name}.", said_b: "\"He hasn't said,\" says {name}, quite seriously.",
+            },
+            Scene {
+                lines: ["Someone has left you a parcel: a heavy dark curtain, hemmed", "by hand, and thick enough to stop the sun.", "{name} is very busy looking at something else."],
+                a: "\"Thank you, {name}.\"", b: "Say nothing. Hang it up.",
+                said_a: "\"I don't know what you mean,\" says {name}, delighted.", said_b: "The next one has a small crow sewn into the corner.",
+            },
+            Scene {
+                lines: ["{name} hasn't spoken since the burial. Everyone has tried.", "The house is dark.", "There's room beside {her} on the step."],
+                a: "Sit down, and say nothing.", b: "Talk until {she} laughs.",
+                said_a: "Just before dawn, a hand finds yours.", said_b: "It takes most of the night. It was the one about the goat.",
+            },
+            Scene {
+                lines: ["\"I keep a list,\" says {name}. \"Of the things you've told me", "from before I was born.\" The pages go on and on.", "\"Somebody ought to know you.\""],
+                a: "\"Read me some.\"", b: "Tell {her} something you've told nobody.",
+                said_a: "Half of it you'd forgotten. {name} hadn't.", said_b: "{name} doesn't write that one down.",
+            },
+            Scene {
+                lines: ["The crow died long ago. Its grandchildren sit on the roof.", "\"They know you,\" says {name}. \"I taught them to.", "So there'll be somebody, after.\""],
+                a: "\"There's nobody like you.\"", b: "\"Teach them your name, too.\"",
+                said_a: "{name} goes pink, and feeds the crows for a while.", said_b: "Some nights, now, one of them says it.",
+            },
+        ],
+        mem_a: "you sat beside {her} all night and never said a word", mem_b: "you made {her} laugh when nobody else could",
+    },
+    // Someone who believes.
+    Tale {
+        scenes: [
+            Scene {
+                lines: ["{name} holds a holy sign in both hands, and shakes.", "\"The priest says you've no soul. I prayed about it, and got", "no answer,\" {she} says. \"So I'm asking you.\""],
+                a: "\"I don't know, either.\"", b: "\"The priest may be right.\"",
+                said_a: "{name} lowers the sign a little. \"That's honest,\" {she} says.", said_b: "\"He's wrong about most things,\" says {name}.",
+            },
+            Scene {
+                lines: ["There's a candle in the window. It was there last night too,", "and the night before.", "\"It's for anyone who's lost,\" says {name}. \"Anyone.\""],
+                a: "\"Blow it out. You're too kind.\"", b: "\"Then I'll look for it.\"",
+                said_a: "\"No,\" says {name}, kindly.", said_b: "It's never once gone out since.",
+            },
+            Scene {
+                lines: ["The priest has locked {name} in the chapel, to pray you away.", "You can hear it from the road.", "The door is holy oak. It will burn you."],
+                a: "Break it down.", b: "Wait outside until they let {her} go.",
+                said_a: "Your hands take a week to heal. {name} counts the days.", said_b: "\"You were there all night,\" says {name}. \"I could tell.\"",
+            },
+            Scene {
+                lines: ["\"I've stopped asking whether you have a soul,\" says {name}.", "\"I watch what you do instead. It's a better question.\"", "The candle is still in the window."],
+                a: "\"And what's the answer?\"", b: "\"Don't watch too closely.\"",
+                said_a: "\"I'm still lighting it, aren't I?\"", said_b: "\"I've seen that, too,\" says {name}. \"I'm still here.\"",
+            },
+            Scene {
+                lines: ["\"When I go, I'll put in a word for you,\" says {name},", "and laughs. \"They'll have to listen.", "I've lit an awful lot of candles.\""],
+                a: "\"Nobody's ever done that for me.\"", b: "\"Save it for someone who needs it.\"",
+                said_a: "\"I know,\" says {name}. \"That's why.\"", said_b: "\"I am,\" says {name}.",
+            },
+        ],
+        mem_a: "you broke down the chapel door with burning hands", mem_b: "you waited outside the chapel until they let {her} go",
+    },
+]
+
+/// How a new person greets you when their family has told them about you.
+const HEIR: Scene = Scene {
+    lines: ["\"It's you,\" says {name}. \"My {kin} {old} told me about you.", "{Mem}.", "{old} said you wouldn't have changed.\""],
+    a: "\"You have {hers} eyes.\"", b: "\"I still visit {hers} grave.\"",
+    said_a: "\"Everyone says that,\" says {name}. \"You'd know, though.\"", said_b: "\"I know,\" says {name}. \"I've seen the flowers.\"",
+}
+
+/// What a scene is for.
+@derive(Copy, Eq)
+pub enum Moment { Chapter, Farewell, Offer }
+
+/// A scene with its words filled in, ready to show.
+pub struct Shown { pub beat: Moment, pub title: str, pub lines: Vec<str>, pub a: str, pub b: str }
+
+/// The choice someone remembers from a chapter: 0 for none, 1 or 2.
+pub fn choice(p: Person, chapter: u64) -> u64 { p.choices >> (chapter * 2) & 3 }
+
+/// What you did for someone, as "you did this", with `her` for how to speak of them.
+pub fn memory(p: Person, her: str, hers: str, she: str) -> str {
+    if p.tale == 0 { return "" }
+    let line = match choice(p, 2) { 1 => TALES[p.tale - 1].mem_a, 2 => TALES[p.tale - 1].mem_b, _ => "" }
+    line.replace("{hers}", hers).replace("{her}", her).replace("{she}", she)
+}
+
+priv fn upper_first(line: str) -> str { if line.is_empty() { "" } else { "${line[0..1].upper()}${line[1..]}" } }
+
+priv fn Person.her(p: Person) -> str { if p.woman() { "her" } else { "him" } }
+priv fn Person.hers(p: Person) -> str { if p.woman() { "her" } else { "his" } }
+priv fn Person.she(p: Person) -> str { if p.woman() { "she" } else { "he" } }
+
+priv fn fill(s: State, p: Person, line: str) -> str {
+    let out = line.replace("{name}", p.called())
+    if find(s, p.after) is .Some(i) && (line.contains("{old}") || line.contains("{Mem}") || line.contains("{hers}")) {
+        let o = s.people[i]
+        let near = descent(s, p, o.id)
+        let kin = if near == 1 { if o.woman() { "mother" } else { "father" } } else if o.woman() { "grandmother" } else { "grandfather" }
+        out = out.replace("{old}", o.called()).replace("{kin}", kin).replace("{hers}", o.hers()).replace("{Mem}", upper_first(memory(o, o.her(), o.hers(), o.she())))
+    }
+    out.replace("{her}", p.her()).replace("{hers}", p.hers()).replace("{she}", p.she())
+}
+
+/// Whether someone has more to say to you than a few words. Not while they're running to tell on you.
+pub fn has_scene(s: State, m: Mob) -> bool { m.kind == .Villager && m.tale == 0 && scene_with(s, m.who) is .Some(_) }
+
+/// The chapter someone would tell now, if they would.
+priv fn next_chapter(s: State, p: Person) -> Option<Scene> {
+    if p.tale == 0 || p.chapter >= CHAPTERS || !p.lives() || p.turned || !is_grown(s, p) { return .None }
+    let h = s.homes[p.home - 1]
+    if h.cross || h.bond == .Enemy || h.rule is .Fear | .Mind | .Blood || s.fanged || s.humanity <= DREADED || form_of(s) == .Horror { return .None }
+    // Anyone may say hello. The rest is for friends.
+    if p.chapter > 0 && !trusts(s, p.home) { return .None }
+    if p.chapter == 0 && (alert(s) >= 3 || h.bond == .Stranger && h.rule == .Free) { return .None }
+    if p.chapter > 0 {
+        if night_of(s) == p.told_night { return .None }
+        if s.year - p.told_year < GAPS[p.chapter] && age_of(s, p) < OLD { return .None }
+    }
+    if p.chapter == 0 && find(s, p.after) is .Some(i) && choice(s.people[i], 2) > 0 { return .Some(HEIR.clone()) }
+    .Some(TALES[p.tale - 1].scenes[p.chapter].clone())
+}
+
+/// What happens if you talk to someone now, beyond a few words. `None` if it's only that.
+pub fn scene_with(s: State, id: u64) -> Option<Shown> {
+    let .Some(i) = find(s, id) else { return .None }
+    let p = s.people[i]
+    if !p.lives() || p.turned || s.fanged || p.home < 1 { return .None }
+    if p.offers && is_devoted(s, p) {
+        let lines: Vec<str> = ["\"Come here,\" says ${p.called()}. \"I've thought about this for a long time.", "My life is mine to give, and I want you to have it.", "Not the grave. Not the years. You.\""]
+        if p.tasted && p.power != .Nothing { lines.push(if p.awake() { "(${p.power.name()} is awake in ${p.hers()} blood. Given freely, it's stronger.)" } else { "(Something still sleeps in ${p.hers()} blood. It would end with ${p.her()}.)" }) }
+        return .Some(Shown { beat: .Offer, title: "${p.full().upper()} OFFERS YOU ${p.hers().upper()} LIFE", lines: move lines, a: "Accept.", b: if p.vigil > 0 { "Only hold ${p.hers()} hand." } else { "\"Not while there's time left.\"" } })
+    }
+    if p.vigil > 0 {
+        if p.parted { return .None }
+        let mem = memory(p, "me", "my", "I")
+        let lines: Vec<str> = ["${p.called()} is very small in the bed, and very old.", "\"You came. Look at you. You haven't changed at all.", if mem.is_empty() { "I wish I'd known you better.\"" } else { "Do you remember? ${upper_first(mem)}.\"" }]
+        return .Some(Shown { beat: .Farewell, title: "${p.full().upper()}, AGED ${age_of(s, p)}", lines: move lines, a: "Hold ${p.hers()} hand until it's over.", b: "\"I'll remember you when nobody else does.\"" })
+    }
+    let .Some(c) = next_chapter(s, p) else { return .None }
+    .Some(Shown { beat: .Chapter, title: "${p.full().upper()}, AGED ${age_of(s, p)}", lines: [fill(s, p, l) for l in c.lines], a: fill(s, p, c.a), b: fill(s, p, c.b) })
+}
+
+/// Answers whoever you're facing: 0 for the first choice, 1 for the second.
+priv fn answer(mut s: State, pick: u64) {
+    let .Some(m) = faced(s) else { return }
+    let who = s.mobs[m].who
+    if !has_scene(s, s.mobs[m]) { return }
+    let .Some(shown) = scene_with(s, who) else { return }
+    let .Some(i) = find(s, who) else { return }
+    let p = s.people[i]
+    match shown.beat {
+        .Chapter => {
+            let .Some(c) = next_chapter(s, p) else { return }
+            s.people[i].choices = p.choices | (pick + 1) << (p.chapter * 2)
+            s.people[i].chapter += 1
+            s.people[i].told_year = s.year
+            s.people[i].told_night = night_of(s)
+            note(mut s, fill(s, p, if pick == 0 { c.said_a } else { c.said_b }))
+            gain(mut s, 4)
+            change_humanity(mut s, 1)
+            if p.chapter + 1 == CHAPTERS { note(mut s, "You've shared ${p.called()}'s whole story. ${upper_first(p.she())} would do anything for you.") }
+        },
+        .Farewell => {
+            // They go before the next night.
+            s.people[i].vigil = 1
+            s.people[i].parted = true
+            note(mut s, if pick == 0 { "The hand in yours is warm, and then a little less so." } else { "\"I know,\" says ${p.called()}. \"That's what I'm counting on.\"" })
+            change_humanity(mut s, 3)
+        },
+        .Offer => if pick == 0 {
+            accept_life(mut s, m, i)
+        } else {
+            s.people[i].offers = false
+            s.people[i].refused += 1
+            if p.vigil > 0 {
+                s.people[i].vigil = 1
+                s.people[i].parted = true
+            }
+            note(mut s, "\"Stubborn,\" says ${p.called()}, and holds on to your sleeve.")
+            change_humanity(mut s, 2)
+        },
+    }
+}
+
+/// Takes a life that was offered. It costs you nothing but them.
+priv fn accept_life(mut s: State, m: u64, i: u64) {
+    let p = s.people[i]
+    s.mobs[m].hp = 0
+    s.hp = s.max_hp
+    s.max_blood += 5
+    s.blood = s.max_blood
+    s.given += 1
+    note(mut s, "${p.called()} doesn't make a sound, and doesn't let go. (+5 most blood, +60 XP)")
+    gain(mut s, 60)
+    take_blood(mut s, p.id, true)
+    note(mut s, "The ${FAMILIES[p.home]} bury ${p.her()} themselves, and leave the gate open for you.")
+}
+
+/// Whether someone would give you anything: their story is told, their family loves you, and you
+/// can still look them in the eye.
+pub fn is_devoted(s: State, p: Person) -> bool {
+    p.lives() && !p.turned && p.chapter >= CHAPTERS && rule_of(s, p.home) == .Loyal && s.humanity >= 50 && s.depravity < MARKED && is_grown(s, p)
+}
+
+/// Each year, someone devoted may offer you their life. Near its end, they almost always do.
+priv fn offerings(mut s: State) {
+    for i in 0..s.people.len() {
+        let p = s.people[i]
+        if !is_devoted(s, p) || p.offers || p.refused > 0 || p.vigil > 0 { continue }
+        if fate(mut s, 100) >= (if p.span - age_of(s, p) <= 3 { 90 } else { 15 }) { continue }
+        s.people[i].offers = true
+        tell_news(mut s, "${p.full()} has something to ask you.", true)
+    }
+}
+
+/// Nightfall for the dying, who can only wait so long.
+priv fn keep_vigil(mut s: State) {
+    for i in 0..s.people.len() {
+        let p = s.people[i]
+        if !p.lives() || p.vigil == 0 { continue }
+        s.people[i].vigil -= 1
+        if p.vigil > 1 {
+            announce(mut s, "${p.full()} is dying, and asks for you. (${p.vigil - 1} more night${if p.vigil > 2 { "s" } else { "" }})")
+            continue
+        }
+        bury(mut s, i, .Age)
+        announce(mut s, "${p.full()} is gone, aged ${age_of(s, p)}. There's a new grave by the crypt.")
+    }
+    let from = s.news.len()
+    take_in(mut s)
+    empty_homes(mut s)
+    tell_now(mut s, from)
+}
+
+/// What's written on a grave.
+pub fn epitaph(s: State, grave: u64) -> str {
+    let .Some(p) = lies_in(s, grave) else { return "The name has worn away." }
+    let how = match p.end { .Killed => "Taken in the night.", .Given => "Who gave everything.", _ => "Aged ${age_of(s, p)}." }
+    "${p.full()}. $how"
+}
+
+priv fn read_grave(mut s: State) {
+    if ahead(s) == 'N' {
+        note(mut s, "The oldest stone here. SERVANT TO A. KARS, WHO DOES NOT DIE.")
+        find_clue(mut s, OLD_GRAVE)
+        return
+    }
+    let grave = grave_at(s.x + s.dx, s.y + s.dy)
+    if grave == 0 { return }
+    say(mut s, epitaph(s, grave))
+    let .Some(p) = lies_in(s, grave) else { return }
+    let mem = memory(p, p.her(), p.hers(), p.she())
+    if !mem.is_empty() { say(mut s, "${upper_first(mem)}.") }
+    if p.end == .Killed { say(mut s, "That was you.") } else if p.end == .Given { say(mut s, "You can still feel ${p.her()} in your blood.") }
+}

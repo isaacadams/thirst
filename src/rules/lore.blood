@@ -1,0 +1,215 @@
+/// What you remember, what you find out, and what the old lord knew.
+namespace thirst
+
+/// A short scene that stops the game: a heading, and its lines.
+pub struct Memory { pub title: str, pub lines: [str; 5] }
+
+// Which memory is which, in `MEMORIES`.
+pub const WAKING: u64 = 0
+pub const FIRST_ANIMAL: u64 = 1
+pub const FIRST_PERSON: u64 = 2
+pub const BLOOD_WAKES: u64 = 3
+pub const THE_CRYPT: u64 = 4
+pub const HIS_NAME: u64 = 5
+pub const THE_ROAD: u64 = 6
+pub const THE_MARK: u64 = 7
+pub const THE_GRAVE: u64 = 8
+pub const FROM_INSIDE: u64 = 9
+
+pub const MEMORIES: [Memory; 10] = [
+    Memory { title: "YOU WAKE", lines: [
+        "Stone above you. Stone on every side. You don't know how long.",
+        "You try to remember your name, and there's nothing there.",
+        "Something cold is pinned at your throat: a clasp, with a mark",
+        "on it that you don't know. An iron ring hangs in one wall.",
+        "Something small scratches behind it. You can hear its heart.",
+    ] },
+    Memory { title: "THE FIRST BLOOD", lines: [
+        "It's warm, and it's over too soon, and you know what you are.",
+        "Then a road. Night. Rain on your hands, and you were happy,",
+        "you were nearly there. A shape in the trees. A weight.",
+        "Teeth.",
+        "You were going somewhere. You can't remember where.",
+    ] },
+    Memory { title: "A PERSON'S BLOOD", lines: [
+        "This is nothing like the rats. There's a whole life in it.",
+        "Someone used to sing to you. It comes back with the taste:",
+        "a low voice, a tune with no words, a hand on your hair.",
+        "The hand was as cold as yours is now.",
+        "",
+    ] },
+    Memory { title: "SOMETHING ANSWERS", lines: [
+        "The thirst goes quiet, and under it something stands up.",
+        "It isn't what bit you. That was thin and sour beside this.",
+        "This was here before the teeth. It has always been here,",
+        "waiting for you to be strong enough.",
+        "It asks what shape you'd like it to take.",
+    ] },
+    Memory { title: "THE CRYPT", lines: [
+        "You know this smell. Rain, and iron, and old velvet.",
+        "It was the last thing you knew before the stone.",
+        "Whoever bit you is behind that door.",
+        "There's no handle and no lock. Carved over it, worn nearly",
+        "smooth: SPEAK MY NAME AND ENTER. Nobody living knows it.",
+    ] },
+    Memory { title: "A NAME", lines: [
+        "It comes together all at once. The rocks, the goat, the coins.",
+        "Karsby isn't named after any rocks. It's named after its lord.",
+        "AMBRUS KARS. He owns every stone of this town, and he has",
+        "slept so long that his own people forgot he was theirs.",
+        "Is that why nobody knows you here? Were you his?",
+    ] },
+    Memory { title: "WHAT HE REMEMBERED: THE ROAD", lines: [
+        "You look for yourself in his blood. Nine hundred years of it,",
+        "and no child. No cradle. You aren't there until one wet night",
+        "on the road: a stranger, alone. He never asked your name.",
+        "He wasn't your father. He was only hungry.",
+        "And after you, everything he drank tasted of water.",
+    ] },
+    Memory { title: "WHAT HE REMEMBERED: THE MARK", lines: [
+        "He saw the clasp at your throat, and ran. He knew that mark.",
+        "He'd seen it once, new-made, in the hall of Sabine Orlo,",
+        "who made him, and who had never bowed to anything alive.",
+        "Someone came in wearing it. Sabine Orlo went to her knees.",
+        "He never dared to ask whose it was.",
+    ] },
+    Memory { title: "WHAT HE DIDN'T REMEMBER", lines: [
+        "He left you in the rain, on the open road, for dead.",
+        "He never dug a grave. He never went back.",
+        "But you woke with your hands folded, your clasp pinned straight,",
+        "behind a stone that only you could open.",
+        "So who buried you?",
+    ] },
+    Memory { title: "ONLY FROM THE INSIDE", lines: [
+        "Cold air. You feel along the far side of the stone.",
+        "There's no ring there. No handle. Nothing.",
+        "\"So it could only ever be opened from in here?\"",
+        "\"Was I trapped in here? Or was something being kept out?\"",
+        "Claws on stone, close by. Something has heard you.",
+    ] },
+]
+
+/// The order they come back in, for the page about your past. Saves know them by their place above.
+const TOLD: [u64; 10] = [WAKING, FROM_INSIDE, FIRST_ANIMAL, FIRST_PERSON, BLOOD_WAKES, THE_CRYPT, HIS_NAME, THE_ROAD, THE_MARK, THE_GRAVE]
+
+pub fn remembers(s: State, i: u64) -> bool { (s.memories >> i) & 1 == 1 }
+
+/// Brings a memory back, once. The screen shows it when it can.
+priv fn recall(mut s: State, i: u64) {
+    if remembers(s, i) { return }
+    s.memories = s.memories | (1u64 << i)
+    s.dreams = s.dreams | (1u64 << i)
+}
+
+/// The next memory to show, if there is one.
+pub fn dreaming(s: State) -> Option<u64> {
+    for i in 0..MEMORIES.len() { if (s.dreams >> i) & 1 == 1 { return .Some(i) } }
+    .None
+}
+
+/// Whether you've drained him.
+pub fn knows_past(s: State) -> bool { remembers(s, THE_ROAD) }
+
+// ---- His name ----
+
+/// What each clue is, as the page about your past puts it.
+pub const CLUES: [str; 5] = [
+    "Every autumn a goat is left at the crypt. Nobody knows why, or for whom.",
+    "The oldest grave says: SERVANT TO A. KARS, WHO DOES NOT DIE.",
+    "The peddler was once paid in silver with a lord's face on it, and the word AMBRUS.",
+    "An old ledger from below: every family in town paid rent in blood, to \"my lord K.\"",
+    "The last words of a dead guard: \"My lord Ambrus... forgive...\"",
+]
+pub const GOAT: u64 = 0
+pub const OLD_GRAVE: u64 = 1
+pub const SILVER: u64 = 2
+pub const LEDGER: u64 = 3
+pub const GUARD: u64 = 4
+/// How many of them it takes to know his name.
+pub const ENOUGH: i64 = 3
+
+/// The chest with the ledger in it.
+const LEDGER_X: i64 = 3
+const LEDGER_Y: i64 = 39
+
+pub fn has_clue(s: State, i: u64) -> bool { (s.clues >> i) & 1 == 1 }
+
+pub fn clues_found(s: State) -> i64 {
+    let n: i64 = 0
+    for i in 0..CLUES.len() { if has_clue(s, i) { n += 1 } }
+    n
+}
+
+pub fn knows_name(s: State) -> bool { clues_found(s) >= ENOUGH || s.sire_dead }
+
+priv fn find_clue(mut s: State, i: u64) {
+    if has_clue(s, i) { return }
+    let knew = knows_name(s)
+    s.clues = s.clues | (1u64 << i)
+    if knew { return }
+    if knows_name(s) {
+        recall(mut s, HIS_NAME)
+        announce(mut s, "Ambrus Kars. You know the name that opens the crypt.")
+    } else {
+        note(mut s, "You remember that. It has something to do with the crypt. (${clues_found(s)} of $ENOUGH)")
+    }
+}
+
+/// Whether the crypt's door keeps you out. It never keeps you in.
+pub fn sealed(s: State, x: i64, y: i64) -> bool {
+    if knows_name(s) { return false }
+    let into = house_at(x, y) is .Some(n) && n == CRYPT
+    into && !(house_at(s.x, s.y) is .Some(m) && m == CRYPT)
+}
+
+// ---- The world as he knew it ----
+
+pub struct Domain { pub name: str, pub what: str }
+
+/// The other domains, as Ambrus Kars remembered them. He hadn't been out for three hundred years.
+pub const OLD_MAP: [Domain; 5] = [
+    Domain { name: "The Winter Court", what: "Far north. The hall of Sabine Orlo, who made him, and who once knelt to the mark you wear." },
+    Domain { name: "Saint Orsolya", what: "Two nights south. A wine village. Fat, sleepy people, and nobody to guard them." },
+    Domain { name: "Hollin", what: "A walled city, and an old friend's. He always kept a chair by the fire and someone in the cellar." },
+    Domain { name: "The Drowned March", what: "Two sisters rule the marsh, and hate each other. Never accept a drink from either." },
+    Domain { name: "The Unbroken Throne", what: "East of everything. An empire. Every lord he knew paid it tribute, and none would say to whom." },
+]
+
+/// The page about your past, as lines: 2 is a heading, 1 stands out.
+pub fn past_lines(s: State) -> Vec<(str, u64)> {
+    let out: Vec<(str, u64)> = []
+    if knows_past(s) {
+        out.push(("THE OLD MAP", 2))
+        page_lines(mut out, "What Ambrus Kars knew of the world. He hadn't seen it for three hundred years.", 0)
+        for d in OLD_MAP {
+            out.push(("", 0))
+            out.push((d.name.clone(), 1))
+            page_lines(mut out, d.what, 0)
+        }
+        out.push(("", 0))
+    }
+    out.push(("WHO YOU ARE", 2))
+    page_lines(mut out, if knows_past(s) {
+        "A stranger he bit on the road, wearing a mark that even his maker knelt to. Someone buried you with care. You don't know who."
+    } else if knows_name(s) {
+        "Ambrus Kars is behind the crypt's door. He bit you. Perhaps he's more to you than that."
+    } else {
+        "You don't know. You woke under stone with a clasp at your throat, and a mark on it you can't read."
+    }, 0)
+    out.push(("", 0))
+    out.push((if knows_name(s) { "AMBRUS KARS, LORD OF KARSBY" } else { "WHO SLEEPS IN THE CRYPT?" }, 2))
+    if !knows_name(s) { page_lines(mut out, "Its door opens to a name. You've found ${clues_found(s)} of the $ENOUGH clues you need.", 1) }
+    if clues_found(s) == 0 { page_lines(mut out, "Ask people. Read old stones. Look below.", 0) }
+    for i in 0..CLUES.len() { if has_clue(s, i) { page_lines(mut out, "- ${CLUES[i]}", 0) } }
+    out.push(("", 0))
+    out.push(("WHAT HAS COME BACK TO YOU", 2))
+    for i in TOLD {
+        if !remembers(s, i) { continue }
+        out.push((MEMORIES[i].title.clone(), 1))
+        let all: Vec<str> = [l.clone() for l in MEMORIES[i].lines]
+        page_lines(mut out, std.text.join(all, " ").trim(), 0)
+    }
+    out
+}
+
+priv fn page_lines(mut out: Vec<(str, u64)>, what: str, look: u64) { for row in wrap(what, 45) { out.push((row.clone(), look)) } }

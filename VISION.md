@@ -1,6 +1,6 @@
 # The vision: an empire of the night
 
-You wake as a starving fledgling in a woodcutter's hut. You end as the ruler of a string of towns, each held in your own way. The game is about **hiding among people while becoming something that can't be hidden**, and about what kind of ruler that makes you.
+You wake under stone, with no name and a terrible thirst. You end as the ruler of a string of towns, each held in your own way. The game is about **hiding among people while becoming something that can't be hidden**, and about what kind of ruler that makes you.
 
 ## Pillars
 
@@ -10,6 +10,40 @@ You wake as a starving fledgling in a woodcutter's hut. You end as the ruler of 
 4. **Light on management.** Give each family one job, then get back to being a vampire.
 5. **Looking insanely cool is a feature.** Reaching a final form must feel like a payoff.
 6. **You outlive everyone.** People grow old while you don't. The best things come from people you knew, waited for, and lost.
+
+## The climb
+
+You start weaker than a deer deserves. Strength comes from two things, and you need both.
+
+- **Blood.** Every foe has a tier: rats and deer, wolves, ghouls, a bear, vampires and hunters, the old lord's dead guards, the priest, and the lord himself. Prey you've outgrown gives nothing, so you always have to look up.
+- **Years.** Your level can't pass 6 plus one for each year you've been awake. Years add health and slowly lengthen your claws. A year without blood leaves you stiff until you've fed a few times.
+
+Everyone starts as the same fledgling. You get mist at level 4 and choose a bloodline at 5, with three skill points saved up to spend. Its true form evolves again from levels 6 and 8. Woods you've emptied stay thin: a few animals wander in each night, and only a year fills them again.
+
+## The opening
+
+The first minutes teach one thing at a time, and never with a page of text.
+
+1. **You wake sealed in stone.** You can only see your own grave. A line at the bottom leads you to an iron ring in the wall, which teaches walking and Enter.
+2. **You pull the ring, and the wall grinds open.** There's no ring on the outside. *"So it could only ever be opened from in here? Was I trapped in here? Or was something being kept out?"*
+3. **A rat comes for you.** The fight tells you what to do next: claw it until it staggers, then drain it. It can't be clawed to death, so nobody misses what draining is for.
+4. **You climb out.** A line leads you to the ladder, then tells you to hunt in the woods and be under a roof by dawn.
+
+Your first six fights also explain whichever move you're pointing at.
+
+## The story
+
+**The old lord.** Ambrus Kars is about 900. He owns the town and hasn't ruled it for centuries, because he got bored. People think Karsby is named after the rocks. Every autumn someone leaves a goat at the crypt, and nobody knows why. He was once a full horror, and is still marked, because depravity never heals all the way.
+
+**You.** About 300 years ago he bit a stranger on the road and left them for dead. Your line is far older and stronger than his, and the two bloods fought all that time while you lay still. After one taste of you, everything else he drank tasted of water. He never knew why.
+
+**The false trail.** He calls you "my child", and you're meant to suspect he's your father. His blood shows he isn't. He bit you, and that's all he was to you.
+
+**The real clue.** You woke wearing a clasp with a mark on it. He saw that mark once: his own maker, Sabine Orlo, knelt to it. And he left you on the road, so **who buried you?**
+
+**The stone.** Your grave only opened from the inside. Whoever buried you didn't lock you in. They gave you the only key.
+
+**How it's told.** Memories come back at first times: waking, the ring, your first animal, your first person, your blood waking, the crypt. Five clues lead to his name (the goat, the oldest grave, the peddler, a ledger, a guard's last words), and any three open his door. He starts stiff and gets faster each time he bites you.
 
 ## Two forms
 
@@ -21,7 +55,12 @@ You wake as a starving fledgling in a woodcutter's hut. You end as the ruler of 
 
 When you're starving, the mask slips: your eyes glow and people notice. Staying fed is how you stay hidden.
 
-Each bloodline's true form grows with its rank. The last ones are giants: the **Sovereign** (crystal blood wings, floating crown, greatsword), the **Umbra** (a reaper of living shadow) and the **Direwolf** (horned, winged, burning from inside).
+Both sides are there from the first night, and they change in different ways:
+
+- **Human form** stays the same person all game. Choosing a bloodline alters it slightly, for good.
+- **True form** starts as a fledgling's, the same for everyone. A bloodline gives it a shape of its own, which evolves twice more: three evolutions for each bloodline.
+
+The last evolutions are giants: the **Sovereign** (crystal blood wings, floating crown, greatsword), the **Umbra** (a reaper of living shadow) and the **Direwolf** (horned, winged, burning from inside).
 
 ## Taking a town, one family at a time
 
@@ -34,7 +73,7 @@ Each bloodline's true form grows with its rank. The last ones are giants: the **
 
 **The key tension:** turn everyone and there's nobody left to feed on or do the work.
 
-Beasts rule best by fear, Nobles by mind control, Shades by quietly turning people. When every family is yours or gone, the priest makes a last stand. Beat him and the town is yours.
+Beasts rule best by fear, Nobles by mind control, Shades by quietly turning people. When every family is yours or gone, the priest makes a last stand. The town is fully yours once you hold every family, have beaten the priest **and** have drained the old lord, in any order.
 
 ## What a town gives
 
@@ -81,7 +120,17 @@ Several towns, each a different problem:
 - **A walled city** full of hunters.
 - **A town already ruled by another vampire.**
 
-The Sire is only the first lord you topple. He was a servant of something older. The ending depends on how you ruled.
+Ambrus Kars is only the first lord you topple. The ending depends on how you ruled.
+
+His blood gives you a map, three hundred years out of date. The player sees what he remembers, and finds out the rest by going there.
+
+| Domain | What he remembers | What's true now |
+|---|---|---|
+| The Winter Court | The hall of Sabine Orlo, who made him and once knelt to your mark | Your next lead |
+| Saint Orsolya | A sleepy wine village, easy prey | The church town |
+| Hollin | An old friend's walled city | Full of hunters |
+| The Drowned March | Two sisters who hate each other | Only one of them is left |
+| The Unbroken Throne | An empire every lord paid tribute to | Not decided |
 
 ## Where it runs
 
@@ -93,34 +142,72 @@ In order. If owning one town isn't fun, more towns won't fix it, so the first to
 
 ### Next: finish the first town
 
-Promised as part of taking the first town, but missing or only partly there.
-
-- [ ] **Rival vampires attack your town.** Today only hunters raid it.
-- [ ] **Turned families fight beside you.** Today they stop hunters like guards do, and now and then one bites your foe for 4 when you fight in town.
-- [ ] **The town changes with how you rule.** Today you only get colored banners. Still to come: empty streets under fear, and a thriving night market.
+- [ ] **Painted art.** Everything is ready for it. [art/README.md](art/README.md) lists what to make. Nothing new gets drawn in code, and whatever has no picture uses a placeholder.
+- [ ] **Play it through** and fix what isn't fun. One question to watch: choosing a bloodline takes about 45 kills, around 20 minutes. Is that too long?
+- [ ] **A new video for the README.** It still shows the old opening.
 
 ### Later
 
 - [ ] **Sound,** in the browser version.
 - [ ] **A second town,** and travel between towns.
 - [ ] **The rest of the map:** a church town on holy ground, a walled city full of hunters, and a town already ruled by another vampire.
-- [ ] **The lords above the Sire.**
+- [ ] **The lords above Ambrus Kars,** starting with Sabine Orlo.
 - [ ] **Endings** that depend on how you ruled.
 
 ### Done
 
-- [x] **Feel:** people who wait and make way, news and a journal, keys always on screen, smoother walking, and kills and levels that land.
-- [x] **Years:** people with names who age, wed, have children and die, and stories with them.
+**The start**
+- [x] **An opening that teaches:** the sealed grave, the ring, the rat and the way out. Described above.
+- [x] **The climb:** foes in tiers, a level cap that rises with your years, woods that stay hunted out, and stiffness from years without blood.
+
+**You**
+- [x] **One fledgling for everyone,** then a bloodline at level 5. Your human face changes once. Your true form evolves three times.
+- [x] **Two forms from the first night,** with transformations and full-body fights.
+- [x] **Three skill trees,** one for each bloodline.
 - [x] **Bloodline powers** that wake over generations.
 - [x] **Depravity,** its two decayed looks, and lives freely offered.
-- [x] **Two forms:** human and true form, transformations and full-body fights.
-- [x] **Taking the first town:** four ways to rule, jobs, income, unrest, hunter raids and the priest's last stand, apart from the gaps above.
+
+**The story**
+- [x] **The old lord:** memories, five clues, the crypt door, his fight, and the old map.
+- [x] **Years:** people with names who age, wed, have children and die, and stories with them.
+
+**The town**
+- [x] **Taking it:** four ways to rule, jobs, income, unrest, hunter raids and the priest's last stand.
+- [x] **Revolts for a reason:** plots you can find and settle, and open risings. Described below.
+- [x] **Rival vampires** come for your families. Kill one within a day or he keeps the family. The turned sometimes drive him off.
+- [x] **Turned families fight beside you** in town, harder the stronger you are.
+- [x] **The town changes with how you rule.** Described below.
+
+**Under the hood**
+- [x] **Feel:** people who wait and make way, news and a journal, keys always on screen, smoother walking, and kills and levels that land.
+- [x] **Ready for painted art:** all terrain comes from sheets, the map is in layers, and every person, monster and shape of yours has a slot.
+- [x] **Runs in a browser and a terminal** from the same code, with automatic saves that survive updates.
+- [x] **Whole games played by the tests:** simple players win with every bloodline, and random keys are mashed through every screen looking for crashes.
 
 ## Open questions
 
-To settle soon.
+- **Who buried you?** The current idea, not settled: someone with a deep connection to you, who felt it when you were bitten. They hurried to where you lay and buried you. Still open: who they are, why the bond is so strong, and where they are now. Nothing built so far depends on it.
 
-- **What should happen when a family you turned revolts?** They stay vampires, but the game lets you win them back by any method, even though it says there's "no way back from being turned". That rule has been left alone so far (`claim_bar` in `reign.blood`). Suggested: only turning them again should work.
+## Revolts
+
+A family at full unrest doesn't just leave. It starts to plot.
+
+- **They have a reason,** the worst thing you've done to them: a killing, hunger, hunters left in their street, or plain cruelty.
+- **They plot for three nights.** Each night they may win over other unhappy families. Calm them below 70 unrest and it comes to nothing.
+- **You can find out early,** from a spy, from a sip, or by asking the turned, who can't lie to you. Until then you only hear that somebody is hiding something.
+- **If they can match you, they rise.** Your level and guards are weighed against how many plot, and any hunters in town. Each family has someone who fights for it, and you have a day to beat them. If they can't match you, they slip away.
+- **Hear them out.** The price fits the reason: letting them go, blood, coins, or nights without work.
+- **Punish them.** Jail one or kill one. This needs a guard and two other families on your side. It buys quiet, and costs humanity, depravity and unrest elsewhere.
+- **Call them out.** Fight whoever stands for them on the spot. Win and they submit, out of fear, whatever held them before.
+
+## The town's mood
+
+Once you hold two families, the town takes on the way you hold most of them.
+
+- **Loyalty: a night market.** Lanterns, garlands and three stalls in the square. People stay out late, the stalls sell what the peddler does, and it earns 10 coins a night.
+- **Fear: empty streets.** People bolt indoors at dusk. Windows are boarded, half the lamps are out, and gibbets stand in the square.
+- **Mind control: a town that stares.** Violet lamps and watching stones. Now and then everyone stops and turns to look at you.
+- **Turning: a town of the dead.** Red lamps and coffins. The turned walk all night and sleep through the day.
 
 ## Review backlog
 
@@ -128,12 +215,10 @@ Tidying that code reviews suggested and nobody has done yet.
 
 ### Playtest fixes
 
-- **One list of sheet pages** (`page_key`, `sheet_key` and `draw_sheet_text` in `main.blood`). Adding a page means changing six places. Left because it touches every page, not just the new one.
-- **Fights keep the last blow twice** (`Blow` in `stage.blood`, `State.dealt` in `game.blood`). Left because the drawing would have to read the rules' state in every step of a blow.
+- **Fights keep the last blow twice** (`Blow` in `stage.blood`, `State.dealt` in `state.blood`). Left because the drawing would have to read the rules' state in every step of a blow.
 - **Light and blood drops don't follow a lunge** (`draw_world` in `scene.blood`). They stay where you stood for a third of a second. Left because it changes how it looks.
 
 ### All of the first town
 
-- **Menus match their actions by position** (`TALK_MENU`, `NOBLE_MENU` and the pyre in `main.blood`). Moving an entry means changing the labels, the count and the actions. Left because every menu key would need checking again.
 - **Each family is spread over five lists** (`FAMILIES`, `FAVOURS`, `DEEDS` and `NEEDED` in `town.blood`, `SURNAMES` in `lineage.blood`). One list of households would do. Left until a second town needs it.
-- **`given` and `sire_dead` are saved but never read** (`game.blood`). Kept because the planned endings may want them.
+- **`given` is saved but never read** (`state.blood`). Kept because the planned endings may want it.

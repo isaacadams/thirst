@@ -1,0 +1,145 @@
+/// Plays one command at a time, and lets time pass.
+namespace thirst
+
+pub fn is_day(s: State) -> bool { s.turn % DAY_LENGTH >= DAWN }
+
+/// Plays one command. Only `Beat` moves the clock, so what you do costs no time by itself.
+pub fn step(mut s: State, cmd: Cmd) {
+    if s.phase != .Playing { return }
+    if cmd is .Learn { skill } {
+        learn(mut s, skill)
+        return
+    }
+    if cmd is .Assign { home, by } {
+        assign(mut s, home, by)
+        return
+    }
+    if s.pyre > 0 {
+        burn(mut s, cmd)
+    } else if s.foe is .Some(i) {
+        s.dealt = 0
+        s.doubled = false
+        s.taken = 0
+        if cmd == .Shift { shift_form(mut s) } else { fight(mut s, i, cmd) }
+        // Nobody saw a thing: if you were hiding before the fight, you are again after it.
+        if s.foe is .None && s.masked { s.fanged = false }
+    } else {
+        // A foe that fell stays until now, so the screen can show it falling.
+        s.mobs.retain { m => m.hp > 0 }
+        if cmd == .Beat {
+            for m in mut s.mobs {
+                m.px = m.x
+                m.py = m.y
+            }
+            s.turn += 1
+            move_mobs(mut s)
+            pass_time(mut s)
+        } else {
+            s.px = s.x
+            s.py = s.y
+            match cmd {
+                .Move { dx, dy } => walk(mut s, dx, dy),
+                .Pass => pass(mut s),
+                .Talk => talk(mut s),
+                .Sip => sip(mut s),
+                .Feed => feed(mut s),
+                .Mist => drift(mut s),
+                .Open => if faces_slab(s) { pull_ring(mut s) } else { open_chest(mut s) },
+                .Sleep => sleep(mut s),
+                .Buy { item } => buy(mut s, item),
+                .Mesmerize => mesmerize(mut s),
+                .Shift => shift_form(mut s),
+                .Claim { rule } => claim(mut s, rule),
+                .Settle { answer } => settle_plot(mut s, answer),
+                .Answer { pick } => answer(mut s, pick),
+                .Read => read_grave(mut s),
+                _ => (),
+            }
+            if s.foe is .None { s.mobs.retain { m => m.hp > 0 } }
+        }
+    }
+    learn_opening(mut s)
+    let night = night_of(s)
+    if s.hp <= 0 && gift(s, .Deathless) > 0 && s.saved != night {
+        s.saved = night
+        s.hp = std.num.max(s.max_hp * boon(s, .Deathless) / 100, 1)
+        let line = "You die. Then you don't. Your heart beats, once, out of spite."
+        announce(mut s, line)
+        // News waits until you're out in the world, and this can't.
+        if s.foe is .Some(_) || s.pyre > 0 { say(mut s, line) }
+    }
+    if s.hp <= 0 {
+        s.hp = 0
+        s.foe = .None
+        s.phase = .Dead
+        say(mut s, "You crumble to ash.")
+    }
+}
+
+/// Which night it is, counting from 1.
+pub fn night_of(s: State) -> u64 { s.turn / DAY_LENGTH + 1 }
+
+/// Picks the story up after the old lord's death.
+pub fn reign_on(mut s: State) {
+    s.phase = .Playing
+    s.foe = .None
+    s.fanged = false
+    s.mobs.retain { m => m.hp > 0 }
+}
+
+priv fn win(mut s: State) {
+    s.phase = .Won
+    s.sire_dead = true
+    note(mut s, "Ambrus Kars is dead. Nine hundred years of him are in you now. (+$HIS_YEARS years)")
+    for i in [THE_ROAD, THE_MARK, THE_GRAVE] { recall(mut s, i) }
+    add_years(mut s, HIS_YEARS)
+    gain(mut s, Kind.Sire.prey().vitae)
+    take_town(mut s)
+}
+
+/// The ending your choices earned, as two lines.
+pub fn ending(s: State) -> str {
+    if s.humanity >= TRUSTED {
+        "His blood tells you things. None of them are your name.\nAt dawn, the village leaves its doors open."
+    } else if s.humanity <= DREADED {
+        "His blood tells you things. None of them are your name.\nIn the village, no one dares light a candle."
+    } else {
+        "The old lord is gone, but the thirst is not.\nYou still don't know who you are."
+    }
+}
+
+priv fn pass_time(mut s: State) {
+    let hour = s.turn % DAY_LENGTH
+    let roof = sheltered(s.x, s.y)
+    if hour == DAWN - PALING { announce(mut s, "The sky is paling. Find a roof, a bed or a way below.") }
+    if hour == DAWN {
+        dawn(mut s)
+        announce(mut s, "The sun rises. Sleep in a bed or coffin, or go down a hatch and hunt.")
+    }
+    if hour == 0 {
+        announce(mut s, "Night falls.")
+        town_dusk(mut s)
+    }
+    watch(mut s)
+    if s.holy && in_town(s.x, s.y) && s.turn % 6 == 0 {
+        s.hp -= 1
+        if s.turn % 12 == 0 { say(mut s, "Holy ground sears your feet! Get out of the village!") }
+    }
+    if has(s, .Beast, 5) && hour < DAWN && s.turn % 12 == 0 && s.blood > 0 { mend(mut s, 1) }
+    if s.turn % form_beats(s) == 0 { burn_form(mut s) }
+    let every = sun_bite(s)
+    if hour >= DAWN && !roof && s.turn % every == 0 {
+        s.hp -= 1
+        if s.turn % 8 == 0 { say(mut s, "The sun burns you! Get inside!") }
+    }
+    if s.turn % (if roof { s.grade.hunger() * 3 } else { s.grade.hunger() }) == 0 {
+        if s.blood > 0 {
+            s.blood -= 1
+        } else if !roof || s.hp > 1 {
+            // Under a roof, thirst alone can't finish you.
+            s.hp -= 1
+            say(mut s, "The thirst is killing you.")
+        }
+    }
+    if !remembers(s, THE_CRYPT) && dist(s.x, s.y, CRYPT_X, CRYPT_Y) <= 5 { recall(mut s, THE_CRYPT) }
+}

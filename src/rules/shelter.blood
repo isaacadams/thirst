@@ -1,0 +1,123 @@
+/// Beds, coffins and chests, and what the sunrise brings.
+namespace thirst
+
+const SLEEP_COST: i64 = 6
+const GHOULS: u64 = 10
+
+/// Whether it's late enough, and not yet night, for a vampire to sleep.
+pub fn is_bedtime(s: State) -> bool { s.turn % DAY_LENGTH >= DAWN - PALING }
+
+/// Whether you are facing a bed or coffin you could sleep in.
+pub fn faces_bed(s: State) -> bool { ahead(s) == 'b' || ahead(s) == 'c' }
+
+pub fn is_open(s: State, x: i64, y: i64) -> bool {
+    for at in s.opened { if at == y * MAP_W + x { return true } }
+    false
+}
+
+/// Whether you are facing a chest that still has something in it.
+pub fn faces_chest(s: State) -> bool { ahead(s) == '*' && !is_open(s, s.x + s.dx, s.y + s.dy) }
+
+priv fn open_chest(mut s: State) {
+    if !faces_chest(s) { return }
+    s.opened.push((s.y + s.dy) * MAP_W + s.x + s.dx)
+    let home = home_at(s.x + s.dx, s.y + s.dy)
+    let coins = 10 + roll(mut s, 9).to_i64()
+    if has(s, .Shade, 4) { coins = coins * 3 / 2 }
+    s.coins += coins
+    if home == 0 {
+        note(mut s, "You force the chest open. (+$coins coins)")
+    } else if trusts(s, home) {
+        note(mut s, "The ${FAMILIES[home]} left something in here for you. (+$coins coins)")
+    } else {
+        note(mut s, "You empty the ${FAMILIES[home]}' savings into your coat. (+$coins coins)")
+        if !has(s, .Shade, 4) { s.stolen += 1 }
+    }
+    if s.y + s.dy == LOCKET_Y && s.x + s.dx == LOCKET_X { credit(mut s, 2) }
+    if s.y + s.dy == LEDGER_Y && s.x + s.dx == LEDGER_X && !has_clue(s, LEDGER) {
+        note(mut s, "Under the coins lies a ledger. Every family in town, paying rent in blood to \"my lord K.\"")
+        find_clue(mut s, LEDGER)
+    }
+}
+
+priv fn sleep(mut s: State) {
+    if !faces_bed(s) { return }
+    if !is_bedtime(s) {
+        say(mut s, "You're wide awake. The night is for hunting.")
+        return
+    }
+    for m in s.mobs {
+        if m.hp > 0 && m.kind.hostile() && same_layer(m.y, s.y) && dist(m.x, m.y, s.x, s.y) <= 5 {
+            say(mut s, "Not with a ${m.kind.name()} so close.")
+            return
+        }
+    }
+    s.fanged = false
+    let home = home_at(s.x, s.y)
+    let trusted = trusts(s, home)
+    // Whoever has something to tell tells it while you sleep.
+    for m in mut s.mobs { if m.tale > 0 { m.tell = 1 } }
+    watch(mut s)
+    if s.turn % DAY_LENGTH < DAWN {
+        s.turn = s.turn / DAY_LENGTH * DAY_LENGTH + DAWN
+        dawn(mut s)
+    }
+    if alert(s) >= 4 && !trusted && anyone_left(s) {
+        to_the_stake(mut s)
+        return
+    }
+    if home > 0 && !trusted {
+        for i in 0..s.mobs.len() {
+            let m = s.mobs[i]
+            if m.kind != .Villager || m.hp <= 0 || m.dazed > 0 || home_at(m.x, m.y) != home { continue }
+            if roll(mut s, 100) < (if has(s, .Shade, 0) { 35 } else { 70 }) {
+                s.turn = s.turn / DAY_LENGTH * DAY_LENGTH + std.num.max(s.turn % DAY_LENGTH, DAWN + 60)
+                s.hp = std.num.max(s.hp - 4, 1)
+                s.homes[home - 1].cross = true
+                witness(mut s, i, 35)
+                note(mut s, "You wake to a scream and a poker in the ribs. It is still day.")
+                return
+            }
+        }
+    }
+    let hp = s.hp
+    s.turn = (s.turn / DAY_LENGTH + 1) * DAY_LENGTH
+    if trusted {
+        s.hp = s.max_hp
+        drink(mut s, 10)
+        note(mut s, "The ${FAMILIES[home]} keep watch, and leave you a cup. (+${s.hp - hp} HP, +10 blood)")
+    } else {
+        mend(mut s, s.max_hp / 2)
+        s.blood = std.num.max(s.blood - SLEEP_COST, 0)
+        note(mut s, "You sleep like the dead until nightfall. (+${s.hp - hp} HP, -$SLEEP_COST blood)")
+    }
+    town_dusk(mut s)
+}
+
+/// Sunrise: the catacombs stir, and the town finds out what you did.
+priv fn dawn(mut s: State) {
+    stir(mut s)
+    town_dawn(mut s)
+}
+
+/// Nights between fillings of the chests, and how many ghouls get up again each dawn.
+const REFILL: u64 = 5
+
+const RISERS: u64 = 2
+
+/// A new day in the catacombs: a ghoul or two gets up again, and now and then the chests fill.
+priv fn stir(mut s: State) {
+    if night_of(s) % REFILL == 0 { s.opened.clear() }
+    let count = living(s, .Ghoul)
+    let up: u64 = 0
+    for y in BELOW..MAP_H {
+        for x in 0..MAP_W {
+            if FOLK[y.to_u64()].byte(x.to_u64()) != 'g' || count >= GHOULS || up >= RISERS { continue }
+            if free(s, x, y) && !(s.y >= BELOW && dist(x, y, s.x, s.y) <= 8) {
+                spawn(mut s, .Ghoul, x, y)
+                count += 1
+                up += 1
+            }
+        }
+    }
+}

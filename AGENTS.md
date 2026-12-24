@@ -11,5 +11,15 @@ Write all code in this repo in Blood, whether it is part of the game, a script, 
 
 - Put scripts and tools in `tools/`, and run them with `blood run --release tools/NAME.blood`. `tools/forms.blood` is an example.
 - If Blood's library lacks something, write that part in Blood.
-- The one exception is what a browser can't run without: the page in `web/`. Keep it thin, and put the logic in `web.blood`.
+- The one exception is what a browser can't run without: the page in `web/`. Keep it thin, and put the logic in `src/app/web.blood`.
 - If something truly can't be done in Blood, ask before using another language.
+
+## Where things go
+
+- `src/rules` never draws, reads or writes. `src/ui` turns keys into commands and state into words. `src/draw` makes pictures. `src/app` starts it all. Tests are in `tests`.
+- Everything in `src` and `tests` shares the namespace `thirst`, so moving something to another file changes no code. When a file does two jobs, split it.
+- `src/draw/forms.blood` and `src/draw/sheets.blood` are generated. Never edit them.
+
+## Never draw new art
+
+Pictures come from the project's owner. Use what's there, or a placeholder. Give anything new a slot in `src/draw/looks.blood` or `art/sheets.txt`, and list it in `art/README.md`.

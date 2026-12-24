@@ -1,0 +1,142 @@
+/// Fights, one blow at a time.
+namespace thirst
+
+priv fn start_fight(mut s: State, i: u64, how: str) {
+    let m = s.mobs[i]
+    s.foe = .Some(i)
+    s.veiled = false
+    s.fresh = true
+    s.masked = !s.fanged
+    s.dealt = 0
+    s.taken = 0
+    if has(s, .Noble, RANK_THREE) { s.mobs[i].hp = std.num.min(m.hp, std.num.max(m.max_hp * 3 / 4, 1)) }
+    s.dx = m.x - s.x
+    s.dy = m.y - s.y
+    s.mobs[i].dx = s.x - m.x
+    s.mobs[i].dy = s.y - m.y
+    if m.kind == .Sire {
+        note(mut s, "\"My child. Have you come to kneel, or to die?\"")
+    } else if m.kind == .Priest {
+        note(mut s, "\"Kneel in the light, or burn in it!\"")
+    } else if how.is_empty() {
+        say(mut s, "A ${m.kind.name()} attacks you!")
+    } else {
+        say(mut s, "$how the ${m.kind.name()}!")
+    }
+    let bats = boon(s, .Nightcall)
+    if bats > 0 && s.mobs[i].hp > 1 {
+        bats = std.num.min(bats, s.mobs[i].hp - 1)
+        s.mobs[i].hp -= bats
+        say(mut s, "A storm of bats falls on the ${m.kind.name()} for $bats!")
+    }
+}
+
+priv fn fight(mut s: State, i: u64, cmd: Cmd) {
+    let m = s.mobs[i]
+    let name = m.kind.name()
+    match cmd {
+        .Claw => {
+            // One blow never spills blood you had no chance to drink. The old lord won't be clawed to
+            // death at all, nor will the rat you learn to drink from.
+            let least: i64 = if m.kind == .Sire || !drainable(s, m) || s.lesson == .Rat { 1 } else { 0 }
+            let (low, high) = claw_power(s, s.fanged)
+            let hit = low + roll(mut s, (high - low + 1).to_u64()).to_i64()
+            if s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2)) {
+                hit *= 2
+                s.doubled = true
+            }
+            s.dealt = hit
+            s.fresh = false
+            if s.fanged && has(s, .Noble, 6) && s.blood >= 2 { s.blood -= 2 }
+            if s.fanged && has(s, .Noble, 2) { mend(mut s, 2) }
+            s.veiled = false
+            s.mobs[i].hp = std.num.max(m.hp - hit, least)
+            if s.mobs[i].hp <= 0 {
+                s.foe = .None
+                if has(s, .Beast, 6) {
+                    let p = m.kind.prey()
+                    let xp = worth(s, m.kind) / 2
+                    drink(mut s, p.blood / 2)
+                    s.coins += p.coins
+                    note(mut s, "You tear the $name apart and lick your claws. (+${p.blood / 2} blood, +$xp XP)")
+                    gain(mut s, xp)
+                } else {
+                    note(mut s, "You tear the $name apart. The blood is wasted. (no XP)")
+                }
+                count_death(mut s, m)
+                return
+            }
+            if !drainable(s, m) && drainable(s, s.mobs[i]) {
+                say(mut s, "You hit for $hit. The $name staggers! Drain it now!")
+            } else {
+                say(mut s, "You ${strike(s).lower()} the $name for $hit.")
+            }
+            tire(mut s)
+            // The turned fight beside you in their town.
+            if s.y < BELOW && (in_town(s.x, s.y) || home_at(s.x, s.y) > 0) {
+                for _ in 0..faithful(s) {
+                    if s.mobs[i].hp <= 1 || roll(mut s, 3) != 0 { continue }
+                    // They grow with you.
+                    let bite = std.num.min(3 + s.level / 2, s.mobs[i].hp - 1)
+                    s.mobs[i].hp -= bite
+                    s.dealt += bite
+                    say(mut s, "One of your turned leaps from the dark and bites the $name for $bite!")
+                }
+            }
+        },
+        .Feed => {
+            if drainable(s, m) {
+                s.foe = .None
+                drain(mut s, i)
+                return
+            }
+            say(mut s, "The $name throws you off. Weaken it first.")
+            tire(mut s)
+        },
+        .Mist => {
+            if !can_mist(s) {
+                say(mut s, "You can't become mist until level $MIST_LEVEL.")
+                return
+            }
+            if s.blood < mist_cost(s) {
+                say(mut s, "You need ${mist_cost(s)} blood to become mist.")
+                return
+            }
+            s.blood -= mist_cost(s)
+            s.veiled = true
+            say(mut s, "You melt into mist. The $name strikes at nothing.")
+            return
+        },
+        .Flee => {
+            if m.kind.small() || has(s, .Shade, 5) || roll(mut s, 3) != 0 {
+                s.foe = .None
+                // Beasts lose interest in what gets away.
+                s.mobs[i].dazed = if m.kind is .Wolf | .Bear { 30 } else { 8 }
+                say(mut s, "You slip away into the dark.")
+                return
+            }
+            say(mut s, "The $name blocks your way.")
+        },
+        _ => return,
+    }
+    if m.kind == .Deer && roll(mut s, 4) == 0 {
+        s.foe = .None
+        say(mut s, "The deer tears loose and bolts!")
+        return
+    }
+    let more = if m.kind == .Sire { RUSTED - m.rust } else { 0 }
+    let hit = std.num.max(m.kind.attack() + more + roll(mut s, 3).to_i64() + std.num.min(s.grade.bite(), std.num.max(m.kind.tier() - 1, 0)) - armor(s, s.fanged), 1)
+    s.hp -= hit
+    s.taken = hit
+    if m.kind == .Sire && roll(mut s, 2) == 0 {
+        // Your blood is what he has been missing.
+        s.mobs[i].hp = std.num.min(s.mobs[i].hp + 4, m.max_hp)
+        s.mobs[i].rust = std.num.max(m.rust - 1, 0)
+        say(mut s, if m.rust > 0 { "He bites you for $hit and drinks. The years fall off him. He's getting faster!" } else { "He bites you for $hit and drinks." })
+    } else if m.kind is .Vampire | .Ghoul && roll(mut s, 4) == 0 {
+        s.mobs[i].hp = std.num.min(s.mobs[i].hp + 3, m.max_hp)
+        say(mut s, "The $name bites you for $hit and drinks.")
+    } else {
+        say(mut s, "The $name hits you for $hit.")
+    }
+}

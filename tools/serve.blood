@@ -1,0 +1,125 @@
+/// Serves the browser demo on this machine, so you can play what you just built:
+///     blood run --release tools/web.blood
+///     blood run --release tools/serve.blood [-- PORT [FOLDER]]
+/// Then open http://localhost:8000. Only this machine can reach it. Files are read again for every
+/// request, so after another build it's enough to reload the page.
+namespace thirst_serve
+
+/// Visitors are answered one by one. Browsers open spare connections they may never use, so a silent
+/// one is dropped after this many nanoseconds.
+const PATIENCE: u64 = 300_000_000
+const LONGEST: u64 = 16384
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let args = std.os.args()
+    let port: u64 = if args.is_empty() { 8000 } else { args[0].parse_u64() ?? 0 }
+    let folder: str = if args.len() > 1 { args[1].clone() } else { "web/dist" }
+    if port == 0 || port > 65535 {
+        std.sys.Stdio.eprintln("The port has to be a number from 1 to 65535.")
+        return 1
+    }
+    try {
+        let _ = std.sys.Fs.read("$folder/index.html")?
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("There's no demo in $folder. Build it first: blood run --release tools/web.blood")
+            return 1
+        },
+    }
+    try {
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(port.to_u16()), std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        std.sys.Stdio.eprintln("Thirst is at http://localhost:$port. Ctrl+C stops it.")
+        answer_all(listener, folder)
+        0
+    } catch {
+        std.sys.IoError { kind, path } => {
+            let what = std.sys.IoError { kind, path }
+            std.sys.Stdio.eprintln("Couldn't start: $what")
+            1
+        },
+    }
+}
+
+priv fn answer_all(listener: std.os.Fd, folder: str) needs { std.sys.Net, std.sys.Fs, std.sys.Poll } {
+    while true {
+        // A visitor who hangs up is no reason to stop.
+        let _ = try {
+            let visitor = std.sys.Net.accept(listener)?
+            answer(move visitor, folder)?
+        }
+    }
+}
+
+priv fn answer(move visitor: std.os.Fd, folder: str) needs { std.sys.Net, std.sys.Fs, std.sys.Poll } fails { std.sys.IoError } {
+    defer std.sys.Net.close_quiet(move visitor)
+    let asked = std.bytes.Bytes.with_capacity(4096)
+    while !ended(asked) && asked.len() < LONGEST {
+        if !speaks(visitor)? || std.sys.Net.recv_upto(visitor, mut asked, 4096)? == 0 { return }
+    }
+    let first: str = try { asked.to_str()? } catch { std.Malformed { .. } => "" }
+    let (method, name) = wanted(first)
+    if method != "GET" && method != "HEAD" { return reply(visitor, "405 Method Not Allowed", "text/plain", std.bytes.of_str("Only GET works here."), true)? }
+    if name.is_empty() { return reply(visitor, "404 Not Found", "text/plain", std.bytes.of_str("Not here."), method == "GET")? }
+    let file = try std.sys.Fs.read("$folder/$name")
+    match file {
+        .Ok(body) => reply(visitor, "200 OK", kind_of(name), body, method == "GET")?,
+        .Err(_) => reply(visitor, "404 Not Found", "text/plain", std.bytes.of_str("Not here."), method == "GET")?,
+    }
+}
+
+/// Waits for the visitor to say something, for a while.
+priv fn speaks(visitor: std.os.Fd) -> bool needs { std.sys.Poll } fails { std.sys.IoError } {
+    let p = std.sys.Poll.open()?
+    defer { let _ = try std.sys.Poll.close(mut p) }
+    std.sys.Poll.register_fd(mut p, std.os.Fd.borrow(visitor), std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))?
+    let out: Vec<std.sys.PollEvent> = []
+    std.sys.Poll.wait(mut p, mut out, .Some(PATIENCE))? > 0
+}
+
+priv fn reply(visitor: std.os.Fd, status: str, kind: str, body: [u8], whole: bool) needs { std.sys.Net } fails { std.sys.IoError } {
+    let head = "HTTP/1.1 $status\r\nContent-Type: $kind\r\nContent-Length: ${body.len()}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
+    std.sys.Net.send(visitor, std.bytes.of_str(head))?
+    if whole { std.sys.Net.send(visitor, body)? }
+}
+
+priv fn ended(b: [u8]) -> bool {
+    let n = b.len()
+    if n < 4 { return false }
+    for i in 0..n - 3 { if b[i] == '\r' && b[i + 1] == '\n' && b[i + 2] == '\r' && b[i + 3] == '\n' { return true } }
+    false
+}
+
+/// The method and the file a request asks for. The file is empty if it's not one to give out: the
+/// demo is a single folder, so a name may not lead anywhere else.
+priv fn wanted(asked: str) -> (str, str) {
+    let words = (asked.split("\r\n"))[0].split(" ")
+    if words.len() != 3 || !words[1].starts_with("/") { return (words[0].clone(), "") }
+    let path = words[1].split("?")[0].clone()
+    let name: str = path[1..path.len()].clone()
+    if name.is_empty() { return (words[0].clone(), "index.html") }
+    if name.starts_with(".") { return (words[0].clone(), "") }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let fine = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'
+        if !fine { return (words[0].clone(), "") }
+    }
+    (words[0].clone(), name)
+}
+
+priv fn kind_of(name: str) -> str {
+    if name.ends_with(".html") { "text/html; charset=utf-8" } else if name.ends_with(".js") { "text/javascript" } else if name.ends_with(".wasm") { "application/wasm" } else { "text/plain; charset=utf-8" }
+}
+
+test "only files in the folder are given out" {
+    assert wanted("GET / HTTP/1.1\r\n\r\n").1 == "index.html"
+    assert wanted("GET /thirst.wasm?v=2 HTTP/1.1\r\n\r\n").1 == "thirst.wasm"
+    for bad in ["/../save.blood", "/..", "/.nojekyll", "/a/b.js", "/%2e%2e/x", "//etc/passwd", "etc"] {
+        assert wanted("GET $bad HTTP/1.1\r\n\r\n").1.is_empty()
+    }
+    assert wanted("").1.is_empty() && wanted("POST / HTTP/1.1\r\n").0 == "POST"
+}
+
+test "a request ends with an empty line" {
+    assert ended(std.bytes.of_str("GET / HTTP/1.1\r\n\r\n")) && !ended(std.bytes.of_str("GET / HTTP/1.1\r\n"))
+}

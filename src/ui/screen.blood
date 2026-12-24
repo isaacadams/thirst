@@ -1,0 +1,188 @@
+/// Draws a whole frame: the picture for the screen you're on, then the words over it.
+namespace thirst
+
+/// How much of a step is left, out of `WALK`, with `left` of its ticks to go.
+priv fn glide(left: i64, half: i64, ticks: i64) -> i64 { std.num.max(left * 2 - half, 0) * WALK / (ticks * 2) }
+
+/// Draws one whole frame: the picture into `c`, and the words over it into `g`. Unless `u.sharp`,
+/// the picture goes into `g` too, as letters.
+pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64() * 2
+    if w < 70 || h < 44 {
+        terminal.clear(mut g)
+        let _ = write(mut g, 0, 0, "Thirst needs 70 x 22. This is $w x ${h / 2}.", ink_on(BONE, PAPER))
+        return
+    }
+    let mode = if u.mode == .Paused { u.back } else { u.mode }
+    let small = u.far && mode.outside()
+    // The big scenes always get the finer picture.
+    let fine = small || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || (mode == .Setup && u.page == 1)
+    let z: i64 = if fine { 2 } else { 1 }
+    if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
+    let cam: (i64, i64) = (0, 0)
+    match mode {
+        .Title => draw_title(mut c, u.tick),
+        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { draw_forms(mut c, CLASSES[u.class], 8, c.h - 40, u.tick) },
+        .Sheet => {
+            let (x, left) = sheet_split(w)
+            draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick, u.lit_for)
+        },
+        .Pyre => draw_pyre(mut c, u.s, u.tick),
+        .Rise => draw_rise(mut c, u.s, u.rise, u.tick, u.gained),
+        .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick, seen_fanged(u)) },
+        _ => {
+            // Nothing slides while the game is paused.
+            let half = if u.mode == .Paused { 0 } else { u.half }
+            let now = Motion {
+                left: glide(u.left, half, u.pace), mobs_left: glide(u.mobs_left, half, BEAT), side: u.side, lunge: u.lunge,
+                burst: u.burst, shift: if u.shifting { u.burst } else { 0 }, even: small && !u.sharp,
+            }
+            cam = draw_world(mut c, u.s, u.tick, now, u.effects)
+            if mode == .Level { draw_ascent(mut c, aura(u.s.class), u.s.x * CELL + CELL / 2 - cam.0, u.s.y * CELL + CELL - 1 - cam.1, u.rise) }
+        },
+    }
+    if u.curtain > 0 {
+        // Bars sweep in from both sides to open a fight.
+        let cover = c.w * u.curtain / 14
+        for band in 0..c.h / 6 + 1 {
+            c.rect(if band % 2 == 0 { 0 } else { c.w - cover }, band * 6, cover, 6, 0x100818)
+        }
+    }
+    if u.mode == .Paused {
+        c.wash(0x100818, 150)
+    }
+    if mode == .Memory { c.wash(0x0C0614, 150) }
+    if mode == .Over {
+        let tone: u32 = if u.s.phase == .Won { 0x201808 } else { 0x300008 }
+        c.wash(tone, 170)
+    }
+    if u.sharp { leave_open(mut g) } else if fine { c.show_small(mut g) } else { c.show(mut g) }
+    let rows = g.rows.to_i64()
+    match u.mode {
+        .Paused => draw_pause(mut g, u),
+        .Title => {
+            if u.saved {
+                for i in 0..TITLE_MENU.len() {
+                    let st = if i == u.pick { lit_up() } else { ink_on(BONE, PAPER) }
+                    centered(mut g, rows - 5 + i.to_i64(), "${if i == u.pick { ">" } else { " " }} ${TITLE_MENU[i]} ", st)
+                }
+            } else if u.tick / 16 % 3 != 2 {
+                centered(mut g, rows - 4, " Press Enter ", lit_up())
+            }
+            centered(mut g, rows - 2, " Esc: menu and help    q: quit ", ink_on(BONE, PAPER))
+        },
+        .Fight => if u.curtain == 0 { draw_fight_text(mut g, u) },
+        .Setup => draw_setup(mut g, u),
+        .Sheet => draw_sheet_text(mut g, u),
+        .Rise => if u.rise > 36 {
+            if u.gained == .Nothing {
+                centered(mut g, rows - 3, " YOU ARE THE ${title(u.s)} ", lit_up())
+            } else {
+                centered(mut g, rows - 4, " ${u.gained.name().upper()} ${numeral(gift(u.s, u.gained))} WAKES IN YOU ", lit_up())
+                centered(mut g, rows - 3, " ${u.gained.what(gift(u.s, u.gained))} ", ink_on(BONE, PAPER))
+            }
+            if u.rise >= RISEN { centered(mut g, rows - 1, " any key ", ink_on(FAINT, PAPER)) }
+        },
+        .News => draw_news(mut g, u),
+        .Level => draw_level(mut g, u),
+        .Memory => draw_memory(mut g, u),
+        .Story => draw_story(mut g, u),
+        .Pyre => if u.curtain == 0 { draw_pyre_text(mut g, u) },
+        .Over => {
+            let y = rows / 2 - 4
+            panel(mut g, w / 2 - 28, y, 56, 9)
+            if u.s.phase == .Won {
+                centered(mut g, y + 1, "AMBRUS KARS IS DEAD", ink_on(GOLD, PAPER, true))
+                let lines = ending(u.s).lines()
+                for i in 0..lines.len() { centered(mut g, y + 3 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
+                centered(mut g, y + 5, "He never knew who you were. But he knew your mark.", ink_on(0xE0A0FF, PAPER))
+            } else {
+                centered(mut g, y + 1, "YOU DIED", ink_on(RED, PAPER, true))
+                centered(mut g, y + 3, if u.s.grade == .Nightmare { "One life, and it is spent." } else { "The thirst outlives you." }, ink_on(BONE, PAPER))
+            }
+            let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    q: quit" } else if u.s.phase == .Won { "Enter: the night goes on    q: save and quit" } else { "Enter: play again    q: quit" }
+            centered(mut g, y + 7, again, ink_on(FAINT, PAPER))
+        },
+        _ => {
+            if u.mode == .World || u.mode == .Villager { draw_words(mut g, u, cam, c.w / w) }
+            draw_world_text(mut g, u)
+        },
+    }
+}
+
+/// The words floating over the world, which starts at pixel `cam` and has `z` pixels to a column.
+priv fn draw_words(mut g: terminal.Grid, u: Ui, cam: (i64, i64), z: i64) {
+    for e in u.effects {
+        if e.look is .Words { text, color, row } {
+            let col = (e.x - cam.0) / z - text.len().to_i64() / 2
+            let at = (e.y - cam.1 - e.age / 3) / (z * 2) + row - 2
+            if at < 2 || at >= g.rows.to_i64() - 2 { continue }
+            // Shining at first, then fading into the night.
+            let ink = if e.age < 5 { 0xFFFFFF } else if e.age > 36 { mix(color, PAPER, ((e.age - 36) * 24).to_u32()) } else { color }
+            let _ = write(mut g, std.num.max(col - 1, 0), at, " $text ", ink_on(ink, PAPER, true))
+        }
+    }
+}
+
+/// Something that has come back to you, a line at a time.
+priv fn draw_memory(mut g: terminal.Grid, u: Ui) {
+    let .Some(i) = dreaming(u.s) else { return }
+    let m = MEMORIES[i]
+    let x = g.cols.to_i64() / 2 - 35
+    let y = g.rows.to_i64() / 2 - 5
+    panel(mut g, x, y, 70, 11)
+    centered(mut g, y + 1, m.title, ink_on(0xE0A0FF, PAPER, true))
+    let typed = u.rise * TYPED
+    for k in 0..m.lines.len() {
+        type_row(mut g, x + 4, y + 3 + k.to_i64(), m.lines[k], typed)
+        typed -= m.lines[k].len().to_i64()
+    }
+    if u.rise >= GROWN_FOR { centered(mut g, y + 9, "any key", ink_on(FAINT, PAPER)) }
+}
+
+/// Letters of a memory that appear each tick.
+const TYPED: i64 = 4
+
+/// How many letters the memory on screen has.
+priv fn memory_length(s: State) -> i64 {
+    let n: i64 = 0
+    if dreaming(s) is .Some(i) { for l in MEMORIES[i].lines { n += l.len().to_i64() } }
+    n
+}
+
+/// What a new level gave you.
+priv fn draw_level(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let rows = g.rows.to_i64()
+    let _ = draw_hud(mut g, u)
+    if u.rise < 6 { return }
+    let mist = s.level - u.grown < MIST_LEVEL && can_mist(s)
+    let y = rows - (if mist { 9 } else { 8 })
+    let x = g.cols.to_i64() / 2 - 25
+    panel(mut g, x, y, 50, rows - y - 1)
+    centered(mut g, y + 1, "LEVEL ${s.level}", ink_on(if u.rise % 6 < 3 && u.rise < 24 { 0xFFFFFF } else { GOLD }, PAPER, true))
+    if u.rise > 10 { centered(mut g, y + 2, "+${LEVEL_HP * u.grown} health   +${LEVEL_BLOOD * u.grown} most blood   +${u.grown} damage", ink_on(BONE, PAPER, true)) }
+    if mist && u.rise > 13 { centered(mut g, y + 3, "You can turn to mist now. M: through walls", ink_on(0xE0A0FF, PAPER)) }
+    if u.rise >= GROWN_FOR {
+        let n = points(s)
+        centered(mut g, rows - 4, if s.class != .Unsworn && n > 0 { " K: spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " } else { " Your blood runs deeper " }, ink_on(PAPER, GOLD, true))
+        centered(mut g, rows - 3, "any other key: carry on", ink_on(FAINT, PAPER))
+    }
+}
+
+/// Draws what a recording should leave out: the recording light and messages about the program.
+pub fn draw_notes(mut g: terminal.Grid, u: Ui) {
+    let w = g.cols.to_i64()
+    if g.rows < 22 || w < 70 { return }
+    if u.filmed is .Some(sec) {
+        let pad = if sec % 60 < 10 { "0" } else { "" }
+        let dot = if sec % 2 == 0 { "REC" } else { "   " }
+        let _ = write(mut g, w - 22, 2, " $dot ${sec / 60}:$pad${sec % 60}  r: stop ", ink_on(0xFFFFFF, 0xB01020, true))
+    }
+    if u.note_left > 0 {
+        let room = (w - 4).to_u64()
+        let line = if u.note.len() > room { u.note[0..u.note.floor_char_boundary(room)] } else { u.note[0..] }
+        centered(mut g, 3, " $line ", ink_on(PAPER, GOLD, true))
+    }
+}

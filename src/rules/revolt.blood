@@ -1,0 +1,382 @@
+/// What families do when they've had enough of you: they plot, win others over, and then slip away
+/// or rise. And what you can do about it first. Rival vampires, who'd take a family for themselves,
+/// work the same way: beat whoever stands for a family, and it's yours again.
+namespace thirst
+
+/// What a family holds against you, from the least to the worst.
+@derive(Copy, Eq, std.Json)
+pub enum Wrong { Nothing, Cruelty, Neglect, Hunger, Killing }
+
+/// What you can do about a plot you know of.
+@derive(Copy, Eq)
+pub enum Answer { Hear, Jail, Kill, Fight }
+
+pub const ANSWERS: [Answer; 4] = [.Hear, .Jail, .Kill, .Fight]
+
+/// Unrest under which a plot comes to nothing, and over which a family will join someone else's.
+const COOL: i64 = 70
+const RIPE: i64 = 40
+/// Nights a family plots before it goes, one way or the other.
+pub const PATIENCE: i64 = 3
+/// Nights a family does no work after you've made peace, or jailed one of them.
+const LEAVE: i64 = 3
+/// The level from which rivals think your town worth having.
+const ENVIED: i64 = 5
+
+pub fn Answer.name(a: Answer) -> str {
+    match a { .Hear => "Hear them out", .Jail => "Jail one", .Kill => "Kill one", .Fight => "Call them out" }
+}
+
+pub fn Answer.what(a: Answer) -> str {
+    match a {
+        .Hear => "Pay what they ask, and it's over.",
+        .Jail => "They go quiet and stop work. The others like you less.",
+        .Kill => "The one before you dies. Nobody plots, and nobody forgets.",
+        .Fight => "Face whoever stands for them. Win, and they submit.",
+    }
+}
+
+priv fn Wrong.weight(w: Wrong) -> i64 { match w { .Nothing => 0, .Cruelty => 1, .Neglect => 2, .Hunger => 3, .Killing => 4 } }
+
+/// Their complaint, in their own words.
+pub fn Wrong.words(w: Wrong) -> str {
+    match w {
+        .Killing => "\"You killed one of us. We set their place at supper still.\"",
+        .Hunger => "\"You made us thirsty, and then you let us starve.\"",
+        .Neglect => "\"Hunters walked our street for days. Where were you?\"",
+        _ => "\"We're tired of being afraid in our own beds.\"",
+    }
+}
+
+/// A family remembers the worst thing you've done to it.
+priv fn wrong_them(mut s: State, home: u64, w: Wrong) {
+    if w.weight() > s.homes[home - 1].wrong.weight() { s.homes[home - 1].wrong = w }
+}
+
+pub fn plotting(s: State, home: u64) -> bool { home >= 1 && home <= s.homes.len() && s.homes[home - 1].plot > 0 }
+
+/// Whether you know that a family is plotting.
+pub fn exposed(s: State, home: u64) -> bool { plotting(s, home) && s.homes[home - 1].known }
+
+/// Nights before a plotting family goes.
+pub fn nights_left(s: State, home: u64) -> i64 { std.num.max(PATIENCE + 1 - s.homes[home - 1].plot, 0) }
+
+// ---- The plot ----
+
+priv fn begin_plot(mut s: State, home: u64) {
+    s.homes[home - 1].plot = 1
+    s.homes[home - 1].known = false
+    wrong_them(mut s, home, .Cruelty)
+}
+
+priv fn end_plot(mut s: State, home: u64) {
+    s.homes[home - 1].plot = 0
+    s.homes[home - 1].known = false
+}
+
+priv fn expose(mut s: State, home: u64, how: str) {
+    if !plotting(s, home) || exposed(s, home) { return }
+    s.homes[home - 1].known = true
+    announce(mut s, "$how The ${FAMILIES[home]} are plotting against you! Go to one of them and choose Rule.")
+}
+
+/// What you have to set against a rising, and what they have.
+priv fn your_might(s: State) -> i64 { s.level + guards(s) * 2 }
+priv fn their_might(s: State) -> i64 {
+    let n = living(s, .Hunter).to_i64() * 2
+    for h in s.homes { if h.plot > 0 { n += if h.rule == .Blood { 6 } else { 4 } } }
+    n
+}
+
+/// One night of plotting, after the dues are paid.
+priv fn scheme(mut s: State) {
+    let old: Vec<u64> = []
+    let any = false
+    for home in 1u64..5 {
+        let h = s.homes[home - 1]
+        if h.rest > 0 { s.homes[home - 1].rest -= 1 }
+        if h.rule == .Free { continue }
+        if h.plot > 0 && h.unrest < COOL {
+            let known = h.known
+            end_plot(mut s, home)
+            if known { announce(mut s, "The ${FAMILIES[home]} have lost their nerve. The plot is over.") }
+        } else if h.plot > 0 {
+            s.homes[home - 1].plot += 1
+            old.push(home)
+        } else if h.unrest >= 100 {
+            begin_plot(mut s, home)
+            any = true
+        }
+    }
+    // Whoever has been at it for a night looks for friends.
+    if !old.is_empty() {
+        for home in 1u64..5 {
+            let h = s.homes[home - 1]
+            if h.plot > 0 || h.unrest < RIPE || h.rule is .Free | .Mind || roll(mut s, 2) != 0 { continue }
+            begin_plot(mut s, home)
+            s.homes[home - 1].unrest = std.num.max(h.unrest, COOL + 10)
+            any = true
+        }
+    }
+    if any { announce(mut s, "Doors close as you pass, and talk stops. Somebody in town is hiding something.") }
+    if count_job(s, .Spy) > 0 { for home in 1u64..5 { expose(mut s, home, "Your spies bring word.") } }
+    if old.is_empty() { return }
+    if their_might(s) >= your_might(s) {
+        rise_up(mut s)
+        return
+    }
+    for home in old { if nights_left(s, home) == 0 { slip_away(mut s, home) } }
+}
+
+/// They can't beat you, so they go.
+priv fn slip_away(mut s: State, home: u64) {
+    announce(mut s, "REVOLT! The ${FAMILIES[home]} bar their door in the night, and throw off your rule.")
+    free_family(mut s, home)
+    if s.grade == .Nightmare {
+        // They won't be back. The rules clear away anyone at no health on their next turn.
+        for m in mut s.mobs { if m.home == home { m.hp = 0 } }
+        for i in 0..s.people.len() { if s.people[i].lives() && s.people[i].home == home { bury(mut s, i, .Gone) } }
+        s.homes[home - 1].silent = true
+        s.homes[home - 1].shunned = true
+        announce(mut s, "They flee into the night, and they will never return.")
+    }
+    suspect(mut s, 25)
+}
+
+/// Everyone who plots comes out at once, with someone to fight for each of them.
+priv fn rise_up(mut s: State) {
+    announce(mut s, "THEY RISE! Torches in the square. Beat whoever fights for them before nightfall, and they'll submit.")
+    let y: i64 = if s.y > BELOW / 2 && s.y < BELOW { 1 } else { BELOW - 2 }
+    for home in 1u64..5 {
+        if !plotting(s, home) { continue }
+        let spot: Option<(i64, i64)> = .None
+        for x in 26i64..36 { if spot is .None && free(s, x, y) { spot = .Some((x, y)) } }
+        if spot is .Some((x, at)) { stand_for(mut s, home, x, at) } else { slip_away(mut s, home) }
+    }
+    suspect(mut s, 15)
+}
+
+// ---- Whoever fights for a family ----
+
+/// Whether this is someone fighting over a family.
+pub fn champion(m: Mob) -> bool { m.kind.hostile() && m.home > 0 }
+
+/// The family breaks away, behind a hired blade, or a vampire if they're vampires themselves.
+priv fn stand_for(mut s: State, home: u64, x: i64, y: i64) {
+    let was = s.homes[home - 1].rule
+    break_away(mut s, home)
+    s.homes[home - 1].was = was
+    spawn(mut s, if was == .Blood { .Vampire } else { .Hunter }, x, y)
+    s.mobs[s.mobs.len() - 1].home = home
+}
+
+/// Someone who fought over a family is dead. It's yours again, if it had left you.
+priv fn champion_falls(mut s: State, home: u64) {
+    let h = s.homes[home - 1]
+    if h.silent { return }
+    if h.rule != .Free {
+        s.homes[home - 1].unrest = std.num.max(h.unrest - 25, 0)
+        announce(mut s, "The rival is dead. The ${FAMILIES[home]} know who kept them safe. (-25 unrest)")
+        return
+    }
+    if h.was == .Free { return }
+    // Nobody loves you for this.
+    let back: Rule = if h.was == .Blood { .Blood } else { .Fear }
+    s.homes[home - 1].rule = back
+    s.homes[home - 1].was = .Free
+    s.homes[home - 1].wrong = .Nothing
+    s.homes[home - 1].unrest = 30
+    s.homes[home - 1].job = .Tithe
+    announce(mut s, "The ${FAMILIES[home]} throw down their torches. They're yours again.")
+    last_stand(mut s)
+}
+
+/// A whole day has passed, and whoever still stands for a family has won it.
+priv fn champions_win(mut s: State) {
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if m.hp <= 0 || !champion(m) { continue }
+        s.mobs[i].home = 0
+        if ruled(s, m.home) {
+            free_family(mut s, m.home)
+            announce(mut s, "The rival vampire has the ${FAMILIES[m.home]} now. You left them to it.")
+        } else if s.homes[m.home - 1].was != .Free {
+            s.homes[m.home - 1].was = .Free
+            // Free people send for a new priest.
+            s.priest_dead = false
+            announce(mut s, "Nobody came to stop the ${FAMILIES[m.home]}. They're free.")
+        }
+    }
+}
+
+/// Now and then another vampire comes for one of your families.
+priv fn rivals_come(mut s: State) {
+    if s.level < ENVIED || count_ruled(s) < 2 { return }
+    for m in s.mobs { if m.hp > 0 && champion(m) { return } }
+    if roll(mut s, 100) >= (if s.crown { 25 } else { 12 }) { return }
+    // They go for whoever is least yours. The turned and the spellbound don't listen.
+    let pick: u64 = 0
+    for home in 1u64..5 {
+        if !(rule_of(s, home) is .Loyal | .Fear) { continue }
+        if pick == 0 || s.homes[home - 1].unrest > s.homes[pick - 1].unrest { pick = home }
+    }
+    if pick == 0 { return }
+    if faithful(s) > 0 && roll(mut s, 2) == 0 {
+        announce(mut s, "A rival vampire came for the ${FAMILIES[pick]}. Your turned tore into him, and he fled.")
+        return
+    }
+    let y: i64 = if s.y > BELOW / 2 && s.y < BELOW { 1 } else { BELOW - 2 }
+    for x in 28i64..34 {
+        if !free(s, x, y) { continue }
+        spawn(mut s, .Vampire, x, y)
+        s.mobs[s.mobs.len() - 1].home = pick
+        announce(mut s, "A rival vampire walks your streets, and he wants the ${FAMILIES[pick]}. Kill him before nightfall.")
+        return
+    }
+}
+
+// ---- What you can do about it ----
+
+/// The price of peace: coins, blood, and whether they want to be let go.
+@derive(Copy)
+struct Peace { coins: i64 = 0, blood: i64 = 0, free: bool = false }
+
+priv fn peace(s: State, home: u64) -> Peace {
+    let w = s.homes[home - 1].wrong
+    // There's nowhere for the turned to go. All they want is blood.
+    if rule_of(s, home) == .Blood { return Peace { blood: if w == .Killing { 30 } else { 20 } } }
+    match w {
+        .Killing => Peace { free: true },
+        .Hunger => Peace { blood: 20 },
+        .Neglect => Peace { coins: 40 },
+        _ => Peace {},
+    }
+}
+
+/// What an answer costs, for the screen.
+pub fn toll(s: State, home: u64, a: Answer) -> str {
+    match a {
+        .Hear => {
+            let p = peace(s, home)
+            if p.free { "They want to be let go" } else if p.blood > 0 { "They want ${p.blood} blood" } else if p.coins > 0 { "They want ${p.coins} coins for walls and locks" } else { "They want $LEAVE nights without work" }
+        },
+        .Jail => "Needs a guard and two other families",
+        .Kill => "The same, and it costs 15 humanity",
+        .Fight => "Fight a ${if rule_of(s, home) == .Blood { "vampire" } else { "hunter" }}, here and now",
+    }
+}
+
+/// How many grown people of a home are about.
+priv fn grown_here(s: State, home: u64) -> i64 {
+    let n: i64 = 0
+    for m in s.mobs { if m.kind == .Villager && m.home == home && m.hp > 0 && !is_child(s, m) { n += 1 } }
+    n
+}
+
+/// Why you can't answer a plot this way now, or nothing if you can.
+pub fn answer_bar(s: State, home: u64, a: Answer) -> str {
+    if !exposed(s, home) { return "You know of no plot here." }
+    match a {
+        .Hear => {
+            let p = peace(s, home)
+            if s.coins < p.coins { return "You need ${p.coins} coins." }
+            if s.blood < p.blood { "You need ${p.blood} blood." } else { "" }
+        },
+        .Jail | .Kill => {
+            // Someone has to hold the door, and someone has to be watching.
+            if guards(s) < 1 { return "You need guards for that." }
+            let others: i64 = 0
+            for h in 1u64..5 { if h != home && ruled(s, h) && !plotting(s, h) { others += 1 } }
+            if others < 2 { return "You need two other families on your side." }
+            if a == .Kill && grown_here(s, home) < 2 { "There would be nobody left." } else { "" }
+        },
+        .Fight => if near_you(s) is .None { "There's no room to fight here." } else { "" },
+    }
+}
+
+/// An empty cell a few steps from you, under the same roof or sky.
+priv fn near_you(s: State) -> Option<(i64, i64)> {
+    for far in 1i64..5 {
+        for y in s.y - far..s.y + far + 1 {
+            for x in s.x - far..s.x + far + 1 {
+                if dist(x, y, s.x, s.y) == far && free(s, x, y) && house_at(x, y) == house_at(s.x, s.y) && !is_ladder(tile(x, y)) { return .Some((x, y)) }
+            }
+        }
+    }
+    .None
+}
+
+/// Every other family sees what you do to this one.
+priv fn chill(mut s: State, home: u64, by: i64) {
+    for h in 1u64..5 {
+        if h != home && ruled(s, h) && rule_of(s, h) != .Mind { s.homes[h - 1].unrest = std.num.min(s.homes[h - 1].unrest + by, 99) }
+    }
+}
+
+/// Answers the plot of whoever you're facing.
+priv fn settle_plot(mut s: State, a: Answer) {
+    let .Some(i) = faced(s) else { return }
+    let m = s.mobs[i]
+    if m.kind != .Villager || spared(mut s, i) { return }
+    let bar = answer_bar(s, m.home, a)
+    if !bar.is_empty() {
+        say(mut s, bar)
+        return
+    }
+    let at = m.home - 1
+    let family = FAMILIES[m.home]
+    face_you(mut s, i)
+    match a {
+        .Hear => {
+            let p = peace(s, m.home)
+            s.coins -= p.coins
+            s.blood -= p.blood
+            if p.free {
+                let had = s.crown
+                release(mut s, m.home)
+                s.homes[at].bond = .Stranger
+                s.homes[at].count = 0
+                s.homes[at].grudge = 0
+                s.crown = false
+                note(mut s, "You say the name of the one you killed, and let the $family go. They nod to you in the street, after.")
+                if had { announce(mut s, "The town is no longer yours.") }
+                change_humanity(mut s, 5)
+                return
+            }
+            end_plot(mut s, m.home)
+            s.homes[at].wrong = .Nothing
+            s.homes[at].unrest = 20
+            if p.coins == 0 && p.blood == 0 { s.homes[at].rest = LEAVE }
+            note(mut s, "You listen to the $family, all of it, and you pay. Nobody has ever seen a lord do that.")
+            change_humanity(mut s, 3)
+        },
+        .Jail => {
+            end_plot(mut s, m.home)
+            s.homes[at].unrest = 50
+            s.homes[at].rest = LEAVE
+            note(mut s, "Your guards take one of the $family away. The rest of them look at the floor.")
+            chill(mut s, m.home, 10)
+            change_humanity(mut s, -5)
+            sully(mut s, 2)
+        },
+        .Kill => {
+            end_plot(mut s, m.home)
+            s.homes[at].unrest = 0
+            // It keeps them quiet now. It's also the next thing they'll hold against you.
+            s.homes[at].wrong = .Killing
+            s.mobs[i].hp = 0
+            s.killed += 1
+            s.slew = s.year
+            note(mut s, "You make the $family watch. No one in that house will whisper again for a long time.")
+            chill(mut s, m.home, 20)
+            change_humanity(mut s, -15)
+            sully(mut s, MURDER)
+            take_blood(mut s, m.who, false)
+        },
+        .Fight => {
+            let .Some((x, y)) = near_you(s) else { return }
+            note(mut s, "\"Then say it to my face,\" you tell the $family. Somebody steps out of the dark to do it.")
+            stand_for(mut s, m.home, x, y)
+        },
+    }
+}

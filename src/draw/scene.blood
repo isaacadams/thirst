@@ -1,0 +1,558 @@
+/// Draws the world and the title into a `Canvas`.
+namespace thirst
+
+/// How long a step takes as a human, in half ticks (60ths of a second). With cells of 12 pixels
+/// that is one pixel each, and drawing faster than 60 frames a second can't make walking smoother.
+pub const WALK: i64 = 12
+
+/// A steady pseudo-random number for a map cell, for scattering detail.
+priv fn grain(x: i64, y: i64) -> u64 {
+    let a = (x * 73 + y * 179 + x * y * 31 + 4001).to_u64()
+    (a * 2654435 + 12345) >> 7
+}
+
+// ---- Terrain ----
+
+/// The roof of each building in `HOUSES`.
+const ROOFS: [Piece; 6] = [ROOF_0_TILE, ROOF_1_TILE, ROOF_2_TILE, ROOF_3_TILE, ROOF_4_TILE, ROOF_5_TILE]
+
+/// Which of the pictures that come one for each way to rule.
+priv fn sort_of(r: Rule) -> u64 { match r { .Loyal | .Free => 0, .Fear => 1, .Mind => 2, .Blood => 3 } }
+
+/// Whether a path runs on into a cell, or up to a house, so there's no grass between.
+priv fn paved(x: i64, y: i64) -> bool { ground(x, y) is '.' | '~' || house_at(x, y) is .Some(_) }
+
+priv fn draw_ground(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, tick: i64) {
+    let g = grain(mx, my)
+    match ground(mx, my) {
+        '.' => {
+            c.piece(PATH_TILE, x, y, g)
+            c.patch(PATH_EDGE_TILE, x, y, paved(mx, my - 1), paved(mx + 1, my), paved(mx, my + 1), paved(mx - 1, my))
+        },
+        '~' => {
+            c.piece(WATER_TILE, x, y, 0, (tick / 14).to_u64() + g % 5)
+            c.patch(BANK_TILE, x, y, ground(mx, my - 1) == '~', ground(mx + 1, my) == '~', ground(mx, my + 1) == '~', ground(mx - 1, my) == '~')
+        },
+        // Rock has a cut face where it meets the floor.
+        'X' => if my + 1 < MAP_H && ground(mx, my + 1) != 'X' { c.piece(ROCK_FACE_TILE, x, y, mx.to_u64()) } else { c.piece(ROCK_TILE, x, y, g) },
+        ':' => {
+            c.piece(CAVE_TILE, x, y, g)
+            c.patch(CAVE_EDGE_TILE, x, y, ground(mx, my - 1) != 'X', ground(mx + 1, my) != 'X', ground(mx, my + 1) != 'X', ground(mx - 1, my) != 'X')
+            if g % 23 == 0 && tile(mx, my) == ':' { c.piece(BONES_TILE, x, y) }
+        },
+        _ => c.piece(GRASS_TILE, x, y, g),
+    }
+}
+
+/// The room you're in, with its roof lifted off.
+priv fn draw_room(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, n: u64) {
+    let h = HOUSES[n]
+    let crypt = n == CRYPT
+    let t = tile(mx, my)
+    if t == '#' {
+        // The back wall faces you.
+        let back: u64 = if my == h.y0 && mx != h.x0 && mx != h.x1 { 1 } else { 0 }
+        c.piece(if crypt { CRYPT_WALL_TILE } else { WALL_TILE }, x, y, back)
+        return
+    }
+    if crypt && mx == CRYPT_X { c.piece(CARPET_TILE, x, y) } else { c.piece(if crypt { CRYPT_FLOOR_TILE } else { FLOOR_TILE }, x, y, grain(mx, my)) }
+    if t == '+' { c.piece(MAT_TILE, x, y) }
+}
+
+/// Whether a building's front has a window here.
+priv fn has_window(mx: i64, my: i64, h: House) -> bool { my == h.y1 && mx != h.x0 && mx != h.x1 && (mx - h.x0) % 2 == 1 && tile(mx, my) == '#' }
+
+/// A building from outside: its front, or its roof behind that.
+priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n: u64) {
+    let h = HOUSES[n]
+    if my != h.y1 {
+        c.patch(ROOFS[n], x, y, my != h.y0, mx != h.x1, true, mx != h.x0)
+        if n != CRYPT && mx == h.x1 - 1 && my == h.y0 + 1 { c.piece(CHIMNEY_TILE, x, y) }
+        return
+    }
+    let rule = rule_of(s, n)
+    let door = tile(mx, my) == '+'
+    let part: u64 = if door { 3 } else if mx == h.x0 { 0 } else if mx == h.x1 { 4 } else if has_window(mx, my, h) { 2 } else { 1 }
+    c.piece(if n == CRYPT { CRYPT_FRONT_TILE } else { FRONT_TILE }, x, y, part)
+    if part == 2 && rule != .Free { c.piece(WINDOW_TILE, x, y, sort_of(rule)) }
+    if !door { return }
+    if rule != .Free {
+        c.piece(EMBLEM_TILE, x, y, sort_of(rule))
+    } else if trusts(s, n) {
+        c.piece(SIGN_TILE, x, y, 0)
+    } else if warded(s, mx, my) {
+        c.piece(SIGN_TILE, x, y, 1)
+    }
+}
+
+/// What stands on a cell, if it's drawn as one picture: which piece, and which kind of it.
+priv fn standing(t: u8) -> Option<Piece> {
+    match t {
+        'T' => .Some(TREE_TILE),
+        'f' => .Some(FLOWERS_TILE),
+        'n' => .Some(GRAVE_TILE),
+        'N' => .Some(OLD_STONE_TILE),
+        'b' => .Some(BED_TILE),
+        'P' => .Some(PILLAR_TILE),
+        'C' | 'c' => .Some(COFFIN_TILE),
+        '>' => .Some(HATCH_TILE),
+        '<' => .Some(LADDER_TILE),
+        'l' => .Some(LAMP_TILE),
+        'i' => .Some(TORCH_TILE),
+        '*' => .Some(CHEST_TILE),
+        _ => .None,
+    }
+}
+
+/// The picture of an animal, facing right.
+pub fn animal(k: Kind) -> Option<Piece> { match k { .Rat => .Some(RAT_TILE), .Deer => .Some(DEER_TILE), .Wolf => .Some(WOLF_TILE), .Bear => .Some(BEAR_TILE), _ => .None } }
+
+// ---- Figures ----
+
+priv fn draw_shadow(mut c: Canvas, x: i64, y: i64) {
+    for (dy, in_by) in [(-2i64, 2i64), (-1, 1), (0, 2)] {
+        for i in in_by..CELL - in_by { c.put(x + i, y + CELL + dy, shade(c.at(x + i, y + CELL + dy), 170)) }
+    }
+}
+
+/// How far, in pixels, a figure still has to slide to reach its cell.
+priv fn slide(from: i64, to: i64, left: i64) -> i64 {
+    (from - to) * CELL * left / WALK
+}
+
+priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, left: i64, tick: i64, shine: bool, lift: i64) {
+    if !shine { draw_shadow(mut c, x, y) }
+    if animal(m.kind) is .Some(p) {
+        let bob: i64 = if moving && left % 8 >= 4 && m.kind != .Rat { lift } else { 0 }
+        // Only a wolf's eye shines.
+        if !shine { c.piece(p, x, y - bob, 0, 0, Show { flip: m.dx < 0 }) } else if m.kind == .Wolf { c.put(if m.dx < 0 { x + 2 } else { x + CELL - 1 }, y + CELL - 11 - bob, 0xF8D040) }
+    } else { match m.kind {
+        .Villager | .Peddler => {
+            let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
+            let rule = rule_of(s, m.home)
+            let turned = is_turned(s, m)
+            let d = Show {
+                flip: m.dx < 0, shine,
+                eye: if m.kind == .Peddler { 0xF0C040 } else if turned { 0xFF2030 } else if rule == .Mind { 0xE060FF } else { 0x201828 },
+                tint: 0xC8C8E8, tint_by: if turned { 90 } else { 0 },
+            }
+            // Only eyes that aren't human any more shine.
+            if shine && rule != .Mind && !turned { return }
+            c.form(person(if m.kind == .Peddler { PEDDLER_AT } else { folk_at(s, m) }, m.dx, m.dy, stride), x + CELL / 2, y + CELL - 1, d)
+        },
+        .Sire => {
+            let bob: i64 = if moving && left % 8 >= 4 { lift } else { 0 }
+            c.form(SIRE_WORLD_AT, x + CELL / 2, y + CELL - 1 - bob, Show { flip: m.dx > 0, shine, tint: SICKLY, tint_by: (m.rust * 14).to_u32() })
+        },
+        _ => {
+            let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
+            c.form(person(foe_walk(m.kind), m.dx, m.dy, stride), x + CELL / 2, y + CELL - 1, Show { flip: m.dx < 0, shine })
+        },
+    } }
+    if m.dazed > 0 && !shine {
+        let a: i64 = if tick / 6 % 2 == 0 { 0 } else { 3 }
+        c.put(x + 2 + a, y - 7, 0xF8E060)
+        c.put(x + 7 - a, y - 8, 0xF8E060)
+        c.put(x + 9 - a, y - 7, 0xF8E060)
+    }
+}
+
+/// The pictures for one of the town's people, at the age they are.
+priv fn folk_at(s: State, m: Mob) -> u64 {
+    let .Some(p) = person_of(s, m) else { return villager_at(m.look, m.look % 2 == 1, 1) }
+    let age = age_of(s, p)
+    villager_at(p.look, p.woman(), if age < 14 { 0 } else if age < OLD || p.turned { 1 } else { 2 })
+}
+
+/// You, in whichever form you're in, with your cell's top left at `x`, `y`. Your true form keeps
+/// facing `side` while it goes up and down, and rises by `lift` with each stride.
+priv fn draw_you(mut c: Canvas, s: State, x: i64, y: i64, stride: i64, tick: i64, burst: i64, shine: bool, side: i64, lift: i64) {
+    let (form, turned) = your_world_form(s, stride, tick, side)
+    let d = Show { flip: if s.fanged { turned } else { s.dx < 0 }, eye: if s.fanged { BURNING } else { human_eye(s) }, tint_by: if burst > 4 { ((burst - 4) * 28).to_u32() } else { sickness(s) }, tint: if burst > 4 { 0xFFFFFF } else { SICKLY }, shine }
+    if !s.fanged {
+        if !shine || starving(s) { c.form(person(human_at(s), s.dx, s.dy, stride), x + CELL / 2, y + CELL - 1, d) }
+        return
+    }
+    if !shine {
+        for (dy, half) in [(-4i64, 10i64), (-3, 14), (-2, 16), (-1, 16), (0, 14), (1, 10)] {
+            let (px, py) = (x + CELL / 2, y + CELL + dy)
+            for i in 0 - half..half { c.put(px + i, py, shade(c.at(px + i, py), 150)) }
+        }
+    }
+    c.form(form, x + CELL / 2, y + CELL - 1 - (if stride > 0 { lift } else { 0 }), d)
+}
+
+/// The colour a way of ruling flies on its banners.
+pub fn rule_color(r: Rule) -> u32 {
+    match r { .Loyal => 0x60D070, .Fear => 0xF04028, .Mind => 0xB060FF, .Blood => 0xF070A0, .Free => 0x8890A0 }
+}
+
+const BANG: [str; 5] = [".##.", ".##.", ".##.", "....", ".##."]
+const QUERY: [str; 5] = ["###.", "..##", ".##.", "....", ".##."]
+const DOZE: [str; 5] = ["....", "###.", ".#..", "###.", "...."]
+
+/// What floats over someone's head: `!` for a witness or a favour done, `?` for a favour to ask,
+/// `z` for sleep. It is drawn after the lighting, in blocks of two pixels, so it can always be read.
+priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, top: i64, tick: i64) {
+    if m.kind != .Villager || m.dazed > 0 { return }
+    let bond: Bond = if m.home >= 1 && m.home <= s.homes.len() { s.homes[m.home - 1].bond } else { .Enemy }
+    if m.tale > 0 {
+        let on = tick / 4 % 2 == 0
+        c.rect(x, top - 2, 12, 14, if on { 0xE01030 } else { 0xFFFFFF })
+        mark(mut c, BANG, x + 2, top, if on { 0xFFFFFF } else { 0xE01030 })
+    } else if has_scene(s, m) {
+        // Someone with something to say: three dots, red if it can't wait.
+        c.rect(x - 1, top, 14, 8, if is_urgent(s, m) { 0xD01838 } else { 0xF4ECD8 })
+        c.rect(x + 4, top + 8, 4, 2, if is_urgent(s, m) { 0xD01838 } else { 0xF4ECD8 })
+        for i in 0..std.num.min(tick / 10 % 4, 3) { c.rect(x + 1 + i * 4, top + 3, 2, 2, 0x181020) }
+    } else if asleep(s, m) {
+        mark(mut c, DOZE, x + 8, top + 4 - tick / 16 % 3 * 2, 0xD8D8FF)
+    } else if ruled(s, m.home) || is_child(s, m) {
+        // Children have no favours to ask.
+        return
+    } else if bond == .Done || (bond == .Stranger && s.humanity > DREADED && alert(s) < 3) {
+        c.rect(x, top - 2, 12, 14, 0x181020)
+        if bond == .Done { mark(mut c, BANG, x + 2, top, 0xFFD840) } else { mark(mut c, QUERY, x + 2, top, 0xFFD840) }
+    }
+}
+
+/// Whether what they have to say can't wait.
+priv fn is_urgent(s: State, m: Mob) -> bool { person_of(s, m) is .Some(p) && (p.vigil > 0 || p.offers) }
+
+priv fn mark(mut c: Canvas, art: [str], x: i64, y: i64, color: u32) {
+    for ay in 0i64..5 {
+        for ax in 0i64..4 { if art[ay.to_u64()].byte(ax.to_u64()) == '#' { c.rect(x + ax * 2, y + ay * 2, 2, 2, color) } }
+    }
+}
+
+/// Which leg is forward, alternating from cell to cell.
+priv fn stride_of(cell: i64, left: i64) -> i64 {
+    if left > WALK / 3 { if cell % 2 == 0 { 1 } else { 3 } } else { 0 }
+}
+
+// ---- The world ----
+
+/// The colour of the sky's light at this turn, or the dark of the catacombs.
+priv fn sky(s: State) -> u32 {
+    if s.y >= BELOW { return 0x8E82B4 }
+    let hour = s.turn % DAY_LENGTH
+    let night: u32 = 0x5A68B0
+    let dawn: u32 = 0xF0B090
+    let day: u32 = 0xFFFFFF
+    if hour < DAWN - PALING { return night }
+    if hour < DAWN { return mix(night, dawn, ((hour - (DAWN - PALING)) * 256 / PALING).to_u32()) }
+    if hour < DAWN + 32 { return mix(dawn, day, ((hour - DAWN) * 8).to_u32()) }
+    if hour >= DAY_LENGTH - 32 { return mix(day, night, ((hour - (DAY_LENGTH - 32)) * 8).to_u32()) }
+    day
+}
+
+@derive(Copy)
+struct Lamp { x: i64, y: i64, r: i64, hue: u64 = 0 }
+
+/// The colours a lamp can shine in: warm, violet and red.
+const HUES: [u32; 3] = [0xFFECC0, 0xA878FF, 0xFF7868]
+
+/// The colour of street lamps and windows under a rule.
+priv fn hue_of(r: Rule) -> u64 { match r { .Mind => 1, .Blood => 2, _ => 0 } }
+
+/// Something that gives light, `r` pixels across in cells of 12.
+priv fn lamp(x: i64, y: i64, r: i64, hue: u64 = 0) -> Lamp { Lamp { x, y, r: r * CELL / 12, hue } }
+
+priv fn camera(want: i64, from: i64, to: i64, size: i64) -> i64 {
+    if to - from <= size { from - (size - (to - from)) / 2 } else { std.num.clamp(want, from, to - size) }
+}
+
+pub const LUNGE: i64 = 10
+
+/// How far a lunge has thrown you, in pixels.
+priv fn thrown(left: i64) -> i64 { if left <= 0 { 0 } else if left > 6 { (LUNGE - left + 1) * 2 } else { left * 8 / 6 } }
+
+/// What is moving in the world.
+@derive(Copy)
+pub struct Motion {
+    /// How far you and everyone else still have to slide, out of `WALK`.
+    pub left: i64 = 0
+    pub mobs_left: i64 = 0
+    /// Which way you last faced sideways.
+    pub side: i64 = 1
+    /// What's left of throwing yourself at whoever you face, in ticks out of `LUNGE`.
+    pub lunge: i64 = 0
+    /// What's left of a flash around you, and of changing form.
+    pub burst: i64 = 0
+    pub shift: i64 = 0
+    /// Whether everything moves up and down two pixels at a time, for a picture shown at half size.
+    pub even: bool = false
+}
+
+/// Draws the world around you. Returns which of its pixels is at the top left.
+pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Effect]) -> (i64, i64) {
+    let Motion { left, mobs_left, side, lunge, burst, shift, even } = now
+    let flag: Rule = if s.crown { dominant(s) } else { .Free }
+    let air = mood(s)
+    let snap: i64 = if even { 2 } else { 1 }
+    let you_x = s.x * CELL + slide(s.px, s.x, left)
+    let you_y = (s.y * CELL + slide(s.py, s.y, left)) / snap * snap
+    let leap_x = s.dx * thrown(lunge)
+    let leap_y = s.dy * thrown(lunge) / snap * snap
+    // The catacombs are drawn on their own, as if nothing were above them.
+    let first: i64 = if s.y >= BELOW { BELOW } else { 0 }
+    let last: i64 = if s.y >= BELOW { MAP_H } else { BELOW }
+    // The camera follows you and stops at the edges of the map. A map smaller than the screen is centred.
+    // Shut in your grave, there's nothing else to see, so it's in the middle.
+    let shut = s.lesson == .Ring
+    let cam_x = if shut { SLAB_X * CELL + CELL / 2 - c.w / 2 } else { camera(you_x + CELL / 2 - c.w / 2, 0, MAP_W * CELL, c.w) }
+    // Your true form is tall, so the view rises with it as you change.
+    let tall = (4 + rank(s).to_i64() * 6) * (if s.fanged { 12 - shift } else { shift }) / 12
+    let cam_y = (if shut { SLAB_Y * CELL - CELL / 2 - c.h / 2 } else { camera(you_y + CELL / 2 - tall - c.h / 2, first * CELL, last * CELL, c.h) }) / snap * snap
+    let x0 = std.num.max(cam_x, 0) / CELL
+    let y0 = std.num.max(std.num.max(cam_y, 0) / CELL, first)
+    let x1 = std.num.min((cam_x + c.w) / CELL, MAP_W - 1)
+    let y1 = std.num.min((cam_y + c.h) / CELL, last - 1)
+    let inside = house_at(s.x, s.y)
+    let lamps: Vec<Lamp> = []
+    let marks: Vec<(Mob, i64, i64)> = []
+    c.rect(0, 0, c.w, c.h, 0x101018)
+
+    for my in y0..y1 + 1 {
+        for mx in x0..x1 + 1 {
+            let x = mx * CELL - cam_x
+            let y = my * CELL - cam_y
+            if !in_sight(s, mx, my) { continue }
+            if house_at(mx, my) is .Some(n) {
+                if inside is .Some(i) && i == n {
+                    draw_room(mut c, x, y, mx, my, n)
+                    if tile(mx, my) == 'i' { lamps.push(lamp(x + CELL / 2, y + CELL / 3, 44)) }
+                } else {
+                    draw_house(mut c, s, x, y, mx, my, n)
+                    // Nobody afraid of you shows a light.
+                    let rule = rule_of(s, n)
+                    if n != CRYPT && has_window(mx, my, HOUSES[n]) && rule != .Fear { lamps.push(lamp(x + CELL / 2, y + CELL / 2, 15, hue_of(rule))) }
+                }
+                continue
+            }
+            draw_ground(mut c, x, y, mx, my, tick)
+            if s.holy && in_town(mx, my) { c.piece(SALT_TILE, x, y, grain(mx, my)) }
+        }
+    }
+
+    draw_tracks(mut c, effects, cam_x, cam_y, aura(s.class))
+
+    // Tall things and figures, back to front. Two extra rows below catch treetops.
+    for my in y0..std.num.min(y1 + 3, last) {
+        for mx in std.num.max(x0 - 1, 0)..x1 + 1 {
+            let x = mx * CELL - cam_x
+            let y = my * CELL - cam_y
+            if !in_sight(s, mx, my) || (house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n)) { continue }
+            let t = tile(mx, my)
+            if standing(t) is .Some(p) {
+                if t == 'T' { draw_shadow(mut c, x, y) }
+                let kind = if t == '*' { if is_open(s, mx, my) { 1u64 } else { 0 } } else if t == 'l' { if lamp_lit(s, mx) { 0 } else { 1 } } else { grain(mx, my) }
+                c.piece(p, x, y, kind, (tick / 5).to_u64())
+            }
+            match t {
+                'l' => {
+                    if flag != .Free { c.piece(FLAG_TILE, x, y, sort_of(flag)) }
+                    if lamp_lit(s, mx) { lamps.push(lamp(x + CELL / 2, y - CELL / 6, 34, hue_of(air))) }
+                },
+                'i' => if my >= BELOW { lamps.push(lamp(x + CELL / 2, y + CELL / 3, 46)) },
+                '<' => lamps.push(lamp(x + CELL / 2, y + CELL / 6, 26)),
+                _ => (),
+            }
+        }
+        if my == SLAB_Y && slab_at(s, SLAB_X, SLAB_Y) {
+            let (x, y) = (SLAB_X * CELL - cam_x, SLAB_Y * CELL - cam_y)
+            c.piece(CRYPT_FRONT_TILE, x, y, 3)
+            lamps.push(lamp(x + CELL / 2, y + CELL / 2, 20))
+        }
+        for p in PROPS {
+            if p.y != my || !is_out(s, p) { continue }
+            let (x, y) = (p.x * CELL - cam_x, p.y * CELL - cam_y)
+            draw_shadow(mut c, x, y)
+            c.piece(p.what, x, y, p.kind)
+            if p.light > 0 { lamps.push(lamp(x + CELL / 2, y, p.light, hue_of(p.when))) }
+        }
+        for m in s.mobs {
+            if m.hp <= 0 || std.num.max(m.y, m.py) != my || m.x < x0 - 2 || m.x > x1 + 2 || !in_sight(s, m.x, m.y) { continue }
+            if house_at(m.x, m.y) is .Some(n) && !(inside is .Some(i) && i == n) && tile(m.x, m.y) != '+' { continue }
+            let x = m.x * CELL + slide(m.px, m.x, mobs_left) - cam_x
+            let y = (m.y * CELL + slide(m.py, m.y, mobs_left)) / snap * snap - cam_y
+            draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, false, snap)
+            marks.push((m, x, y))
+        }
+        if std.num.max(s.y, s.py) == my {
+            draw_husks(mut c, s, effects, cam_x, cam_y)
+            let x = you_x - cam_x + leap_x
+            let y = you_y - cam_y + leap_y
+            if !s.fanged { draw_shadow(mut c, x, y) }
+            let far = dist(s.x, s.y, s.px, s.py) > 1
+            if far && left > 0 {
+                // Drifting as mist.
+                for i in 0i64..14 {
+                    let g = grain(i, left)
+                    c.disc(x + (g % 14).to_i64() - 1, y + ((g >> 5) % 14).to_i64() - 3, 1, 0xB8A8D8)
+                }
+            } else {
+                let stride = if left > 0 && dist(s.x, s.y, s.px, s.py) == 1 { stride_of(s.x + s.y, left) } else { 0 }
+                draw_you(mut c, s, x, y, stride, tick, burst, false, side, snap)
+            }
+        }
+    }
+
+    // Lighting: the sky's colour, pushed back by lamps, torches and your own night eyes.
+    let outdoors = sky(s)
+    let indoors: u32 = if inside is .Some(n) && n == CRYPT { 0x5A4C88 } else { 0xD8C0A0 }
+    if outdoors != 0xFFFFFF || inside is .Some(_) {
+        lamps.push(Lamp { x: you_x - cam_x + CELL / 2, y: you_y - cam_y + (if s.fanged { -10 } else { 4 }), r: if s.fanged { 34 + rank(s).to_i64() * 10 } else { 26 } })
+        shed_light(mut c, lamps, inside, outdoors, indoors, cam_x, cam_y)
+        // What shines in the dark goes on top of it.
+        for (m, x, y) in marks { if m.kind != .Rat && m.kind != .Deer { draw_mob(mut c, s, m, x, y, mobs_left > 0 && (m.px != m.x || m.py != m.y), mobs_left, tick, true, snap) } }
+        if left == 0 || dist(s.x, s.y, s.px, s.py) <= 1 {
+            draw_you(mut c, s, you_x - cam_x + leap_x, you_y - cam_y + leap_y, if left > 0 { stride_of(s.x + s.y, left) } else { 0 }, tick, burst, true, side, snap)
+        }
+    }
+    for (m, x, y) in marks { draw_mark(mut c, s, m, x + CELL / 2 - 6, y - CELL * 3 / 2, tick) }
+    draw_drops(mut c, effects, cam_x, cam_y, you_x - cam_x + CELL / 2, you_y - cam_y - (if s.fanged { 14 } else { 0 }))
+    draw_burst(mut c, s, you_x - cam_x + CELL / 2, you_y - cam_y - CELL * 2 / 3, burst)
+    (cam_x, cam_y)
+}
+
+/// Tints the picture with the light outdoors, or indoors within the open building, pushed back by
+/// lamps. The last lamp is your own.
+priv fn shed_light(mut c: Canvas, lamps: [Lamp], inside: Option<u64>, outdoors: u32, indoors: u32, cam_x: i64, cam_y: i64) {
+    // The open building's edges in the picture, or an empty box when you're outside.
+    let (rx0, ry0, rx1, ry1): (i64, i64, i64, i64) = match inside {
+        .Some(n) => {
+            let h = HOUSES[n]
+            (h.x0 * CELL - cam_x, h.y0 * CELL - cam_y, (h.x1 + 1) * CELL - cam_x, (h.y1 + 1) * CELL - cam_y)
+        },
+        .None => (0, 0, 0, 0),
+    }
+    // How brightly each pixel is lit, in rings, so the light looks drawn and frames stay small.
+    let glow: Vec<u8> = Vec.with_capacity(c.px.len())
+    for _ in 0..c.px.len() { glow.push(0) }
+    // And whose light it is.
+    let hues: Vec<u8> = [0 for _ in 0..c.px.len()]
+    for i in 0..lamps.len() {
+        let l = lamps[i]
+        let r2 = l.r * l.r
+        for y in std.num.max(l.y - l.r, 0)..std.num.max(std.num.min(l.y + l.r, c.h), 0) {
+            for x in std.num.max(l.x - l.r, 0)..std.num.max(std.num.min(l.x + l.r, c.w), 0) {
+                let dx = x - l.x
+                let dy = y - l.y
+                let d2 = dx * dx + dy * dy
+                if d2 >= r2 { continue }
+                let ring = (r2 - d2) * 5 / r2 + 1
+                let power = std.num.min(if i == lamps.len() - 1 { ring * 22 } else { ring * 50 }, 255).to_u8()
+                let at = (y * c.w + x).to_u64()
+                if power > glow[at] {
+                    glow[at] = power
+                    hues[at] = l.hue.to_u8()
+                }
+            }
+        }
+    }
+    // The light at each brightness, outside and in.
+    let tones_out: [u32; 768] = [0; 768]
+    let tones_in: [u32; 768] = [0; 768]
+    for h in 0..HUES.len() { for t in 0u64..256 {
+        tones_out[h * 256 + t] = mix(outdoors, HUES[h], t.to_u32())
+        tones_in[h * 256 + t] = mix(indoors, HUES[h], t.to_u32())
+    } }
+    for y in 0..c.h {
+        for x in 0..c.w {
+            let at = (y * c.w + x).to_u64()
+            let room = x >= rx0 && x < rx1 && y >= ry0 && y < ry1
+            let tone = hues[at].to_u64() * 256 + glow[at].to_u64()
+            c.px[at] = light(c.px[at], if room { tones_in[tone] } else { tones_out[tone] })
+        }
+    }
+}
+
+/// A ring of light flying outward as you change form. `burst` counts down.
+priv fn draw_burst(mut c: Canvas, s: State, x: i64, y: i64, burst: i64) {
+    if burst <= 0 { return }
+    let r = (13 - burst) * 5
+    for (a, b) in RING {
+        for sign in [-1i64, 1] {
+            c.disc(x + a * sign * r / 16, y + b * sign * r / 16, 1 + burst / 5, if burst % 2 == 0 { 0xFFFFFF } else { aura(s.class) })
+        }
+    }
+}
+
+// ---- Title ----
+
+priv fn draw_bat(mut c: Canvas, x: i64, y: i64, up: bool) { if up { c.sprite(BAT_A, x, y) } else { c.sprite(BAT_B, x, y) } }
+
+pub fn draw_title(mut c: Canvas, tick: i64) {
+    c.fade(c.h, 12, 0x0C0818, 0x501430, 21)
+    for i in 0..c.w / 2 {
+        let g = grain(i, 5)
+        let twinkle = (g + (tick / 12).to_u64()) % 9 == 0
+        c.put((g % c.w.to_u64()).to_i64(), (grain(i, 11) % (c.h * 6 / 10).to_u64()).to_i64(), if twinkle { 0xFFFFFF } else { 0x8078A0 })
+    }
+    let r = c.h / 5
+    let moon_x = c.w * 80 / 100
+    let moon_y = c.h * 34 / 100
+    c.disc(moon_x, moon_y, r + 2, 0x7A2038)
+    c.disc(moon_x, moon_y, r, 0xE8D8C0)
+    c.disc(moon_x - r / 3, moon_y - r / 4, r / 5, 0xD0BCA4)
+    c.disc(moon_x + r / 4, moon_y + r / 3, r / 6, 0xD0BCA4)
+    c.disc(moon_x + r / 3, moon_y - r / 3, r / 8, 0xD0BCA4)
+    // A castle on a hill.
+    let hill: u32 = 0x140A18
+    for x in 0..c.w {
+        let from = x - c.w * 80 / 100
+        let rise = std.num.max(c.h / 4 - from * from * 2 / c.w, c.h / 9)
+        c.rect(x, c.h - rise, 1, rise, hill)
+    }
+    let base = c.h - c.h / 4
+    // Short screens have no room for it under the name.
+    if c.h >= 60 { draw_castle(mut c, moon_x, base, hill) }
+    for i in 0i64..3 {
+        let bx = (tick / 2 + i * 47) % (c.w + 30) - 15
+        let by = c.h / 4 + i * 6 + (if (tick / 10 + i) % 4 < 2 { 0 } else { 1 })
+        draw_bat(mut c, bx, by, (tick / 5 + i) % 2 == 0)
+    }
+    // The name, dripping.
+    let z = std.num.max(std.num.min(c.w / 40, c.h / 22), 1)
+    let lx = std.num.max((c.w * 38 / 100) - 18 * z, 2)
+    let ly = c.h / 5
+    let letters = 6i64
+    for i in 0..letters {
+        let x = lx + i * 6 * z
+        letter_at(mut c, i, x + 1, ly + 1, z, 0x180410)
+        letter_at(mut c, i, x, ly, z, 0xD01830)
+        let drip = (tick / 6 + i * 13) % 34
+        let col = x + (if i % 2 == 0 { 2 } else { 0 }) * z
+        c.rect(col, ly + 7 * z, z, std.num.min(drip / 3, 5 * z), 0xD01830)
+    }
+}
+
+priv fn draw_castle(mut c: Canvas, moon_x: i64, base: i64, hill: u32) {
+    for (dx, w, h) in [(-13i64, 5i64, 15i64), (-8, 16, 5), (-3, 6, 22), (8, 5, 12)] {
+        c.rect(moon_x + dx, base - h, w, h + 4, hill)
+        for i in 0..w / 2 { c.put(moon_x + dx + i * 2, base - h - 1, hill) }
+    }
+    c.rect(moon_x - 1, base - 14, 2, 3, 0xF0B040)
+    c.rect(moon_x + 9, base - 8, 2, 2, 0xF0B040)
+    c.rect(moon_x - 12, base - 11, 2, 2, 0xF0B040)
+}
+
+priv fn letter_at(mut c: Canvas, i: i64, x: i64, y: i64, z: i64, color: u32) {
+    match i {
+        0 => stamp(mut c, LETTER_T, x, y, z, color),
+        1 => stamp(mut c, LETTER_H, x, y, z, color),
+        2 => stamp(mut c, LETTER_I, x, y, z, color),
+        3 => stamp(mut c, LETTER_R, x, y, z, color),
+        4 => stamp(mut c, LETTER_S, x, y, z, color),
+        _ => stamp(mut c, LETTER_T, x, y, z, color),
+    }
+}
+
+priv fn stamp(mut c: Canvas, art: [str], x: i64, y: i64, z: i64, color: u32) {
+    for ay in 0i64..7 {
+        for ax in 0i64..5 {
+            if art[ay.to_u64()].byte(ax.to_u64()) == '#' { c.rect(x + ax * z, y + ay * z, z, z, color) }
+        }
+    }
+}

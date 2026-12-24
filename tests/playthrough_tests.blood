@@ -1,0 +1,293 @@
+/// Simple players that play whole games, to see that they can be won.
+namespace thirst
+
+/// The first step of a shortest path to a cell next to (or, with `reach` 0, on) the goal.
+priv fn route(s: State, gx: i64, gy: i64, reach: i64) -> Option<Cmd> {
+    // It gives a wide berth to what it wouldn't fight.
+    let threats: Vec<Mob> = []
+    for m in s.mobs { if m.hp > 0 && m.kind.hostile() && m.kind != .Sire && !dares(s, m, false) && same_layer(m.y, s.y) { threats.push(m) } }
+    let cells = (MAP_W * MAP_H).to_u64()
+    let seen: Vec<bool> = []
+    for _ in 0..cells { seen.push(false) }
+    // Each entry: x, y, first dx, first dy.
+    let queue: Vec<(i64, i64, i64, i64)> = [(s.x, s.y, 0, 0)]
+    seen[(s.y * MAP_W + s.x).to_u64()] = true
+    let dirs: [(i64, i64); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    let head: u64 = 0
+    while head < queue.len() {
+        let (x, y, fx, fy) = queue[head]
+        head += 1
+        if dist(x, y, gx, gy) <= reach {
+            if fx == 0 && fy == 0 { return .None }
+            return .Some(.Move { dx: fx, dy: fy })
+        }
+        for (dx, dy) in dirs {
+            let nx = x + dx
+            let ny = y + dy
+            if !walkable(nx, ny) || blocked(s, nx, ny) || is_ladder(tile(nx, ny)) || mob_at(s, nx, ny) is .Some(_) { continue }
+            let at = (ny * MAP_W + nx).to_u64()
+            if seen[at] { continue }
+            seen[at] = true
+            let bad = false
+            for m in threats { if dist(nx, ny, m.x, m.y) <= (if m.kind is .Wolf | .Bear | .Wight { 3 } else { 6 }) && dist(nx, ny, m.x, m.y) <= dist(x, y, m.x, m.y) { bad = true } }
+            if bad { continue }
+            if fx == 0 && fy == 0 { queue.push((nx, ny, dx, dy)) } else { queue.push((nx, ny, fx, fy)) }
+        }
+    }
+    .None
+}
+
+/// The way to the hatch in the hut, from either side, and through it.
+priv fn change_layer(s: State) -> Cmd {
+    let l = LADDERS[0]
+    let (x, y) = if s.y >= BELOW { (l.to_x, l.to_y) } else { (l.x, l.y) }
+    if dist(s.x, s.y, x, y) == 1 { return .Move { dx: x - s.x, dy: y - s.y } }
+    // Standing on it already: a step off it and back.
+    if s.x == x && s.y == y { return if walkable(x - 1, y) && mob_at(s, x - 1, y) is .None { .Move { dx: -1, dy: 0 } } else { .Move { dx: 1, dy: 0 } } }
+    route(s, x, y, 1) ?? .Wait
+}
+
+/// To the bed in the hut, and wait there. Blood lasts three times as long under a roof.
+priv fn stay_in(s: State) -> Cmd { route(s, 4, 5, 0) ?? .Wait }
+
+/// One step from whatever has seen the player and is too much for it.
+priv fn back_away(s: State) -> Option<Cmd> {
+    let from: Option<Mob> = .None
+    for m in s.mobs {
+        if m.hp <= 0 || !(m.kind is .Vampire | .Ghoul | .Hunter) || !same_layer(m.y, s.y) || dares(s, m, false) { continue }
+        if dist(m.x, m.y, s.x, s.y) <= 5 { from = .Some(m) }
+    }
+    let .Some(m) = from else { return .None }
+    let dirs: [(i64, i64); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    for (dx, dy) in dirs {
+        let x = s.x + dx
+        let y = s.y + dy
+        if walkable(x, y) && !is_ladder(tile(x, y)) && mob_at(s, x, y) is .None && dist(x, y, m.x, m.y) > dist(s.x, s.y, m.x, m.y) { return .Some(.Move { dx, dy }) }
+    }
+    .None
+}
+
+/// Whether the simple player would take this on now.
+priv fn dares(s: State, m: Mob, evil: bool) -> bool {
+    let well = s.hp * 100 / s.max_hp
+    let needy = s.blood * 10 < s.max_blood * 7 || well < 70
+    let harder: i64 = if s.grade == .Easy { 0 } else { 1 }
+    match m.kind {
+        .Villager => evil && !is_child(s, m) && !is_turned(s, m),
+        .Rat | .Deer => (m.y < BELOW || haven(m.x, m.y) || s.level >= 4) && (needy || worth(s, m.kind) > 0),
+        .Wolf => s.level >= 2 + harder && well >= 60 && (needy || worth(s, m.kind) > 0),
+        .Ghoul => s.level >= 3 + harder && well >= 60 && worth(s, m.kind) > 0,
+        .Bear => s.level >= 5 + harder && well >= 80,
+        .Vampire | .Hunter => s.level >= 5 && well >= 80,
+        .Wight => s.level >= 6 && well >= 90,
+        .Sire => s.level >= 8 && (s.grade != .Nightmare || (sold_out(s, 0) && sold_out(s, 1))) && well >= 90 && s.blood * 10 >= s.max_blood * 7,
+        .Priest => s.level >= 7 && well >= 90 && s.blood * 10 >= s.max_blood * 7,
+        .Peddler => false,
+    }
+}
+
+/// Whether something the simple player wouldn't fight is close to its prey.
+priv fn risky(s: State, prey: Mob) -> bool {
+    for m in s.mobs { if m.hp > 0 && m.kind.hostile() && dist(m.x, m.y, prey.x, prey.y) <= 5 && !dares(s, m, false) { return true } }
+    false
+}
+
+/// A simple player: sleep by day in the hut, hunt what it dares to, and go for the old lord once
+/// it's grown.
+priv fn bot(s: State, evil: bool) -> Cmd {
+    if s.foe is .Some(i) {
+        let m = s.mobs[i]
+        if drainable(s, m) { return .Feed }
+        // It runs from what it wouldn't have picked a fight with, unless the fight is nearly won.
+        if m.kind.hostile() && m.kind != .Sire && (s.hp * 3 < s.max_hp || (m.hp == m.max_hp && !dares(s, m, evil) && worth(s, m.kind) > 0)) { return .Flee }
+        if !s.fanged && s.blood > SHIFT_BLOOD + 4 && !m.kind.small() { return .Shift }
+        if can_mist(s) && !s.veiled && s.blood >= mist_cost(s) + 5 && m.kind.tier() >= 4 { return .Mist }
+        return .Claw
+    }
+    if is_bedtime(s) && (s.y < BELOW || s.hp * 2 < s.max_hp) {
+        if s.y >= BELOW { return change_layer(s) }
+        if s.x == 4 && s.y == 5 { return if s.dy == -1 { .Sleep } else { .Move { dx: 0, dy: -1 } } }
+        return stay_in(s)
+    }
+    if back_away(s) is .Some(c) { return c }
+    if s.blood * 10 < s.max_blood * 4 && s.y < BELOW && taste_of(s) is .Some(c) { return c }
+    let best: i64 = 1000
+    let pick: Option<Mob> = .None
+    for m in s.mobs {
+        if m.hp <= 0 || !dares(s, m, evil) || (m.kind.small() && risky(s, m)) { continue }
+        let d = if m.kind == .Sire { 0 } else { dist(m.x, m.y, s.x, s.y) }
+        if !same_layer(m.y, s.y) { d = 60 }
+        if d < best && (d >= 60 || d <= 1 || route(s, m.x, m.y, 1) is .Some(_)) {
+            best = d
+            pick = .Some(m)
+        }
+    }
+    let .Some(m) = pick else { return if s.y >= BELOW { change_layer(s) } else { stay_in(s) } }
+    if !same_layer(m.y, s.y) { return change_layer(s) }
+    if dist(m.x, m.y, s.x, s.y) == 1 {
+        if s.x + s.dx == m.x && s.y + s.dy == m.y { return .Feed }
+        return .Move { dx: m.x - s.x, dy: m.y - s.y }
+    }
+    route(s, m.x, m.y, 1) ?? .Wait
+}
+
+/// The way to a few drops from the nearest neighbour, when the woods aren't enough.
+priv fn taste_of(s: State) -> Option<Cmd> {
+    let best: i64 = 1000
+    let pick: Option<Cmd> = .None
+    for m in s.mobs {
+        if m.kind != .Villager || m.hp <= 0 || m.sipped || m.tale > 0 || is_child(s, m) || is_turned(s, m) { continue }
+        let d = dist(m.x, m.y, s.x, s.y)
+        if d >= best { continue }
+        if d == 1 {
+            best = d
+            pick = .Some(if s.x + s.dx == m.x && s.y + s.dy == m.y { .Sip } else { .Move { dx: m.x - s.x, dy: m.y - s.y } })
+        } else if route(s, m.x, m.y, 1) is .Some(c) {
+            best = d
+            pick = .Some(c)
+        }
+    }
+    pick
+}
+
+/// Plays one command and lets a moment pass. Walkers take two steps to a beat, about as on screen.
+priv fn play(mut s: State, cmd: Cmd) {
+    let free = s.foe is .None
+    step(mut s, cmd)
+    if free && !(cmd is .Move { .. } && (s.x + s.y) % 2 == 0 && (s.x != s.px || s.y != s.py)) { step(mut s, .Beat) }
+}
+
+/// What the player does between nights: picks its bloodline, learns, and stays away for a year
+/// whenever only time is missing. Returns how many years that took.
+priv fn grow(mut s: State, class: Class) -> i64 {
+    if awakening(s) { s.class = class }
+    for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
+    // Claws and leather, whenever it has the coins. The walk to the peddler is skipped.
+    for i in 0u64..2 { if s.foe is .None && !sold_out(s, i) && s.coins >= price(s, i) { buy(mut s, i) } }
+    if !waits_for_years(s) || s.foe is .Some(_) || s.pyre > 0 { return 0 }
+    live_year(mut s)
+    s.fed = true
+    1
+}
+
+/// Plays a whole game for each seed in `from..to`, and counts the wins.
+priv fn wins(from: u64, to: u64, evil: bool, class: Class = Class.Beast, grade: Grade = Grade.Easy, changes: bool = true) -> u64 {
+    let won: u64 = 0
+    for seed in from..to {
+        let s = begin(seed * 7919 + 3, .Unsworn, grade)
+        // What a player learns by asking around.
+        s.clues = 7
+        let years: i64 = 0
+        let nights: Vec<u64> = []
+        let level = s.level
+        for _ in 0..40000 {
+            if s.phase != .Playing { break }
+            let c = bot(s, evil)
+            if s.pyre > 0 || (c == .Shift && !changes) { c = .Claw }
+            play(mut s, c)
+            years += grow(mut s, class)
+            while level < s.level {
+                level += 1
+                nights.push(night_of(s))
+            }
+        }
+        dbg("${grade.name()} ${class.name()} ${if evil { "evil" } else { "good" }} seed $seed won ${s.phase == .Won} night ${night_of(s)} years $years level ${s.level} at $nights hp ${s.hp}/${s.max_hp} blood ${s.blood} beasts ${s.beasts} ghouls ${s.ghouls} rivals ${s.rivals} said ${s.log[s.log.len() - 2]}")
+        if s.phase == .Won { won += 1 }
+    }
+    won
+}
+
+test "the good path can win" { assert wins(0, 12, false) >= 5 }
+
+test "the evil path can win" { assert wins(0, 12, true) >= 5 }
+
+test "bots on Hard as a Shade" { assert wins(0, 8, false, .Shade, .Hard) + wins(0, 8, true, .Shade, .Hard) >= 1 }
+
+test "bots on Hard as a Beast" { assert wins(0, 8, false, .Beast, .Hard) + wins(0, 8, true, .Beast, .Hard) >= 1 }
+
+test "bots on Hard as a Noble" { assert wins(0, 8, false, .Noble, .Hard) + wins(0, 8, true, .Noble, .Hard) >= 1 }
+
+test "bots on Nightmare as a Shade" { assert wins(0, 8, false, .Shade, .Nightmare) >= 1 }
+
+test "bots on Nightmare as a Beast" { assert wins(0, 8, false, .Beast, .Nightmare) >= 1 }
+
+test "bots on Nightmare as a Noble" { assert wins(0, 8, false, .Noble, .Nightmare) >= 1 }
+
+test "your true form is what wins fights" {
+    let with = wins(0, 6, false, .Beast, .Hard)
+    let without = wins(0, 6, false, .Beast, .Hard, false)
+    dbg("true form $with, human only $without")
+    assert with > without
+}
+
+/// Plays like `bot` until level `from`, then takes the town the way its bloodline does best. Returns
+/// how many seeds won the town, and prints how long that took and how long it was held.
+priv fn conquests(class: Class, grade: Grade, seeds: u64, nights: u64, from: i64 = 5) -> u64 {
+    let won: u64 = 0
+    for seed in 0..seeds {
+        let s = begin(seed * 6007 + 11, .Unsworn, grade)
+        // Someone else's tests are about the old lord.
+        s.sire_dead = true
+        s.mobs.retain { m => m.kind != .Sire }
+        let taken: u64 = 0
+        let lost: u64 = 0
+        let had = false
+        for _ in 0..40000 {
+            if s.phase != .Playing || s.turn > DAY_LENGTH * nights { break }
+            let _ = grow(mut s, class)
+            let cmd = if s.level < from || s.foe is .Some(_) { bot(s, false) } else { conquer(s) }
+            if s.pyre > 0 { cmd = .Claw }
+            play(mut s, cmd)
+            if s.crown && !had { if taken == 0 { taken = s.turn / DAY_LENGTH + 1 } }
+            if had && !s.crown { lost += 1 }
+            had = s.crown
+        }
+        dbg("CONQUEST ${grade.name()} ${class.name()} seed $seed night $taken lost $lost crown ${s.crown} ruled ${count_ruled(s)} level ${s.level} coins ${s.coins} blood ${s.blood} suspicion ${s.suspicion} humanity ${s.humanity} turn ${s.turn} alive ${s.phase == .Playing}")
+        if taken > 0 { won += 1 }
+    }
+    won
+}
+
+priv fn conquer(s: State) -> Cmd {
+    if s.crown || is_bedtime(s) || s.blood < 22 || s.suspicion >= 50 || s.hp * 2 < s.max_hp { return hunt(s) }
+    if s.y >= BELOW { return change_layer(s) }
+    let best: i64 = 1000
+    let pick: Option<Mob> = .None
+    for m in s.mobs {
+        if !((m.kind == .Priest && dares(s, m, false)) || (m.kind == .Villager && !ruled(s, m.home) && m.tale == 0 && !is_child(s, m))) || m.hp <= 0 { continue }
+        let d = dist(m.x, m.y, s.x, s.y)
+        if d < best && (route(s, m.x, m.y, 1) is .Some(_) || d == 1) {
+            best = d
+            pick = .Some(m)
+        }
+    }
+    let .Some(m) = pick else { return hunt(s) }
+    if best > 1 { return route(s, m.x, m.y, 1) ?? .Wait }
+    if s.x + s.dx != m.x || s.y + s.dy != m.y { return .Move { dx: m.x - s.x, dy: m.y - s.y } }
+    if m.kind == .Priest { return .Feed }
+    let ways: [Rule; 3] = match s.class { .Noble => [.Mind, .Fear, .Blood], .Shade => [.Blood, .Mind, .Fear], _ => [.Fear, .Mind, .Blood] }
+    for w in ways {
+        let bar = claim_bar(s, m.home, w)
+        if bar.is_empty() { return .Claim { rule: w } }
+        if w == .Fear && !s.fanged && s.blood > 5 { return .Shift }
+    }
+    hunt(s)
+}
+
+/// The simple bot, but it never goes after the Sire, and hides its true form.
+priv fn hunt(s: State) -> Cmd {
+    if s.fanged { return .Shift }
+    let t = s.clone()
+    t.mobs.retain { m => m.kind != .Sire }
+    bot(t, false)
+}
+
+test "a Beast can take the town" { assert conquests(.Beast, .Easy, 6, 24) >= 4 }
+
+test "a Noble can take the town" { assert conquests(.Noble, .Easy, 6, 24) >= 4 }
+
+test "a Shade can take the town" { assert conquests(.Shade, .Easy, 6, 24) >= 4 }
+
+test "a town can be taken on Hard" { assert conquests(.Beast, .Hard, 8, 24, 7) >= 4 }
+
+test "a prepared Noble can take the town on Nightmare" { assert conquests(.Noble, .Nightmare, 8, 30, 8) >= 2 }

@@ -1,0 +1,102 @@
+/// Starts new games, and brings the oldest saves up to date.
+namespace thirst
+
+pub fn new_game(seed: u64) -> State {
+    // Xorshift needs a non-zero start.
+    let s = State { rng: seed | 1, mobs: [], log: [], homes: new_homes() }
+    for y in 0..MAP_H {
+        for x in 0..MAP_W {
+            let c = FOLK[y.to_u64()].byte(x.to_u64())
+            if c == '@' {
+                s.x = x
+                s.y = y
+                s.px = x
+                s.py = y
+            }
+        }
+    }
+    populate(mut s, 0, MAP_H)
+    found(mut s)
+    recall(mut s, WAKING)
+    note(mut s, "You wake under stone. You don't know who you are, only that you're thirsty.")
+    s
+}
+
+/// A new game with the choices made on the way in.
+pub fn begin(seed: u64, class: Class, grade: Grade) -> State {
+    let s = new_game(seed)
+    s.class = class
+    s.grade = grade
+    for m in mut s.mobs { toughen(mut m, grade) }
+    s
+}
+
+priv fn toughen(mut m: Mob, grade: Grade) {
+    if !m.kind.hostile() { return }
+    m.max_hp = m.max_hp * grade.health() / 100
+    m.hp = m.max_hp
+}
+
+priv fn spawn(mut s: State, kind: Kind, x: i64, y: i64) {
+    let m = new_mob(kind, x, y)
+    toughen(mut m, s.grade)
+    s.mobs.push(m)
+}
+
+/// The household of whoever the map puts here: the people indoors, and one from each home outside.
+priv fn kin(x: i64, y: i64) -> u64 {
+    let inside = home_at(x, y)
+    if inside > 0 { return inside }
+    if x == 25 { 1 } else if x == 33 { 2 } else if x == 29 { 3 } else { 4 }
+}
+
+/// Puts everyone the map shows between two rows in their place, or with `fresh` only the kinds
+/// that an older save has never met.
+priv fn populate(mut s: State, from: i64, to: i64, fresh: bool = false) {
+    for y in from..to {
+        for x in 0..MAP_W {
+            let kind: Option<Kind> = match FOLK[y.to_u64()].byte(x.to_u64()) {
+                'h' => .Some(.Villager),
+                'r' => .Some(.Rat),
+                'd' => .Some(.Deer),
+                'v' => .Some(.Vampire),
+                'S' => .Some(.Sire),
+                'g' => .Some(.Ghoul),
+                'B' => .Some(.Peddler),
+                'w' => .Some(.Wolf),
+                'e' => .Some(.Bear),
+                'W' => .Some(.Wight),
+                _ => .None,
+            }
+            if kind is .Some(k) {
+                if fresh && !(k is .Wolf | .Bear | .Wight) { continue }
+                if fresh && !free(s, x, y) { continue }
+                let m = new_mob(k, x, y)
+                m.look = s.mobs.len()
+                if k == .Villager { m.home = kin(x, y) }
+                s.mobs.push(m)
+            }
+        }
+    }
+}
+
+/// Brings a game saved before there were catacombs and a running clock up to date.
+pub fn modernize(mut s: State) {
+    let hour = s.turn % 240
+    s.turn = if hour < 170 { hour * DAWN / 170 } else { DAWN + (hour - 170) * (DAY_LENGTH - DAWN) / 70 }
+    populate(mut s, BELOW, MAP_H)
+}
+
+/// Gives a game saved before the town had households its families.
+pub fn settle(mut s: State) {
+    s.homes = new_homes()
+    let out: u64 = 0
+    for m in mut s.mobs {
+        if m.kind != .Villager { continue }
+        m.home = home_at(m.x, m.y)
+        if m.home == 0 {
+            out += 1
+            m.home = out % 4 + 1
+        }
+    }
+}

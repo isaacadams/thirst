@@ -1,0 +1,783 @@
+/// Tests for the screens and the keys.
+namespace thirst
+
+/// Goes from the title into a new game, on Easy and as a Shade whose blood is awake, in the hut.
+priv fn begin_game(mut u: Ui) {
+    for _ in 0..2 { let _ = press(mut u, terminal.KEY_ENTER) }
+    u.s.class = .Shade
+    u.s.level = AWAKENING
+    u.s.dreams = 0
+    u.s.x = 5
+    u.s.y = 5
+    enter(mut u)
+    u.safe = .Some(u.s.clone())
+    u.save_due = true
+}
+
+/// The game on screen, with you in the hut and nothing left to remember.
+priv fn a_ui() -> Ui {
+    let u = Ui.new(3)
+    u.s.dreams = 0
+    u.s.x = 5
+    u.s.y = 5
+    u
+}
+
+test "every screen draws at every size" {
+    for (w, h) in [(70u64, 22u64), (80, 24), (131, 41), (30, 8)] {
+        let g = terminal.new_grid(w, h)
+        let c = Canvas.new(1, 1)
+        let u = a_ui()
+        draw(mut g, mut c, u)
+        begin_game(mut u)
+        assert u.mode == .World
+        draw(mut g, mut c, u)
+        u.mode = .Villager
+        draw(mut g, mut c, u)
+        u.mode = .World
+        for kind in [Kind.Vampire, Kind.Hunter, Kind.Sire, Kind.Rat, Kind.Deer, Kind.Wolf, Kind.Bear, Kind.Wight] {
+            u.s = facing(kind)
+            u.s.phase = .Playing
+            u.mode = .World
+            act(mut u, .Feed)
+            assert u.mode == .Fight
+            for _ in 0..20 { advance(mut u) }
+            draw(mut g, mut c, u)
+            u.s.veiled = true
+            u.blow = Blow { foe: 8, you: 8, fall: 9 }
+            draw(mut g, mut c, u)
+        }
+        u.mode = .Over
+        u.s.phase = .Won
+        draw(mut g, mut c, u)
+        u.s.phase = .Dead
+        draw(mut g, mut c, u)
+    }
+}
+
+test "a fight won on screen returns to the world" {
+    let u = a_ui()
+    u.s = facing(.Vampire)
+    u.mode = .World
+    // Weak enough to kill with one blow, but only once it's staggered.
+    act(mut u, .Feed)
+    u.s.mobs[0].hp = 1
+    for _ in 0..20 { advance(mut u) }
+    let _ = press(mut u, '1')
+    assert u.blow.fall > 0
+    for _ in 0..30 { advance(mut u) }
+    assert u.mode == .World && u.foe is .None
+}
+
+test "holding a key walks until that key is let go" {
+    let u = a_ui()
+    u.s.mobs.clear()
+    u.s.x = 22
+    u.s.y = 11
+    u.mode = .World
+    let _ = on_event(mut u, terminal.Event.KittyFlags { flags: 31 })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'a', mods: 0, kind: terminal.KEY_PRESS, key: 'a' })
+    for _ in 0..13 { advance(mut u) }
+    assert u.s.x == 19
+    // Turning: the new key goes down before the old one comes up.
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_PRESS, key: 'd' })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'a', mods: 0, kind: terminal.KEY_RELEASE, key: 'a' })
+    for _ in 0..13 { advance(mut u) }
+    assert u.s.x > 19
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_RELEASE, key: 'd' })
+    for _ in 0..13 { advance(mut u) }
+    let x = u.s.x
+    for _ in 0..13 { advance(mut u) }
+    assert u.s.x == x
+}
+
+test "Esc pauses, resumes and quits from the menu" {
+    let u = a_ui()
+    begin_game(mut u)
+    let tick = u.tick
+    assert !press(mut u, terminal.KEY_ESCAPE) && u.mode == .Paused
+    advance(mut u)
+    assert u.tick == tick
+    assert !press(mut u, terminal.KEY_ESCAPE) && u.mode == .World
+    // q asks first, with Quit already chosen.
+    assert !press(mut u, 'q') && u.mode == .Paused
+    assert press(mut u, terminal.KEY_ENTER)
+}
+
+test "the menu works over a fight and goes back to it" {
+    let u = a_ui()
+    u.s = facing(.Vampire)
+    u.mode = .World
+    act(mut u, .Feed)
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    for (w, h) in [(70u64, 22u64), (130, 40)] {
+        let g = terminal.new_grid(w, h)
+        let c = Canvas.new(1, 1)
+        u.help = false
+        draw(mut g, mut c, u)
+        u.help = true
+        draw(mut g, mut c, u)
+    }
+    u.help = false
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .Fight && u.s.foe is .Some(_)
+}
+
+test "the menu changes the frame rate" {
+    let u = a_ui()
+    u.fps = 60
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let _ = press(mut u, terminal.KEY_DOWN)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.fps == 15 && u.fps_changed && u.mode == .Paused
+    assert parse_fps("60\n") is .Some(_) && parse_fps("0") is .None && parse_fps("fast") is .None
+}
+
+test "the game keeps its speed at every frame rate, and 60 fps draws between ticks" {
+    for fps in [10u64, 15, 30, 45, 60, 120] {
+        let p = Pace { due: 0, tick_due: 0 }
+        let ticks: u64 = 0
+        let halves: u64 = 0
+        for _ in 0..fps * 20 {
+            // Wake a little late, as a real timer does.
+            let now = p.due + 80_000
+            let (n, half) = p.frame(now, fps)
+            ticks += n
+            if half { halves += 1 }
+        }
+        assert ticks >= 597 && ticks <= 603
+        if fps == 30 { assert halves == 0 }
+        if fps == 60 { assert halves >= 598 && halves <= 602 }
+    }
+}
+
+test "death goes back to the last shelter and a win goes on" {
+    let u = a_ui()
+    begin_game(mut u)
+    assert u.playing && u.save_due && u.safe is .Some(_)
+    let x = u.s.x
+    let y = u.s.y
+    u.s.phase = .Dead
+    remember(mut u, false, false, 0)
+    u.mode = .Over
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World && u.s.phase == .Playing && u.s.x == x && u.s.y == y
+    // The Sire's death is saved at once, and the night goes on from there.
+    u.s.level = 9
+    win(mut u.s)
+    u.save_due = false
+    remember(mut u, false, true, 0)
+    assert !u.erase_due && u.save_due && u.safe is .Some(_)
+    u.mode = .Over
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World && u.s.phase == .Playing && u.s.sire_dead && u.s.level == 9 && sound(u.s)
+}
+
+test "the title offers a saved game, even one saved mid-fight" {
+    let s = facing(.Vampire)
+    s.class = .Beast
+    step(mut s, .Feed)
+    assert s.foe is .Some(_)
+    let u = a_ui()
+    u.offer(SaveFile { version: 4, now: .Some(s), safe: .None })
+    let g = terminal.new_grid(80, 24)
+    let c = Canvas.new(1, 1)
+    draw(mut g, mut c, u)
+    // Looking at the title and leaving must not touch the save.
+    assert !u.playing && !u.save_due
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Fight && u.foe is .Some(_)
+    draw(mut g, mut c, u)
+}
+
+test "r starts and stops recording, once per press" {
+    let u = a_ui()
+    for _ in 0..10 { let _ = press(mut u, 'r') }
+    assert u.record && u.mode == .Title
+    for _ in 0..25 { advance(mut u) }
+    let _ = press(mut u, 'r')
+    assert !u.record
+}
+
+test "a picture has the screen's colours and letters" {
+    let g = terminal.new_grid(4, 2)
+    let _ = write(mut g, 0, 0, "▀", ink_on(0xFF0000, 0x0000FF))
+    let _ = write(mut g, 1, 0, "I", ink_on(0x00FF00, 0x000000))
+    // One column wider than the grid, as when the window shrinks.
+    let r = Reel.new("x", 5, 2, 30, 0)
+    r.shoot(g)
+    assert r.picture.len() == 5 * 8 * 2 * 16 * 3
+    let row: u64 = 5 * 8 * 3
+    assert r.picture[0] == 255 && r.picture[2] == 0
+    assert r.picture[row * 8] == 0 && r.picture[row * 8 + 2] == 255
+    let green: u64 = 0
+    for y in 0..16u64 { for x in 8..16u64 { if r.picture[y * row + x * 3 + 1] == 255 { green += 1 } } }
+    assert green > 8 && green < 64
+    assert r.picture[4 * 8 * 3] == 0
+}
+
+test "standing still lets the day pass on screen, and leaving pauses it" {
+    let u = a_ui()
+    begin_game(mut u)
+    let turn = u.s.turn
+    for _ in 0..300 { advance(mut u) }
+    assert u.s.turn == turn + 30
+    let _ = on_event(mut u, terminal.Event.Focus { gained: false })
+    assert u.mode == .Paused
+    for _ in 0..300 { advance(mut u) }
+    assert u.s.turn == turn + 30
+}
+
+test "Enter shops with the peddler and Esc leaves" {
+    let u = a_ui()
+    u.s = facing(.Peddler)
+    u.s.coins = 25
+    u.mode = .World
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Shop
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.claws == 1 && u.s.coins == 5 && u.mode == .Shop
+    for (w, h) in [(70u64, 22u64), (200, 60)] {
+        let g = terminal.new_grid(w, h)
+        let c = Canvas.new(1, 1)
+        draw(mut g, mut c, u)
+    }
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World
+}
+
+test "the far view picks the right quarters" {
+    let c = Canvas.new(2, 4)
+    for y in 0i64..4 { for x in 0i64..2 { c.put(x, y, if (y < 2) == (x == 0) { 0xFF0000 } else { 0x0000FF }) } }
+    let g = terminal.new_grid(1, 1)
+    c.show_small(mut g)
+    let r = Reel.new("x", 1, 1, 30, 0)
+    r.shoot(g)
+    // Top left red, top right blue, bottom left blue.
+    assert r.picture[0] == 255 && r.picture[7 * 3 + 2] == 255 && r.picture[8 * 24 + 2] == 255
+}
+
+test "death ends a nightmare for good" {
+    let u = a_ui()
+    let _ = press(mut u, terminal.KEY_ENTER)
+    for _ in 0..2 { let _ = press(mut u, terminal.KEY_DOWN) }
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World && u.s.grade == .Nightmare
+    u.s.phase = .Dead
+    remember(mut u, false, false, 0)
+    assert u.erase_due && u.safe is .None
+    u.mode = .Over
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Setup
+}
+
+test "backing out of a new game keeps the old one" {
+    let u = a_ui()
+    begin_game(mut u)
+    u.s.coins = 77
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    u.pick = 5
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Setup
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World && u.s.coins == 77
+}
+
+test "an old save picks a bloodline and keeps everything" {
+    let u = a_ui()
+    let s = new_game(5)
+    s.level = AWAKENING
+    s.coins = 50
+    u.offer(SaveFile { version: 4, now: .Some(s), safe: .None })
+    let _ = press(mut u, terminal.KEY_ENTER)
+    for _ in 0..3 {
+        for _ in 0..GROWN_FOR + 1 { advance(mut u) }
+        if u.mode == .Memory { let _ = press(mut u, terminal.KEY_ENTER) }
+    }
+    assert u.mode == .Setup && u.page == 1
+    let _ = press(mut u, terminal.KEY_RIGHT)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Rise && u.s.class == .Beast && u.s.coins == 50 && points(u.s) == 3
+}
+
+test "skills are learned from the sheet" {
+    let u = a_ui()
+    begin_game(mut u)
+    let _ = press(mut u, 'k')
+    assert u.mode == .Sheet && u.sheet == 1
+    let _ = press(mut u, terminal.KEY_RIGHT)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert learned(u.s, 1) && can_mist(u.s) && u.mode == .Sheet
+    for class in CLASSES { for skills in [0u64, 11, 255] { for tree in [false, true] { for (w, h) in [(70u64, 22u64), (130, 40)] {
+        u.s.class = class
+        u.s.skills = skills
+        u.sheet = if tree { 1 } else { 0 }
+        let g = terminal.new_grid(w, h)
+        let c = Canvas.new(1, 1)
+        draw(mut g, mut c, u)
+        u.mode = .Pyre
+        draw(mut g, mut c, u)
+        u.mode = .Setup
+        u.page = 1
+        draw(mut g, mut c, u)
+        for t in [0i64, 20, 28, 40, 60] {
+            u.mode = .Rise
+            u.rise = t
+            draw(mut g, mut c, u)
+        }
+        u.mode = .Sheet
+    } } } }
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World
+}
+
+test "ruling from the screen, and the town's page" {
+    let u = a_ui()
+    u.s = ruler(.Noble)
+    u.mode = .World
+    u.playing = true
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Villager
+    let _ = press(mut u, '4')
+    assert u.mode == .Claim
+    let c = Canvas.new(1, 1)
+    for (w, h) in [(70u64, 22u64), (130, 40)] {
+        let g = terminal.new_grid(w, h)
+        draw(mut g, mut c, u)
+    }
+    // Love needs trust, so nothing happens; fear needs your true form.
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Claim && !ruled(u.s, 1)
+    let _ = press(mut u, terminal.KEY_DOWN)
+    let _ = press(mut u, 't')
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World && rule_of(u.s, 1) == .Fear
+    let _ = press(mut u, 'o')
+    assert u.mode == .Sheet && u.sheet == 2
+    let _ = press(mut u, terminal.KEY_RIGHT)
+    assert u.s.homes[0].job == .Mine
+    for rule in RULES { for (w, h) in [(70u64, 22u64), (130, 40)] {
+        for i in 0u64..4 { u.s.homes[i].rule = rule }
+        u.s.crown = true
+        let g = terminal.new_grid(w, h)
+        u.mode = .Sheet
+        draw(mut g, mut c, u)
+        u.mode = .World
+        draw(mut g, mut c, u)
+        u.s.turn = DAWN + 100
+        draw(mut g, mut c, u)
+    } }
+}
+
+test "a new rank plays its scene, then shows the tree" {
+    let u = a_ui()
+    begin_game(mut u)
+    u.s.level = 8
+    for i in 0u64..3 { act(mut u, .Learn { skill: i }) }
+    u.mode = .Sheet
+    act(mut u, .Learn { skill: RANK_TWO })
+    assert u.mode == .Rise
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Rise
+    for _ in 0..RISEN { advance(mut u) }
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Sheet && u.sheet == 1
+}
+
+test "a family bowing to you doesn't move the view" {
+    let u = Ui { s: ruler(.Noble), mode: .Claim, pick: 2 }
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert ruled(u.s, 1) && u.burst > 0 && !u.shifting
+    act(mut u, .Shift)
+    assert u.shifting
+}
+
+test "a page shows the picture's own pixels, with the words on top" {
+    for far in [true, false] {
+        let g = terminal.new_grid(80, 24)
+        let c = Canvas.new(1, 1)
+        let u = a_ui()
+        begin_game(mut u)
+        u.sharp = true
+        u.far = far
+        draw(mut g, mut c, u)
+        let out: Vec<u32> = []
+        for _ in 0u64..640 * 384 { out.push(0) }
+        web_paint(g, c, mut out)
+        let k = 640 / c.w.to_u64()
+        assert k == (if far { 4 } else { 8 })
+        let open: u64 = 0
+        for y in 0u64..384 { for x in 0u64..640 {
+            assert out[y * 640 + x] >> 24 == 255
+            if terminal.unpack_glyph(g.next_a.get(y / 16 * 80 + x / 8)) != OPEN { continue }
+            open += 1
+            let want = c.px[y / k * c.w.to_u64() + x / k]
+            assert out[y * 640 + x] & 0xFFFFFF == ((want & 255) << 16 | (want & 0xFF00) | want >> 16)
+        } }
+        assert open > 640 * 384 / 2
+    }
+}
+
+/// A villager to the right of you, out in the street.
+priv fn chat() -> Ui {
+    let u = a_ui()
+    u.s.mobs.clear()
+    u.s.x = 24
+    u.s.y = 10
+    u.s.dx = 1
+    u.s.dy = 0
+    u.s.mobs.push(new_mob(.Villager, 25, 10))
+    u.s.mobs[0].home = 1
+    u.s.class = .Beast
+    u.mode = .World
+    let _ = on_event(mut u, terminal.Event.KittyFlags { flags: 31 })
+    u
+}
+
+test "someone you face waits for you, and talking lasts until you leave" {
+    let u = chat()
+    for _ in 0..600 { advance(mut u) }
+    assert u.s.mobs[0].x == 25 && u.s.mobs[0].y == 10 && u.s.mobs[0].dx == -1
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Villager
+    let lines = u.s.log.len()
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Villager && u.s.log.len() > lines && u.s.homes[0].bond == .Asked
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World
+}
+
+test "walking into someone faces them, and pushing on gets you past" {
+    let u = chat()
+    u.s.dx = 0
+    u.s.dy = 1
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_PRESS, key: 'd' })
+    assert u.s.x == 24 && u.s.dx == 1
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_RELEASE, key: 'd' })
+    for _ in 0..60 { advance(mut u) }
+    assert u.s.x == 24
+    // A second tap means it.
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_PRESS, key: 'd' })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_RELEASE, key: 'd' })
+    for _ in 0..12 { advance(mut u) }
+    assert u.s.x == 25 && u.s.y == 10 && mob_at(u.s, 25, 10) is .None
+    // So does holding the key.
+    let v = chat()
+    let _ = on_event(mut v, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_PRESS, key: 'd' })
+    for _ in 0..30 { advance(mut v) }
+    assert v.s.x >= 25
+}
+
+/// What's written on a screen, one line to a row.
+priv fn screen(u: Ui, w: u64, h: u64) -> str {
+    let g = terminal.new_grid(w, h)
+    let c = Canvas.new(1, 1)
+    draw(mut g, mut c, u)
+    let out: Vec<u8> = []
+    for row in 0..h {
+        for col in 0..w {
+            let ch = terminal.unpack_glyph(g.next_a.get(row * w + col))
+            out.push(if ch >= 32 && ch < 127 { ch.to_u8() } else { ' ' })
+        }
+        out.push('\n')
+    }
+    (std.text.from_utf8_slice(out) ?? "").clone()
+}
+
+test "all of a bad morning's news is told, even around a fight" {
+    let u = a_ui()
+    u.playing = true
+    u.mode = .World
+    // Under the hut, with nobody near.
+    u.s.x = 30
+    u.s.y = 28
+    // Nobody dead walks as far as the peddler's.
+    u.s.mobs.retain { m => m.kind == .Villager }
+    u.s.suspicion = 20
+    u.s.stolen = 1
+    u.s.missing = 2
+    u.s.turn = DAWN - 1
+    act(mut u, .Beat)
+    for what in ["counts its missing: 2", "savings are gone", "whispering", "The sun rises"] { assert wrote(u.s, what) }
+    assert screen(u, 80, 24).contains("counts its missing")
+    // A ghoul cuts in before anyone could read that.
+    for _ in 0..30 { advance(mut u) }
+    u.s.mobs.push(new_mob(.Ghoul, u.s.x + 1, u.s.y))
+    act(mut u, .Beat)
+    assert u.mode == .Fight
+    let told = u.told
+    for _ in 0..400 { advance(mut u) }
+    assert u.told == told && u.mode == .Fight
+    u.s.mobs[u.s.mobs.len() - 1].hp = 1
+    let _ = press(mut u, '1')
+    for _ in 0..60 { advance(mut u) }
+    assert u.mode == .World && screen(u, 80, 24).contains("counts its missing")
+    // Then each piece gets its turn at the top, for as long as it takes to read.
+    let first: Vec<u64> = []
+    for _ in 0..1200 {
+        if u.told < u.s.journal.len() && (first.is_empty() || first[first.len() - 1] != u.told) { first.push(u.told) }
+        advance(mut u)
+    }
+    assert first.len() >= 4 && u.told == u.s.journal.len()
+    assert !screen(u, 80, 24).contains("counts its missing")
+    // The journal still has it.
+    let _ = press(mut u, 'j')
+    assert u.mode == .Sheet && screen(u, 70, 22).contains("counts its missing: 2")
+}
+
+test "a line said in the world stays long enough to read" {
+    let u = chat()
+    say(mut u.s, "One.")
+    for _ in 0..60 { advance(mut u) }
+    say(mut u.s, "Two.")
+    for _ in 0..30 { advance(mut u) }
+    let seen = screen(u, 80, 24)
+    assert seen.contains("One.") && seen.contains("Two.")
+    for _ in 0..200 { advance(mut u) }
+    assert !screen(u, 80, 24).contains("Two.")
+}
+
+test "the journal is saved, scrolls, and may be missing from an older save" {
+    let s = new_game(5)
+    s.journal.clear()
+    for i in 0..REMEMBERED + 50 {
+        s.turn = i * 40
+        if i % 3 == 0 { announce(mut s, "News $i") } else { note(mut s, "Thing $i") }
+    }
+    let text = encode_save(.Some(s.clone()), .None)
+    let .Found(save) = decode_save(text) else { assert false; return }
+    let .Some(t) = save.now else { assert false; return }
+    assert t.journal.len() == REMEMBERED && t.journal[REMEMBERED - 1].what == "News 249" && t.journal[REMEMBERED - 1].news
+    let u = a_ui()
+    u.s = t.clone()
+    u.mode = .World
+    let _ = press(mut u, 'j')
+    assert screen(u, 70, 22).contains("News 249")
+    for _ in 0..500 { let _ = press(mut u, terminal.KEY_DOWN) }
+    let end = screen(u, 70, 22)
+    assert end.contains("Thing 50") && !end.contains("News 249")
+    let _ = press(mut u, terminal.KEY_UP)
+    assert screen(u, 70, 22) != end
+    // Before there was a journal.
+    s.journal.clear()
+    let old = encode_save(.Some(s), .None).replace("\"journal\":[],", "")
+    assert !old.contains("journal")
+    assert decode_save(old) is .Found { .. }
+}
+
+test "the keys for what you can do are always on screen" {
+    let u = chat()
+    u.s.class = .Noble
+    u.s.level = AWAKENING
+    u.s.turn = 5000
+    for (w, h) in [(70u64, 22u64), (120, 36)] {
+        let seen = screen(u, w, h)
+        for what in ["True form", "Mist", "Skills: 3", "Town", "Journal", "Menu"] { assert seen.contains(what) }
+        assert seen.contains("Past") == (w > 100)
+    }
+}
+
+test "letting go of one of two keys carries on with the other" {
+    let u = a_ui()
+    u.s.mobs.clear()
+    u.s.x = 22
+    u.s.y = 8
+    u.mode = .World
+    let _ = on_event(mut u, terminal.Event.KittyFlags { flags: 31 })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_PRESS, key: 'd' })
+    let _ = on_event(mut u, terminal.Event.Key { code: 's', mods: 0, kind: terminal.KEY_PRESS, key: 's' })
+    for _ in 0..13 { advance(mut u) }
+    let y = u.s.y
+    let x = u.s.x
+    assert y > 8
+    let _ = on_event(mut u, terminal.Event.Key { code: 's', mods: 0, kind: terminal.KEY_RELEASE, key: 's' })
+    for _ in 0..13 { advance(mut u) }
+    assert u.s.x > x && u.s.y <= y + 1
+    // A quick tap in the middle of a step still counts.
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_RELEASE, key: 'd' })
+    for _ in 0..13 { advance(mut u) }
+    let _ = press(mut u, 'a')
+    u.held.clear()
+    advance(mut u)
+    let from = (u.s.x, u.s.y)
+    let _ = on_event(mut u, terminal.Event.Key { code: 'a', mods: 0, kind: terminal.KEY_PRESS, key: 'a' })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'a', mods: 0, kind: terminal.KEY_RELEASE, key: 'a' })
+    for _ in 0..13 { advance(mut u) }
+    assert u.s.x == from.0 - 1 && u.s.y == from.1
+}
+
+test "your true form is faster, and keeps its side while it climbs" {
+    let far: Vec<i64> = []
+    for fanged in [false, true] {
+        let u = a_ui()
+        u.s.mobs.clear()
+        u.s.x = 38
+        u.s.y = 10
+        u.s.fanged = fanged
+        u.mode = .World
+        u.releases = true
+        let _ = press(mut u, 'a')
+        for _ in 0..24 { advance(mut u) }
+        far.push(38 - u.s.x)
+        u.held.clear()
+        for _ in 0..8 { advance(mut u) }
+        let _ = press(mut u, 'w')
+        assert u.side == -1 && u.s.dx == 0
+        assert u.effects.is_empty() != fanged
+    }
+    assert far[0] >= 4 && far[1] >= far[0] + 1
+}
+
+test "a drained animal falls apart in your arms, and tells you what it gave" {
+    let u = chat()
+    u.s.class = .Beast
+    u.s.mobs.clear()
+    u.s.mobs.push(new_mob(.Deer, 25, 10))
+    // Weak enough to take without a fight.
+    u.s.mobs[0].hp = 2
+    u.s.memories = 15
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.blood == 40 && u.lunge > 0
+    let husks: u64 = 0
+    for e in u.effects { if e.look is .Husk { .. } { husks += 1 } }
+    assert husks == 1
+    advance(mut u)
+    let seen = screen(u, 80, 24)
+    // Only what there was room for.
+    assert seen.contains("+10 blood") && seen.contains("+5 XP")
+    // You can't walk off until it's done, and nothing is left behind.
+    let _ = press(mut u, 'a')
+    u.held.clear()
+    assert u.s.x == 24
+    for _ in 0..60 { advance(mut u) }
+    assert u.s.x == 23 && u.effects.is_empty() && u.blood_bar.shown == 40 * 16
+}
+
+test "a staggered foe points you at Drain, and draining it plays out" {
+    let u = a_ui()
+    u.s = facing(.Vampire)
+    u.s.class = .Beast
+    u.s.fanged = true
+    u.s.level = 5
+    u.s.mobs[0].hp = 20
+    u.mode = .World
+    act(mut u, .Feed)
+    for _ in 0..20 { advance(mut u) }
+    let _ = press(mut u, '1')
+    assert u.s.mobs[0].hp > 0 && u.s.dealt > 0 && u.blow.dealt == u.s.dealt
+    for _ in 0..40 { advance(mut u) }
+    assert drainable(u.s, u.s.mobs[0]) && u.pick == 1
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.blow.drink > 0 && u.s.foe is .None && u.haul.xp > 0
+    for _ in 0..24 { advance(mut u) }
+    assert u.mode == .Fight && screen(u, 80, 24).contains("+${u.haul.xp} XP")
+    for _ in 0..60 { advance(mut u) }
+    assert u.mode == .World && u.foe is .None
+}
+
+test "a new level stops the world until you've seen it" {
+    let u = chat()
+    u.s.class = .Noble
+    u.s.mobs.clear()
+    u.s.mobs.push(new_mob(.Deer, 25, 10))
+    u.s.mobs[0].hp = 2
+    u.s.memories = 15
+    u.s.level = MIST_LEVEL - 1
+    u.s.vitae = next_level(u.s) - 1
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.level == MIST_LEVEL && u.mode == .World
+    for _ in 0..20 { advance(mut u) }
+    assert u.mode == .Level
+    // A key you were already pressing doesn't skip it.
+    let _ = press(mut u, 'd')
+    assert u.mode == .Level
+    let turn = u.s.turn
+    for _ in 0..90 { advance(mut u) }
+    for (w, h) in [(70u64, 22u64), (120, 40)] {
+        let seen = screen(u, w, h)
+        for what in ["LEVEL 4", "+6 health", "turn to mist", "2 skill points"] { assert seen.contains(what) }
+    }
+    assert u.s.turn == turn
+    let _ = press(mut u, 'k')
+    assert u.mode == .Sheet && u.sheet == 1 && u.grown == 0
+    // Learning says what it changed, and which skills it opened.
+    u.s.class = .Beast
+    u.s.level = EVOLVES
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert learned(u.s, 0) && u.lit_for > 0 && screen(u, 70, 22).contains("damage 8-10 to 11-13")
+    let _ = press(mut u, terminal.KEY_RIGHT)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.opened == 1 << RANK_TWO
+}
+
+test "changing form in a fight isn't a blow, and old numbers don't change" {
+    let u = a_ui()
+    u.s = facing(.Vampire)
+    u.s.class = .Beast
+    u.s.hp = 40
+    u.s.max_hp = 40
+    u.s.mobs[0].hp = 90
+    u.s.mobs[0].max_hp = 90
+    u.mode = .World
+    act(mut u, .Feed)
+    act(mut u, .Claw)
+    assert u.s.taken > 0
+    while u.blow.taken_for == 0 || u.blow.you > 0 { advance(mut u) }
+    assert u.blow.taken_for > 0
+    let hp = u.s.hp
+    act(mut u, .Shift)
+    assert u.s.hp == hp && u.s.taken == 0 && u.blow.you == 0 && u.blow.taken_for == 0 && u.blow.dealt_for == 0
+}
+
+test "what is said where nothing shows it waits for the world" {
+    let u = chat()
+    u.seen = u.s.log.len()
+    u.s.blood = 0
+    u.mode = .Claim
+    act(mut u, .Shift)
+    assert u.mode == .Claim && u.seen < u.s.log.len()
+    u.mode = .World
+    advance(mut u)
+    assert !u.said.is_empty()
+}
+
+test "the menu key is always on screen, however much wants you" {
+    let u = a_ui()
+    u.mode = .World
+    u.s.class = .Beast
+    u.s.level = AWAKENING + 1
+    announce(mut u.s, "News.")
+    let seen = screen(u, 70, 22)
+    assert seen.contains("Skills: 4") && seen.contains("Journal: 1") && seen.contains(" Esc  Menu")
+}
+
+test "years told once aren't written down again" {
+    let u = a_ui()
+    u.wall = 1_700_000_000
+    begin_game(mut u)
+    u.wall += YEAR * 5
+    for _ in 0..12 { advance(mut u) }
+    assert u.mode == .News && !u.s.news.is_empty()
+    // Quit without closing the page, and come back years later.
+    let first = u.s.news[0].what.clone()
+    u.s.journal.clear()
+    u.mode = .World
+    u.wall += YEAR * 5
+    for _ in 0..12 { advance(mut u) }
+    for e in u.s.journal { assert e.what != first }
+}
+
+test "a long night doesn't pile up lines, and nothing unread is lost" {
+    let u = a_ui()
+    u.mode = .World
+    for i in 0..3000 {
+        say(mut u.s, "Line $i.")
+        if i % 3 == 0 { note(mut u.s, "Note $i.") }
+        u.idle = 0
+        if i == 2900 { announce(mut u.s, "News you haven't read.") }
+        advance(mut u)
+        assert u.s.log.len() <= KEPT + 20 && u.s.journal.len() <= KEPT + 80
+        assert u.seen <= u.s.log.len() && u.heard <= u.s.log.len() && u.told <= u.s.journal.len() && u.read <= u.s.journal.len()
+    }
+    assert screen(u, 80, 26).contains("News you haven't read.")
+}

@@ -1,0 +1,80 @@
+/// What each kind of creature is like.
+namespace thirst
+
+pub fn Kind.name(k: Kind) -> str {
+    match k {
+        .Villager => "villager",
+        .Rat => "rat",
+        .Deer => "deer",
+        .Vampire => "vampire",
+        .Hunter => "hunter",
+        .Sire => "old lord",
+        .Ghoul => "ghoul",
+        .Peddler => "peddler",
+        .Priest => "priest",
+        .Wolf => "wolf",
+        .Bear => "bear",
+        .Wight => "wight",
+    }
+}
+
+/// Whether it comes for you when it sees you.
+pub fn Kind.hostile(k: Kind) -> bool { k is .Vampire | .Hunter | .Sire | .Ghoul | .Priest | .Wolf | .Bear | .Wight }
+
+/// Whether you have to fight it for its blood. Small game only fights back.
+pub fn Kind.fights(k: Kind) -> bool { k.hostile() || k.small() }
+
+pub fn Kind.small(k: Kind) -> bool { k is .Rat | .Deer }
+
+/// How far up the food chain it is. The levels you're meant to hunt it at start about here.
+pub fn Kind.tier(k: Kind) -> i64 {
+    match k {
+        .Rat | .Deer => 1,
+        .Wolf => 2,
+        .Ghoul => 3,
+        .Bear => 4,
+        .Vampire | .Hunter => 5,
+        .Wight => 6,
+        .Priest => 7,
+        .Sire => 8,
+        .Villager | .Peddler => 0,
+    }
+}
+
+priv fn Kind.health(k: Kind) -> i64 {
+    match k {
+        .Villager => 6,
+        .Rat => 6,
+        .Deer => 12,
+        .Wolf => 14,
+        .Ghoul => 20,
+        .Bear => 45,
+        .Vampire => 40,
+        .Hunter => 45,
+        .Wight => 60,
+        .Priest => 90,
+        .Sire => 220,
+        .Peddler => 99,
+    }
+}
+
+pub fn Kind.attack(k: Kind) -> i64 {
+    match k {
+        .Deer => 1,
+        .Wolf => 2,
+        .Ghoul => 3,
+        .Bear | .Vampire => 6,
+        .Hunter | .Sire => 7,
+        .Wight => 8,
+        .Priest => 9,
+        _ => 0,
+    }
+}
+
+/// How stiff the old lord is when you find him. Each step he loses is one more damage in every blow.
+pub const RUSTED: i64 = 8
+
+pub fn new_mob(kind: Kind, x: i64, y: i64) -> Mob {
+    let hp = kind.health()
+    Mob { kind, x, y, px: x, py: y, hp, max_hp: hp, rust: if kind == .Sire { RUSTED } else { 0 } }
+}

@@ -1,0 +1,211 @@
+/// The world map, in layers. Each layer is a grid of letters, one a cell, and all are the same size.
+/// From the bottom up: `GROUND` is what you walk on, `THINGS` stand on it, `FOLK` is who is there at
+/// the start, and `PROPS` are dressing that the rules mostly ignore. Roofs come from `HOUSES`.
+/// `scene.blood` turns the letters into pictures from the sheets in `art`.
+namespace thirst
+
+pub const MAP_W: i64 = 56
+pub const MAP_H: i64 = 42
+/// Rows from here down are the catacombs, which lie under the rest.
+pub const BELOW: i64 = 24
+
+/// The places the grid is made of: bands of rows that never show on the screen together. To add one,
+/// add its rows to every layer, a `Place` here, and ladders to get there.
+@derive(Copy)
+pub struct Place { pub from: i64, pub to: i64, pub under: bool }
+
+pub const PLACES: [Place; 2] = [Place { from: 0, to: BELOW, under: false }, Place { from: BELOW, to: MAP_H, under: true }]
+
+/// The place a row belongs to.
+pub fn place_at(y: i64) -> Place {
+    for p in PLACES { if y >= p.from && y < p.to { return p } }
+    PLACES[0]
+}
+
+@derive(Copy)
+pub struct House { pub x0: i64, pub y0: i64, pub x1: i64, pub y1: i64 }
+
+/// Every building, by its outer walls. The last one is the crypt.
+pub const HOUSES: [House; 6] = [
+    House { x0: 3, y0: 3, x1: 8, y1: 7 },
+    House { x0: 20, y0: 3, x1: 26, y1: 7 },
+    House { x0: 31, y0: 3, x1: 37, y1: 7 },
+    House { x0: 20, y0: 14, x1: 26, y1: 18 },
+    House { x0: 31, y0: 14, x1: 37, y1: 18 },
+    House { x0: 43, y0: 4, x1: 54, y1: 13 },
+]
+
+pub const CRYPT: u64 = 5
+/// The crypt's door.
+pub const CRYPT_X: i64 = 48
+pub const CRYPT_Y: i64 = 13
+
+/// `,` grass, `.` path, `~` water, `_` floor under a roof, `:` cave floor, `X` rock.
+pub const GROUND: [str; 42] = [
+    ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+    ",,,,,,,,,,,,,,,,,,,,,,,,,,,.....,,,,,,,,,,,,,,,,,,,,,,,,",
+    ",,,,,,,,,,,,,,,,,,,,,,,,,,,.....,,,,,,,,,,,,,,,,,,,,,,,,",
+    ",,,______,,,,,,,,,,,_______...._______,,,,,,,,,,,,,,,,,,",
+    ",,,______,,,,,,,,,,,_______...._______,,,,,____________,",
+    ",,,______,,,,,,,,,,,_______...._______,,,,,____________,",
+    ",,,______,,,,,,,,,,,_______...._______,,,,,____________,",
+    ",,,______,,,,,,,,,,,_______...._______,,,,,____________,",
+    ",,,,,,..,,,,,,,,,,,,,,,.,,,.....,,.,,,,,,,,____________,",
+    ",,,,,,..,,,,,,,,,,,....................,,,,____________,",
+    ",,,,,,......................~~~........,,,,____________,",
+    ",,,,,,......................~~~............____________,",
+    ",,,,,,,,,,,,,,,,,,,........................____________,",
+    ",,,,,,,,,,,,,,,,,,,,,,,.,,.......,.,,,,,...____________,",
+    ",,,,,,,,,,,,,,,,,,,,_______...._______,,,..,,,,,..,,,,,,",
+    ",,,,,,,,,,,,,,,,,,,,_______...._______,,,..,,,,...,,,,,,",
+    ",,,,,,,,,,,,,,,,,,,,_______...._______,,,.........,,,,,,",
+    ",,,,,,,,,,,,,,,,,,,,_______...._______,,,.........,,,,,,",
+    ",,,,,,,,,,,,,,,,,,,,_______...._______,,,,,,,,,,,,,,,,,,",
+    ",,,,,,,,,,,,,,,,,,,,,,,.,,,.....,,.,,,,,,,,,,,,,,,,,,,,,",
+    ",,,,,,,,,,,,,,,,,,,,,,,............,,,,,,,,,,,,,,,,,,,,,",
+    ",,,,,,,,,,,,,,,,,,,,,,,,,,,.....,,,,,,,,,,,,,,,,,,,,,,,,",
+    ",,,,,,,,,,,,,,,,,,,,,,,,,,,.....,,,,,,,,,,,,,,,,,,,.,,,,",
+    ",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+    "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    "XX:::::::::::X:::X:::::::::::XXXXX:::::::::::XXX::::::XX",
+    "XX:::::::::::XX:XX:::::::::::XXXXX:::::::::::XXX::::::XX",
+    "XX::::::::::::::::::::::::::::::::::::::::::::::::::::XX",
+    "XX::::::::::::::::::::::::::::::::::::::::::::::::::::XX",
+    "XX:::::::::::XXXXX:::::::::::XXXXX:::::::::::XXX::::::XX",
+    "XX:::::::::::XXXXXXXXXXX::XXXXXXXXXXXXX::XXXXXXX::::::XX",
+    "XXXXXXX::XXXXXXXXXXXXXXX::XXXXXXXXXXXXX::XXXXXXX::::::XX",
+    "XXXXXXX::XXXXXXXXXXXXXXX::XXXXXXXXXXXXX::XXXXXXXXX::XXXX",
+    "XXXXXXX::XXXXXXXXXX:::::::::::::XXXXXXX::XXXXXXXXX::XXXX",
+    "XXX:::::::::::XXXXX:::::::::::::XXXXX:::::::::::::::::XX",
+    "XXX:::::::::::XXXXX:::::::::::::::::::::::::::::::::::XX",
+    "XXX:::::::::::::::::::::::::::::::::::::::::::::::::::XX",
+    "XXX:::::::::::::::::::::::::::::XXXXX:::::::::::::::::XX",
+    "XXX:::::::::::XXXXX:::::::::::::XXXXX:::::::::::::::::XX",
+    "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+]
+
+/// `T` tree, `f` flowers, `#` wall, `+` door, `n` grave, `N` the oldest grave, `l` lamp post, `b` bed,
+/// `i` torch, `P` pillar, `C` the old lord's coffin, `c` coffin, `*` chest, `>` a way down, `<` a way up.
+pub const THINGS: [str; 42] = [
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+    "T     T  T  TTf T     f                          T     T",
+    "T           T  f    ff f                             N T",
+    "T  ######           #######    #######                 T",
+    "T T#b  i#T      T   #b   i#    #i   b#     ############T",
+    "T  #    # T     TT  #     #    #     # n n #i   C    i#T",
+    "TT #>   #           #*    #    #    *#     #          #T",
+    "T  ###+## T         ###+###    ###+###     #          #T",
+    "T  T         TTf                       n n #  P    P  #T",
+    "TTTf T      T             l     l      T   #          #T",
+    "T T T                                      #          #T",
+    "T  Tf                                      #i P    P i#T",
+    "T     f   f   T          >                 #          #T",
+    "T Tf   T     T            l     l       l  #####+######T",
+    "T          T     f  #######    #######                 T",
+    "TTT     T    T      #i   b#    #b   i# T       l    n  T",
+    "Tf           f T    #     #    #     #                 T",
+    "T      T  T T    f  #*    #    #    *#                 T",
+    "T T   T     ffT  T  ###+###    ###+###    n n nTn n n  T",
+    "T T      T f                              T           TT",
+    "T T       fT  fT                          n n n n n n  T",
+    "T  fT        TfT    f                f                 T",
+    "Tf T  T                          fff               >   T",
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+    "                                                        ",
+    "                                                        ",
+    "  i         i     i         i     i    *    i   i    *  ",
+    "    <     c            <                                ",
+    "                                                        ",
+    "          c         P     P                             ",
+    "                                          *             ",
+    "                                                        ",
+    "                                                        ",
+    "                                                        ",
+    "                   i           i                        ",
+    "   *         i                       i               i  ",
+    "                      P     P              P            ",
+    "                                                  <     ",
+    "                                                        ",
+    "   *                     *           *               c  ",
+    "                                                        ",
+    "                                                        ",
+]
+
+/// `@` you, `h` villager, `r` rat, `d` deer, `v` vampire, `S` the old lord, `g` ghoul, `B` the peddler,
+/// `w` wolf, `e` bear, `W` wight.
+pub const FOLK: [str; 42] = [
+    "                                                        ",
+    "                                                        ",
+    "                                                        ",
+    "                                                        ",
+    "            d                                           ",
+    "                       h          h                     ",
+    "                                                S       ",
+    "                                        v               ",
+    "           r                                            ",
+    "                                                 W      ",
+    "                                 h                      ",
+    "                         h                              ",
+    "                                    h                   ",
+    "                                                        ",
+    "              d              h                W   W     ",
+    "     d    w                                             ",
+    "                       h           h                    ",
+    "                                                        ",
+    "       w  r                                             ",
+    "                                             v          ",
+    "                w r                                     ",
+    "     e                                                  ",
+    "                                                        ",
+    "                                                        ",
+    "                                                        ",
+    "                                                        ",
+    "              @                                         ",
+    "       B                                                ",
+    "                                         g        g     ",
+    "                                     g                  ",
+    "                                                   g    ",
+    "                                                        ",
+    "                                                        ",
+    "                                                        ",
+    "                                                        ",
+    "                                                        ",
+    "          g              g                     r        ",
+    "      g                                  g              ",
+    "            r       r        g               g          ",
+    "                                                        ",
+    "                                                        ",
+    "                                                        ",
+]
+
+/// Dressing: a picture that stands on a cell without being part of the terrain. `solid` ones are in
+/// the way, and all but `.Free` ones are only there while the town is in that mood.
+@derive(Copy)
+pub struct Prop { pub x: i64, pub y: i64, pub what: Piece, pub kind: u64 = 0, pub solid: bool = false, pub when: Rule = Rule.Free, pub light: i64 = 0 }
+
+pub const PROPS: [Prop; 12] = [
+    Prop { x: 22, y: 10, what: STALL_TILE, kind: 0, solid: true, when: .Loyal, light: 30 },
+    Prop { x: 34, y: 11, what: STALL_TILE, kind: 1, solid: true, when: .Loyal, light: 30 },
+    Prop { x: 37, y: 11, what: STALL_TILE, kind: 2, solid: true, when: .Loyal, light: 30 },
+    Prop { x: 27, y: 12, what: GIBBET_TILE, solid: true, when: .Fear },
+    Prop { x: 36, y: 10, what: GIBBET_TILE, solid: true, when: .Fear },
+    Prop { x: 22, y: 12, what: EYE_STONE_TILE, solid: true, when: .Mind, light: 22 },
+    Prop { x: 36, y: 12, what: EYE_STONE_TILE, solid: true, when: .Mind, light: 22 },
+    Prop { x: 29, y: 13, what: EYE_STONE_TILE, solid: true, when: .Mind, light: 22 },
+    Prop { x: 21, y: 8, what: BOX_TILE, solid: true, when: .Blood },
+    Prop { x: 36, y: 8, what: BOX_TILE, solid: true, when: .Blood },
+    Prop { x: 21, y: 19, what: BOX_TILE, solid: true, when: .Blood },
+    Prop { x: 36, y: 19, what: BOX_TILE, solid: true, when: .Blood },
+]
+
+@derive(Copy)
+pub struct Ladder { pub x: i64, pub y: i64, pub to_x: i64, pub to_y: i64 }
+
+/// Where each way down comes out: your hut, the village drain and an open grave.
+pub const LADDERS: [Ladder; 3] = [
+    Ladder { x: 4, y: 6, to_x: 4, to_y: 27 },
+    Ladder { x: 25, y: 12, to_x: 23, to_y: 27 },
+    Ladder { x: 51, y: 22, to_x: 50, to_y: 37 },
+]

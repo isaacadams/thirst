@@ -1,0 +1,87 @@
+/// The words around a fight, and around the pyre.
+namespace thirst
+
+/// Whether a fight shows your true form, which stays on screen while a foe it killed falls.
+priv fn seen_fanged(u: Ui) -> bool { u.s.fanged || (u.blow.ending() && u.proud) }
+
+priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
+    let cols = g.cols.to_i64()
+    let rows = g.rows.to_i64()
+    let fanged = seen_fanged(u)
+    // Two slim rows, so nothing covers anyone's head: you on the left, your foe on the right.
+    clear_rows(mut g, 0, 2)
+    let _ = write(mut g, 1, 0, if fanged { title(u.s) } else { "HUMAN FORM" }, if fanged { ink_on(GOLD, PAPER, true) } else { ink_on(BONE, PAPER) })
+    let _ = write(mut g, 14, 0, "Blood ${u.s.blood}/${u.s.max_blood}", ink_on(0xF07088, PAPER))
+    let x = bar(mut g, 1, 1, 20, u.s.hp, u.s.max_hp, health_color(u.s.hp, u.s.max_hp), u.hp_bar)
+    let _ = write(mut g, x + 1, 1, "${u.s.hp}/${u.s.max_hp}", ink_on(BONE, PAPER))
+    if u.foe is .Some(m) {
+        let fx = cols - 31
+        let title = match m.kind {
+            .Vampire => "RIVAL VAMPIRE",
+            .Hunter => "VAMPIRE HUNTER",
+            .Ghoul => "GHOUL",
+            .Priest => "THE PRIEST",
+            .Rat => "RAT",
+            .Deer => "DEER",
+            .Wolf => "WOLF",
+            .Bear => "BEAR",
+            .Wight => "WIGHT",
+            _ => "AMBRUS KARS",
+        }
+        let _ = write(mut g, fx, 0, title, ink_on(BONE, PAPER, true))
+        if drainable(u.s, m) && m.hp > 0 { let _ = write(mut g, fx + 16, 0, " STAGGERED ", ink_on(PAPER, 0xFF90B0, true)) }
+        let to = bar(mut g, fx, 1, 20, m.hp, m.max_hp, health_color(m.hp, m.max_hp), u.foe_bar)
+        let _ = write(mut g, to + 1, 1, "${m.hp}/${m.max_hp}", ink_on(BONE, PAPER))
+    }
+    if u.blow.drink > 12 {
+        // What it gave you, one thing at a time.
+        let all = tally(u.haul)
+        for i in 0..all.len() { if u.blow.drink > 12 + i.to_i64() * 7 { centered(mut g, 4 + i.to_i64(), "  ${all[i].0}  ", ink_on(all[i].1, PAPER, true)) } }
+    }
+    let split = cols - 24
+    panel(mut g, 0, rows - 5, split, 5)
+    draw_lines(mut g, u, 2, rows - 4, split - 4, 3)
+    panel(mut g, split, rows - 5, 24, 5)
+    let items = [move_name(u.s, m) for m in MOVES]
+    // Until you've won a few fights, point out what wins them.
+    let green = !u.s.fanged && u.s.blood >= SHIFT_BLOOD && u.s.ghouls + u.s.rivals + u.s.hunters < 3 && u.tick / 8 % 2 == 0
+    let ripe = u.foe is .Some(m) && m.hp > 0 && drainable(u.s, m)
+    if u.foe is .Some(m) && m.hp > 0 && u.s.foe is .Some(_) && is_green(u.s) { draw_coach(mut g, u, m) }
+    draw_menu(mut g, split + 2, rows - 4, 10, items, u.pick, if ripe { .Some(DRAIN_MOVE) } else if green { .Some(MOVES.len() - 1) } else { .None })
+}
+
+/// What to do in the first fight, and what the chosen move does in the first few.
+priv fn draw_coach(mut g: terminal.Grid, u: Ui, m: Mob) {
+    let what = fight_guide(u.s, m)
+    let help = move_help(u.s, MOVES[std.num.min(u.pick, MOVES.len() - 1)])
+    let w: i64 = 68
+    let x = (g.cols.to_i64() - w) / 2
+    let y: i64 = 3
+    panel(mut g, x, y, w, if what.is_empty() { 3 } else { 5 })
+    if what.is_empty() {
+        centered(mut g, y + 1, help, ink_on(BONE, PAPER))
+        return
+    }
+    centered(mut g, y + 1, what, ink_on(GOLD, PAPER, true))
+    centered(mut g, y + 2, help, ink_on(BONE, PAPER))
+    centered(mut g, y + 3, "arrows: choose    Enter: do it", ink_on(FAINT, PAPER))
+}
+
+priv fn draw_pyre_text(mut g: terminal.Grid, u: Ui) {
+    let cols = g.cols.to_i64()
+    let rows = g.rows.to_i64()
+    let _ = draw_hud(mut g, u)
+    let split = cols - 32
+    panel(mut g, 0, rows - 5, split, 5)
+    draw_lines(mut g, u, 2, rows - 4, split - 4, 3)
+    panel(mut g, split, rows - 5, 32, 5)
+    let items: Vec<str> = [p.0.clone() for p in PLEAS]
+    draw_menu(mut g, split + 2, rows - 4, 14, items, u.pick)
+    let odds = match u.pick {
+        0 => "${struggle_odds(u.s)}% to break the ropes",
+        1 => if can_mist(u.s) { "certain, for ${mist_cost(u.s)} blood" } else { "you can't become mist yet" },
+        2 => "${plead_odds(u.s)}% someone helps you",
+        _ => "the fire won't wait",
+    }
+    let _ = write(mut g, split + 3, rows - 2, odds, ink_on(FAINT, PAPER))
+}

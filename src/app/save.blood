@@ -1,0 +1,173 @@
+/// Saved games. One file holds two moments: `now`, where you left off, and `safe`, the last time
+/// you reached shelter, which is where you wake up if you die.
+namespace thirst
+
+const SAVE_VERSION: u64 = 6
+/// The first version in which the town had households.
+const SETTLED: u64 = 3
+/// The first in which the people had names and years.
+const NAMED: u64 = 5
+/// The first in which years made you stronger and the old lord had a name.
+const AGED: u64 = 6
+
+@derive(std.Json)
+pub struct SaveFile {
+    pub version: u64
+    pub now: Option<State>
+    pub safe: Option<State>
+}
+
+pub enum Loaded {
+    Nothing
+    Found { save: SaveFile }
+    /// There was a file, but this version can't use it.
+    Broken
+}
+
+/// Whether a state read from a file is one the rules can play on from.
+pub fn sound(s: State) -> bool {
+    if !walkable(s.x, s.y) || s.phase != .Playing || s.rng == 0 { return false }
+    if s.max_hp < 1 || s.hp < 1 || s.hp > s.max_hp { return false }
+    if s.max_blood < 1 || s.blood < 0 || s.blood > s.max_blood { return false }
+    if s.suspicion < 0 || s.suspicion > 100 || s.pyre < 0 || s.pyre > 1000 || s.skills >= 256 { return false }
+    if s.coins < 0 || s.coins > 1_000_000 { return false }
+    for i in 0..WARES.len() { if owned(s, i) < 0 || (WARES[i].most > 0 && owned(s, i) > WARES[i].most) { return false } }
+    if s.level < 1 || s.vitae < 0 || s.humanity < 0 || s.humanity > 100 { return false }
+    if s.max_hp > 1_000_000 || s.max_blood > 1_000_000 || s.level > 10_000 { return false }
+    if dist(0, 0, s.dx, s.dy) != 1 { return false }
+    for h in s.homes { if h.unrest < 0 || h.unrest > 100 || h.plot < 0 || h.plot > PATIENCE + 1 || h.rest < 0 || h.rest > LEAVE { return false } }
+    if s.year < 1 || s.year > 1_000_000 || s.births > 1_000_000 || s.people.len() > 5_000 || s.date < 0 { return false }
+    if s.age < 0 || s.age > 1_000_000 || s.stiff < 0 || s.stiff > STIFFEST || (s.memories | s.dreams) >> MEMORIES.len() != 0 || s.clues >> CLUES.len() != 0 { return false }
+    if s.depravity < 0 || s.worst > 100 || s.depravity > s.worst || (!s.gifts.is_empty() && s.gifts.len() != POWERS.len()) { return false }
+    for g in s.gifts { if g < 0 || g > STRONGEST { return false } }
+    for p in s.people {
+        if p.id < 1 || p.id > s.births || p.name >= NAMES.len() || p.home < 1 || p.home > 4 || p.tale > TALES.len() || p.chapter > CHAPTERS { return false }
+        if p.born > s.year || p.born < -1000 || p.span < 1 || p.span > 1000 || p.died > s.year || p.vigil < 0 || p.vigil > 10 || p.waited < 0 || p.waited > 1000 { return false }
+    }
+    for m in s.mobs {
+        if !walkable(m.x, m.y) || m.max_hp < 1 || m.max_hp > 1_000_000 || m.hp > m.max_hp || m.rust < 0 || m.rust > RUSTED { return false }
+    }
+    if s.foe is .Some(i) { return i < s.mobs.len() && s.mobs[i].kind.fights() && s.mobs[i].hp > 0 }
+    true
+}
+
+/// Brings a game from before the old lord had a name up to date. You keep what you've earned, and
+/// get the years that go with it.
+priv fn grow_up(mut s: State) {
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if m.hp <= 0 || !m.kind.fights() { continue }
+        let as_new = new_mob(m.kind, m.x, m.y)
+        toughen(mut as_new, s.grade)
+        s.mobs[i].hp = as_new.hp
+        s.mobs[i].max_hp = as_new.max_hp
+        s.mobs[i].rust = as_new.rust
+    }
+    populate(mut s, 0, MAP_H, true)
+    s.age = std.num.max(std.num.max(s.year - 1, s.level - YOUNG), 0)
+    s.priest_dead = s.crown
+    // You've long since found out what you are.
+    for i in [WAKING, FIRST_ANIMAL, FIRST_PERSON, BLOOD_WAKES] { s.memories = s.memories | (1u64 << i) }
+    if s.sire_dead { for i in [THE_ROAD, THE_MARK, THE_GRAVE] { recall(mut s, i) } }
+}
+
+/// How much of the journal is saved.
+pub const REMEMBERED: u64 = 200
+
+/// A copy to save, with only the end of the message log and of the journal.
+priv fn trimmed(s: State) -> State {
+    let t = s.clone()
+    let n = t.log.len()
+    if n > 10 { t.log = t.log.slice(n - 10, n) }
+    let m = t.journal.len()
+    if m > REMEMBERED { t.journal = t.journal.slice(m - REMEMBERED, m) }
+    t
+}
+
+pub fn encode_save(now: Option<State>, safe: Option<State>) -> str {
+    let a: Option<State> = if now is .Some(s) { .Some(trimmed(s)) } else { .None }
+    let b: Option<State> = if safe is .Some(s) { .Some(trimmed(s)) } else { .None }
+    std.json.encode(SaveFile { version: SAVE_VERSION, now: move a, safe: move b })
+}
+
+/// Brings a state from an older version up to date. `luck` decides who has which blood, and is the
+/// same for every state in a file, so waking up in the last safe place can't change it.
+priv fn renew(from: Option<State>, version: u64, luck: u64) -> Option<State> {
+    let .Some(s) = from else { return .None }
+    let t = s.clone()
+    if version == 1 { modernize(mut t) }
+    if version < SETTLED { settle(mut t) }
+    t.fates = luck
+    found(mut t)
+    .Some(move t)
+}
+
+pub fn decode_save(text: str) -> Loaded {
+    let save = try { std.json.decode<SaveFile>(text)? } catch { std.json.Bad { .. } => { return .Broken } }
+    if save.version < 1 || save.version > SAVE_VERSION { return .Broken }
+    if save.now is .Some(s) && !sound(s) { return .Broken }
+    if save.safe is .Some(s) && !sound(s) { return .Broken }
+    if save.now is .None && save.safe is .None { return .Nothing }
+    for h in [save.now.clone(), save.safe.clone()] {
+        if h is .Some(s) && s.homes.len() != (if save.version < SETTLED { 0 } else { 4 }) { return .Broken }
+    }
+    if save.version < NAMED {
+        let luck = 0x9E3779B97F4A7C15 ^ ((if save.now is .Some(s) { s.rng } else if save.safe is .Some(s) { s.rng } else { 0 }) | 1)
+        save.now = renew(save.now, save.version, luck)
+        save.safe = renew(save.safe, save.version, luck)
+    }
+    if save.version < AGED {
+        if save.now is .Some(s) {
+            let t = s.clone()
+            grow_up(mut t)
+            save.now = .Some(move t)
+        }
+        if save.safe is .Some(s) {
+            let t = s.clone()
+            grow_up(mut t)
+            save.safe = .Some(move t)
+        }
+    }
+    save.version = SAVE_VERSION
+    .Found(move save)
+}
+
+/// Where this user's files of one sort go: `$XDG_..._HOME/thirst`, or `~/<fallback>/thirst`.
+pub fn user_dir(variable: str, fallback: str) -> Option<str> needs { std.sys.Env } {
+    if std.sys.Env.var(variable) is .Some(dir) && !dir.is_empty() { return .Some("$dir/thirst") }
+    if std.sys.Env.var("HOME") is .Some(home) && !home.is_empty() { return .Some("$home/$fallback/thirst") }
+    .None
+}
+
+priv fn save_dir() -> Option<str> needs { std.sys.Env } { user_dir("XDG_DATA_HOME", ".local/share") }
+
+/// Reads the saved game. A file that can't be used is moved aside, never overwritten.
+pub fn load_game() -> Loaded needs { std.sys.Env, std.sys.Fs } {
+    let .Some(dir) = save_dir() else { return .Nothing }
+    let path = "$dir/save.json"
+    if !(std.sys.Fs.exists(path) ?? false) { return .Nothing }
+    let text = std.sys.Fs.read_text(path) ?? ""
+    let got = decode_save(text)
+    if got is .Broken {
+        try { std.sys.Fs.rename(path, "$dir/save-unreadable.json")? } catch { std.sys.IoError { .. } => {} }
+    }
+    got
+}
+
+/// Writes the saved game in one go, so a crash can't leave half a file. Returns whether it worked.
+pub fn store_game(now: Option<State>, safe: Option<State>) -> bool needs { std.sys.Env, std.sys.Fs } {
+    let .Some(dir) = save_dir() else { return false }
+    let text = encode_save(now, safe)
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.Fs.write_atomic("$dir/save.json", std.bytes.of_str(text))?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+/// Removes the saved game, once its story is over.
+pub fn erase_game() needs { std.sys.Env, std.sys.Fs } {
+    if save_dir() is .Some(dir) {
+        try { std.sys.Fs.remove("$dir/save.json")? } catch { std.sys.IoError { .. } => {} }
+    }
+}

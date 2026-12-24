@@ -1,0 +1,91 @@
+/// Colours, boxes, bars and menus: the pieces every screen is written with.
+namespace thirst
+
+const PAPER: u32 = 0x181228
+const BONE: u32 = 0xF0E8D8
+const FAINT: u32 = 0x9890A8
+const GOLD: u32 = 0xF0C050
+const RED: u32 = 0xE03048
+
+priv fn ink_on(fg: u32, bg: u32, bold: bool = false) -> terminal.Style {
+    terminal.style_full(ink_of(fg), ink_of(bg), if bold { terminal.ATTR_BOLD } else { terminal.ATTR_NONE })
+}
+
+priv fn write(mut g: terminal.Grid, x: i64, y: i64, s: str, st: terminal.Style) -> i64 {
+    if x < 0 || y < 0 { return x }
+    terminal.put_str(mut g, x.to_u64(), y.to_u64(), s, st).to_i64()
+    x + s.len().to_i64()
+}
+
+/// Blanks `n` whole rows for words, from row `y`.
+priv fn clear_rows(mut g: terminal.Grid, y: i64, n: i64) {
+    terminal.fill_rect(mut g, ui.tokens.Area.new(0, y.to_u16(), g.cols.to_u16(), n.to_u16()), std.text.Char(' '), ink_on(BONE, PAPER))
+}
+
+priv fn panel(mut g: terminal.Grid, x: i64, y: i64, w: i64, h: i64) {
+    let r = ui.tokens.Area.new(x.to_u16(), y.to_u16(), w.to_u16(), h.to_u16())
+    terminal.fill_rect(mut g, r, std.text.Char(' '), ink_on(BONE, PAPER))
+    terminal.draw_box(mut g, r, .Rounded, ink_on(0xB8A8C8, PAPER))
+}
+
+/// Draws a bar, to half a cell, and returns the column after it. With a gauge it moves: what was
+/// just lost stays pale for a moment, and what was just gained shines.
+priv fn bar(mut g: terminal.Grid, x: i64, y: i64, cells: i64, value: i64, max: i64, color: u32, a: Gauge = Gauge {}) -> i64 {
+    let shown = if a.shown < 0 { value * 16 } else { a.shown }
+    let full = halves(std.num.min(shown, value * 16), max, cells)
+    let lost = halves(shown, max, cells)
+    let fill = if a.lit > 0 { mix(color, 0xFFFFFF, (a.lit * 14).to_u32()) } else { color }
+    for i in 0..cells {
+        let ink: [u32; 2] = [0x443A54, 0x443A54]
+        for k in 0i64..2 { if i * 2 + k < full { ink[k.to_u64()] = fill } else if i * 2 + k < lost { ink[k.to_u64()] = 0xF8E8D0 } }
+        if x + i < g.cols.to_i64() { terminal.put_char(mut g, (x + i).to_u64(), y.to_u64(), std.text.Char(0x258C), ink_on(ink[0], ink[1])) }
+    }
+    x + cells
+}
+
+/// How many half cells of a bar are full, for a value in sixteenths. Never none while something is left.
+priv fn halves(v: i64, max: i64, cells: i64) -> i64 { std.num.clamp((v * cells * 2 + max * 16 - 1) / (max * 16), 0, cells * 2) }
+
+priv fn health_color(value: i64, max: i64) -> u32 {
+    if value * 4 <= max { RED } else if value * 2 <= max { 0xE8B030 } else { 0x58C068 }
+}
+
+/// Beats as minutes and seconds.
+priv fn clock_text(beats: u64) -> str {
+    let sec = (beats + BEATS - 1) / BEATS
+    let pad = if sec % 60 < 10 { "0" } else { "" }
+    "${sec / 60}:$pad${sec % 60}"
+}
+
+/// Splits a line between words into rows of at most `w` cells.
+pub fn wrap(line: str, w: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at <= line.len() {
+        let row = ui.tokens.next_wrapped_line(line, w, mut at)
+        out.push(line[row.start..row.end].clone())
+    }
+    out
+}
+
+/// How whatever is chosen, or wants a key, is written.
+priv fn lit_up() -> terminal.Style { ink_on(0xFFFFFF, 0x8A1830, true) }
+
+/// One entry of a list, with a pointer if it's the chosen one.
+priv fn entry(mut g: terminal.Grid, x: i64, y: i64, what: str, on: bool, color: u32 = BONE, bold: bool = false) {
+    let _ = write(mut g, x, y, "${if on { ">" } else { " " }} $what ", if on { lit_up() } else { ink_on(color, PAPER, bold) })
+}
+
+priv fn draw_menu(mut g: terminal.Grid, x: i64, y: i64, gap: i64, items: [str], pick: u64, hot: Option<u64> = Option<u64>.None) {
+    for i in 0..items.len() {
+        let at_x = x + (i % 2).to_i64() * gap
+        let at_y = y + (i / 2).to_i64()
+        let on = i == pick
+        let st = if on { lit_up() } else if hot is .Some(h) && h == i { ink_on(PAPER, GOLD, true) } else { ink_on(BONE, PAPER) }
+        let _ = write(mut g, at_x, at_y, "${if on { ">" } else { " " }}${items[i]} ", st)
+    }
+}
+
+priv fn centered(mut g: terminal.Grid, y: i64, s: str, st: terminal.Style) {
+    let _ = write(mut g, std.num.max((g.cols.to_i64() - s.len().to_i64()) / 2, 0), y, s, st)
+}

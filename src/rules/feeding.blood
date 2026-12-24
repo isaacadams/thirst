@@ -1,0 +1,195 @@
+/// Blood: who you can drink from, and what it makes of you.
+namespace thirst
+
+/// All the vitae you've ever had.
+pub fn total_vitae(s: State) -> i64 { 25 * s.level * (s.level - 1) / 2 + s.vitae }
+
+/// Vitae, which the screen calls XP, needed to reach the next level. Only feeding gives it.
+pub fn next_level(s: State) -> i64 { 25 * s.level }
+
+/// Prey fights off a bite until it is at a third of its health, or half if it's small.
+pub fn can_drain(m: Mob) -> bool { !m.kind.fights() || m.hp * (if m.kind.small() { 2 } else { 3 }) <= m.max_hp }
+
+/// The XP in something's blood for you: less, then none, once you've outgrown it.
+pub fn worth(s: State, k: Kind) -> i64 {
+    let full = k.prey().vitae
+    if k.tier() == 0 { return full }
+    let past = s.level - k.tier()
+    if past <= 2 { full } else if past == 3 { full / 2 } else { 0 }
+}
+
+/// Gives you blood, or health, up to the most you can hold.
+priv fn drink(mut s: State, by: i64) { s.blood = std.num.min(s.blood + by, s.max_blood) }
+
+priv fn mend(mut s: State, by: i64) { s.hp = std.num.min(s.hp + by, s.max_hp) }
+
+priv fn face_you(mut s: State, i: u64) {
+    s.mobs[i].dx = 0 - s.dx
+    s.mobs[i].dy = 0 - s.dy
+}
+
+priv fn change_humanity(mut s: State, by: i64) {
+    let before = path_name(s)
+    s.humanity = std.num.clamp(s.humanity + by, 0, 100)
+    let after = path_name(s)
+    if before != after {
+        announce(mut s, match after {
+            "Trusted" => "The village has begun to trust you.",
+            "Dreaded" => "Your name is a curse now. Your claws grow longer.",
+            _ => "You aren't sure what you are any more.",
+        })
+    }
+}
+
+/// How the village sees you.
+pub fn path_name(s: State) -> str {
+    if s.humanity >= TRUSTED { "Trusted" } else if s.humanity <= DREADED { "Dreaded" } else { "Torn" }
+}
+
+/// Whether this is someone you turned, who has no blood to give.
+priv fn bloodless(mut s: State, i: u64) -> bool {
+    if !is_turned(s, s.mobs[i]) { return false }
+    say(mut s, "There's nothing warm left in them. They're like you now.")
+    true
+}
+
+/// Whether this is a child. There are things even you won't do.
+priv fn spared(mut s: State, i: u64) -> bool {
+    if !is_child(s, s.mobs[i]) { return false }
+    say(mut s, "Not a child. Even you have a line you won't cross.")
+    true
+}
+
+priv fn sip(mut s: State) {
+    let .Some(i) = faced(s) else { return }
+    if s.mobs[i].kind != .Villager { return }
+    if bloodless(mut s, i) { return }
+    if spared(mut s, i) { return }
+    let sleeping = asleep(s, s.mobs[i])
+    if s.mobs[i].sipped {
+        say(mut s, "They're too weak. Any more would kill them.")
+        return
+    }
+    s.mobs[i].sipped = true
+    if !sleeping { face_you(mut s, i) }
+    let drops = 14 + gift(s, .RedTide) * TIDE_SIP
+    drink(mut s, drops)
+    mend(mut s, 3)
+    let xp: i64 = if has(s, .Beast, 2) { 3 } else { 1 }
+    let willing = rule_of(s, s.mobs[i].home) == .Loyal
+    note(mut s, "${if willing { "They hold out a wrist, and look away." } else { "You take a few drops, and they sway on their feet." }} (+$drops blood, +$xp XP)")
+    gain(mut s, xp)
+    loosen(mut s)
+    recall(mut s, FIRST_PERSON)
+    taste(mut s, s.mobs[i].who)
+    expose(mut s, s.mobs[i].home, "There's a secret in their blood.")
+    if willing { return }
+    change_humanity(mut s, -3)
+    sully(mut s, 1)
+    if roll(mut s, 4) == 0 && !sleeping && !has(s, .Noble, 5) && s.mobs[i].dazed == 0 && !ruled(s, s.mobs[i].home) && !s.crown {
+        change_humanity(mut s, -4)
+        if witness(mut s, i, 12) { note(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.") }
+    }
+}
+
+priv fn feed(mut s: State) {
+    let .Some(i) = faced(s) else {
+        say(mut s, "There is nothing here to feed on.")
+        return
+    }
+    // Once you're strong enough, small game doesn't get to fight.
+    let caught = s.mobs[i].kind.small() && claw_power(s, s.fanged).0 >= s.mobs[i].hp
+    if s.mobs[i].kind.fights() && !caught {
+        start_fight(mut s, i, "You leap at")
+        return
+    }
+    if s.mobs[i].kind == .Peddler {
+        say(mut s, "\"My blood turned to dust long ago. Buy something.\"")
+        return
+    }
+    if bloodless(mut s, i) || spared(mut s, i) { return }
+    drain(mut s, i)
+}
+
+/// What draining someone gives you.
+@derive(Copy)
+pub struct Prey { pub blood: i64, pub vitae: i64, pub heal: i64, pub soul: i64, pub coins: i64 }
+
+pub fn Kind.prey(k: Kind) -> Prey {
+    match k {
+        .Villager => Prey { blood: 30, vitae: 8, heal: 10, soul: -15, coins: 6 },
+        .Rat => Prey { blood: 8, vitae: 3, heal: 5, soul: 0, coins: 0 },
+        .Deer => Prey { blood: 16, vitae: 5, heal: 10, soul: 1, coins: 0 },
+        .Wolf => Prey { blood: 14, vitae: 10, heal: 7, soul: 1, coins: 0 },
+        .Bear => Prey { blood: 35, vitae: 25, heal: 20, soul: 2, coins: 0 },
+        .Vampire => Prey { blood: 25, vitae: 25, heal: 15, soul: 8, coins: 15 },
+        .Hunter => Prey { blood: 25, vitae: 20, heal: 15, soul: -5, coins: 20 },
+        .Sire => Prey { blood: 60, vitae: 100, heal: 40, soul: 0, coins: 0 },
+        .Ghoul => Prey { blood: 8, vitae: 8, heal: 6, soul: 0, coins: 5 },
+        .Wight => Prey { blood: 12, vitae: 35, heal: 15, soul: 0, coins: 15 },
+        .Peddler => Prey { blood: 0, vitae: 0, heal: 0, soul: 0, coins: 0 },
+        .Priest => Prey { blood: 30, vitae: 50, heal: 15, soul: -5, coins: 40 },
+    }
+}
+
+priv fn drain(mut s: State, i: u64) {
+    let m = s.mobs[i]
+    let p = m.kind.prey()
+    s.mobs[i].hp = 0
+    drink(mut s, p.blood)
+    mend(mut s, p.heal)
+    s.coins += p.coins
+    loosen(mut s)
+    if m.kind == .Sire {
+        win(mut s)
+        return
+    }
+    recall(mut s, if m.kind == .Villager { FIRST_PERSON } else { FIRST_ANIMAL })
+    let coins = if p.coins > 0 { ", +${p.coins} coins" } else { "" }
+    let how = if person_of(s, m) is .Some(p) { "You drain ${p.full()} dry." } else if m.kind == .Villager { "You drain them dry." } else { "You drain the ${m.kind.name()}." }
+    let xp = worth(s, m.kind) + (if has(s, .Beast, 2) { 2 } else { 0 })
+    note(mut s, "$how (+${p.blood} blood, +$xp XP$coins)")
+    count_death(mut s, m)
+    if m.kind == .Villager {
+        s.killed += 1
+        s.missing += 1
+        if m.home >= 1 && m.home <= 4 {
+            s.homes[m.home - 1].bond = .Enemy
+            s.homes[m.home - 1].grudge = s.year
+            if ruled(s, m.home) { wrong_them(mut s, m.home, .Killing) }
+            if s.homes[m.home - 1].rule is .Loyal | .Fear {
+                s.homes[m.home - 1].unrest = std.num.min(s.homes[m.home - 1].unrest + 40, 99)
+                note(mut s, "The ${FAMILIES[m.home]} won't forget this.")
+            }
+            // Nobody is left to serve you. The town finds the empty house at dawn.
+            let left = false
+            for o in s.mobs { if o.kind == .Villager && o.home == m.home && o.hp > 0 && !is_child(s, o) { left = true } }
+            if !left { release(mut s, m.home) }
+        }
+        murder_seen(mut s, m.x, m.y)
+        s.slew = s.year
+        sully(mut s, MURDER)
+        take_blood(mut s, m.who, false)
+    }
+    change_humanity(mut s, p.soul)
+    gain(mut s, xp)
+}
+
+/// What each level adds to your most health and blood.
+pub const LEVEL_HP: i64 = 6
+
+pub const LEVEL_BLOOD: i64 = 5
+
+priv fn gain(mut s: State, vitae: i64) {
+    s.vitae += vitae
+    while s.vitae >= next_level(s) && s.level < level_cap(s) {
+        s.vitae -= next_level(s)
+        s.level += 1
+        s.max_hp += LEVEL_HP
+        s.hp += LEVEL_HP
+        s.max_blood += LEVEL_BLOOD
+        // The screen makes a moment of this, so it needs no line of its own.
+        s.journal.push(Entry { turn: s.turn, what: "Power floods your veins. You reach level ${s.level}." })
+        if s.level == AWAKENING { recall(mut s, BLOOD_WAKES) }
+    }
+}

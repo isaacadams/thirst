@@ -1,0 +1,479 @@
+/// What each key does on each screen.
+namespace thirst
+
+/// How much news there has been since you last opened the journal.
+priv fn unread(u: Ui) -> i64 {
+    let n: i64 = 0
+    for i in std.num.min(u.read, u.s.journal.len())..u.s.journal.len() { if u.s.journal[i].news { n += 1 } }
+    n
+}
+
+priv fn direction(code: u32) -> Option<Cmd> {
+    if code == terminal.KEY_UP || code == 'w' { return .Some(.Move { dx: 0, dy: -1 }) }
+    if code == terminal.KEY_DOWN || code == 's' { return .Some(.Move { dx: 0, dy: 1 }) }
+    if code == terminal.KEY_LEFT || code == 'a' { return .Some(.Move { dx: -1, dy: 0 }) }
+    if code == terminal.KEY_RIGHT || code == 'd' { return .Some(.Move { dx: 1, dy: 0 }) }
+    .None
+}
+
+/// Moves a menu's pointer around its two columns, or picks one of its `n` entries by number.
+priv fn menu_key(mut u: Ui, code: u32, n: u64) -> Option<u64> {
+    if direction(code) is .Some(.Move { dx, dy }) {
+        let slots = (n + 1) / 2 * 2
+        if dx != 0 { u.pick = u.pick ^ 1 }
+        if dy != 0 { u.pick = (u.pick + (if dy > 0 { 2 } else { slots - 2 })) % slots }
+        if u.pick >= n { u.pick = n - 1 }
+        return .None
+    }
+    let first: u32 = '1'
+    if code >= first && code < first + n.to_u32() { return .Some((code - first).to_u64()) }
+    if is_confirm(code) { .Some(u.pick) } else { .None }
+}
+
+priv fn is_confirm(code: u32) -> bool { code == terminal.KEY_ENTER || code == ' ' || code == 'e' }
+
+/// Stops you walking, whatever keys are down.
+priv fn halt(mut u: Ui) {
+    u.held.clear()
+    u.next = .None
+}
+
+priv fn pause(mut u: Ui, item: u64) {
+    u.back = u.mode
+    u.mode = .Paused
+    u.help = false
+    u.pick = item
+    halt(mut u)
+}
+
+/// The next frame rate the menu offers.
+pub fn next_fps(fps: u64) -> u64 { if fps < 30 { 30 } else if fps < 60 { 60 } else { 15 } }
+
+/// Handles a key in the pause menu. Returns true to quit.
+priv fn pause_key(mut u: Ui, code: u32) -> bool {
+    if u.help {
+        u.help = false
+        return false
+    }
+    if code == terminal.KEY_ESCAPE {
+        resume(mut u)
+        return false
+    }
+    if direction(code) is .Some(.Move { dx, dy }) {
+        if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { PAUSE_ITEMS - 1 })) % PAUSE_ITEMS }
+        if dx != 0 && u.pick == 1 { change_fps(mut u) }
+        if dx != 0 && u.pick == 2 { change_zoom(mut u) }
+        return false
+    }
+    if !is_confirm(code) { return false }
+    match u.pick {
+        0 => resume(mut u),
+        1 => change_fps(mut u),
+        2 => change_zoom(mut u),
+        3 => {
+            u.record = !u.record
+            resume(mut u)
+        },
+        4 => u.help = true,
+        5 => setup(mut u),
+        _ => return true,
+    }
+    false
+}
+
+priv fn resume(mut u: Ui) {
+    u.mode = u.back
+    u.pick = 0
+}
+
+priv fn change_fps(mut u: Ui) {
+    u.fps = next_fps(u.fps)
+    u.fps_changed = true
+}
+
+priv fn change_zoom(mut u: Ui) {
+    u.far = !u.far
+    u.far_changed = true
+}
+
+/// Opens the pages that lead into a new game. The old one stays until the last choice is made.
+priv fn setup(mut u: Ui) {
+    u.mode = .Setup
+    u.page = 0
+    u.pick = 0
+}
+
+priv fn setup_key(mut u: Ui, code: u32) {
+    if direction(code) is .Some(.Move { dx, dy }) {
+        let by: u64 = if dx + dy > 0 { 1 } else { 2 }
+        if u.page == 0 { u.pick = (u.pick + by) % 3 } else { u.class = (u.class + by) % 3 }
+        return
+    }
+    if code == terminal.KEY_ESCAPE {
+        // What wakes in you won't wait.
+        if u.page == 1 { return }
+        if u.playing && u.s.phase == .Playing {
+            u.mode = if u.s.foe is .Some(_) { .Fight } else if u.s.pyre > 0 { .Pyre } else { .World }
+        } else {
+            u.mode = .Title
+            u.playing = false
+        }
+        u.pick = 0
+        return
+    }
+    if !is_confirm(code) { return }
+    if u.page == 0 {
+        let grades: [Grade; 3] = [.Easy, .Hard, .Nightmare]
+        u.grade = grades[u.pick]
+        start(mut u)
+        return
+    }
+    u.s.class = CLASSES[u.class]
+    u.save_due = true
+    note(mut u.s, "You are a ${u.s.class.name()} now. Your true form has a shape of its own, and will change twice more.")
+    u.mode = .Rise
+    u.rise = 0
+    u.gained = .Nothing
+    halt(mut u)
+}
+
+priv fn open_page(mut u: Ui, page: u64) {
+    u.mode = .Sheet
+    u.sheet = page
+    u.pick = 0
+    if page == PAST { u.leaves = past_lines(u.s) }
+    if page == JOURNAL {
+        u.leaves = journal_lines(u.s)
+        u.read = u.s.journal.len()
+        u.told = u.read
+        u.told_for = 0
+    }
+    u.held.clear()
+}
+
+/// The sheet's pages: the key that opens each, and what its tab says.
+const PAGES: [(u8, str); 6] = [('c', "YOU"), ('k', "SKILLS"), ('o', "TOWN"), ('l', "FOLK"), ('j', "JOURNAL"), ('p', "PAST")]
+
+// Which page is which, in `PAGES`.
+const YOU_PAGE: u64 = 0
+
+const TREE_PAGE: u64 = 1
+const TOWN_PAGE: u64 = 2
+const FOLK_PAGE: u64 = 3
+const JOURNAL: u64 = 4
+const PAST: u64 = 5
+
+/// How many lines the journal and your past show at once.
+const LEAF: u64 = 16
+
+/// The sheet's page that a key opens.
+priv fn page_key(code: u32) -> Option<u64> {
+    for i in 0..PAGES.len() { if code == PAGES[i].0.to_u32() { return .Some(i) } }
+    .None
+}
+
+/// Handles a key on the sheet. In the tree the arrows move around it, and Enter learns. On the
+/// town's page they pick a family and change its job.
+priv fn sheet_key(mut u: Ui, code: u32) {
+    let page = u.sheet
+    if code == terminal.KEY_TAB || code == '\t' {
+        open_page(mut u, (page + 1) % PAGES.len())
+        return
+    }
+    if code == terminal.KEY_ESCAPE || page_key(code) is .Some(_) {
+        let want = page_key(code) ?? page
+        if want != page {
+            open_page(mut u, want)
+        } else {
+            u.mode = .World
+            u.pick = 0
+        }
+        return
+    }
+    if page == YOU_PAGE {
+        if direction(code) is .Some(.Move { dx, .. }) && dx != 0 { open_page(mut u, if dx > 0 { 1 } else { PAGES.len() - 1 }) }
+        return
+    }
+    if page == JOURNAL || page == PAST {
+        let .Some(.Move { dx, dy }) = direction(code) else { return }
+        // Sideways turns a whole page.
+        let by = (if dx != 0 { LEAF - 1 } else { 1 })
+        let n = u.leaves.len()
+        let last = if n > LEAF { n - LEAF } else { 0 }
+        u.pick = if dx + dy > 0 { std.num.min(u.pick + by, last) } else { u.pick - std.num.min(by, u.pick) }
+        return
+    }
+    if page == FOLK_PAGE {
+        if direction(code) is .Some(.Move { dx, dy }) { move_pick(mut u, dx + dy, 4) }
+        return
+    }
+    if page == TOWN_PAGE {
+        if direction(code) is .Some(.Move { dx, dy }) {
+            move_pick(mut u, dy, u.s.homes.len())
+            if dx != 0 { act(mut u, .Assign { home: u.pick + 1, by: dx }) }
+        } else if is_confirm(code) {
+            act(mut u, .Assign { home: u.pick + 1, by: 1 })
+        }
+        return
+    }
+    if direction(code) is .Some(.Move { dx, dy }) {
+        let p = u.pick
+        if dy > 0 {
+            u.pick = if p < 3 { 3 } else if p == 3 { 5 } else { 7 }
+        } else if dy < 0 {
+            u.pick = if p == 7 { 5 } else if p > 3 { 3 } else if p == 3 { 1 } else { p }
+        } else if p != 3 && p != 7 {
+            let row: u64 = if p > 3 { 4 } else { 0 }
+            u.pick = row + (p - row + (if dx > 0 { 1 } else { 2 })) % 3
+        }
+    } else if is_confirm(code) {
+        act(mut u, .Learn { skill: u.pick })
+    }
+}
+
+/// Moves up or down a list of `n`, around its ends.
+priv fn move_pick(mut u: Ui, dy: i64, n: u64) { if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { n - 1 })) % n } }
+
+/// Handles a key in the shop, whose last entry is the way out.
+priv fn shop_key(mut u: Ui, code: u32) {
+    let n = WARES.len() + 1
+    if direction(code) is .Some(.Move { dy, .. }) {
+        move_pick(mut u, dy, n)
+    } else if code == terminal.KEY_ESCAPE || (is_confirm(code) && u.pick == n - 1) {
+        u.mode = .World
+    } else if is_confirm(code) {
+        act(mut u, .Buy { item: u.pick })
+    }
+}
+
+/// Handles a key on the page of ways to rule a family.
+priv fn claim_key(mut u: Ui, code: u32) {
+    if direction(code) is .Some(.Move { dy, .. }) {
+        move_pick(mut u, dy, RULES.len())
+        return
+    }
+    if code == terminal.KEY_ESCAPE {
+        u.mode = .World
+        u.pick = 0
+        return
+    }
+    if code == 't' {
+        act(mut u, .Shift)
+        return
+    }
+    if !is_confirm(code) { return }
+    let .Some(i) = faced(u.s) else { u.mode = .World; return }
+    if exposed(u.s, u.s.mobs[i].home) {
+        let answer = ANSWERS[u.pick]
+        if answer_bar(u.s, u.s.mobs[i].home, answer).is_empty() {
+            u.mode = .World
+            u.pick = 0
+            act(mut u, .Settle { answer })
+        }
+        return
+    }
+    let rule = RULES[u.pick]
+    if claim_bar(u.s, u.s.mobs[i].home, rule).is_empty() {
+        u.mode = .World
+        act(mut u, .Claim { rule })
+        u.burst = 12
+        u.shifting = false
+    }
+}
+
+/// Handles a key press. Returns true to quit.
+pub fn press(mut u: Ui, code: u32) -> bool {
+    u.idle = 0
+    if code == 'r' {
+        if u.record_wait == 0 { u.record = !u.record }
+        u.record_wait = 20
+        return false
+    }
+    if u.mode == .Paused { return pause_key(mut u, code) }
+    if code == 'q' {
+        // Mid-game, a stray q shouldn't close the window.
+        if u.mode == .Title || u.mode == .Over { return true }
+        pause(mut u, QUIT_ITEM)
+        return false
+    }
+    if code == terminal.KEY_ESCAPE && u.mode.pauses() {
+        pause(mut u, 0)
+        return false
+    }
+    match u.mode {
+        .Paused => (),
+        .Shop => shop_key(mut u, code),
+        .Setup => setup_key(mut u, code),
+        .Sheet => sheet_key(mut u, code),
+        .Claim => claim_key(mut u, code),
+        .Rise => if u.rise >= RISEN { if u.gained == .Nothing { open_page(mut u, TREE_PAGE) } else { u.mode = .World } },
+        .Level => if u.rise >= GROWN_FOR {
+            u.grown = 0
+            u.mode = .World
+            if code == 'k' { open_page(mut u, TREE_PAGE) }
+        },
+        .Memory => if u.rise >= GROWN_FOR {
+            // The first key brings up the rest of the words, so nobody skips what they haven't read.
+            let typed = memory_length(u.s) / TYPED + 1
+            if u.rise < typed {
+                u.rise = typed
+                return false
+            }
+            if dreaming(u.s) is .Some(i) { u.s.dreams = u.s.dreams ^ (1u64 << i) }
+            u.mode = .World
+            u.save_due = true
+        },
+        .News => if is_confirm(code) || code == terminal.KEY_ESCAPE {
+            u.s.news.clear()
+            u.mode = .World
+            u.save_due = true
+        },
+        .Story => {
+            if code == terminal.KEY_ESCAPE {
+                u.mode = .World
+            } else if direction(code) is .Some(.Move { .. }) {
+                u.pick = u.pick ^ 1
+            } else if is_confirm(code) || code == '1' || code == '2' {
+                let pick = if code == '1' { 0 } else if code == '2' { 1 } else { u.pick }
+                u.mode = .Villager
+                u.pick = 0
+                let lines = u.s.log.len()
+                act(mut u, .Answer { pick })
+                if u.mode == .Villager && !(faced(u.s) is .Some(k) && u.s.mobs[k].hp > 0) {
+                    // Nobody is left to talk to, so the world tells the rest.
+                    u.mode = .World
+                    u.seen = lines
+                }
+            }
+        },
+        .Pyre => {
+            if u.curtain > 0 { return false }
+            if menu_key(mut u, code, PLEAS.len()) is .Some(i) {
+                u.pick = i
+                act(mut u, PLEAS[i].1)
+            }
+        },
+        .Title => {
+            if u.saved && direction(code) is .Some(_) { u.pick = u.pick ^ 1 }
+            if is_confirm(code) { if u.saved && u.pick == 0 { enter(mut u) } else { setup(mut u) } }
+        },
+        .Over => if is_confirm(code) { if u.s.phase == .Won { carry_on(mut u) } else if u.s.phase == .Dead && u.s.grade != .Nightmare { wake(mut u, "You wake in shelter. It was a dream, or a warning.") } else { setup(mut u) } },
+        .Villager => {
+            if code == terminal.KEY_ESCAPE { u.mode = .World }
+            let open = choices(u.s)
+            if menu_key(mut u, code, open.len()) is .Some(i) {
+                // Talking goes on until you leave.
+                u.pick = i
+                if open[i] != .Talk { u.mode = .World }
+                match open[i] {
+                    .Talk => if faced(u.s) is .Some(k) && has_scene(u.s, u.s.mobs[k]) {
+                        u.mode = .Story
+                        u.pick = 0
+                    } else { act(mut u, .Talk) },
+                    .Sip => act(mut u, .Sip),
+                    .Drain => act(mut u, .Feed),
+                    .Rule => {
+                        u.mode = .Claim
+                        u.pick = 0
+                    },
+                    .Mesmerize => act(mut u, .Mesmerize),
+                    .Leave => (),
+                }
+            }
+        },
+        .Fight => {
+            // Wait for the curtain and for blows to land. Once you've drunk your fill, you can go.
+            if u.blow.drink > DRINK / 2 { leave_fight(mut u) }
+            if u.mode != .Fight || u.curtain > 0 || u.blow.ending() || u.blow.foe > 3 || u.blow.you > 3 { return false }
+            if code == 't' {
+                act(mut u, .Shift)
+            } else if menu_key(mut u, code, MOVES.len()) is .Some(i) {
+                u.pick = i
+                act(mut u, MOVES[i])
+            }
+        },
+        .World => {
+            if direction(code) is .Some(c) {
+                if u.releases {
+                    let_go(mut u, c)
+                    u.held.push(c)
+                }
+                if u.left == 0 { stride(mut u, c, true) } else { u.next = .Some(c) }
+                return false
+            }
+            if u.left > 0 { return false }
+            if is_confirm(code) || code == 'f' {
+                if faced(u.s) is .Some(i) && is_child(u.s, u.s.mobs[i]) {
+                    act(mut u, .Talk)
+                } else if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Villager {
+                    u.mode = .Villager
+                    u.pick = 0
+                    u.held.clear()
+                    u.heard = u.s.log.len()
+                } else if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Peddler {
+                    u.mode = .Shop
+                    u.pick = 0
+                    u.held.clear()
+                } else if faced(u.s) is .None && faces_stall(u.s) {
+                    u.mode = .Shop
+                    u.pick = 0
+                    u.held.clear()
+                } else if faced(u.s) is .Some(_) {
+                    act(mut u, .Feed)
+                } else if faces_chest(u.s) || faces_slab(u.s) {
+                    act(mut u, .Open)
+                } else if faces_bed(u.s) {
+                    act(mut u, .Sleep)
+                } else if ahead(u.s) == 'n' || ahead(u.s) == 'N' {
+                    act(mut u, .Read)
+                }
+            } else if code == 'm' {
+                act(mut u, .Mist)
+            } else if code == 't' {
+                act(mut u, .Shift)
+            } else if page_key(code) is .Some(page) {
+                open_page(mut u, page)
+            } else if code == 'z' {
+                change_zoom(mut u)
+            }
+        },
+    }
+    false
+}
+
+priv fn start(mut u: Ui) {
+    u.s = begin(u.s.rng + u.tick.to_u64(), .Unsworn, u.grade)
+    seal_in(mut u.s)
+    enter(mut u)
+    u.seen = 0
+    u.safe = .Some(u.s.clone())
+    u.save_due = true
+    u.erase_due = false
+}
+
+/// Handles anything the terminal sends. Returns true to quit.
+pub fn on_event(mut u: Ui, ev: terminal.Event) -> bool {
+    match ev {
+        terminal.Event.KittyFlags { flags } => {
+            u.releases = flags & 2 != 0
+            false
+        },
+        terminal.Event.Key { code, mods, kind, key, .. } => {
+            if kind == terminal.KEY_RELEASE {
+                if direction(if key != 0 { key } else { code }) is .Some(c) { let_go(mut u, c) }
+                return false
+            }
+            if mods & terminal.MOD_CTRL != 0 { return code == 'c' }
+            if kind == terminal.KEY_REPEAT && (u.releases || u.mode != .World) { return false }
+            press(mut u, code)
+        },
+        terminal.Event.Focus { gained } => {
+            // Nobody hears a release while another window is in front.
+            if !gained { u.held.clear() }
+            // The world doesn't wait, so stop it while you're away.
+            if !gained && u.mode == .World { pause(mut u, 0) }
+            false
+        },
+        _ => false,
+    }
+}

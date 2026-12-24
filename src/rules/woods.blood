@@ -1,0 +1,42 @@
+/// The animals and rivals that wander in, and how the woods recover.
+namespace thirst
+
+/// The most of each kind the woods hold, how many come in a night, and every how many nights.
+const HERDS: [(Kind, u64, u64, u64); 4] = [(.Rat, 5, 2, 1), (.Deer, 4, 1, 1), (.Wolf, 3, 1, 2), (.Bear, 1, 1, 6)]
+
+/// Nightfall in the woods: a few animals wander in from beyond the map. What you've hunted out
+/// stays thin.
+priv fn wander_in(mut s: State) {
+    for (kind, most, come, every) in HERDS {
+        if night_of(s) % every != 0 { continue }
+        for _ in 0..come { if in_woods(s, kind) < most { let _ = from_afar(mut s, kind) } }
+    }
+    // Vampires pass through too, and one may stay in the graveyard. The stronger you get, the more
+    // of them come to see for themselves.
+    let every: u64 = if s.level >= Kind.Vampire.tier() + 2 { 1 } else { 2 }
+    if night_of(s) % every == 0 && s.level >= Kind.Vampire.tier() { ensure_rival(mut s) }
+}
+
+/// A year is long enough for the woods to fill again.
+priv fn regrow(mut s: State) {
+    for (kind, most, _, _) in HERDS { for _ in in_woods(s, kind)..most { if !from_afar(mut s, kind) { break } } }
+}
+
+priv fn in_woods(s: State, kind: Kind) -> u64 {
+    let n: u64 = 0
+    for m in s.mobs { if m.kind == kind && m.hp > 0 && m.y < BELOW { n += 1 } }
+    n
+}
+
+/// Puts an animal somewhere in the woods, out of your sight. Big ones keep to the south.
+priv fn from_afar(mut s: State, kind: Kind) -> bool {
+    for _ in 0..40 {
+        let x = 1 + fate(mut s, 17).to_i64()
+        let y = if kind.small() { 1 + fate(mut s, 22).to_i64() } else { 14 + fate(mut s, 9).to_i64() }
+        if tile(x, y) != ',' || !free(s, x, y) || dist(x, y, s.x, s.y) <= 9 { continue }
+        if kind == .Bear && dist(x, y, DEN_X, DEN_Y) > STRAYS { continue }
+        spawn(mut s, kind, x, y)
+        return true
+    }
+    false
+}

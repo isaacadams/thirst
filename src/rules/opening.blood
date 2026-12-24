@@ -1,0 +1,92 @@
+/// The first few minutes: a sealed grave, an iron ring, a rat, and the way up. Each step teaches one
+/// thing, and the next only starts once you've done it.
+namespace thirst
+
+@derive(Copy, Eq, std.Json)
+pub enum Lesson {
+    /// Shut in. Walk to the ring in the wall, and pull it.
+    Ring
+    /// Something gets in. Claw it, then drain it.
+    Rat
+    /// Find the ladder.
+    Climb
+    Done
+}
+
+/// The stone that shuts your grave, under the cell where the ring hangs.
+pub const SLAB_X: i64 = 15
+pub const SLAB_Y: i64 = 27
+
+/// Shuts you in, to begin at the beginning.
+priv fn seal_in(mut s: State) { s.lesson = .Ring }
+
+/// Whether the stone is in the way here.
+pub fn slab_at(s: State, x: i64, y: i64) -> bool { s.lesson == .Ring && x == SLAB_X && y == SLAB_Y }
+
+/// Whether you can see a cell. Shut in, there's nothing but your grave.
+pub fn in_sight(s: State, x: i64, y: i64) -> bool { s.lesson != .Ring || (x >= SLAB_X - 2 && x <= SLAB_X + 2 && y >= SLAB_Y - 2 && y <= SLAB_Y) }
+
+pub fn faces_slab(s: State) -> bool { slab_at(s, s.x + s.dx, s.y + s.dy) }
+
+/// The stone grinds open, and what was scratching behind it has heard you.
+priv fn pull_ring(mut s: State) {
+    s.lesson = .Rat
+    note(mut s, "You pull the ring. The whole wall grinds aside.")
+    recall(mut s, FROM_INSIDE)
+    for (x, y) in [(SLAB_X, SLAB_Y + 2), (SLAB_X - 1, SLAB_Y + 2), (SLAB_X + 1, SLAB_Y + 2)] {
+        if free(s, x, y) {
+            spawn(mut s, .Rat, x, y)
+            return
+        }
+    }
+}
+
+/// Whether this animal is the one that comes for you.
+priv fn is_bold(s: State, m: Mob) -> bool { s.lesson == .Rat && m.kind == .Rat && same_layer(m.y, s.y) && dist(m.x, m.y, s.x, s.y) <= 8 }
+
+/// Moves on to the next step once you've done this one.
+priv fn learn_opening(mut s: State) {
+    if s.lesson == .Rat && (s.beasts > 0 || s.y < BELOW) { s.lesson = .Climb }
+    if s.lesson == .Climb && s.y < BELOW {
+        s.lesson = .Done
+        announce(mut s, "Night, and open air. Hunt rats and deer in the woods, and be under a roof before the sun comes up.")
+    }
+}
+
+/// What to do next out in the world, or nothing.
+pub fn guide(s: State) -> str {
+    match s.lesson {
+        .Ring => if s.x == SLAB_X { "Walk DOWN, into the iron ring" } else { "Walk to the iron ring in the wall: arrow keys or WASD" },
+        .Rat => "Something is coming! Walk into it, or let it come to you",
+        .Climb => "Go down and left to the ladder, and walk into it",
+        .Done => "",
+    }
+}
+
+/// What to do next in the fight that teaches you how.
+pub fn fight_guide(s: State, m: Mob) -> str {
+    if s.lesson != .Rat { return "" }
+    if drainable(s, m) { "It can't fight you off any more. Choose DRAIN." } else { "It's too strong to bite. CLAW it until it staggers." }
+}
+
+/// How many kills it takes before the fight screen stops explaining each choice.
+const GREEN: i64 = 6
+pub fn is_green(s: State) -> bool { s.beasts + s.ghouls + s.rivals + s.hunters < GREEN }
+
+/// What a move in a fight is called.
+pub fn move_name(s: State, cmd: Cmd) -> str {
+    match cmd { .Claw => strike(s), .Feed => "Drain", .Mist => "Mist", .Flee => "Flee", .Shift => if s.fanged { "Look human" } else { "True form!" }, _ => "" }
+}
+
+/// And what it does.
+pub fn move_help(s: State, cmd: Cmd) -> str {
+    let (low, high) = claw_power(s, s.fanged)
+    match cmd {
+        .Claw => "${strike(s)}: $low to $high damage. Blood is wasted if you claw it to death.",
+        .Feed => "Drain: drink it once it staggers. Blood, health and XP.",
+        .Mist => if can_mist(s) { "Mist: its next blow misses, and your next one hits twice as hard." } else { "Mist: you learn this at level $MIST_LEVEL." },
+        .Flee => "Flee: get away. Small animals never stop you.",
+        .Shift => if s.fanged { "Look human: weaker, but it stops burning blood." } else { "True form: hit harder and take the mask off. It burns blood." },
+        _ => "",
+    }
+}
