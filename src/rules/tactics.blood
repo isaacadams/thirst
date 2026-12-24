@@ -77,6 +77,10 @@ priv fn doubled_claw(s: State) -> bool {
 
 priv fn siphon_heal(s: State) -> i64 { 3 + training(s) }
 
+priv fn siphon_recovery(s: State, special: Class) -> i64 {
+    if special == .Noble { std.num.min(s.max_hp - s.hp, siphon_heal(s)) } else { 0 }
+}
+
 priv fn strike_floor(s: State, m: Mob) -> i64 {
     if m.kind == .Sire || !drainable(s, m) || s.lesson == .Rat { 1 } else { 0 }
 }

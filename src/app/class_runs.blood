@@ -1,0 +1,73 @@
+/// Fork an earned class choice without sharing mutations or advancing the RNG.
+namespace thirst
+
+priv fn class_run(checkpoint: State, route: str, class_id: u64, line: u64) -> Run {
+    let u = Ui { s: checkpoint.clone() }
+    begin_choice(mut u)
+    choice_key(mut u,'1' + class_id.to_u32())
+    choice_key(mut u,'1' + line.to_u32())
+    choice_key(mut u,terminal.KEY_ENTER)
+    choice_key(mut u,terminal.KEY_ENTER)
+    for skill in 0..RANK_TWO { step(mut u.s,.Learn { skill }) }
+    play_route(mut u,route)
+}
+
+struct ClassSummary {
+    cleared: u64 = 0
+    lost: u64 = 0
+    counters: u64 = 0
+    moves: u64 = 0
+    damage: u64 = 0
+    low: u64 = 0
+}
+
+priv fn run_mean(total: u64, count: u64) -> str {
+    let n = (10 * total + count / 2) / count
+    "${n/10}.${n%10}"
+}
+
+priv fn compare_classes(count: u64, start: u64, route: str, grade: Grade, csv: bool) -> u8 needs { std.sys.Stdio } {
+    let out = std.bytes.Bytes.new()
+    if csv { out.push_str("route,grade,seed,class,line,result,start_turn,evolved_turn,end_turn,level,beats,commands,parries,techniques,mist_uses,damage_taken,wights,wight_commands,wight_techniques,wight_damage_taken,wight_low_pct,siphon_healing,hp,blood,x,y\n") }
+    let totals: Vec<ClassSummary> = [ClassSummary {} for _ in 0..CLASSES.len()*LINES]
+    let started: u64 = 0
+    let eligible: u64 = 0
+    for name in ROUTES {
+        if route != "compare" && route != name { continue }
+        for i in 0..count {
+            let seed = start + i*2
+            let (opening,checkpoint) = opening_run(seed,grade,name)
+            started += 1
+            if opening.outcome != "level5" { continue }
+            eligible += 1
+            for c in 0..CLASSES.len() { for line in 0..LINES {
+                let r = class_run(checkpoint,name,c,line)
+                let at = c*LINES + line
+                if r.outcome == "cleared" {
+                    totals[at].cleared += 1
+                    totals[at].moves += r.wight_moves
+                    totals[at].damage += r.wight_taken.to_u64()
+                    totals[at].low += r.wight_low.to_u64()
+                }
+                if r.outcome == "lost" { totals[at].lost += 1 }
+                totals[at].counters += r.counters
+                if csv {
+                    out.push_str("$name,${grade.name().lower()},$seed,${CLASSES[c].name()},${CLASSES[c].line_name(line)},${r.outcome},${opening.turn},${r.evolved},${r.turn},${r.level},${r.beats},${r.rounds},${r.parries},${r.counters},${r.veils},${r.taken},${r.wights},${r.wight_moves},${r.wight_counters},${r.wight_taken},${r.wight_low},${r.siphoned},${r.hp},${r.blood},${r.x},${r.y}\n")
+                }
+            } }
+        }
+    }
+    if !csv {
+        out.push_str("Level 5 starts   $eligible of $started   Each plays all twelve bloodlines\n")
+        for c in 0..CLASSES.len() { for line in 0..LINES {
+            let t = totals[c*LINES+line]
+            out.push_str("${CLASSES[c].name()}   ${CLASSES[c].line_name(line)}   cleared ${t.cleared}   lost ${t.lost}   limit ${eligible-t.cleared-t.lost}   techniques ${t.counters}")
+            if t.cleared > 0 {
+                out.push_str("   wight averages   ${run_mean(t.moves,t.cleared)} commands   ${run_mean(t.damage,t.cleared)} damage taken   ${run_mean(t.low,t.cleared)}% low HP")
+            }
+            out.push_str("\n")
+        } }
+    }
+    try { std.sys.Stdio.write_out(out)? } catch { std.sys.IoError { .. } => return 1 }
+    0
+}

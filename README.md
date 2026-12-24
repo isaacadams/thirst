@@ -214,16 +214,18 @@ For a quick review, run `blood test --release -k "practice"`. Exercise the [prac
 
 ### Fast campaign runs
 
-Build once, then compare the same seeds through the game rules. The runner starts in the sealed grave and stops at the level 5 choice, defeat or eight nights. It never opens a terminal UI, reads a campaign or writes a save.
+Build once, then compare the same seeds through the game rules. By default, the runner starts in the sealed grave and stops at the level 5 choice, defeat or eight nights. It never opens a terminal UI, reads a campaign or writes a save.
 
 ```sh
 blood build --release -o ./thirst
 ./thirst --runs 100
 ./thirst --runs 200 1 compare easy --csv > runs.csv
 ./thirst --runs 1 27 village easy --csv
+./thirst --runs 1 27 village easy --classes
+./thirst --runs 200 1 compare easy --classes --csv > bloodlines.csv
 ```
 
-The first command after the build runs 100 campaigns per route and prints three summary lines. The second exports all 600 benchmark campaigns. The last reproduces one run. See [campaign benchmarks](docs/progression.md) for routes, limits and results. Use the browser for input, dialogue, layout and animation checks.
+The hunter parries incoming specials and uses its class counter in true form. Add `--classes` to play every earned level 5 choice through all twelve bloodlines. Each starts with the same gear, health, world and random state. The goal is to evolve at level 6 and drain the two wights outside the crypt. Use `--csv` last for the individual results. See [campaign benchmarks](docs/progression.md) for routes, limits and results. Use the browser for input, dialogue, layout and animation checks.
 
 ### Code map
 

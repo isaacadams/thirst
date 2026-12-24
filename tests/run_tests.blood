@@ -1,16 +1,16 @@
 namespace thirst
 
 test "headless routes repeat the same opening and use the advertised stops" {
-    let hunt = campaign(1,.Easy,"hunt")
-    let claws = campaign(1,.Easy,"claws")
-    let village = campaign(1,.Easy,"village")
+    let (hunt,_) = opening_run(1,.Easy,"hunt")
+    let (claws,_) = opening_run(1,.Easy,"claws")
+    let (village,_) = opening_run(1,.Easy,"village")
     assert hunt.bram > 0 && hunt.bram == claws.bram && claws.bram == village.bram
     assert hunt.gear == 0 && hunt.grain == 0
     assert claws.gear > claws.bram && claws.grain == 0
     assert village.grain > village.bram && village.gear > village.grain
     assert village.outcome == "level5" && village.level == AWAKENING
     assert village.mist > village.gear && village.mist < village.turn
-    let replay = campaign(1,.Easy,"village")
+    let (replay,_) = opening_run(1,.Easy,"village")
     assert replay.turn == village.turn && replay.beats == village.beats && replay.rounds == village.rounds
     assert replay.turn <= RUN_LIMIT && replay.beats < replay.turn && replay.rounds > 0
 }
@@ -45,6 +45,8 @@ test "the hunter uses Mist when a normal hit cannot stagger its prey" {
     s.level = MIST_LEVEL
     s.fanged = true
     s.blood = mist_cost(s) + SHIFT_BLOOD
+    assert hunter_move(s,ghoul) is .Parry
+    s.exchange = 1
     assert hunter_move(s,ghoul) is .Mist
     s.veiled = true
     assert hunter_move(s,ghoul) is .Claw
@@ -61,8 +63,42 @@ test "the hunter uses Mist when a normal hit cannot stagger its prey" {
 
 test "the village route can collect the grain reward even on the three missing seeds" {
     for seed in [3u64,59,107] {
-        let r = campaign(seed,.Easy,"village")
+        let (r,_) = opening_run(seed,.Easy,"village")
         assert r.grain_asked > r.bram && r.grain_ready > r.grain_asked && r.grain > r.grain_ready
         assert r.outcome == "level5" && r.crossings < 20
     }
+}
+
+test "the hunter protects a counter and never spends blood it lacks" {
+    let s = practice_start(.NobleDuel)
+    let .Some(i) = s.foe else { assert false; return }
+    let r = Run {}
+    s.blood = 1
+    assert hunter_move(s,s.mobs[i]) is .Claw
+    s.blood = s.max_blood
+    s.fanged = false
+    exchange_move(mut s,mut r,i)
+    assert r.parries == 1 && s.riposte && r.taken == 0
+    assert hunter_move(s,s.mobs[i]) is .Shift
+    exchange_move(mut s,mut r,i)
+    if hunter_move(s,s.mobs[i]) is .Mist { exchange_move(mut s,mut r,i) }
+    assert hunter_move(s,s.mobs[i]) is .Claw && s.riposte
+    exchange_move(mut s,mut r,i)
+    assert r.counters == 1 && r.wight_counters == 1 && !s.riposte
+    assert r.wight_taken == s.taken && r.wight_moves == 3 + r.veils
+}
+
+test "every bloodline can evolve and fight both guards from the same earned choice" {
+    let (opening,s) = opening_run(1,.Easy,"hunt")
+    assert opening.parries > 0 && awakening(s)
+    let rng = s.rng
+    let log_size = s.log.len()
+    for c in 0..CLASSES.len() { for line in 0..LINES {
+        let r = class_run(s,"hunt",c,line)
+        assert r.evolved > opening.turn && r.level == EVOLVES
+        assert r.outcome == "cleared" && r.wights == 2
+        assert r.wight_counters >= 2 && r.counters <= r.parries
+        assert s.rng == rng && s.turn == opening.turn && s.log.len() == log_size
+        assert awakening(s) && s.skills == 0
+    } }
 }

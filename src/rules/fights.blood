@@ -56,7 +56,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             s.fresh = false
             if s.fanged && has(s, .Noble, 6) && s.blood >= 2 { s.blood -= 2 }
             s.mobs[i].hp = std.num.max(m.hp - hit, least)
-            let healed = if special == .Noble { std.num.min(s.max_hp - s.hp, siphon_heal(s)) } else { 0 }
+            let healed = siphon_recovery(s, special)
             if healed > 0 { mend(mut s, healed) }
             let stagger = !drainable(s, m) && drainable(s, s.mobs[i])
             after_hit(mut s, stagger)

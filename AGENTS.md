@@ -7,7 +7,7 @@ Release build (static, runs on any x86-64 Linux; needs `musl-dev`):
 
 ## Testing campaigns
 
-Use headless Blood tests and [seeded runs](docs/progression.md) for progression, quests and combat. Build once with `blood build --release -o ./thirst` and use `./thirst --runs 10` for a quick comparison. Reserve browser playthroughs for browser behaviour, menus, controls, layout and animation timing.
+Use headless Blood tests and [seeded runs](docs/progression.md) for progression, quests and combat. Build once with `blood build --release -o ./thirst` and use `./thirst --runs 10` for a quick comparison. Add `--classes` to compare all twelve bloodlines after level 5. Reserve browser playthroughs for browser behaviour, menus, controls, layout and animation timing.
 
 ## Always write Blood
 
