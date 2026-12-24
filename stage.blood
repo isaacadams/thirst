@@ -259,7 +259,9 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
             // A staggered foe pulses until you take it. The old lord starts out grey, and gets better.
             tint_by: if b.fall > 0 { std.num.min(b.fall * 16, 200).to_u32() } else if b.drink > 0 { std.num.min(b.drink * 7, 200).to_u32() } else if b.foe > 6 { 170 } else if weak { (40 + SWAY[(tick / 4 % 4).to_u64()] * 40).to_u32() } else { (m.rust * 16).to_u32() },
         }
-        c.form(foe_at(m.kind) + size * 2 + (tick / 11 % 2).to_u64(), foe_x, feet, d)
+        // Two pictures of it breathing, and one of it striking.
+        let pose: u64 = if hurt >= 0 && hurt < 8 { 2 } else { (tick / 11 % 2).to_u64() }
+        c.form(foe_at(m.kind) + size * 3 + pose, foe_x, feet, d)
     }
     // Ash on the wind.
     if b.fall > 0 {
