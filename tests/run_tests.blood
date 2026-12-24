@@ -1,0 +1,16 @@
+namespace thirst
+
+test "headless routes repeat the same opening and use the advertised stops" {
+    let hunt = campaign(1,.Easy,"hunt")
+    let claws = campaign(1,.Easy,"claws")
+    let village = campaign(1,.Easy,"village")
+    assert hunt.bram > 0 && hunt.bram == claws.bram && claws.bram == village.bram
+    assert hunt.gear == 0 && hunt.grain == 0
+    assert claws.gear > claws.bram && claws.grain == 0
+    assert village.grain > village.bram && village.gear > village.grain
+    assert village.outcome == "level5" && village.level == AWAKENING
+    assert village.mist > village.gear && village.mist < village.turn
+    let replay = campaign(1,.Easy,"village")
+    assert replay.turn == village.turn && replay.beats == village.beats && replay.rounds == village.rounds
+    assert replay.turn <= RUN_LIMIT && replay.beats < replay.turn && replay.rounds > 0
+}

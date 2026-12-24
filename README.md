@@ -98,6 +98,11 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 | `steps` | Start just after the first rat. Go down, then right to the square ladder. Climb up, open M and click Bram's name. |
 | `bram` | Answer Bram. Press T to reveal your fangs. Watch Wren and the villagers. Wait for the prompt, then press T again to see Bram wave everyone back and hear his request. |
 | `favour` | Return from the rat hunt. Speak to Bram to collect your pay and unlock the other families’ requests. |
+| `miller` | Start with Edda. Inspect the two marked lamps north of the pool, then report what you found. |
+| `weaver` | Hear Tomas out. Look for the locket in the far eastern chest below town. |
+| `digger` | Take Bram's second job at level 3 and lay four ghouls to rest. |
+| `smith` | Hear Ilse's account and hunt the vampire in the eastern graveyard. |
+| `protection` | Answer Edda's request. Accept and check G, decline, or press Esc to decide later. |
 | `tithe` | Open the southwest chest with Enter. Read A Tithe in Blood, then press P to find the ledger in Past. |
 | `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
 | `night3` | Press Enter and choose Rule Miller House. Compare the terms, then use O for jobs. |
@@ -168,7 +173,9 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 
 **Reading the clock.** Character → You → Details shows how far you are through the current eight-hour year. The night count and time to dawn or dusk track play separately. Open Tab for your current objective and upcoming unlocks.
 
-**Earning loyalty.** Complete a favour and report back for shelter. Hunt the family's requested quarry on two separate later nights. If the southwest woods are out of wolves, an eligible wolf hunt brings one back, including on an existing save. You also need 60 humanity and 30 coins to claim loyalty. Press O to track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
+**The missing grain.** Once Bram introduces you, speak to the Millers. Face the marked lamp northwest of the pool and press Enter. Follow the trail east. G shows your next lead. Older campaigns with an active Miller rat hunt can finish it as before.
+
+**Earning loyalty.** Complete a favour and report back for shelter. Choose **Hear request** when the family asks you to stay. The Diggers ask after the grave watch. Agree to protect them and G will track the hunts. Declining keeps your bed and leaves every route to rule available. Esc postpones your answer. Hunt the family's requested quarry on two separate later nights. If the southwest woods are out of wolves, an eligible wolf hunt brings one back, including on an existing save. You also need 60 humanity and 30 coins to claim loyalty. Press O to track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
 
 **Finding a home.** Press M for the family names on the village map. The location strip identifies the home when you approach the door or step inside. A pledge pans to the family's home as its banner unfurls. When you are crowned, a single additional banner flies over the old lord's crypt. Esc skips the scene and O goes straight to that household.
 
@@ -195,6 +202,18 @@ blood test --release
 ```
 
 For a quick review, run `blood test --release -k "practice"`. Exercise the [practice starts](#practice-a-scene) on a 70 by 22 terminal as well as the browser. After touching saves, check both Continue and restoration from the last shelter.
+
+### Fast campaign runs
+
+Build once, then compare the same seeds through the game rules. The runner starts in the sealed grave and stops at the level 5 choice, defeat or eight nights. It never opens a terminal UI, reads a campaign or writes a save.
+
+```sh
+blood build --release -o ./thirst
+./thirst --runs 100
+./thirst --runs 1 27 village easy --csv
+```
+
+The first command after the build runs 100 campaigns per route and prints three summary lines. The second reproduces one run. See [campaign benchmarks](docs/progression.md) for routes, limits, and the starting measurements. Use the browser for input, dialogue, layout and animation checks.
 
 ### Code map
 
@@ -233,7 +252,7 @@ Choose **All saves** below the game to compare campaigns and backups by level, n
 
 New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
 
-The [16 practice starts](#practice-a-scene) are available under **Practice · no saves**. Append `?demo=tithe` to the game URL to check the memory screen or `?demo=motion` to open the Motion Room. The left side loops a walk and the right shows an attack at half speed. Both use the gameplay sheets.
+The [21 practice starts](#practice-a-scene) are available under **Practice · no saves**. Append `?demo=tithe` to the game URL to check the memory screen or `?demo=motion` to open the Motion Room. The left side loops a walk and the right shows an attack at half speed. Both use the gameplay sheets.
 
 | Key | Motion Room |
 |---|---|
