@@ -1,0 +1,57 @@
+/// The same levels that govern XP. Compare levels, not how much health is left in this fight.
+namespace thirst
+
+@derive(Copy, Eq)
+pub enum Threat { Lower, Even, Higher }
+
+pub fn threat(s: State, k: Kind) -> Threat {
+    if k.tier() > s.level { .Higher } else if k.tier() == s.level { .Even } else { .Lower }
+}
+
+/// The destination of a crossing up to three steps ahead. The landing at the far end of a
+/// ladder can be dangerous even while the player sees nothing but an empty chamber.
+priv fn crossing(s: State) -> Option<(i64, i64)> {
+    for n in 1i64..4 {
+        let x = s.x + s.dx * n
+        let y = s.y + s.dy * n
+        if !walkable(x, y) || blocked(s, x, y) { break }
+        if x == CRYPT_X && y == CRYPT_Y && s.dy < 0 { return .Some((x, y)) }
+        if !is_ladder(tile(x, y)) { continue }
+        for l in LADDERS {
+            if x == l.x && y == l.y { return .Some((l.to_x, l.to_y)) }
+            if x == l.to_x && y == l.to_y { return .Some((l.x, l.y)) }
+        }
+    }
+    .None
+}
+
+/// A live enemy, and whether it lies beyond a doorway or ladder rather than on this road.
+pub fn danger_ahead(s: State) -> Option<(Mob, bool)> {
+    if s.lesson is .Ring | .Rat || s.vesper.away { return .None }
+    let gate = crossing(s)
+    let inside = house_at(s.x, s.y)
+    let best: Option<(Mob, bool)> = .None
+    let score: i64 = 0
+    for m in s.mobs {
+        if m.hp <= 0 || !m.kind.hostile() || threat(s, m.kind) != .Higher { continue }
+        let room = house_at(m.x, m.y)
+        let distance = dist(s.x, s.y, m.x, m.y)
+        let toward = (m.x - s.x) * s.dx + (m.y - s.y) * s.dy
+        let near = same_layer(s.y, m.y) && (room == inside || tile(m.x, m.y) == '+')
+        let beyond = gate is .Some((x, y)) && same_layer(y, m.y) && room == house_at(x, y) &&
+            (!haven(x, y) || haven(m.x, m.y)) && dist(x, y, m.x, m.y) <= 12
+        // A close pursuer takes priority. Then warn before crossing, then about enemies
+        // ahead, giving at least two tiles of notice beyond a priest's six-tile sight.
+        let urgency: i64 = if near && distance <= 3 { 3 }
+            else if beyond { 2 }
+            else if near && distance <= 8 && toward > 0 { 1 }
+            else { 0 }
+        if urgency == 0 { continue }
+        let priority = urgency * 1000 + m.kind.tier() * 100 - distance
+        if priority > score {
+            best = .Some((m, urgency == 2))
+            score = priority
+        }
+    }
+    best
+}

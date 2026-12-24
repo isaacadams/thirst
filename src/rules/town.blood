@@ -4,6 +4,8 @@ namespace thirst
 
 /// The household of each building; the hut and the crypt have none.
 pub const FAMILIES: [str; 5] = ["", "Millers", "Weavers", "Diggers", "Smiths"]
+/// The four corners of the square, in the same order as HOUSES.
+pub const CORNERS: [str; 5] = ["", "NW", "NE", "SW", "SE"]
 pub const FAVOURS: [str; 5] = [
     "",
     "Drain the rats in their grain",
@@ -51,6 +53,10 @@ pub struct Home {
     pub rest: i64 = 0
     /// How you held them, while someone fights to keep them from you.
     pub was: Rule = Rule.Free
+    /// After trust, protect the family on two later nights. Older trusted
+    /// families can begin tonight. Families already sworn keep their pledge.
+    pub patrols: u64 = 0
+    pub last_patrol: u64 = 0
 }
 
 priv fn new_homes() -> Vec<Home> {
@@ -217,6 +223,36 @@ priv fn watch(mut s: State) {
 
 // ---- Favours ----
 
+/// Each house asks for two different hunts. Every quarry returns naturally.
+priv fn patrol_quarry(home: u64, second: bool) -> Kind {
+    match home {
+        1 => if second { .Wolf } else { .Rat },
+        2 => if second { .Rat } else { .Ghoul },
+        3 => if second { .Wolf } else { .Ghoul },
+        _ => if second { .Ghoul } else { .Wolf },
+    }
+}
+
+pub fn patrol_hint(s: State, home: u64) -> str {
+    let h = s.homes[home - 1]
+    if h.patrols >= 2 { return "2/2 hunts. Choose Rule." }
+    let when = if h.last_patrol >= night_of(s) || is_day(s) { "Next night" } else { "Tonight" }
+    "${h.patrols}/2  $when hunt a ${patrol_quarry(home, h.patrols == 1).name()}"
+}
+
+priv fn protect_homes(mut s: State, kind: Kind) {
+    if is_day(s) || !(kind is .Rat | .Wolf | .Ghoul) { return }
+    for home in 1u64..5 {
+        if home > s.homes.len() { break }
+        let h = s.homes[home - 1]
+        if h.bond != .Trusted || h.silent || h.rule == .Loyal || h.rule == .Blood || h.patrols >= 2 || h.last_patrol >= night_of(s) { continue }
+        if kind != patrol_quarry(home, h.patrols == 1) { continue }
+        s.homes[home - 1].patrols += 1
+        s.homes[home - 1].last_patrol = night_of(s)
+        announce(mut s, "You protected the ${FAMILIES[home]}. ${patrol_hint(s, home)}")
+    }
+}
+
 /// Counts a deed toward whichever household asked for it.
 priv fn credit(mut s: State, home: u64) {
     if s.homes[home - 1].bond != .Asked { return }
@@ -232,6 +268,7 @@ priv fn credit(mut s: State, home: u64) {
 
 /// What a death means to the town: a favour done, or someone else to blame.
 priv fn count_death(mut s: State, m: Mob) {
+    protect_homes(mut s, m.kind)
     match m.kind {
         .Rat => {
             s.beasts += 1
@@ -274,6 +311,26 @@ priv fn accept(mut s: State, i: u64) {
     mend(mut s, 6)
     s.coins += 10
     note(mut s, "\"You protect us. Take a little of mine, and this.\" (+12 blood, +10 coins)")
+}
+
+/// Is another one-time exchange available right now, beyond idle chatter?
+pub fn more_to_say(s: State) -> bool {
+    let .Some(i) = faced(s) else { return false }
+    let m = s.mobs[i]
+    if has_scene(s, m) { return true }
+    if m.kind != .Villager || m.home == 0 || m.home > s.homes.len() || m.tale > 0 || is_child(s, m) { return false }
+    let h = s.homes[m.home - 1]
+    if h.cross || h.plot > 0 || (s.fanged && h.rule == .Free) { return false }
+    if h.rule == .Loyal && offers(s, m) { return true }
+    if s.humanity <= DREADED { return false }
+    if h.bond == .Done { return true }
+    if h.rule != .Free { return false }
+    match h.bond {
+        .Asked => !has_clue(s, GOAT),
+        .Trusted => offers(s, m) || !has_clue(s, GOAT),
+        .Stranger => alert(s) < 3,
+        _ => false,
+    }
 }
 
 priv fn talk(mut s: State) {
@@ -361,6 +418,8 @@ priv fn talk(mut s: State) {
             },
             .Done => {
                 s.homes[m.home - 1].bond = .Trusted
+                s.homes[m.home - 1].patrols = 0
+                s.homes[m.home - 1].last_patrol = night_of(s)
                 let coins: i64 = if has(s, .Noble, 0) { 38 } else { 25 }
                 s.coins += coins
                 let thanks = if ruled(s, m.home) { "You kept your word, my lord." } else { "You're one of us now. Our door is always open." }
@@ -368,7 +427,11 @@ priv fn talk(mut s: State) {
                 change_humanity(mut s, 5)
                 calm(mut s, 15)
                 gain(mut s, 8)
-                if count_ruled(s) == 0 { note(mut s, "They'd do more than open a door for you. Approach them and choose Rule.") }
+                if rule_of(s, m.home) != .Loyal && rule_of(s, m.home) != .Blood {
+                    let one = patrol_quarry(m.home, false).name()
+                    let two = patrol_quarry(m.home, true).name()
+                    note(mut s, "The $family offer shelter. For loyalty, hunt a $one next night and a $two on another. O tracks their request.")
+                }
                 return
             },
             .Trusted => (),

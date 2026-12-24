@@ -84,6 +84,12 @@ priv fn sip(mut s: State) {
     taste(mut s, s.mobs[i].who)
     expose(mut s, s.mobs[i].home, "There's a secret in their blood.")
     if willing { return }
+    let home = s.mobs[i].home
+    if home > 0 && home <= s.homes.len() && s.homes[home - 1].bond == .Trusted {
+        s.homes[home - 1].patrols = 0
+        s.homes[home - 1].last_patrol = night_of(s)
+        note(mut s, "The ${FAMILIES[home]} feel betrayed. Their loyalty hunts start over next night.")
+    }
     change_humanity(mut s, -3)
     sully(mut s, 1)
     if roll(mut s, 4) == 0 && !sleeping && !has(s, .Noble, 5) && s.mobs[i].dazed == 0 && !ruled(s, s.mobs[i].home) && !s.crown {

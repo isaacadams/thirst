@@ -3,16 +3,24 @@ namespace thirst
 
 pub struct Ware { pub name: str, pub what: str, pub price: i64, pub most: i64 }
 
-/// What the peddler sells. Each upgrade costs its price again on top for every one you have.
-pub const WARES: [Ware; 7] = [
-    Ware { name: "Sharper claws", what: "+2 claw damage", price: 20, most: 3 },
-    Ware { name: "Grave leather", what: "-1 damage from every blow", price: 25, most: 3 },
-    Ware { name: "Deeper veins", what: "+15 most blood", price: 15, most: 3 },
-    Ware { name: "Black parasol", what: "the sun burns half as fast", price: 20, most: 2 },
-    Ware { name: "Finer mist", what: "mist costs 2 less, goes further", price: 20, most: 2 },
-    Ware { name: "Vial of blood", what: "+20 blood, +5 HP, drunk at once", price: 8, most: 0 },
-    Ware { name: "False alibi", what: "-20 suspicion", price: 30, most: 0 },
+/// Stable item numbers, independent of each merchant's display order.
+pub const WARES: [Ware; 10] = [
+    Ware { name: "Sharper claws", what: "Add 2 base claw damage.", price: 20, most: 3 },
+    Ware { name: "Grave leather", what: "Block 1 more per hit.", price: 25, most: 3 },
+    Ware { name: "Deeper veins", what: "Store 15 more blood.", price: 15, most: 3 },
+    Ware { name: "Black parasol", what: "Double time between burns.", price: 20, most: 2 },
+    Ware { name: "Finer mist", what: "Drift farther for less blood.", price: 20, most: 2 },
+    Ware { name: "Vial of blood", what: "Drink for 20 blood and 5 HP.", price: 8, most: 0 },
+    Ware { name: "False alibi", what: "Lose up to 20 suspicion.", price: 30, most: 0 },
+    Ware { name: "Yarrow salve", what: "Mend up to 24 HP.", price: 9, most: 0 },
+    Ware { name: "Donor's cup", what: "Fill blood and ease stiffness.", price: 14, most: 0 },
+    Ware { name: "Street feast", what: "-25 unrest per ruled house.", price: 24, most: 0 },
 ]
+
+/// The three stalls share a counter. Each opens on its own pair of goods.
+pub fn shop_stock(s: State) -> Vec<u64> {
+    if faces_stall(s) { [7, 8, 3, 4, 6, 9] } else { [0, 1, 2, 3, 4, 5, 6] }
+}
 
 /// How many of an upgrade you have.
 pub fn owned(s: State, item: u64) -> i64 {
@@ -26,21 +34,37 @@ pub fn owned(s: State, item: u64) -> i64 {
     }
 }
 
-/// What the next one costs.
+pub fn list_price(s: State, item: u64) -> i64 { WARES[item].price * (owned(s, item) + 1) }
+
+/// Shared goods cost a fifth less in town. A working smith saves another quarter.
 pub fn price(s: State, item: u64) -> i64 {
-    let full = WARES[item].price * (owned(s, item) + 1)
+    let full = list_price(s, item)
+    if faces_stall(s) && (item == 3 || item == 4 || item == 6) { full = full * 4 / 5 }
     if count_job(s, .Smith) > 0 { full * 3 / 4 } else { full }
 }
 
 pub fn sold_out(s: State, item: u64) -> bool { WARES[item].most > 0 && owned(s, item) >= WARES[item].most }
 
-priv fn buy(mut s: State, item: u64) {
-    if item >= WARES.len() || sold_out(s, item) { return }
-    let cost = price(s, item)
-    if s.coins < cost {
-        say(mut s, "\"Come back with more coin, child.\"")
-        return
-    }
+pub fn ruled_unrest(s: State) -> i64 {
+    let total: i64 = 0
+    for h in s.homes { if h.rule != .Free { total += h.unrest } }
+    total
+}
+
+/// Never charge for a service or draught that would do nothing.
+pub fn shop_bar(s: State, item: u64) -> str {
+    if sold_out(s, item) { return "Fully upgraded" }
+    if item == 3 && gift(s, .Sunblood) == STRONGEST { return "Already immune to sun" }
+    if item == 5 && s.blood == s.max_blood && s.hp == s.max_hp { return "HP and blood full" }
+    if item == 6 && s.suspicion == 0 { return "No suspicion" }
+    if item == 7 && s.hp == s.max_hp { return "HP full" }
+    if item == 8 && s.blood == s.max_blood && s.stiff == 0 { return "Blood full, no stiffness" }
+    if item == 9 && ruled_unrest(s) == 0 { return "No unrest" }
+    ""
+}
+
+/// Used by the preview too. Paying can change a Noble's strength.
+priv fn exchange(mut s: State, item: u64, cost: i64) {
     s.coins -= cost
     match item {
         0 => s.claws += 1,
@@ -51,15 +75,41 @@ priv fn buy(mut s: State, item: u64) {
         },
         3 => s.parasol += 1,
         4 => s.mist += 1,
-        6 => calm(mut s, 20),
-        _ => {
+        5 => {
             drink(mut s, 20)
             mend(mut s, 5)
         },
+        6 => calm(mut s, 20),
+        7 => mend(mut s, 24),
+        8 => {
+            drink(mut s, s.max_blood)
+            loosen(mut s)
+        },
+        _ => for h in mut s.homes {
+            if h.rule != .Free { h.unrest = std.num.max(0, h.unrest - 25) }
+        },
     }
-    note(mut s, "\"${WARES[item].name}. A fine choice.\"")
-    if !has_clue(s, SILVER) {
-        note(mut s, "She turns over an old silver coin. \"The first lord here paid me with these. AMBRUS, it says.\"")
+}
+
+priv fn buy(mut s: State, item: u64) {
+    if !shop_stock(s).contains(item) { return }
+    let bar = shop_bar(s, item)
+    if !bar.is_empty() { say(mut s, "$bar. Keep your coins."); return }
+    let cost = price(s, item)
+    if s.coins < cost { say(mut s, "You need ${cost - s.coins} more coins."); return }
+    let (blood, hp, unrest, suspicion) = (s.blood, s.hp, ruled_unrest(s), s.suspicion)
+    exchange(mut s, item, cost)
+    let change = match item {
+        5 => "+${s.blood - blood} blood  +${s.hp - hp} HP",
+        6 => "-${suspicion - s.suspicion} suspicion",
+        7 => "+${s.hp - hp} HP",
+        8 => "+${s.blood - blood} blood",
+        9 => "-${unrest - ruled_unrest(s)} total unrest",
+        _ => "Rank ${owned(s, item)}/${WARES[item].most}",
+    }
+    note(mut s, "Bought ${WARES[item].name}.   $change   -$cost coins")
+    if !faces_stall(s) && !has_clue(s, SILVER) {
+        note(mut s, "She shows a silver coin. \"AMBRUS. The first lord paid me.\"")
         find_clue(mut s, SILVER)
     }
 }

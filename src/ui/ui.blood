@@ -104,6 +104,7 @@ pub struct Ui {
     /// What the pause menu covers, and whether it is showing the help page.
     pub back: Mode = Mode.Title
     pub help: bool = false
+    pub directory: bool = false
     pub fps: u64 = 60
     /// Whether whoever shows the frames can show the canvas itself, as a web page can, instead of
     /// letters that stand for a few pixels each.

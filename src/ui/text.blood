@@ -119,10 +119,24 @@ priv fn centered(mut g: terminal.Grid, y: i64, s: str, st: terminal.Style) {
 
 /// A centered line of keyboard shortcuts. Both the terminal and the browser can
 /// display these key names without needing arrow or other special font glyphs.
-priv fn shortcuts(mut g: terminal.Grid, y: i64, hints: [(str, str)]) {
+priv fn shortcut_start(cols: i64, hints: [(str, str)]) -> i64 {
     let width: i64 = -3
     for (key, action) in hints { width += (key.len() + action.len()).to_i64() + 6 }
-    let x = (g.cols.to_i64() - width) / 2
+    (cols - width) / 2
+}
+
+priv fn shortcut_at(x: i64, cols: i64, hints: [(str, str)]) -> Option<u64> {
+    let at = shortcut_start(cols, hints)
+    for i in 0..hints.len() {
+        let end = at + (hints[i].0.len() + hints[i].1.len()).to_i64() + 3
+        if x >= at && x < end { return .Some(i) }
+        at = end + 3
+    }
+    .None
+}
+
+priv fn shortcuts(mut g: terminal.Grid, y: i64, hints: [(str, str)]) {
+    let x = shortcut_start(g.cols.to_i64(), hints)
     for (key, action) in hints {
         x = write(mut g, x, y, " $key ", ink_on(GOLD, VELVET, true))
         x = write(mut g, x, y, " $action", ink_on(BONE, PAPER)) + 3

@@ -6,14 +6,26 @@ const PRESS = 1, REPEAT = 2, RELEASE = 3
 const slot = document.getElementById('slot')
 const query = new URLSearchParams(location.search)
 const choice = query.get('demo') || query.get('slot') || '1'
+const keyFor = id => id === '1' ? 'thirst.save' : 'thirst.save.' + id
+function addSlot(id) {
+  slot.querySelector('optgroup').append(new Option('Slot ' + id, id))
+}
+try {
+  for (const key of Object.keys(localStorage).sort()) {
+    const id = key.match(/^thirst\.save\.([1-9]\d*)$/)?.[1]
+    if (Number(id) > 3) addSlot(id)
+  }
+} catch { /* store.get reports blocked storage */ }
 slot.value = Array.from(slot.options).some(o => o.value === choice) ? choice : '1'
-const selected = slot.value
-const sample = ['village','classes','vesper','motion'].indexOf(selected) + 1
-const GAME = selected === '1' ? 'thirst.save' : 'thirst.save.' + selected
+let selected = slot.value
+const sample = ['village','classes','vesper','motion','market'].indexOf(selected) + 1
+let GAME = keyFor(selected)
 const SETTINGS = 'thirst.settings'
-const backup = GAME + '.previous'
+let backup = GAME + '.previous'
+const restore = document.getElementById('restore')
 const recover = document.getElementById('recover')
 const status = document.getElementById('status')
+let unreadable = false
 let lastRead = '', pending = '', blocked = false
 
 function report(text, error = false) {
@@ -64,11 +76,12 @@ function writeSave(text) {
     report('Backup failed. Old save kept. Export this run.', true)
     return
   }
-  recover.hidden = !current && !store.get(backup)
+  restore.hidden = recover.hidden = !current && !store.get(backup)
   if (!store.set(GAME, text)) {
     report('Save failed. Export before closing.', true)
     return
   }
+  if (!lastRead) labelSlots()
   lastRead = text
   pending = ''
   report('Saved in this browser')
@@ -83,13 +96,54 @@ function download(text, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
+// Only allocate after the player commits to a difficulty. Keep both the
+// original and its backup available, including when the original is unreadable.
+function freeSlot() {
+  for (let i = 1; ; ++i) {
+    const id = String(i), key = keyFor(id)
+    if (!store.get(key) && !store.get(key + '.previous')) return id
+  }
+}
+
+function prepareNewGame() {
+  keep(true)
+  if (pending) { report('Export unsaved progress before starting over.', true); return false }
+  if (!lastRead && !store.get(backup) && !store.get(GAME)) return true
+  const id = freeSlot()
+  if (blocked && !unreadable) { report('Reload before switching slots.', true); return false }
+  if (!Array.from(slot.options).some(o => o.value === id)) addSlot(id)
+  const url = new URL(location.href)
+  url.search = '?slot=' + id
+  history.replaceState(null, '', url)
+  selected = slot.value = id
+  GAME = keyFor(id)
+  backup = GAME + '.previous'
+  lastRead = ''
+  blocked = unreadable = false
+  restore.hidden = recover.hidden = true
+  report('New game in slot ' + id)
+  return true
+}
+
 function changeSlot(next) {
   const url = new URL(location.href)
   url.search = Number(next) ? '?slot=' + next : '?demo=' + next
   location.assign(url)
 }
 
+function labelSlots() {
+  for (const option of slot.querySelector('optgroup').children) {
+    const id = option.value
+    const state = store.get(keyFor(id)) ? 'Saved' : 'Empty'
+    option.textContent = 'Slot ' + id + ' · ' + state
+  }
+}
+
 function saveControls() {
+  labelSlots()
+  document.querySelector('footer').addEventListener('click', event => {
+    if (event.target.closest('button')) canvas.focus()
+  })
   slot.onchange = () => {
     const next = slot.value
     slot.value = selected
@@ -102,7 +156,17 @@ function saveControls() {
     for (const id of ['export','import']) document.getElementById(id).hidden = true
     return
   }
-  recover.hidden = !store.get(backup)
+  restore.hidden = recover.hidden = !store.get(backup)
+  restore.onclick = () => {
+    const text = store.get(backup)
+    if (!text || !validSave(text)) return report('Backup unreadable. Original kept.', true)
+    if (!stopped) keep(true)
+    if (pending) return report('Export unsaved progress first.', true)
+    const id = freeSlot()
+    if (!store.set(keyFor(id), text)) return report('Could not restore. Original kept.', true)
+    stopped = true
+    changeSlot(id)
+  }
   recover.onclick = () => download(store.get(backup), selected + '-backup')
   document.getElementById('export').onclick = () => {
     if (!stopped) keep(true)
@@ -118,19 +182,11 @@ function saveControls() {
     if (file.size > 4 * 1024 * 1024) return report('Save file too large.', true)
     try {
       const text = await file.text()
-      const bytes = new TextEncoder().encode(text)
-      const ptr = game.blood_alloc(bytes.length || 1, 16) >>> 0
-      if (!ptr) throw Error()
-      try {
-        new Uint8Array(game.memory.buffer, ptr, bytes.length).set(bytes)
-        if (!game.web_valid(ptr, bytes.length)) return report('Invalid or incompatible save.', true)
-      } finally { game.blood_free(ptr, bytes.length || 1) }
+      if (!validSave(text)) return report('Invalid or incompatible save.', true)
       if (!stopped) keep(true)
-      if (pending || blocked) return report('Export this run before switching slots.', true)
-      const target = ['1','2','3'].find(i => !store.get(i === '1' ? 'thirst.save' : 'thirst.save.' + i))
-      if (!target || blocked) return report('Import needs an empty slot.', true)
-      const key = target === '1' ? 'thirst.save' : 'thirst.save.' + target
-      if (!store.set(key, text)) throw Error()
+      if (pending || (blocked && !unreadable)) return report('Export this run before switching slots.', true)
+      const target = freeSlot()
+      if (!store.set(keyFor(target), text)) throw Error()
       stopped = true
       if (target === selected) location.reload()
       else changeSlot(target)
@@ -139,6 +195,16 @@ function saveControls() {
 }
 
 const nanoseconds = () => BigInt(Math.round(performance.now() * 1e6))
+
+function validSave(text) {
+  const bytes = new TextEncoder().encode(text)
+  const ptr = game.blood_alloc(bytes.length || 1, 16) >>> 0
+  if (!ptr) return false
+  try {
+    new Uint8Array(game.memory.buffer, ptr, bytes.length).set(bytes)
+    return game.web_valid(ptr, bytes.length)
+  } finally { game.blood_free(ptr, bytes.length || 1) }
+}
 
 function open() {
   lastRead = sample ? '' : store.get(GAME)
@@ -202,15 +268,16 @@ function frame() {
   guard(() => {
     const said = game.web_frame(page, nanoseconds(), BigInt(Math.floor(Date.now() / 1000)), cols, rows, picture, pictureSize / 4)
     if (said & BROKEN) {
-      blocked = true
-      report('Unreadable save kept. Export it or choose another slot.', true)
+      blocked = unreadable = true
+      report('Unreadable save kept. ' + (restore.hidden ? 'Choose New game.' : 'Try Restore backup.'), true)
     }
     if ((said & ERASE) && !sample && store.get(GAME) === lastRead && !blocked) {
       try {
         localStorage.removeItem(backup)
         localStorage.removeItem(GAME)
         pending = lastRead = ''
-        recover.hidden = true
+        labelSlots()
+        restore.hidden = recover.hidden = true
         report('Campaign ended')
       } catch { report('Could not remove the expired save.', true) }
     }
@@ -225,6 +292,7 @@ function frame() {
 function key(code, kind) {
   if (stopped || !page) return
   guard(() => {
+    if (!sample && kind === PRESS && game.web_starting(page, code) && !prepareNewGame()) return
     const said = game.web_key(page, code, kind)
     if (kind === PRESS) keepSettings()
     if (said & QUIT) {
@@ -241,7 +309,7 @@ function guard(run) {
   try { run() } catch (error) {
     stopped = true
     console.error(error)
-    fail('The game crashed. Reload the page to carry on from your last save.')
+    fail('Game paused after an error. Reload to continue, or open another slot below.')
   }
 }
 
@@ -249,6 +317,12 @@ function fail(text) {
   message.textContent = text
   message.hidden = false
   canvas.hidden = true
+  if (!sample && lastRead) {
+    const fresh = document.createElement('button')
+    fresh.textContent = 'New game in a free slot'
+    fresh.onclick = () => changeSlot(freeSlot())
+    message.append(document.createElement('br'), fresh)
+  }
 }
 
 function codeOf(event) {
@@ -259,10 +333,25 @@ function codeOf(event) {
 }
 
 function listen() {
+  canvas.addEventListener('click', event => {
+    canvas.focus()
+    if (stopped) return
+    const rect = canvas.getBoundingClientRect()
+    const x = Math.floor((event.clientX - rect.left) * cols / rect.width)
+    const y = Math.floor((event.clientY - rect.top) * rows / rect.height)
+    guard(() => {
+      const code = game.web_point(page, BigInt(x), BigInt(y))
+      if (code) { key(code, PRESS); key(code, RELEASE) }
+    })
+  })
+  stage.addEventListener('pointerdown', () => canvas.focus())
   // Which code each key sent, so letting go of Shift first can't leave you walking.
   const down = new Map()
   addEventListener('keydown', event => {
-    if (event.target instanceof Element && event.target.closest('footer')) return
+    if (event.target instanceof Element && event.target.closest('footer')) {
+      if (event.key === 'Escape') { event.preventDefault(); canvas.focus() }
+      return
+    }
     if (event.target instanceof HTMLAnchorElement && (event.key === 'Enter' || event.key === 'Tab')) return
     const code = codeOf(event)
     if (!code) return
@@ -304,8 +393,8 @@ try {
   if (!reply.ok) throw Error(`thirst.wasm: ${reply.status}`)
   game = (await WebAssembly.instantiate(await reply.arrayBuffer(), {})).instance.exports
   game.__wasm_call_ctors?.()
-  open()
   saveControls()
+  open()
   message.hidden = true
   canvas.hidden = false
   fit()
@@ -315,5 +404,5 @@ try {
 } catch (error) {
   stopped = true
   console.error(error)
-  fail('The game couldn\'t start. It needs an up-to-date browser with WebAssembly.')
+  fail(lastRead ? 'This slot could not open. Export a copy below or try another slot.' : 'The game couldn’t start. It needs an up-to-date browser with WebAssembly.')
 }

@@ -13,7 +13,7 @@ priv fn draw_title_menu(mut g: terminal.Grid, u: Ui) {
         for i in 0..TITLE_MENU.len() {
             let at = y + 1 + i.to_i64() * 2
             if i == u.pick { strip(mut g, x + 2, at, 34, WINE) }
-            entry(mut g, x + 3, at, TITLE_MENU[i], i == u.pick)
+            entry(mut g, x + 3, at, if u.sharp && i == 1 { "New game in a free slot" } else { TITLE_MENU[i] }, i == u.pick)
         }
     } else {
         panel(mut g, x, y, 38, 3)
@@ -22,7 +22,9 @@ priv fn draw_title_menu(mut g: terminal.Grid, u: Ui) {
         let _ = write(mut g, x + 15, y + 1, "Begin a new game", lit_up())
     }
     clear_rows(mut g, rows - 1, 1)
-    if u.saved {
+    if u.sharp {
+        shortcuts(mut g, rows - 1, [("Click", "Choose"), ("Enter", "Play"), ("N", "New game"), ("Esc", "Help")])
+    } else if u.saved {
         shortcuts(mut g, rows - 1, [("Up/Down", "Choose"), ("Enter", "Play"), ("Esc", "Menu & help"), ("Q", "Quit")])
     } else {
         shortcuts(mut g, rows - 1, [("Esc", "Menu & help"), ("Q", "Quit")])
@@ -34,7 +36,9 @@ priv fn draw_claim(mut g: terminal.Grid, u: Ui) {
     let home = u.s.mobs[i].home
     let x = g.cols.to_i64() / 2 - 34
     let y = g.rows.to_i64() / 2 - 7
-    panel(mut g, x, y, 68, 16)
+    let label = if home > 0 && home <= 4 { "${CORNERS[home]}  /  ${SURNAMES[home].upper()} HOUSE" } else { "STRANGERS" }
+    let held = if ruled(u.s, home) { "YOURS / ${rule_of(u.s, home).name().upper()}" } else { "FREE" }
+    panel(mut g, x, y, 68, 16, "$label   /   $held")
     let _ = write(mut g, x + 3, y + 1, "HOW WILL YOU RULE THE ${if home > 0 { FAMILIES[home].upper() } else { "STRANGERS" }}?", ink_on(GOLD, PAPER, true))
     for k in 0..RULES.len() {
         let rule = RULES[k]
@@ -70,32 +74,6 @@ priv fn draw_plot(mut g: terminal.Grid, u: Ui, home: u64) {
     let _ = write(mut g, x + 3, y + 12, ANSWERS[u.pick].what(), ink_on(BONE, PAPER, true))
     let _ = write(mut g, x + 3, y + 13, if bar.is_empty() { "Enter: do it" } else { bar }, if bar.is_empty() { ink_on(GOLD, PAPER, true) } else { ink_on(RED, PAPER) })
     shortcuts(mut g, y + 14, [("Up/Down", "Choose"), ("Enter", "Respond"), ("Esc", "Leave")])
-}
-
-priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
-    let x = g.cols.to_i64() / 2 - 33
-    let y = g.rows.to_i64() / 2 - 7
-    panel(mut g, x, y, 66, 15)
-    let _ = write(mut g, x + 3, y + 1, if faces_stall(u.s) { "THE NIGHT MARKET" } else { "THE PEDDLER" }, ink_on(GOLD, PAPER, true))
-    let purse = "You have ${u.s.coins} coins"
-    let _ = write(mut g, x + 63 - purse.len().to_i64(), y + 1, purse, ink_on(GOLD, PAPER))
-    for i in 0..WARES.len() + 1 {
-        let on = i == u.pick
-        let at = y + 3 + i.to_i64()
-        if i == WARES.len() {
-            entry(mut g, x + 2, at, "Leave", on)
-            continue
-        }
-        let ware = WARES[i]
-        let have = if ware.most > 0 { " ${owned(u.s, i)}/${ware.most}" } else { "" }
-        entry(mut g, x + 2, at, "${ware.name}$have", on)
-        let _ = write(mut g, x + 23, at, ware.what, ink_on(FAINT, PAPER))
-        let gone = sold_out(u.s, i)
-        let cost = if gone { "all yours" } else { "${price(u.s, i)} coins" }
-        let _ = write(mut g, x + 63 - cost.len().to_i64(), at, cost, ink_on(if gone || price(u.s, i) > u.s.coins { FAINT } else { GOLD }, PAPER))
-    }
-    if u.heard < u.s.log.len() { draw_lines(mut g, u, x + 3, y + 12, 60, 1) }
-    shortcuts(mut g, y + 13, [("Up/Down", "Choose"), ("Enter", if u.pick == WARES.len() { "Leave" } else { "Buy" }), ("Esc", "Leave")])
 }
 
 /// What the town lived through while you were gone, the most important first.
@@ -189,25 +167,35 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     let w = g.cols.to_i64()
     let rows = g.rows.to_i64()
     let faint = ink_on(FAINT, PAPER)
+    if u.help && u.sharp && u.back != .World && u.pick == 4 {
+        panel(mut g, w / 2 - 30, rows / 2 - 5, 60, 10, "CAMPAIGNS")
+        centered(mut g, rows / 2 - 3, "Pick a slot below the game to load its title screen.", ink_on(BONE, PAPER))
+        centered(mut g, rows / 2 - 1, "New game keeps your old slot. Export saves a copy.", ink_on(BONE, PAPER))
+        centered(mut g, rows / 2 + 1, "Restore backup opens a copy in its own slot.", ink_on(BONE, PAPER))
+        centered(mut g, rows / 2 + 3, "Any key to go back", faint)
+        return
+    }
     if u.help {
+        let (human, upper) = claw_power(u.s, false)
+        let (low, high) = claw_power(u.s, true)
         let lines = [
-            ("arrows / WASD", "walk into foes to fight, through villagers to pass"),
-            ("z / r", "zoom / record a video"),
-            ("Enter", "feed, talk, open, sleep, shop: whatever you face"),
-            ("t", "change form. Your true form is far stronger, but"),
-            ("", "it burns blood, and whoever sees it runs to tell"),
-            ("m", "turn to mist and pass through walls (level 4)"),
-            ("c k o l j p", "you, skills, town, folk, journal, and your past"),
-            ("b g v", "Book of Blood, map, Vesper ferry after the Sire"),
-            ("Blood", "nearly out of it, your eyes glow and people notice"),
-            ("Day", "sleep in a bed or coffin, or climb down a hatch"),
-            ("Homes", "do a family's favour (?) and they let you in"),
-            ("Suspicion", "brings garlic, hunters, holy ground and the stake"),
-            ("Rule", "approach someone to take their family: by love,"),
-            ("", "fear, mind control or turning. Then give them jobs"),
-            ("Years", "run in real time: 8 hours is a year. Each makes you"),
-            ("", "stronger, and lets you reach one level higher"),
-            ("Goal", "find out who sleeps in the crypt, and take his town"),
+            ("Arrows / WASD", "Walk. Step into a foe to start a fight."),
+            ("Enter", "Use what you face. Talk, feed, shop or sleep."),
+            ("Tab / G", "Night guide and map. Z changes the zoom."),
+            ("", ""),
+            ("T   FORMS", "Switch freely, even in combat. Need $SHIFT_BLOOD blood."),
+            ("Human", "$human-$upper damage. Blend in to earn trust."),
+            ("True form", "$low-$high damage. Faster, but it burns blood."),
+            ("Witnesses", "Shift back before people see you and report it."),
+            ("", ""),
+            ("HUNTING", "Green - lower     Yellow = equal     Red ! higher"),
+            ("Claw", "Weaken prey. Drain at the gold mark to feed."),
+            ("Mist   M", "From level $MIST_LEVEL, escape walls or dodge a blow."),
+            ("Dawn", "Find a roof, sleep in a bed or head below."),
+            ("", ""),
+            ("KARSBY", "Ask about favours. Check houses with O."),
+            ("Bloodline", "Choose at level $AWAKENING. Open skills with K."),
+            ("Your past", "Press P to review clues to the crypt."),
         ]
         let x = w / 2 - 35
         let y = rows / 2 - 11
@@ -221,9 +209,10 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
         centered(mut g, y + 20, "any key: back", faint)
         return
     }
+    if u.directory { draw_directory(mut g, u); return }
     let items = [
-        "Resume", "Frame rate: ${u.fps} fps", if u.far { "View: far" } else { "View: close" }, if u.record { "Stop recording" } else { "Record a video" },
-        "How to play", if u.saved { "New game (erases save)" } else { "New game" }, if u.playing { "Save and quit" } else { "Quit" },
+        "Resume", "Frame rate: ${u.fps} fps", if u.far { "View: far" } else { "View: close" }, if u.back == .World { "Night guide     [Tab]" } else if u.sharp { "Show keys" } else if u.record { "Stop recording" } else { "Record a video" },
+        if u.sharp && u.back != .World { "Save controls" } else { "How to play" }, if u.saved && u.sharp { "New game in a free slot" } else if u.saved { "New game (erases save)" } else { "New game" }, if u.sharp { if u.playing { "Save and return to title" } else { "Return to title" } } else if u.playing { "Save and quit" } else { "Quit" },
     ]
     let x = w / 2 - 24
     let y = rows / 2 - 7

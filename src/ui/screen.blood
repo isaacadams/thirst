@@ -21,6 +21,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     let z: i64 = if fine { 2 } else { 1 }
     if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
     let cam: (i64, i64) = (0, 0)
+    let marks: Vec<(Mob, i64, i64)> = []
     match mode {
         .MotionRoom => draw_motion_room(mut c, u.motion, u.tick),
         .Vesper => draw_vesper(mut c, u.s, u.tick, glide(u.left, u.half, u.pace)),
@@ -45,7 +46,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
                 left: glide(u.left, half, u.pace), mobs_left: glide(u.mobs_left, half, BEAT), side: u.side, lunge: u.lunge,
                 burst: u.burst, shift: if u.shifting { u.burst } else { 0 }, even: small && !u.sharp,
             }
-            cam = draw_world(mut c, u.s, u.tick, now, u.effects)
+            cam = draw_marked_world(mut c, u.s, u.tick, now, u.effects, mut marks)
             if mode is .Villager | .Story | .Shop { draw_speaker(mut c, u, z) }
             if mode == .Level { draw_ascent(mut c, aura(u.s.class), u.s.x * CELL + CELL / 2 - cam.0, u.s.y * CELL + CELL - 1 - cam.1, u.rise) }
         },
@@ -66,6 +67,10 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         c.wash(tone, 170)
     }
     if u.sharp { leave_open(mut g) } else if fine { c.show_small(mut g) } else { c.show(mut g) }
+    if u.mode == .World && u.curtain == 0 {
+        house_labels(mut g, u.s, cam, z)
+        draw_threats(mut g, u, cam, z, marks)
+    }
     let rows = g.rows.to_i64()
     match u.mode {
         .MotionRoom => motion_text(mut g, u.motion, u.tick),
@@ -113,6 +118,32 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     }
 }
 
+/// Name each house on the visible part of its roof or, inside, on its back wall.
+priv fn house_labels(mut g: terminal.Grid, s: State, cam: (i64, i64), z: i64) {
+    if s.y >= BELOW || s.lesson == .Ring { return }
+    for home in 1u64..5 {
+        if home > s.homes.len() { break }
+        let h = HOUSES[home]
+        let inside = home_at(s.x, s.y) == home
+        let left = std.num.max((h.x0 * CELL - cam.0) / z, 0)
+        let right = std.num.min(((h.x1 + 1) * CELL - cam.0) / z, g.cols.to_i64())
+        let top = std.num.max((h.y0 * CELL - cam.1) / (2 * z), 3)
+        // At close zoom the player can see only the facade from the doorstep.
+        let last = if inside { h.y0 + 1 } else { h.y1 + 1 }
+        let bottom = std.num.min((last * CELL - cam.1) / (2 * z), g.rows.to_i64() - 3)
+        if bottom <= top { continue }
+        let r = rule_of(s, home)
+        let status = if r != .Free { "YOURS" } else if s.homes[home - 1].silent { "EMPTY" } else if s.homes[home - 1].was != .Free { "CONTESTED" } else { "FREE" }
+        let label = " ${SURNAMES[home]} House / $status "
+        let width = label.len().to_i64()
+        if right - left < width { continue }
+        let center = ((h.x0 + h.x1 + 1) * CELL / 2 - cam.0) / z
+        let x = std.num.clamp(center - width / 2, left, right - width)
+        let y = if inside { top } else { std.num.clamp((h.y1 * CELL - cam.1) / (2 * z) - 3, top, bottom - 1) }
+        let _ = write(mut g, x, y, label, if r == .Free { ink_on(BONE, PAPER) } else { ink_on(PAPER, rule_color(r), true) })
+    }
+}
+
 /// The words floating over the world, which starts at pixel `cam` and has `z` pixels to a column.
 priv fn draw_words(mut g: terminal.Grid, u: Ui, cam: (i64, i64), z: i64) {
     for e in u.effects {
@@ -133,14 +164,25 @@ priv fn draw_memory(mut g: terminal.Grid, u: Ui) {
     let m = MEMORIES[i]
     let x = g.cols.to_i64() / 2 - 35
     let y = g.rows.to_i64() / 2 - 5
-    panel(mut g, x, y, 70, 11)
+    let teach = i == FIRST_ANIMAL
+    if teach { y -= 2 }
+    panel(mut g, x, y, 70, if teach { 15 } else { 11 })
     centered(mut g, y + 1, m.title, ink_on(0xE0A0FF, PAPER, true))
     let typed = u.rise * TYPED
     for k in 0..m.lines.len() {
         type_row(mut g, x + 4, y + 3 + k.to_i64(), m.lines[k], typed)
         typed -= m.lines[k].len().to_i64()
     }
-    if u.rise >= GROWN_FOR { centered(mut g, y + 9, "any key", ink_on(FAINT, PAPER)) }
+    let ready = u.rise * TYPED >= memory_length(u.s)
+    if teach && ready {
+        let (human, upper) = claw_power(u.s, false)
+        let (low, high) = claw_power(u.s, true)
+        centered(mut g, y + 9, " T   SWITCH FORMS    /    NEED $SHIFT_BLOOD BLOOD ", ink_on(GOLD, VELVET, true))
+        centered(mut g, y + 10, "Human   $human-$upper damage. Talk safely and earn trust.", ink_on(BONE, PAPER))
+        centered(mut g, y + 11, "True    $low-$high damage. Faster, but it burns blood.", ink_on(ROSE, PAPER))
+        centered(mut g, y + 12, "Shift in a tough fight. Look human again around witnesses.", ink_on(BONE, PAPER))
+    }
+    if u.rise >= GROWN_FOR { centered(mut g, y + (if teach { 13 } else { 9 }), if ready { "Enter to continue" } else { "Enter to reveal" }, ink_on(FAINT, PAPER)) }
 }
 
 /// Letters of a memory that appear each tick.

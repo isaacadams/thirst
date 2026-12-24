@@ -565,15 +565,19 @@ test "the journal is saved, scrolls, and may be missing from an older save" {
     assert decode_save(old) is .Found { .. }
 }
 
-test "the keys for what you can do are always on screen" {
+test "the field shows the next actions and moves reference pages to the guide" {
     let u = chat()
     u.s.class = .Noble
     u.s.level = AWAKENING
     u.s.turn = 5000
     for (w, h) in [(70u64, 22u64), (120, 36)] {
         let seen = screen(u, w, h)
-        for what in ["True form", "Mist", "Skills: 3", "Town", "Journal", "Menu"] { assert seen.contains(what) }
-        assert seen.contains("Past") == (w > 100)
+        for what in ["True form", "Mist", "Skills: 3", "Guide", "Map", "Menu"] { assert seen.contains(what) }
+        assert !seen.contains("Past")
+        let _ = press(mut u, terminal.KEY_TAB)
+        let menu = screen(u, w, h)
+        assert menu.contains("Past") && menu.contains("Town") && menu.contains("Journal")
+        let _ = press(mut u, terminal.KEY_ESCAPE)
     }
 }
 
@@ -598,7 +602,11 @@ test "the narrow HUD fits a full purse and the battle menu shows direct keys" {
     u.s.blood = 112
     u.s.max_blood = 130
     let seen = screen(u, 70, 22)
-    for word in ["112/130", "1000000 coins", "Humanity 100", "Suspicion", "Reckoning"] { assert seen.contains(word) }
+    for word in ["112/130", "1000000 coins", "HUMAN", "Reckoning"] { assert seen.contains(word) }
+    let _ = press(mut u, 'c')
+    let stats = screen(u, 70, 22)
+    assert stats.contains("Humanity") && stats.contains("Suspicion")
+    let _ = press(mut u, terminal.KEY_ESCAPE)
     u.s = facing(.Hunter)
     u.s.phase = .Playing
     act(mut u, .Feed)

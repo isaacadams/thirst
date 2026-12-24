@@ -29,7 +29,8 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 - **Suspicion.** They can't catch a vampire who's awake, so they hang garlic, hire hunters, bless the streets, and come for you while you sleep.
 - **A journal.** Big news waits on screen until you've had time to read it, and everything that happens is written down.
 - **Day and night.** Hunt after dark. By day, sleep in a coffin or fight ghouls in the catacombs.
-- **A shop,** run by a peddler under your hut.
+- **Two places to shop.** The peddler below sells permanent combat upgrades and blood vials. When loyalty is the dominant rule across at least two houses, visit the night market after dusk for healing, a full blood refill, a feast that lowers unrest, or cheaper travel gear and alibis. Inspect with the arrows or number keys and buy with Enter.
+- **Reading the road.** Enemy labels compare their level with yours. Green `-` means lower, yellow `=` means equal and red `!` means higher. A warning names the direction or destination when a stronger enemy is ahead, including beyond ladders. Equipment and skills still matter.
 - **Easy, Hard and Nightmare.** In Nightmare, death erases your save.
 - **Built-in video recording,** automatic saves, and up to 120 frames per second.
 
@@ -75,7 +76,12 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 | `p` | Your past: memories, clues and the old map |
 | `z` | Zoom in or out |
 | `r` | Start or stop recording (needs `ffmpeg`) |
+| Tab / H in the world | Night guide with your next goal / how to play |
 | Esc | Menu and help |
+
+**Human or true form?** Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
+
+**Earning loyalty.** Complete a favour and report back for shelter. Hunt the family's requested quarry on two separate later nights. You also need 60 humanity and 30 coins to claim loyalty. Existing pledges are unchanged. Press O to see which houses are yours and track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
 
 Videos go to `~/Videos`, or your home folder if you don't have one. Your save is in `~/.local/share/thirst`.
 
@@ -115,7 +121,9 @@ Where the game is going is in [VISION.md](VISION.md).
 
 ### Browser demo
 
-The browser has three campaign slots. The first keeps the original browser save. Export downloads a copy, Export backup downloads the previous save, and Import validates the file and fills an empty slot. On a storage error, export your run before closing. Nightmare death clears that slot and its backup.
+Click Continue or press Enter at the title. New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
+
+Choose **Night market** under Practice or add `?demo=market` to try buying supplies and managing two loyal houses. Press Esc to see the square and O to inspect the houses. Practice sessions reset on reload and never change campaign slots.
 
 Open **Motion Room** in the practice menu or add `?demo=motion` to the game URL. The left side loops a walk and the right side shows the attack at half speed. The same sheets drive both practice and gameplay.
 

@@ -342,6 +342,12 @@ pub struct Motion {
 
 /// Draws the world around you. Returns which of its pixels is at the top left.
 pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Effect]) -> (i64, i64) {
+    let marks: Vec<(Mob, i64, i64)> = []
+    draw_marked_world(mut c, s, tick, now, effects, mut marks)
+}
+
+/// Also keep the visible figures and their exact positions for text above their heads.
+priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Effect], mut marks: Vec<(Mob, i64, i64)>) -> (i64, i64) {
     let Motion { left, mobs_left, side, lunge, burst, shift, even } = now
     let flag: Rule = if s.crown { dominant(s) } else { .Free }
     let air = mood(s)
@@ -367,7 +373,6 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
     let inside = house_at(s.x, s.y)
     let stride = if left > 0 && dist(s.x, s.y, s.px, s.py) == 1 { stride_of(s.x + s.y, left) } else { 0 }
     let lamps: Vec<Lamp> = []
-    let marks: Vec<(Mob, i64, i64)> = []
     c.rect(0, 0, c.w, c.h, 0x101018)
 
     for my in y0..y1 + 1 {

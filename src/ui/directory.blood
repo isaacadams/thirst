@@ -1,0 +1,125 @@
+/// A single place to find the less frequent commands without a wall of hotkeys.
+namespace thirst
+
+const LINKS: [(u8, str, str); 10] = [
+    ('g', "Map", "Find ladders, roofs and the crypt"),
+    ('o', "Town", "Check houses and assign work"),
+    ('k', "Skills", "Spend skill points"),
+    ('c', "Character", "Compare forms and equipment"),
+    ('j', "Journal", "Read the latest news"),
+    ('l', "Families", "See who lives in each house"),
+    ('b', "Book of Blood", "Trace ancestry and gifts"),
+    ('p', "Past", "Review clues to your maker"),
+    ('h', "How to play", "Forms, combat and survival"),
+    ('v', "Vesper", "Cross the water"),
+]
+
+priv fn destinations(s: State) -> u64 { if s.sire_dead { LINKS.len() } else { LINKS.len() - 1 } }
+
+priv fn objective(s: State) -> str {
+    if s.lesson != .Done { return guide(s) }
+    if starving(s) { return "Hunt before anyone sees your eyes glow." }
+    if s.turn % DAY_LENGTH >= DAWN - PALING && !sheltered(s.x, s.y) { return "Find a roof or take a ladder underground." }
+    for i in 0..s.homes.len() {
+        let h = s.homes[i]
+        if h.bond == .Done && !h.silent && h.rule == .Free { return "Return to the ${FAMILIES[i + 1]} to report your favour." }
+    }
+    if s.sire_dead { return "Vesper awaits across the water. Press V to cross." }
+    if knows_name(s) { return "Seek the crypt on the east side of Karsby." }
+    if s.fanged && in_town(s.x, s.y) { return "Press T to pass as human before approaching the villagers." }
+    if s.y >= BELOW { return "Find a ladder to Karsby or explore the tunnels." }
+    if s.class == .Unsworn && s.level < AWAKENING { return "Hunt in the woods. Choose a bloodline at level $AWAKENING." }
+    "Discover your maker's name. ${clues_found(s)}/$ENOUGH clues found."
+}
+
+priv fn draw_directory(mut g: terminal.Grid, u: Ui) {
+    let x = g.cols.to_i64() / 2 - 32
+    let y = g.rows.to_i64() / 2 - 10
+    panel(mut g, x, y, 64, 20, "NIGHT GUIDE")
+    let _ = write(mut g, x + 3, y + 2, objective(u.s), ink_on(GOLD, PAPER, true))
+    for i in 0..destinations(u.s) {
+        let (key, name, detail) = LINKS[i]
+        let on = i == u.pick
+        let at = y + 5 + i.to_i64()
+        let bg = if on { WINE } else { PAPER }
+        if on { strip(mut g, x + 2, at, 60, bg) }
+        let cap = if on { GOLD } else { BRASS }
+        strip(mut g, x + 3, at, 3, cap)
+        terminal.put_char(mut g, (x + 4).to_u64(), at.to_u64(), std.text.Char(key.to_u32() - 32), ink_on(PAPER, cap, true))
+        let _ = write(mut g, x + 8, at, name, ink_on(BONE, bg, true))
+        let _ = write(mut g, x + 25, at, detail, ink_on(if on { BONE } else { FAINT }, bg))
+    }
+    centered(mut g, y + 16, "${count_ruled(u.s)}/4 houses    ${u.s.coins} coins    Humanity ${u.s.humanity}", ink_on(GOLD, PAPER))
+    shortcuts(mut g, y + 18, [("Arrows", "Choose"), ("Enter", "Open"), ("Esc", "Resume")])
+}
+
+priv fn directory_key(mut u: Ui, code: u32) {
+    if direction(code) is .Some(.Move { dx, dy }) { move_pick(mut u, dx + dy, destinations(u.s)); return }
+    if code == terminal.KEY_ESCAPE || code == terminal.KEY_TAB || code == '\t' { resume(mut u); return }
+    for i in 0..destinations(u.s) {
+        let key = LINKS[i].0.to_u32()
+        if code != key && !(is_confirm(code) && u.pick == i) { continue }
+        if key == 'h' { u.help = true; return }
+        resume(mut u)
+        let _ = press(mut u, key)
+        return
+    }
+}
+
+priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    if u.mode == .World && y == h - 1 {
+        for a in field_actions(u, w) {
+            if x >= a.at && x <= a.at + (a.cap.len() + a.label.len()).to_i64() { return a.code }
+        }
+        return 0
+    }
+    if u.mode == .Sheet {
+        let (start, _) = sheet_split(w)
+        let at = start + 1
+        if y == (h - 22) / 2 + 1 {
+            for i in 0..PAGES.len() {
+                let end = at + PAGES[i].1.len().to_i64() + 2
+                if x >= at && x < end && i != u.sheet { return PAGES[i].0.to_u32() }
+                at = end
+            }
+            if x >= start + 43 && x < start + 49 { return terminal.KEY_TAB }
+        }
+        if x < start || x >= start + 50 { return terminal.KEY_ESCAPE }
+        return 0
+    }
+    if u.mode == .Shop {
+        let col = x - (w - 68) / 2
+        let row = y - (h - 18) / 2
+        if col >= 2 && col < 30 && row >= 4 && row < 4 + shop_stock(u.s).len().to_i64() { return '1' + (row - 4).to_u32() }
+        if row == 12 && col >= 2 && col < 12 { return terminal.KEY_ESCAPE }
+        if row == 16 {
+            let n = shop_stock(u.s).len()
+            if shortcut_at(x, w, shop_keys(n, u.pick >= n)) is .Some(i) {
+                if i == 2 { return terminal.KEY_ENTER }
+                if i == 3 { return terminal.KEY_ESCAPE }
+            }
+        }
+        return 0
+    }
+    if u.mode == .Title {
+        let row = y - h * 64 / 100
+        if x < w / 3 - 19 || x >= w / 3 + 19 || row < 0 || row > (if u.saved { 4 } else { 2 }) { return 0 }
+        u.pick = if u.saved && row >= 3 { 1 } else { 0 }
+    } else if u.mode == .Setup && u.page == 0 {
+        let row = y - (h / 2 - 4)
+        if x < w / 2 - 31 || x >= w / 2 + 31 || row < 0 || row >= 9 { return 0 }
+        u.pick = (row / 3).to_u64()
+    } else if u.mode == .Paused && !u.help {
+        if y == h / 2 + (if u.directory { 8 } else { 6 }) && x >= w / 2 + 5 { return terminal.KEY_ESCAPE }
+        if u.directory {
+            let row = y - (h / 2 - 5)
+            if x < w / 2 - 30 || x >= w / 2 + 30 || row < 0 || row.to_u64() >= destinations(u.s) { return 0 }
+            u.pick = row.to_u64()
+        } else {
+            let row = y - (h / 2 - 4)
+            if x < w / 2 - 21 || x >= w / 2 + 21 || row < 0 || row.to_u64() >= PAUSE_ITEMS { return 0 }
+            u.pick = row.to_u64()
+        }
+    } else if !(u.mode is .Memory | .News | .Level | .Rise | .Paused | .Over) { return 0 }
+    terminal.KEY_ENTER
+}

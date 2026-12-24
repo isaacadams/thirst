@@ -6,7 +6,7 @@ test "field shortcuts and hunting hints fit at dawn after victory" {
     u.mode = .World
     u.s = facing(.Wolf)
     let before = screen(u, 70, 22)
-    assert !before.contains("Vesper") && before.contains("Moon Wolf") && before.contains("tier")
+    assert !before.contains("Vesper") && before.contains("Moon Wolf") && before.contains(threat_label(u.s, .Wolf))
     u.s.fanged = true
     u.s.sire_dead = true
     u.s.level = AWAKENING
@@ -15,7 +15,96 @@ test "field shortcuts and hunting hints fit at dawn after victory" {
     u.s.mobs = [new_mob(.Deer, 6, 5)]
     let after = screen(u, 70, 22)
     assert after.contains("DAY") && after.contains(quarry_name(u.s.mobs[0]))
-    for label in ["Book", "Map", "Vesper", "Menu", "Look human", "Skills", "Journal"] {
+    for label in ["Guide", "Map", "Menu", "Look human", "Journal"] {
         assert after.contains(label)
+    }
+    let _ = press(mut u, terminal.KEY_TAB)
+    let menu = screen(u, 70, 22)
+    for label in ["Book", "Skills", "Vesper"] { assert menu.contains(label) }
+}
+
+test "clicks and keyboard use the same saved title and difficulty choices" {
+    let u = a_ui()
+    u.offer(SaveFile { version: 7, now: .Some(new_game(11)), safe: .None })
+    u.sharp = true
+    assert screen(u, 70, 22).contains("New game in a free slot")
+    assert menu_point(mut u, 70, 22, 54, 17) == 0
+    let start = menu_point(mut u, 70, 22, 22, 17)
+    let _ = press(mut u, start)
+    assert u.mode == .Setup && u.saved
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let load = menu_point(mut u, 70, 22, 22, 15)
+    let _ = press(mut u, load)
+    assert u.playing && u.mode == .World
+    let v = a_ui()
+    let _ = press(mut v, 'n')
+    let hard = menu_point(mut v, 70, 22, 25, 10)
+    let _ = press(mut v, hard)
+    assert v.playing && v.s.grade == .Hard
+}
+
+test "the night guide pauses time, shows both forms and opens a selected page" {
+    let u = chat()
+    let _ = press(mut u, terminal.KEY_TAB)
+    let tick = u.tick
+    advance(mut u)
+    assert u.mode == .Paused && u.tick == tick
+    let _ = press(mut u, 'h')
+    let help = screen(u, 70, 22)
+    assert help.contains("Human") && help.contains("True form") && help.contains("Witnesses")
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let select = menu_point(mut u, 70, 22, 11, 7)
+    let _ = press(mut u, select)
+    assert u.mode == .Sheet && u.sheet == TOWN_PAGE
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let _ = press(mut u, 'h')
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let _ = press(mut u, 'g')
+    assert u.mode == .Atlas
+}
+
+test "first blood teaches both forms and danger remains visible beside the guide key" {
+    let u = chat()
+    u.s.dreams = 1u64 << FIRST_ANIMAL
+    u.mode = .Memory
+    u.rise = 200
+    let panel = screen(u, 70, 22)
+    assert panel.contains("SWITCH FORMS") && panel.contains("burns blood") && panel.contains("earn trust")
+    u.mode = .World
+    u.s = facing(.Wolf)
+    u.s.x = 8
+    u.s.y = 12
+    u.s.dx = 0
+    u.s.dy = 1
+    u.s.mobs[0] = new_mob(.Wolf, 8, 15)
+    u.s.level = 1
+    let warning = screen(u, 70, 22)
+    assert warning.contains("DANGER") && warning.contains("Guide")
+}
+
+test "night market practice starts with customers, two loyal homes and a working stall" {
+    let u = a_ui()
+    sample(mut u, 5)
+    assert u.mode == .Shop && market_open(u.s) && count_rule(u.s, .Loyal) == 2
+    assert faces_stall(u.s) && sound(u.s)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.hp == u.s.max_hp && u.s.coins == 81
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World
+}
+
+test "practice shops cannot write an active campaign and action labels support clicks" {
+    let page = web_open(0, 17, 60, false, [])
+    assert web_sample(page, 5)
+    let out: Vec<u8> = []
+    assert web_save(page, false, mut out) == 0 && web_save(page, true, mut out) == 0
+    assert web_close(page)
+    let u = chat()
+    for w in [70i64, 96, 150] {
+        for a in field_actions(u, w) {
+            let end = a.at + (a.cap.len() + a.label.len()).to_i64()
+            assert a.at >= 0 && end < w
+            assert menu_point(mut u, w, 22, end, 21) == a.code
+        }
     }
 }

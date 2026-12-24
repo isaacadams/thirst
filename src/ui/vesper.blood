@@ -211,6 +211,6 @@ pub fn draw_vesper_text(mut g: terminal.Grid, u: Ui) {
     for i in 0..choices.len() {
         entry(mut g, x + 2, y + 5 + i.to_i64(), "${i + 1}  ${choices[i]}", u.pick == i)
     }
-    let hint = if choices.is_empty() { "Enter / E  continue" } else { "Arrows + Enter or number to choose   Esc to step away" }
-    centered(mut g, y + 9, hint, ink_on(FAINT, PAPER))
+    let hint = if choices.is_empty() { " End of conversation  /  Enter or E to leave " } else { "Arrows + Enter or number to choose   Esc to step away" }
+    centered(mut g, y + 9, hint, if choices.is_empty() { ink_on(GOLD, VELVET, true) } else { ink_on(FAINT, PAPER) })
 }

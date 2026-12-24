@@ -42,6 +42,7 @@ priv fn pause(mut u: Ui, item: u64) {
     u.back = u.mode
     u.mode = .Paused
     u.help = false
+    u.directory = false
     u.pick = item
     halt(mut u)
 }
@@ -55,6 +56,7 @@ priv fn pause_key(mut u: Ui, code: u32) -> bool {
         u.help = false
         return false
     }
+    if u.directory { directory_key(mut u, code); return false }
     if code == terminal.KEY_ESCAPE {
         resume(mut u)
         return false
@@ -70,7 +72,12 @@ priv fn pause_key(mut u: Ui, code: u32) -> bool {
         0 => resume(mut u),
         1 => change_fps(mut u),
         2 => change_zoom(mut u),
-        3 => {
+        3 => if u.back == .World {
+            u.directory = true
+            u.pick = 0
+        } else if u.sharp {
+            u.help = true
+        } else {
             u.record = !u.record
             resume(mut u)
         },
@@ -151,6 +158,10 @@ priv fn open_page(mut u: Ui, page: u64) {
     u.mode = .Sheet
     u.sheet = page
     u.pick = 0
+    if page == TOWN_PAGE {
+        let home = if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Villager { u.s.mobs[i].home } else { home_at(u.s.x, u.s.y) }
+        if home > 0 && home <= u.s.homes.len() { u.pick = home - 1 }
+    }
     if page == PAST { u.leaves = past_lines(u.s) }
     if page == JOURNAL {
         u.leaves = journal_lines(u.s)
@@ -244,15 +255,27 @@ priv fn sheet_key(mut u: Ui, code: u32) {
 /// Moves up or down a list of `n`, around its ends.
 priv fn move_pick(mut u: Ui, dy: i64, n: u64) { if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { n - 1 })) % n } }
 
-/// Handles a key in the shop, whose last entry is the way out.
+priv fn open_shop(mut u: Ui) {
+    u.mode = .Shop
+    u.pick = if market_stall(u.s) is .Some(stall) { stall * 2 } else { 0 }
+    u.heard = u.s.log.len()
+    halt(mut u)
+}
+
+/// Number keys inspect an item. Only confirm spends coins.
 priv fn shop_key(mut u: Ui, code: u32) {
-    let n = WARES.len() + 1
+    let stock = shop_stock(u.s)
+    let n = stock.len()
+    let first: u32 = '1'
     if direction(code) is .Some(.Move { dy, .. }) {
-        move_pick(mut u, dy, n)
-    } else if code == terminal.KEY_ESCAPE || (is_confirm(code) && u.pick == n - 1) {
+        move_pick(mut u, dy, n + 1)
+    } else if code >= first && code < first + n.to_u32() {
+        u.pick = (code - first).to_u64()
+    } else if code == terminal.KEY_ESCAPE || (is_confirm(code) && u.pick >= n) {
         u.mode = .World
+        u.pick = 0
     } else if is_confirm(code) {
-        act(mut u, .Buy { item: u.pick })
+        act(mut u, .Buy { item: stock[u.pick] })
     }
 }
 
@@ -290,6 +313,22 @@ priv fn claim_key(mut u: Ui, code: u32) {
         u.shifting = false
     }
 }
+
+/// On a real follow-up, keep Talk selected. Otherwise one press dismisses
+/// the completed exchange. All actions remain available by number.
+priv fn after_reply(mut u: Ui) {
+    if u.mode != .Villager { return }
+    u.save_due = true
+    u.pick = if more_to_say(u.s) { 0 } else { choices(u.s).len() - 1 }
+}
+
+priv fn reply_ticks(u: Ui) -> i64 {
+    let n: i64 = 0
+    for i in std.num.min(u.heard, u.s.log.len())..u.s.log.len() { n += u.s.log[i].len().to_i64() }
+    (n + 2) / 3
+}
+
+priv fn reply_typing(u: Ui) -> bool { reply_ticks(u) > std.num.max(u.tick - u.heard_at, 0) }
 
 /// Handles a key press. Returns true to quit.
 pub fn press(mut u: Ui, code: u32) -> bool {
@@ -353,6 +392,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 u.pick = 0
                 let lines = u.s.log.len()
                 act(mut u, .Answer { pick })
+                after_reply(mut u)
                 if u.mode == .Villager && !(faced(u.s) is .Some(k) && u.s.mobs[k].hp > 0) {
                     // Nobody is left to talk to, so the world tells the rest.
                     u.mode = .World
@@ -368,22 +408,29 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             }
         },
         .Title => {
+            if code == 'n' { setup(mut u); return false }
             if u.saved && direction(code) is .Some(_) { u.pick = u.pick ^ 1 }
             if is_confirm(code) { if u.saved && u.pick == 0 { enter(mut u) } else { setup(mut u) } }
         },
         .Over => if is_confirm(code) { if u.s.phase == .Won { carry_on(mut u) } else if u.s.phase == .Dead && u.s.grade != .Nightmare { wake(mut u, "You wake in shelter. It was a dream, or a warning.") } else { setup(mut u) } },
         .Villager => {
-            if code == terminal.KEY_ESCAPE { u.mode = .World }
+            if code == terminal.KEY_ESCAPE { u.mode = .World; return false }
+            if is_confirm(code) && reply_typing(u) {
+                u.heard_at = u.tick - reply_ticks(u)
+                return false
+            }
             let open = choices(u.s)
             if menu_key(mut u, code, open.len()) is .Some(i) {
-                // Talking goes on until you leave.
                 u.pick = i
                 if open[i] != .Talk { u.mode = .World }
                 match open[i] {
                     .Talk => if faced(u.s) is .Some(k) && has_scene(u.s, u.s.mobs[k]) {
                         u.mode = .Story
                         u.pick = 0
-                    } else { act(mut u, .Talk) },
+                    } else {
+                        act(mut u, .Talk)
+                        after_reply(mut u)
+                    },
                     .Sip => act(mut u, .Sip),
                     .Drain => act(mut u, .Feed),
                     .Rule => {
@@ -407,6 +454,12 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             }
         },
         .World => {
+            if code == terminal.KEY_TAB || code == '\t' || code == 'h' {
+                pause(mut u, 0)
+                u.directory = true
+                u.help = code == 'h'
+                return false
+            }
             if direction(code) is .Some(c) {
                 if u.releases {
                     let_go(mut u, c)
@@ -424,14 +477,8 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                     u.pick = 0
                     u.held.clear()
                     u.heard = u.s.log.len()
-                } else if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Peddler {
-                    u.mode = .Shop
-                    u.pick = 0
-                    u.held.clear()
-                } else if faced(u.s) is .None && faces_stall(u.s) {
-                    u.mode = .Shop
-                    u.pick = 0
-                    u.held.clear()
+                } else if (faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Peddler) || (faced(u.s) is .None && faces_stall(u.s)) {
+                    open_shop(mut u)
                 } else if faced(u.s) is .Some(_) {
                     act(mut u, .Feed)
                 } else if faces_chest(u.s) || faces_slab(u.s) {

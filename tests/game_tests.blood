@@ -498,6 +498,8 @@ test "each way to take a family has its price" {
     step(mut s, .Claim { rule: .Loyal })
     assert !ruled(s, 1)
     s.homes[0].bond = .Trusted
+    s.humanity = 60
+    s.homes[0].patrols = 2
     step(mut s, .Claim { rule: .Loyal })
     assert rule_of(s, 1) == .Loyal && s.coins == 70 && s.homes[0].unrest == 0
     let f = ruler(.Noble)
@@ -585,6 +587,8 @@ test "the last family brings the priest, and beating him wins the town" {
     s.homes[2].rule = .Free
     s.homes[2].silent = true
     s.homes[0].bond = .Trusted
+    s.humanity = 60
+    s.homes[0].patrols = 2
     s.suspicion = 60
     s.holy = true
     step(mut s, .Claim { rule: .Loyal })

@@ -1,0 +1,81 @@
+/// Buying at a stall or in the catacombs, and looking without buying.
+namespace thirst
+
+priv fn at_stall(x: i64, y: i64) -> State {
+    let s = town_under(.Loyal)
+    s.mobs.clear()
+    s.x = x
+    s.y = y + 1
+    s.dx = 0
+    s.dy = -1
+    s.coins = 100
+    s
+}
+
+test "shop opens on each stall's specialty and number keys inspect without paying" {
+    for (x, y, pick) in [(22i64, 10i64, 0u64), (34, 11, 2), (37, 11, 4)] {
+        let u = Ui { s: at_stall(x, y), mode: .World, playing: true }
+        let _ = press(mut u, terminal.KEY_ENTER)
+        assert u.mode == .Shop && u.pick == pick
+        let g = terminal.new_grid(70, 22)
+        let keys: [u32; 6] = ['1', '2', '3', '4', '5', '6']
+        for key in keys {
+            let _ = press(mut u, key)
+            draw_shop(mut g, u)
+        }
+        assert u.pick == 5 && u.s.coins == 100 && !has_clue(u.s, SILVER)
+        let _ = press(mut u, terminal.KEY_DOWN)
+        let _ = press(mut u, terminal.KEY_ENTER)
+        assert u.mode == .World && u.pick == 0
+    }
+}
+
+test "shop keeps the silver coin and claw upgrades below and discounts travel gear in town" {
+    let s = at_stall(34, 11)
+    assert price(s, 3) == 16 && price(s, 6) == 24
+    s.homes[0].job = .Smith
+    assert price(s, 3) == 12
+    step(mut s, .Buy { item: 0 })
+    assert s.coins == 100 && s.claws == 0
+    step(mut s, .Buy { item: 3 })
+    assert s.coins == 88 && s.parasol == 1 && price(s, 3) == 24
+    assert !has_clue(s, SILVER)
+    let p = facing(.Peddler)
+    p.coins = 50
+    p.hp -= 4
+    step(mut p, .Buy { item: 7 })
+    assert p.coins == 50 && p.hp == p.max_hp - 4
+    step(mut p, .Buy { item: 0 })
+    assert p.coins == 30 && p.claws == 1 && has_clue(p, SILVER)
+}
+
+test "shop shows capped healing and refuses waste, unaffordable or invalid purchases" {
+    let u = Ui { s: at_stall(22, 10), mode: .World, playing: true }
+    u.s.hp -= 3
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.coins == 91 && u.s.hp == u.s.max_hp && u.s.log[u.heard].contains("+3 HP")
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.coins == 91 && u.s.log[u.heard].contains("HP full")
+    u.s.stiff = 2
+    u.s.blood = 2
+    let _ = press(mut u, '2')
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.stiff == 1 && u.s.coins == 77 && u.s.blood == u.s.max_blood
+    u.s.coins = 4
+    step(mut u.s, .Buy { item: 3 })
+    step(mut u.s, .Buy { item: 500 })
+    assert u.s.coins == 4 && u.s.parasol == 0
+}
+
+test "shop street feast calms ruled houses without forgiving a plot" {
+    let s = at_stall(37, 11)
+    s.homes[0].unrest = 10
+    s.homes[1].unrest = 80
+    s.homes[1].plot = 1
+    s.homes[2].rule = .Free
+    s.homes[2].unrest = 60
+    step(mut s, .Buy { item: 9 })
+    assert s.coins == 76 && s.homes[0].unrest == 0 && s.homes[1].unrest == 55
+    assert s.homes[2].unrest == 60 && plotting(s, 2)
+}

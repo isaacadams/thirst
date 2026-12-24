@@ -30,8 +30,17 @@ pub fn blocked(s: State, x: i64, y: i64) -> bool {
     false
 }
 
-/// Whether you're facing a stall that's open.
-pub fn faces_stall(s: State) -> bool { market_open(s) && blocked(s, s.x + s.dx, s.y + s.dy) }
+/// Which merchant is in front of you. A blocked crypt slab isn't a stall.
+pub fn market_stall(s: State) -> Option<u64> {
+    if market_open(s) {
+        for p in PROPS {
+            if p.when == .Loyal && p.solid && p.x == s.x + s.dx && p.y == s.y + s.dy { return .Some(p.kind) }
+        }
+    }
+    .None
+}
+
+pub fn faces_stall(s: State) -> bool { market_stall(s) is .Some(_) }
 
 /// Whether a street lamp is lit. Half of them are out in a town that's afraid.
 pub fn lamp_lit(s: State, x: i64) -> bool { mood(s) != .Fear || x % 4 != 0 }

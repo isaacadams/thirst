@@ -32,7 +32,11 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
             _ => "AMBRUS KARS",
         }
         let _ = write(mut g, fx, 0, title, ink_on(BONE, VELVET, true))
-        if drainable(u.s, m) && m.hp > 0 { let _ = write(mut g, fx + span - 11, 0, " STAGGERED ", ink_on(PAPER, GOLD, true)) }
+        let stagger = drainable(u.s, m) && m.hp > 0
+        let tag = if stagger { threat_tag(u.s, m.kind) } else { threat_label(u.s, m.kind) }
+        let end = fx + span - (if stagger { 11 } else { 0 })
+        let _ = write(mut g, end - tag.len().to_i64(), 0, tag, ink_on(threat_color(u.s, m.kind), VELVET, true))
+        if stagger { let _ = write(mut g, end, 0, " STAGGERED ", ink_on(PAPER, GOLD, true)) }
         let to = bar(mut g, fx, 1, span - 11, m.hp, m.max_hp, RED, u.foe_bar)
         let threshold = drain_mark(u.s, m)
         if threshold > 0 && threshold < m.max_hp {
@@ -53,9 +57,9 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     panel(mut g, split, rows - 5, choices, 5, "ACTIONS")
     let items = [move_name(u.s, m) for m in MOVES]
     // Until you've won a few fights, point out what wins them.
-    let green = !u.s.fanged && u.s.blood >= SHIFT_BLOOD && u.s.ghouls + u.s.rivals + u.s.hunters < 3 && u.tick / 8 % 2 == 0
+    let green = !u.s.fanged && u.s.blood >= SHIFT_BLOOD && u.foe is .Some(m) && threat(u.s, m.kind) == .Higher
     let ripe = u.foe is .Some(m) && m.hp > 0 && drainable(u.s, m)
-    if u.foe is .Some(m) && m.hp > 0 && u.s.foe is .Some(_) && is_green(u.s) { draw_coach(mut g, u, m) }
+    if u.foe is .Some(m) && m.hp > 0 && u.s.foe is .Some(_) && (is_green(u.s) || u.pick == 4 || green) { draw_coach(mut g, u, m) }
     draw_menu(mut g, split + 2, rows - 4, (choices - 4) / 2, items, u.pick, if ripe { .Some(DRAIN_MOVE) } else if green { .Some(MOVES.len() - 1) } else { .None })
     let _ = write(mut g, split + 3, rows - 1, " Arrows + Enter / 1-5 ", ink_on(GOLD, PAPER))
 }
@@ -64,6 +68,11 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
 priv fn draw_coach(mut g: terminal.Grid, u: Ui, m: Mob) {
     let what = fight_guide(u.s, m)
     let help = move_help(u.s, MOVES[std.num.min(u.pick, MOVES.len() - 1)])
+    if what.is_empty() && u.pick == 0 && !drainable(u.s, m) && !u.s.fanged && threat(u.s, m.kind) == .Higher {
+        let (low, high) = claw_power(u.s, true)
+        help = if u.s.blood < SHIFT_BLOOD { "True form needs $SHIFT_BLOOD blood. Try fleeing." } else { "T   True form hits for $low-$high. You turn human after this fight." }
+        if !u.s.masked && u.s.blood >= SHIFT_BLOOD { help = "T   True form hits for $low-$high. It burns blood." }
+    }
     // Keep the center open for the combatants, even in a 22-row terminal.
     if !what.is_empty() { centered(mut g, 2, " $what ", ink_on(GOLD, VELVET, true)) }
     centered(mut g, g.rows.to_i64() - 6, " $help ", ink_on(BONE, PAPER))

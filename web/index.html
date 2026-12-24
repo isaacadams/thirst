@@ -11,8 +11,10 @@
   * { box-sizing: border-box }
   html, body { margin: 0; height: 100%; background: #0c0814; color: #9890a8; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; overflow: hidden }
   body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
-  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center }
+  #stage { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center }
+  [hidden] { display: none !important }
   canvas { display: block; image-rendering: pixelated; outline: none }
+  #message button { margin-top:1em; padding:10px; cursor:pointer }
   #message { max-width: 36em; padding: 1em; text-align: center; color: #f0e8d8 }
   footer { padding: 4px 10px; text-align: center }
   footer { background:#170e19; border-top:1px solid #453143; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px 12px; font-size:12px }
@@ -22,7 +24,7 @@
   #status.error { color:#ff8e9e }
   a { color: #f0c050 }
   #touch { display: none; justify-content: space-between; align-items: center; padding: 8px 14px 12px; touch-action: none; user-select: none; -webkit-user-select: none }
-  #touch div { display: grid; grid-template-columns: repeat(3, 52px); grid-auto-rows: 44px; gap: 5px }
+  #touch div { display: grid; grid-template-columns: repeat(3, min(13vw, 52px)); grid-auto-rows: 44px; gap: 5px }
   button { font: inherit; color: #f0e8d8; background: #2a2238; border: 1px solid #6a5a80; border-radius: 8px; padding: 0; touch-action: none }
   button.on { background: #8a1830 }
   .up, .down { grid-column: 2 }
@@ -32,14 +34,14 @@
   .act { grid-column: span 3 }
   @media (pointer: coarse) { #touch { display: flex } footer { font-size:11px; gap:3px } footer a { display:none } }
   @media (pointer: coarse) and (orientation: landscape) {
-    body { flex-direction: row; align-items: center }
+    body { flex-direction: row; align-items: center; padding-bottom: 36px }
     #stage { height: 100%; order: 1 }
     #touch { display: contents }
     #touch div { margin: 0 6px; grid-template-columns: repeat(3, 46px); font-size: 11px; touch-action: none; user-select: none; -webkit-user-select: none }
     #touch div:last-child { order: 2 }
-    footer { display:contents }
-    footer > :not(#status), #status:not(.error) { display:none }
-    #status.error { position:fixed; top:0; left:0; right:0; background:#170e19; padding:3px }
+    footer { position:fixed; bottom:0; left:0; right:0; flex-wrap:nowrap; padding:3px }
+    #status { display:none }
+    #status.error { display:block; position:fixed; top:0; left:0; right:0; background:#170e19; padding:3px }
     #touch div { grid-auto-rows:min(16vh,44px) }
   }
 </style>
@@ -56,15 +58,9 @@
   <div>
     <button data-code="116">Form</button>
     <button data-code="109">Mist</button>
-    <button data-code="106">Journal</button>
-    <button data-code="99">You</button>
-    <button data-code="107">Skills</button>
-    <button data-code="111">Town</button>
     <button data-code="122">Zoom</button>
     <button data-code="9">Tab</button>
     <button data-code="27">Esc</button>
-    <button data-code="98">Book</button>
-    <button data-code="103">Map</button>
     <button data-code="118">Vesper</button>
     <button class="act" data-code="13">Enter</button>
   </div>
@@ -72,13 +68,13 @@
 <footer>
   <select id="slot" aria-label="Campaign slot or practice start">
     <optgroup label="Saved campaigns"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></optgroup>
-    <optgroup label="Practice · no saves"><option value="village">Village</option><option value="classes">Class choice</option><option value="vesper">Vesper</option><option value="motion">Motion room</option></optgroup>
+    <optgroup label="Practice · no saves"><option value="village">Village</option><option value="market">Night market</option><option value="classes">Class choice</option><option value="vesper">Vesper</option><option value="motion">Motion room</option></optgroup>
   </select>
   <span id="status" role="status"></span>
   <button id="export">Export</button><button id="import">Import</button>
-  <button id="recover" hidden>Export backup</button>
+  <button id="restore" hidden>Restore backup</button><button id="recover" hidden>Export backup</button>
   <input type="file" id="file" accept=".json,application/json" hidden>
-  <a href="https://github.com/isaacadams/thirst">Terminal</a><a href="font-license.txt">Font license</a>
+  <a href="font-license.txt">Font license</a>
 </footer>
 <script type="module" src="thirst.js"></script>
 </body>

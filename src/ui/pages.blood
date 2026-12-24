@@ -75,8 +75,9 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         draw_families(mut g, u, x, y)
         return
     }
-    // What you're capable of is what you are in your true form.
+    // Compare the same attacks with and without the disguise.
     let (low, high) = claw_power(s, true)
+    let (human, upper) = claw_power(s, false)
     let mist = if can_mist(s) { "${mist_cost(s)} blood, ${mist_reach(s)} cells" } else { "at level $MIST_LEVEL" }
     let rows = [
         ("Bloodline", if s.class == .Unsworn { "None yet. You choose at level $AWAKENING" } else { "${s.class.name()} / ${s.class.line_name(s.line)}" }),
@@ -84,14 +85,14 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         ("Level", if waits_for_years(s) { "${s.level}   (the next needs another year)" } else { "${s.level}   (${s.vitae}/${next_level(s)} XP to the next)" }),
         ("Health", "${s.hp}/${s.max_hp}"),
         ("Blood", "${s.blood}/${s.max_blood}"),
-        ("True form", "${if rank(s) == 0 { "Fledgling" } else { "${title(s)}, ${rank(s)} of 3" }}: $low to $high damage"),
+        ("Human", "$human-$upper damage    Blend in"),
+        ("True form", "$low-$high damage    Burns blood"),
         ("Armor", "-${armor(s, true)} from every blow, as a human -${armor(s, false)}"),
         ("Mist", mist),
         ("Humanity", "${s.humanity}   (${path_name(s)})"),
         ("Suspicion", "${s.suspicion}   (${alert_name(s)})"),
         ("Night", "${night_of(s)} on ${s.grade.name()}, with ${s.coins} coins"),
-        ("Kills", "${s.killed} people, ${s.hunters} hunters, ${s.rivals} rivals,"),
-        ("", "${s.ghouls} ghouls, ${s.beasts} animals"),
+        ("Kills", "${s.killed} people, ${s.beasts} beasts, ${s.ghouls + s.hunters + s.rivals} foes"),
     ]
     for i in 0..rows.len() {
         let (what, value) = rows[i]
@@ -107,7 +108,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
             .Stranger => ("Strangers. Talk to them.", BONE),
             .Asked => (if need(home) > 1 { "${DEEDS[home]}: ${h.count} of ${need(home)}" } else { DEEDS[home].clone() }, GOLD),
             .Done => ("Favour done. Go and tell them!", GOLD),
-            .Trusted => ("Trust you. Sleep there any day.", 0x60D070),
+            .Trusted => (patrol_hint(s, home), 0x60D070),
             .Enemy => ("Will never forgive you", RED),
         } }
         let _ = write(mut g, x + 14, at, line, ink_on(color, PAPER))
@@ -177,26 +178,34 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let h = s.homes[i]
         let at = y + 5 + i.to_i64() * 3
         let on = i == u.pick
-        entry(mut g, x + 2, at, FAMILIES[i + 1], on, BONE, true)
+        let home = i + 1
+        entry(mut g, x + 2, at, "${CORNERS[home]} ${SURNAMES[home]} House", on, BONE, true)
         if h.silent {
-            let _ = write(mut g, x + 15, at, "The house is empty.", faint)
+            let _ = write(mut g, x + 22, at, "EMPTY", faint)
             continue
         }
         if h.rule == .Free {
-            let _ = write(mut g, x + 15, at, "Not yours. Approach one of them", faint)
-            let _ = write(mut g, x + 15, at + 1, "and choose Rule.", faint)
+            let _ = write(mut g, x + 22, at, if h.was != .Free { "CONTESTED" } else if h.bond == .Trusted { "FREE / Shelter" } else { "FREE" }, faint)
+            let request = if h.was != .Free { "Defeat their champion." } else { match h.bond {
+                .Stranger => "Talk to the ${FAMILIES[home]} or choose Rule.",
+                .Asked => "${DEEDS[home]}  ${h.count}/${need(home)}",
+                .Done => "Favour done. Tell the ${FAMILIES[home]}.",
+                .Trusted => "Loyalty  ${patrol_hint(s, home)}",
+                .Enemy => "They still hold a grudge.",
+            } }
+            let _ = write(mut g, x + 4, at + 1, request, ink_on(if on { GOLD } else { FAINT }, PAPER))
             continue
         }
-        let _ = write(mut g, x + 15, at, h.rule.name(), ink_on(rule_color(h.rule), PAPER, true))
-        let job = if exposed(s, i + 1) { "PLOTTING" } else if h.rest > 0 { "No work: ${h.rest} nights" } else if h.rule == .Blood { "Guards the town" } else if on { "< ${h.job.name()} >" } else { h.job.name() }
-        let _ = write(mut g, x + 31, at, job, ink_on(if on { GOLD } else { BONE }, PAPER))
+        let _ = write(mut g, x + 22, at, " YOURS / ${h.rule.name()} ", ink_on(PAPER, rule_color(h.rule), true))
+        let job = if exposed(s, home) { "PLOTTING" } else if h.rest > 0 { "Rest ${h.rest}" } else if h.rule == .Blood { "Guard" } else if on { "< ${h.job.name()} >" } else { h.job.name() }
+        let _ = write(mut g, x + 4, at + 1, job, ink_on(if on { GOLD } else { BONE }, PAPER))
         let to = write(mut g, x + 15, at + 1, "Unrest ", faint)
         to = bar(mut g, to, at + 1, 8, h.unrest, 100, health_color(100 - h.unrest, 100))
         let change = unrest_change(s, i + 1)
         let _ = write(mut g, to, at + 1, " ${h.unrest} (${if change > 0 { "+" } else { "" }}$change a night)", faint)
     }
     let at = u.pick + 1
-    let what = if exposed(s, at) { "Nights left: ${nights_left(s, at)}. Go to one, choose Rule." } else if !ruled(s, at) { "" } else if rule_of(s, at) == .Blood { "The turned guard, and fight beside you in town." } else { s.homes[u.pick].job.what() }
+    let what = if exposed(s, at) { "Nights left: ${nights_left(s, at)}. Go to one, choose Rule." } else if !ruled(s, at) { terms(s, .Loyal) } else if rule_of(s, at) == .Blood { "The turned guard, and fight beside you in town." } else { s.homes[u.pick].job.what() }
     let _ = write(mut g, x + 2, y + 17, what, ink_on(BONE, PAPER, true))
     let (coins, blood, cost) = forecast(s)
     let _ = write(mut g, x + 2, y + 18, "Tonight: +$coins coins, +$blood blood, -$cost to hold them", ink_on(GOLD, PAPER))

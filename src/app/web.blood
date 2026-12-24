@@ -19,6 +19,7 @@ struct Page {
     canvas: Canvas
     pace: Pace
     broken: bool
+    practice: bool = false
     /// Whether something changed that time passing doesn't explain, such as a key.
     stale: bool
 }
@@ -117,7 +118,7 @@ pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: 
 pub fn web_save(page: u64, leaving: bool, mut out: [u8]) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
-    if p.u.mode == .MotionRoom || (leaving && (!p.u.playing || p.u.s.phase != .Playing)) { return 0 }
+    if p.practice || (leaving && (!p.u.playing || p.u.s.phase != .Playing)) { return 0 }
     let text = encode_save(if p.u.s.phase == .Playing { .Some(p.u.s.clone()) } else { .None }, p.u.safe)
     let bytes = std.bytes.of_str(text)
     if bytes.len() <= out.len() { let _ = out.copy_bytes(bytes) }
@@ -191,9 +192,10 @@ pub fn web_valid(save: [u8]) -> bool {
 /// Browser-only sample starts. The host isolates these from every campaign slot.
 @export("web_sample")
 pub fn web_sample(page: u64, which: u32) -> bool {
-    if which < 1 || which > 4 { return false }
+    if which < 1 || which > 5 { return false }
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
     defer { std.hot.box_put<Page>(page, move p) }
+    p.practice = true
     sample(mut p.u, which)
     p.stale = true
     true
@@ -205,7 +207,7 @@ priv fn sample(mut u: Ui, which: u32) {
         u.motion = MotionRoom {}
         return
     }
-    u.s = begin(27, if which == 3 { .Shade } else { .Unsworn }, .Easy)
+    u.s = begin(27, if which == 3 { .Shade } else if which == 5 { .Noble } else { .Unsworn }, .Easy)
     u.s.lesson = .Done
     u.s.x = 22
     u.s.y = 9
@@ -224,6 +226,23 @@ priv fn sample(mut u: Ui, which: u32) {
         u.s.sire_dead = true
         for m in mut u.s.mobs { if m.kind == .Sire { m.hp = 0 } }
     }
+    if which == 5 {
+        u.s.x = 22
+        u.s.y = 11
+        u.s.dx = 0
+        u.s.dy = -1
+        u.s.turn = SET_OUT
+        u.s.coins = 90
+        u.s.hp = 43
+        u.s.blood = 48
+        u.s.humanity = 70
+        for i in 0u64..2 {
+            u.s.homes[i].bond = .Trusted
+            u.s.homes[i].rule = .Loyal
+            u.s.homes[i].patrols = 2
+            u.s.homes[i].unrest = 30
+        }
+    }
     u.safe = .Some(u.s.clone())
     enter(mut u)
     if which == 2 {
@@ -233,4 +252,22 @@ priv fn sample(mut u: Ui, which: u32) {
         u.line = 0
     }
     if which == 3 { cross_to_vesper(mut u) }
+    if which == 5 { open_shop(mut u) }
+}
+
+/// Before the final choice, the browser can reserve an unused slot for a new story.
+@export("web_starting")
+pub fn web_starting(page: u64, code: u32) -> bool {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
+    defer { std.hot.box_put<Page>(page, move p) }
+    p.u.mode == .Setup && p.u.page == 0 && is_confirm(code)
+}
+
+/// Convert a pointer position in the actual grid to a menu key. Keyboard, touch and
+/// mouse then share exactly the same transitions, including save-slot protection.
+@export("web_point")
+pub fn web_point(page: u64, x: i64, y: i64) -> u32 {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
+    defer { std.hot.box_put<Page>(page, move p) }
+    menu_point(mut p.u, p.grid.cols.to_i64(), p.grid.rows.to_i64(), x, y)
 }
