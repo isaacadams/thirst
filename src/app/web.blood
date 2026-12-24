@@ -12,6 +12,8 @@ pub const WEB_ERASE: u32 = 4
 pub const WEB_QUIT: u32 = 8
 /// The stored game could not be read. Keep it intact and warn the player.
 pub const WEB_BROKEN: u32 = 16
+/// Open the browser campaign picker without starting or leaving a game.
+pub const WEB_BROWSE: u32 = 32
 
 struct Page {
     u: Ui
@@ -68,6 +70,7 @@ pub fn web_key(page: u64, code: u32, kind: u32) -> u32 {
         p.u.record = false
         p.u.tell("Recording videos only works in the terminal version.")
     }
+    if p.u.browse_saves { p.u.browse_saves = false; return WEB_BROWSE }
     if quit { WEB_QUIT } else { 0 }
 }
 
@@ -239,7 +242,7 @@ pub fn web_paint(g: terminal.Grid, c: Canvas, mut out: [u32]) {
 pub fn web_summary(save: [u8], mut out: [u8]) -> u32 {
     let .Found(file) = decode_save(std.text.from_utf8_slice(save) ?? "") else { return 0 }
     let .Some(s) = (if file.now is .Some(_) { file.now } else { file.safe }) else { return 0 }
-    let place = if s.vesper.away { "Vesper" } else if s.y >= BELOW { "Catacombs" } else { "Karsby" }
+    let place = campaign_place(s)
     let name = if s.class == .Unsworn { "Fledgling" } else { s.class.line_name(s.line) }
     let mark = "Lv ${s.level} $name | Night ${night_of(s)} | $place | ${s.coins} coins | ${s.grade.name()}"
     let bytes = std.bytes.of_str(mark)

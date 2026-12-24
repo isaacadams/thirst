@@ -452,9 +452,14 @@ pub fn press(mut u: Ui, code: u32) -> bool {
 
 priv fn title_key(mut u: Ui, code: u32) {
     if code == 'n' { setup(mut u); return }
-    if u.saved && direction(code) is .Some(_) { u.pick = u.pick ^ 1 }
+    let actions = title_actions(u)
+    if direction(code) is .Some(.Move { dx, dy }) { move_pick(mut u, dx + dy, actions.len()); return }
     if !is_confirm(code) { return }
-    if u.saved && u.pick == 0 { enter(mut u) } else { setup(mut u) }
+    match actions[u.pick].0 {
+        .Resume => enter(mut u),
+        .Begin => setup(mut u),
+        .Browse => u.browse_saves = true,
+    }
 }
 
 priv fn finish_game(mut u: Ui) {

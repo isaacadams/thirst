@@ -19,7 +19,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     // The big scenes always get the finer picture.
     let portrait_menu = u.mode == .Paused && u.layout == 1 && !u.help && !u.directory && !u.controls
     let fine = portrait_menu || small || mode is .Vesper | .Book | .Atlas | .MotionRoom || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || mode == .Setup || mode == .Title
-    let z: i64 = if mode == .Atlas && u.sharp { 4 } else if fine { 2 } else { 1 }
+    let z: i64 = if (mode == .Atlas || mode == .Title || (mode == .Setup && u.page == 0)) && u.sharp { 4 } else if fine { 2 } else { 1 }
     if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
     let cam: (i64, i64) = (0, 0)
     let marks: Vec<(Mob, i64, i64)> = []
@@ -29,8 +29,8 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Vesper => draw_vesper(mut c, u.s, u.tick, glide(u.left, u.half, u.pace)),
         .Book => book_portrait(mut c, u),
         .Atlas => draw_atlas(mut c, u, z),
-        .Title => draw_title(mut c, u.tick),
-        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { choice_picture(mut c, u) },
+        .Title => draw_title(mut c, u, w, h / 2),
+        .Setup => if u.page == 0 { draw_title(mut c, u, w, h / 2) } else { choice_picture(mut c, u) },
         .Sheet => sheet_picture(mut c,u),
         .Pyre => draw_pyre(mut c, u.s, u.tick),
         .Pledge => draw_pledge(mut c, u.s, u.pledge, u.rise, u.tick, u.side),
