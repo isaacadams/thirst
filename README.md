@@ -34,6 +34,7 @@ You need a truecolor terminal of at least 70 by 22 characters.
 ```sh
 git clone https://github.com/isaacadams/thirst.git
 cd thirst
+blood pkg fetch
 blood build -o ./thirst
 ./thirst
 ```
@@ -91,7 +92,7 @@ blood run --release tools/web.blood
 python3 -m http.server -d web/dist
 ```
 
-The [live demo](https://isaacadams.github.io/thirst/) is the `gh-pages` branch, which holds the contents of `web/dist`.
+Every change to `main` is tested and published to the [live demo](https://isaacadams.github.io/thirst/) by [a workflow](.github/workflows/demo.yml).
 
 ## Credits
 
