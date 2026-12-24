@@ -256,7 +256,8 @@ priv fn foe_tint(m: Mob, b: Blow, weak: bool, tick: i64) -> (u32, u32) {
 pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: bool) {
     // The largest drawing that fits, how many times to magnify it, and its size in tenths.
     let (size, z, tenths): (u64, i64, i64) = if c.h >= 200 && c.w >= 320 { (0, 2, 16) } else if c.h >= 144 && c.w >= 230 { (1, 1, 12) } else { (0, 1, 8) }
-    let feet = c.h - 24 - c.h / 40
+    // Hostile opponents telegraph their next move above the action preview.
+    let feet = c.h - (if m.kind.hostile() { 28 } else { 24 }) - c.h / 40
     let room = (c.w * 43 / 100, feet - 12)
     draw_place(mut c, s, feet - c.h / 7, tick)
     // Attacks throw the body forward, then back.

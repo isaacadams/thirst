@@ -1,0 +1,82 @@
+/// The hunt stays simple. Only foes that commit to an attack can be parried.
+namespace thirst
+
+priv fn battle_width(cols: i64) -> i64 { std.num.clamp(cols / 3, 34, 42) }
+
+priv fn battle_moves(u: Ui) -> u64 {
+    if u.foe is .Some(m) && m.kind.hostile() { MOVES.len() } else { MOVES.len() - 1 }
+}
+
+priv fn battle_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    let width = battle_width(w)
+    for i in 0..battle_moves(u) {
+        if y != h - 4 + (i / 2).to_i64() { continue }
+        let left = w - width + 2 + (i % 2).to_i64() * ((width - 4) / 2)
+        let key = '1' + i.to_u32()
+        let cap = cap_for(u, key).len().to_i64()
+        let size = (if cap == 1 { 3 } else { cap }) + move_name(u.s, MOVES[i]).len().to_i64() + 2
+        if x >= left && x < left + size { return key }
+    }
+    0
+}
+
+priv fn technique_hint(s: State) -> str {
+    let name = signature(s.class)
+    if s.skills == 0 { return "First skill unlocks $name after Parry" }
+    let reward = match s.class {
+        .Shade => "dodge",
+        .Beast => "extra blow",
+        .Noble => "+${siphon_heal(s)} HP",
+        _ => "",
+    }
+    "True form   Parry > $name   +${training(s)} dmg   $reward"
+}
+
+priv fn tell_hint(u: Ui, m: Mob) -> str {
+    let s = u.s
+    if drainable(s, m) { return "STAGGERED    ${cap_for(u, '2')}  Drain now" }
+    let name = match intent(s, m.kind) {
+        .Strike => "Quick strike",
+        .Pounce => if m.kind == .Wolf { "POUNCE" } else { "LUNGE" },
+        .Maul => if m.kind == .Hunter { "SILVER BOLT   +3 damage" } else { "CRUSH   +3 damage" },
+        .Smite => "HOLY FIRE   burns 4 blood",
+        .Bite => if m.kind == .Sire { "BITE   restores his strength" } else { "BITE   heals 3 HP" },
+    }
+    if !can_parry(s, m) { return "Next    $name" }
+    let cost = parry_cost(s, m)
+    if s.blood < cost { return "$name    Need $cost blood to parry" }
+    let price = if cost == 0 { "free" } else { "$cost blood" }
+    "$name    ${cap_for(u, '6')}  Parry    $price"
+}
+
+priv fn move_preview(u: Ui, m: Mob) -> str {
+    let s = u.s
+    let cmd = MOVES[std.num.min(u.pick, MOVES.len() - 1)]
+    if cmd == .Mist && can_mist(s) {
+        if s.veiled { return "Mist active. Strike now." }
+        return "Mist   ${mist_cost(s)} blood    Dodge and double your base hit"
+    }
+    if cmd == .Parry && can_parry(s, m) {
+        return "Block and return ${std.num.min(m.kind.tier(),m.hp-1)} damage. Empower your next strike."
+    }
+    if cmd != .Claw { return move_help(s, cmd) }
+    let (low, high) = claw_power(s, s.fanged)
+    let cap = m.hp - strike_floor(s, m)
+    let a = std.num.min(cap, strike_damage(s, m, low))
+    let b = std.num.min(cap, strike_damage(s, m, high))
+    let damage = if a == b { "$a" } else { "$a-$b" }
+    let extra = if s.riposte { match riposte_class(s) {
+        .Shade => "Dodge the next blow",
+        .Beast => "Extra blow",
+        .Noble => "Heal up to ${siphon_heal(s)} HP",
+        .Unsworn => if !s.fanged && s.skills != 0 { "${cap_for(u,'t')}  Unleash ${signature(s.class)}" } else { "Counter ready" },
+    } } else if s.veiled { "From mist" } else if !s.fanged && form_ready(s) { "${cap_for(u,'t')}  True form" } else { "" }
+    "${cap_for(u,'1')}  ${move_name(s,cmd)}    $damage damage    $extra"
+}
+
+priv fn draw_intent(mut g: terminal.Grid, u: Ui, m: Mob) {
+    let tell = tell_hint(u, m)
+    let warning = intent(u.s, m.kind) != .Strike && !drainable(u.s, m)
+    centered(mut g, g.rows.to_i64() - 7, " $tell ", ink_on(if warning { GOLD } else { BONE }, VELVET, true))
+    centered(mut g, g.rows.to_i64() - 6, " ${move_preview(u, m)} ", ink_on(if u.s.riposte { GOLD } else { BONE }, PAPER))
+}

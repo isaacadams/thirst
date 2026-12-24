@@ -17,7 +17,7 @@ const BINDINGS: [(str, u32); 41] = [
     ("First nights, new game", 'n'), ("How to play", 'h'), ("Quit menu", 'q'),
     ("Confirm, interact", ' '), ("Record (terminal)", 'r'), ("Practice list (terminal)", 'i'),
     ("Choice 1    claw", '1'), ("Choice 2    drain", '2'), ("Choice 3    mist", '3'),
-    ("Choice 4    flee", '4'), ("Choice 5    form", '5'), ("Choice 6", '6'),
+    ("Choice 4    flee", '4'), ("Choice 5    form", '5'), ("Choice 6    parry", '6'),
     ("Choice 7", '7'), ("Choice 8", '8'), ("Quests", 'g'), ("Mist (browser alternate)", CTRL_TAP),
 ]
 

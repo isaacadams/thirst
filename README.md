@@ -104,6 +104,9 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 | `smith` | Hear Ilse's account and hunt the vampire in the eastern graveyard. |
 | `protection` | Answer Edda's request. Accept and check G, decline, or press Esc to decide later. |
 | `tithe` | Open the southwest chest with Enter. Read A Tithe in Blood, then press P to find the ledger in Past. |
+| `shade` | Parry the wight with 6, then use 1 for Nightfall and dodge its reply. |
+| `beast` | Parry with 6 and land Mangle with 1. Try casting Mist before Mangle. |
+| `noble` | Parry with 6 and use Siphon with 1 to recover HP. |
 | `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
 | `night3` | Press Enter and choose Rule Miller House. Compare the terms, then use O for jobs. |
 | `mist` | Press X, face right, press Enter, then X again for a free return. |
@@ -166,6 +169,10 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 **Ladders and Mist.** A ladder protects you from ambush on either side. When you step off, cover lasts up to three seconds within two steps. Press Enter to engage deliberately. At level 4, look for gold brackets by the square pool or near the hidden vaults below your grave and north of the southeast ladder. Stand on gold, face along the arrows and cast Mist to land on the diamond. The markers disappear once you take the treasure. X inside either vault always carries you back for free. Each treasure can be collected once.
 
 **At level 5**, use Left and Right to compare [Shade, Beast and Noble](media/moonlit/choice.png). Portraits stay still until you change them. Use Up and Down or tap a small portrait to bring a bloodline forward. Press Enter to see its evolution. Use the same arrows to compare forms, or Tab to compare skills. Esc goes back and remembers your last preview for each class. Enter opens the review. Only confirming there makes your choice permanent. In the browser you can also click or tap portraits, bloodlines and buttons. After confirmation, select a skill to inspect it and use Learn to spend a point.
+
+**Reading a fight.** Watch the warning above the actions. Quick strikes cannot be parried. A wolf’s pounce or a ghoul’s lunge gives you a free parry. Against a heavier foe, weigh the cost of 2 blood against a crushing blow, a healing bite or the priest’s holy fire. Press 6 to block, reflect damage and prepare a riposte. Press 1 to use it, or spend blood on Mist first to dodge again and double the base hit. The preview includes both bonuses. Drain with 2 once the enemy staggers. In the browser you can also click the actions.
+
+**True-form counters.** Learn any skill to unlock the class technique. Parry in either form, then strike in true form. A Shade’s Nightfall dodges the answer. A Beast’s Mangle adds another full blow. A Noble’s Siphon restores 3 HP plus 1 per learned skill. Each skill also adds 1 damage to the technique, across all twelve bloodlines.
 
 **Human or true form?** Meet Bram and follow his prompts to transform and change back. Click the highlighted action or use the key shown on it. Wren screams and the square empties. Bram covers for you this once, so the lesson costs no suspicion. Older saves past the opening retain the ability. Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
 
@@ -255,7 +262,7 @@ Choose **All saves** below the game to compare campaigns and backups by level, n
 
 New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
 
-The [21 practice starts](#practice-a-scene) are available under **Practice · no saves**. Append `?demo=tithe` to the game URL to check the memory screen or `?demo=motion` to open the Motion Room. The left side loops a walk and the right shows an attack at half speed. Both use the gameplay sheets.
+The [24 practice starts](#practice-a-scene) are available under **Practice · no saves**. Append `?demo=tithe` to the game URL to check the memory screen or `?demo=motion` to open the Motion Room. The left side loops a walk and the right shows an attack at half speed. Both use the gameplay sheets.
 
 | Key | Motion Room |
 |---|---|

@@ -6,10 +6,11 @@ namespace thirst
 priv enum Scenario {
     Village, Classes, Vesper, Motion, Market, Houses, Bram, Crypt,
     Lord, Mist, NightOne, NightTwo, NightThree, Steps, Favour, Tithe,
-    Miller, Weaver, Digger, Smith, Protection
+    Miller, Weaver, Digger, Smith, Protection,
+    ShadeDuel, BeastDuel, NobleDuel
 }
 
-const SCENARIOS: [(str, str, Scenario); 21] = [
+const SCENARIOS: [(str, str, Scenario); 24] = [
     ("village", "Explore Karsby as a fledgling", .Village),
     ("classes", "Choose a class and bloodline", .Classes),
     ("vesper", "Cross the water", .Vesper),
@@ -31,6 +32,9 @@ const SCENARIOS: [(str, str, Scenario); 21] = [
     ("digger", "Take Bram's grave watch", .Digger),
     ("smith", "Hunt the grave robber", .Smith),
     ("protection", "Answer a plea for protection", .Protection),
+    ("shade", "Parry and evade with Nightfall", .ShadeDuel),
+    ("beast", "Parry and crush with Mangle", .BeastDuel),
+    ("noble", "Parry and heal with Siphon", .NobleDuel),
 ]
 
 priv fn scenario_id(name: str) -> Option<u32> {
@@ -57,6 +61,9 @@ priv fn sample(mut u: Ui, which: u32) {
             villager_key(mut u, terminal.KEY_ENTER)
         },
         .Protection => u.mode = .Story,
+        .ShadeDuel | .BeastDuel | .NobleDuel => {
+            say(mut u.s, "Try Parry, then ${signature(u.s.class)}. Your skills power the counter.")
+        },
         .Houses => open_house(mut u),
         .Classes => begin_choice(mut u),
         .Vesper => cross_to_vesper(mut u),
@@ -67,7 +74,9 @@ priv fn sample(mut u: Ui, which: u32) {
 
 priv fn practice_start(scene: Scenario) -> State {
     let class: Class = match scene {
-        .Vesper => .Shade,
+        .Vesper | .ShadeDuel => .Shade,
+        .BeastDuel => .Beast,
+        .NobleDuel => .Noble,
         .Market | .Houses | .Crypt | .Lord => .Noble,
         _ => .Unsworn,
     }
@@ -99,6 +108,7 @@ priv fn practice_start(scene: Scenario) -> State {
 
     match scene {
         .Village | .Classes | .NightOne | .Motion => (),
+        .ShadeDuel | .BeastDuel | .NobleDuel => duel_start(mut s),
         .Vesper => {
             s.sire_dead = true
             for m in mut s.mobs { if m.kind == .Sire { m.hp = 0 } }
@@ -162,6 +172,23 @@ priv fn practice_start(scene: Scenario) -> State {
         .Miller | .Weaver | .Digger | .Smith | .Protection => family_start(mut s, scene),
     }
     s
+}
+
+/// Compare all three trees against the same wight. Start hurt so that
+/// a Noble can see Siphon's healing on the very first counter.
+priv fn duel_start(mut s: State) {
+    s.level = 6
+    s.age = 0
+    s.bram_trust = true
+    for i in 0u64..4 { step(mut s, .Learn { skill: i }) }
+    s.fanged = true
+    s.hp = s.max_hp - 16
+    s.x = 39
+    s.y = 28
+    s.mobs.retain { m => dist(m.x, m.y, s.x, s.y) > 1 }
+    spawn(mut s, .Wight, 40, 28)
+    let i = s.mobs.len() - 1
+    start_fight(mut s, i, "")
 }
 
 priv fn face_miller(mut s: State) {

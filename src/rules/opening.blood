@@ -109,7 +109,15 @@ pub fn is_green(s: State) -> bool { s.beasts + s.ghouls + s.rivals + s.hunters <
 
 /// What a move in a fight is called.
 pub fn move_name(s: State, cmd: Cmd) -> str {
-    match cmd { .Claw => strike(s), .Feed => "Drain", .Mist => "Mist", .Flee => "Flee", .Shift => if !form_ready(s) { "Locked" } else if s.fanged { "Look human" } else { "True form!" }, _ => "" }
+    match cmd {
+        .Claw => if s.riposte { signature(riposte_class(s)) } else { strike(s) },
+        .Feed => "Drain",
+        .Mist => "Mist",
+        .Flee => "Flee",
+        .Shift => if !form_ready(s) { "Locked" } else if s.fanged { "Look human" } else { "True form!" },
+        .Parry => "Parry",
+        _ => "",
+    }
 }
 
 /// And what it does.
@@ -120,6 +128,7 @@ pub fn move_help(s: State, cmd: Cmd) -> str {
         .Feed => "Drain: drink it once it staggers. Blood, health and XP.",
         .Mist => if can_mist(s) { "Mist: its next blow misses, and your next one hits twice as hard." } else { "Mist: you learn this at level $MIST_LEVEL." },
         .Flee => "Flee: get away. Small animals never stop you.",
+        .Parry => "Only heavy attacks can be parried. Try another move.",
         .Shift => {
             if !form_ready(s) { return "True form is locked. Meet Bram in the village square." }
             let (a, b) = claw_power(s, !s.fanged)

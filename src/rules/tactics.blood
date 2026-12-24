@@ -1,0 +1,82 @@
+/// One exchange per enemy action. Transforming, inspecting moves and
+/// trying an unavailable action never advance the enemy's plan.
+namespace thirst
+
+priv fn parry_cost(s: State, m: Mob) -> i64 { if intent(s, m.kind) == .Pounce { 0 } else { 2 } }
+// The three rhythms repeat together every twelve exchanges.
+const PATTERN: u64 = 12
+
+@derive(Copy, Eq)
+enum Intent { Strike, Pounce, Maul, Bite, Smite }
+
+/// A wolf comes in fast. A hunter needs a moment to aim. The old lord
+/// tries to drink every other blow, while his lesser kin need longer.
+priv fn intent(s: State, k: Kind) -> Intent {
+    let n = s.exchange
+    match k {
+        .Wolf => if n % 2 == 0 { .Pounce } else { .Strike },
+        .Ghoul => if n % 3 == 0 { .Pounce } else { .Strike },
+        .Bear | .Wight => if n % 3 == 0 { .Maul } else { .Strike },
+        .Hunter => if n % 3 == 1 { .Maul } else { .Strike },
+        .Priest => if n % 3 == 1 { .Smite } else { .Strike },
+        .Vampire => if n % 4 == 0 { .Bite } else { .Strike },
+        .Sire => if n % 2 == 0 { .Bite } else { .Strike },
+        _ => .Strike,
+    }
+}
+
+priv fn can_parry(s: State, m: Mob) -> bool {
+    !drainable(s, m) && intent(s, m.kind) != .Strike && !s.riposte && !s.veiled
+}
+
+priv fn parry(mut s: State, i: u64) {
+    let m = s.mobs[i]
+    if !can_parry(s, m) { say(mut s, "No opening. Choose another move."); return }
+    let cost = parry_cost(s, m)
+    if s.blood < cost { say(mut s, "Parry needs $cost blood."); return }
+    s.blood -= cost
+    if s.blood == 0 { s.fanged = false }
+    s.exchange = (s.exchange + 1) % PATTERN
+    s.dealt = std.num.min(m.kind.tier(), m.hp - 1)
+    s.mobs[i].hp -= s.dealt
+    s.riposte = true
+    say(mut s, "Parried! You turn ${s.dealt} damage back on the ${m.kind.name()}.")
+}
+
+/// Every path in each of the twelve trees feeds its class technique.
+priv fn training(s: State) -> i64 {
+    let n: i64 = 0
+    for i in 0..SKILLS { if learned(s, i) { n += 1 } }
+    n
+}
+
+priv fn signature(c: Class) -> str {
+    match c { .Shade => "Nightfall", .Beast => "Mangle", .Noble => "Siphon", .Unsworn => "Riposte" }
+}
+
+priv fn riposte_class(s: State) -> Class {
+    if s.fanged && s.skills != 0 { s.class } else { .Unsworn }
+}
+
+/// Preview and resolve the same damage, including bloodline bonuses,
+/// the first strike from hiding and any prepared counter.
+priv fn strike_damage(s: State, m: Mob, power: i64) -> i64 {
+    let base = power + line_hit(s, m)
+    let hit = if doubled_claw(s) { base * 2 } else { base }
+    if !s.riposte { return hit }
+    let class = riposte_class(s)
+    hit += std.num.max(base / 2, 1)
+    if class != .Unsworn { hit += training(s) }
+    if class == .Beast { hit += base }
+    hit
+}
+
+priv fn doubled_claw(s: State) -> bool {
+    s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2))
+}
+
+priv fn siphon_heal(s: State) -> i64 { 3 + training(s) }
+
+priv fn strike_floor(s: State, m: Mob) -> i64 {
+    if m.kind == .Sire || !drainable(s, m) || s.lesson == .Rat { 1 } else { 0 }
+}
