@@ -17,18 +17,18 @@
   #message button { margin-top:1em; padding:10px; cursor:pointer }
   #message { max-width: 36em; padding: 1em; text-align: center; color: #f0e8d8 }
   footer { padding: 4px 10px; text-align: center }
-  footer { background:#170e19; border-top:1px solid #453143; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px 12px; font-size:12px }
-  footer button, footer select { background:#251626; border:1px solid #543549; color:#f5d6ad; font:inherit; cursor:pointer; border-radius:4px; padding:4px 7px }
+  footer { background:#0d0c19; border-top:1px solid #453143; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px 12px; font-size:12px }
+  footer button, footer select { background:#151527; border:1px solid #443a4f; color:#f5d6ad; font:inherit; cursor:pointer; border-radius:1px; padding:4px 7px }
   footer button:hover, footer select:hover { border-color:#dbac65 }
   #slot { max-width:min(47vw, 17em) }
-  dialog { border:1px solid #af805b; background:#180f1a; color:#fff0d6; width:min(640px,95vw); padding:20px; max-height:88dvh }
-  dialog::backdrop { background:#090510cf }
+  dialog { border:1px solid #af805b; background:#0e0e20; color:#fff0d6; width:min(700px,95vw); padding:20px; max-height:88dvh }
+  dialog::backdrop { background:#03031891 }
   dialog h2 { margin:0 0 6px; color:#ffcf75; letter-spacing:.04em; font-size:18px }
   dialog p { margin:6px 0 16px; color:#d6bcb7 }
-  #saves article { border-top:1px solid #503545; padding:12px 0; display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+  #saves article { border-top:1px solid #413649; padding:12px 0; display:flex; align-items:center; flex-wrap:wrap; gap:8px }
   #saves article div { flex:1 0 min(260px,100%) }
   #saves strong { display:block; color:#ffcf75; margin-bottom:4px }
-  dialog button { font:inherit; cursor:pointer; padding:7px 10px; background:#381927; color:#ffe6c1; border:1px solid #80546a; border-radius:4px }
+  dialog button { font:inherit; cursor:pointer; padding:7px 10px; background:#231d30; color:#ffe6c1; border:1px solid #80546a; border-radius:1px }
   dialog button.danger { color:#ffa0a8; background:#2e111b; margin-left:auto }
   dialog button:hover, dialog button:focus-visible { border-color:#ffcf75; background:#872139; color:white }
   #confirmSave { max-width:430px }
@@ -59,7 +59,7 @@
     #touch div:last-child { order: 2 }
     footer { position:fixed; bottom:0; left:0; right:0; flex-wrap:nowrap; padding:3px }
     #status { display:none }
-    #status.error { display:block; position:fixed; top:0; left:0; right:0; background:#170e19; padding:3px }
+    #status.error { display:block; position:fixed; top:0; left:0; right:0; background:#0d0c19; padding:3px }
     #touch div { grid-auto-rows:min(16vh,44px) }
   }
   html:has(body.comparing) { overflow:auto }
@@ -118,7 +118,7 @@
 <dialog id="saves" aria-labelledby="saveHeading">
   <button type="button" id="closeSaves" autofocus>Close</button>
   <h2 id="saveHeading">Saved campaigns</h2>
-  <p>Saves live in this browser. Restore copy puts a backup in a free slot. Deleting a campaign moves it and its backup to Trash.</p>
+  <p>Saved in this browser. Restoring a backup uses a free slot. Deleted campaigns go to Trash.</p>
   <p role="alert" id="saveError"></p>
   <p role="status" id="saveNotice"></p>
   <div id="saveList"></div>

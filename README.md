@@ -229,7 +229,7 @@ Click Continue or press Enter at the title. When the browser loses focus the cur
 
 **Delete a browser campaign.** Go to **All saves**, choose **Delete campaign** for the slot, then confirm **Move to Trash**. This keeps its backup with the campaign. If it was open, the game returns to the title. Under **Trash**, choose **Restore** to bring both back in a free slot. **Delete forever** requires another confirmation. Trash stays in this browser and uses storage until cleared.
 
-Choose **All saves** below the game to compare campaigns and backups by level, night, location, coins and difficulty. Export downloads that entry as it was saved. Open slot takes you to its title screen. Restore copy places a backup in a free slot. You can also open the list directly with `?saves=1`.
+Choose **Saved campaigns** on the title screen or **All saves** below the game to compare campaigns and backups by level, night, location, coins and difficulty. Export downloads that entry as it was saved. Open slot takes you to its title screen. Restore copy places a backup in a free slot. You can also open the list directly with `?saves=1`.
 
 New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
 

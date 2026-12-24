@@ -176,13 +176,20 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
         return 0
     }
     if u.mode == .Title {
-        let row = y - h * 64 / 100
-        if y == h-1 && u.sharp && shortcut_at(u,x,w,[("Click","Choose"), ("Enter","Play"), ("N","New game"), ("Esc","Help")]) is .Some(i) {
-            return match i { 1 => terminal.KEY_ENTER, 2 => 'n', 3 => terminal.KEY_ESCAPE, _ => 0 }
+        if y == h - 1 && u.sharp && shortcut_at(u, x, w, title_keys()) is .Some(i) {
+            return match i { 1 => terminal.KEY_ENTER, 2 => terminal.KEY_ESCAPE, _ => 0 }
         }
-        if x < w / 3 - 17 || x >= w / 3 + 17 || (row != 1 && !(u.saved && row == 3)) { return 0 }
-        u.pick = if row == 3 { 1 } else { 0 }
-        return terminal.KEY_ENTER
+        let menu = title_layout(w, h)
+        let left = menu.mid - menu.width / 2
+        if x < left || x >= left + menu.width { return 0 }
+        for i in 0..title_actions(u).len() {
+            let row = menu.first + i.to_i64() * menu.gap
+            if y >= row - menu.height / 2 && y <= row + menu.height / 2 {
+                u.pick = i
+                return terminal.KEY_ENTER
+            }
+        }
+        return 0
     } else if u.mode == .Setup && u.page == 0 {
         let row = y - (h / 2 - 4)
         if row == 9 && shortcut_at(u,x,w,[("Arrows","Choose"), ("Enter","Begin"), ("Esc","Back")]) is .Some(i) {

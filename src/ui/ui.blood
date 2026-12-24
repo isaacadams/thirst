@@ -149,6 +149,7 @@ pub struct Ui {
     /// Whether a game is under way, or saved and waiting on the title screen.
     pub playing: bool = false
     pub saved: bool = false
+    pub browse_saves: bool = false
     /// The last time you reached shelter in good shape.
     pub safe: Option<State> = Option<State>.None
     /// Set when the main loop should write the game to disk, or remove it.
@@ -240,7 +241,6 @@ const GRADES: [(str, str); 3] = [
     ("Nightmare", "Brutal foes, a savage sun, and one life. Death erases it."),
 ]
 
-const TITLE_MENU: [str; 2] = ["Continue", "New game (erases your save)"]
 const PAUSE_ITEMS: u64 = 9
 const QUIT_ITEM: u64 = 8
 

@@ -1,4 +1,4 @@
-/// Draws the world and the title into a `Canvas`.
+/// Draws the world into a `Canvas`.
 namespace thirst
 
 /// How long a step takes as a human, in half ticks (60ths of a second). With cells of 12 pixels
@@ -611,57 +611,9 @@ priv fn draw_burst(mut c: Canvas, s: State, x: i64, y: i64, burst: i64) {
     }
 }
 
-// ---- Title ----
+// ---- Skyline used in the character menu ----
 
 priv fn draw_bat(mut c: Canvas, x: i64, y: i64, up: bool) { if up { c.sprite(BAT_A, x, y) } else { c.sprite(BAT_B, x, y) } }
-
-pub fn draw_title(mut c: Canvas, tick: i64) {
-    c.fade(c.h, 24, 0x0A0816, 0x791F35, 11)
-    for i in 0..c.w / 2 {
-        let g = grain(i, 5)
-        let twinkle = (g + (tick / 12).to_u64()) % 9 == 0
-        c.put((g % c.w.to_u64()).to_i64(), (grain(i, 11) % (c.h * 6 / 10).to_u64()).to_i64(), if twinkle { 0xFFFFFF } else { 0x8078A0 })
-    }
-    let r = std.num.min(c.h * 26 / 100, c.w * 16 / 100)
-    let moon_x = c.w * 80 / 100
-    let moon_y = c.h * 41 / 100
-    c.disc(moon_x, moon_y, r + 3, 0x852B3E)
-    c.disc(moon_x, moon_y, r + 1, 0xD77259)
-    c.disc(moon_x, moon_y, r, 0xFFE0A9)
-    c.disc(moon_x - r / 3, moon_y - r / 4, r / 5, 0xF5C78F)
-    c.disc(moon_x + r / 4, moon_y + r / 3, r / 6, 0xF5C78F)
-    c.disc(moon_x + r / 3, moon_y - r / 3, r / 8, 0xF5C78F)
-    // A castle on a hill.
-    let hill: u32 = 0x140A18
-    for x in 0..c.w {
-        let from = x - c.w * 80 / 100
-        let rise = std.num.max(c.h / 4 - from * from * 2 / c.w, c.h / 9)
-        c.rect(x, c.h - rise, 1, rise, hill)
-    }
-    let base = c.h - c.h / 4
-    draw_castle(mut c, moon_x, base, hill, std.num.max(r / 20, 1))
-    for i in 0i64..3 {
-        let bx = (tick / 2 + i * 47) % (c.w + 30) - 15
-        let by = c.h / 4 + i * 6 + (if (tick / 10 + i) % 4 < 2 { 0 } else { 1 })
-        draw_bat(mut c, bx, by, (tick / 5 + i) % 2 == 0)
-    }
-    // The name, dripping.
-    // Keep the word and the menu on the same axis, clear of the moon.
-    let z = std.num.max(std.num.min(c.w / 63, c.h / 21), 1)
-    let lx = c.w / 3 - 35 * z / 2
-    let ly = c.h * 32 / 100 - 7 * z / 2
-    let letters = 6i64
-    for i in 0..letters {
-        let x = lx + i * 6 * z
-        letter_at(mut c, i, x + 1, ly + 2, z, 0x180410)
-        letter_at(mut c, i, x, ly - 1, z, 0xFFB180)
-        letter_at(mut c, i, x, ly, z, 0xDF2141)
-        let drip = (tick / 6 + i * 13) % 34
-        // The two T's, the I and the S all have ink at the center of their foot.
-        let col = x + (if i == 1 || i == 3 { 0 } else { 2 }) * z
-        c.rect(col, ly + 7 * z, z, std.num.min(drip / 3, 3 * z), 0xDF2141)
-    }
-}
 
 priv fn draw_castle(mut c: Canvas, moon_x: i64, base: i64, hill: u32, z: i64) {
     for (dx, w, h) in [(-13i64, 5i64, 15i64), (-8, 16, 5), (-3, 6, 22), (8, 5, 12)] {
@@ -671,23 +623,4 @@ priv fn draw_castle(mut c: Canvas, moon_x: i64, base: i64, hill: u32, z: i64) {
     c.rect(moon_x - z, base - 14 * z, 2 * z, 3 * z, 0xF0B040)
     c.rect(moon_x + 9 * z, base - 8 * z, 2 * z, 2 * z, 0xF0B040)
     c.rect(moon_x - 12 * z, base - 11 * z, 2 * z, 2 * z, 0xF0B040)
-}
-
-priv fn letter_at(mut c: Canvas, i: i64, x: i64, y: i64, z: i64, color: u32) {
-    match i {
-        0 => stamp(mut c, LETTER_T, x, y, z, color),
-        1 => stamp(mut c, LETTER_H, x, y, z, color),
-        2 => stamp(mut c, LETTER_I, x, y, z, color),
-        3 => stamp(mut c, LETTER_R, x, y, z, color),
-        4 => stamp(mut c, LETTER_S, x, y, z, color),
-        _ => stamp(mut c, LETTER_T, x, y, z, color),
-    }
-}
-
-priv fn stamp(mut c: Canvas, art: [str], x: i64, y: i64, z: i64, color: u32) {
-    for ay in 0i64..7 {
-        for ax in 0i64..5 {
-            if art[ay.to_u64()].byte(ax.to_u64()) == '#' { c.rect(x + ax * z, y + ay * z, z, z, color) }
-        }
-    }
 }
