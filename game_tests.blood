@@ -1079,12 +1079,14 @@ test "families pay at dusk, and jobs do what they say" {
     assert s.homes[0].job == .Tithe
 }
 
-test "fear ends in revolt, unless they're reminded" {
+test "fear ends in a plot and then a revolt, unless they're reminded" {
     let s = ruler(.Noble)
     s.homes[0].rule = .Fear
     s.homes[0].unrest = 90
     let kind = s.clone()
     town_dusk(mut s)
+    assert ruled(s, 1) && plotting(s, 1) && !exposed(s, 1)
+    for _ in 0..PATIENCE { town_dusk(mut s) }
     assert !ruled(s, 1) && s.homes[0].bond == .Enemy && s.suspicion > 0
     // And they can be taken again.
     s.fanged = true
@@ -1100,7 +1102,7 @@ test "fear ends in revolt, unless they're reminded" {
     cruel.grade = .Nightmare
     cruel.homes[0].rule = .Fear
     cruel.homes[0].unrest = 90
-    town_dusk(mut cruel)
+    for _ in 0..PATIENCE + 1 { town_dusk(mut cruel) }
     step(mut cruel, .Beat)
     assert cruel.homes[0].silent
     for m in cruel.mobs { assert m.home != 1 }
@@ -1154,7 +1156,9 @@ test "the last family brings the priest, and beating him wins the town" {
     s.homes[1].job = .Mine
     s.homes[0].job = .Mine
     s.homes[3].job = .Mine
-    town_dusk(mut s)
+    begin_plot(mut s, 2)
+    s.level = 20
+    for _ in 0..PATIENCE { town_dusk(mut s) }
     assert !s.crown && !conquered(s)
 }
 

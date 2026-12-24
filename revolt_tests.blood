@@ -1,0 +1,262 @@
+/// Tests for plots, risings, and the rivals who want your families.
+namespace thirst
+
+/// Someone who holds every family by fear, facing one of the first, with the Smiths on guard.
+priv fn tyrant() -> State {
+    let s = ruler(.Noble)
+    s.level = 12
+    s.memories = (1u64 << MEMORIES.len()) - 1
+    for i in 0u64..4 {
+        s.homes[i].rule = .Fear
+        s.homes[i].job = .Mine
+    }
+    s.homes[3].job = .Guard
+    s.mobs.push(Mob { home: 1, ..new_mob(.Villager, 30, 21) })
+    s
+}
+
+priv fn champions(s: State) -> u64 {
+    let n: u64 = 0
+    for m in s.mobs { if m.hp > 0 && champion(m) { n += 1 } }
+    n
+}
+
+/// Kills everyone who stands for a family, as a fight would.
+priv fn beat_champions(mut s: State) {
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if m.hp > 0 && champion(m) {
+            s.mobs[i].hp = 0
+            count_death(mut s, m)
+        }
+    }
+}
+
+test "a plot is found by tasting, by spies, and by asking the turned" {
+    let s = tyrant()
+    begin_plot(mut s, 1)
+    s.homes[0].unrest = 100
+    let spied = s.clone()
+    let turned = s.clone()
+    step(mut s, .Talk)
+    assert !exposed(s, 1)
+    // They won't let you change how you hold them until it's settled.
+    assert !claim_bar(s, 1, .Mind).is_empty()
+    step(mut s, .Sip)
+    assert exposed(s, 1)
+    spied.homes[2].job = .Spy
+    town_dusk(mut spied)
+    assert exposed(spied, 1)
+    turned.homes[0].rule = .Blood
+    step(mut turned, .Talk)
+    assert exposed(turned, 1)
+    // Plotters don't spy on themselves, or keep watch.
+    let own = tyrant()
+    begin_plot(mut own, 4)
+    assert guards(own) == 0
+}
+
+test "calm ends a plot" {
+    let s = tyrant()
+    begin_plot(mut s, 1)
+    s.homes[0].unrest = 40
+    town_dusk(mut s)
+    assert !plotting(s, 1) && ruled(s, 1)
+}
+
+test "every wrong has a price, and paying it ends the plot" {
+    for w in [Wrong.Cruelty, .Neglect, .Hunger, .Killing] {
+        let s = tyrant()
+        wrong_them(mut s, 1, w)
+        begin_plot(mut s, 1)
+        assert s.homes[0].wrong == w
+        step(mut s, .Settle { answer: .Hear })
+        // Not until you know.
+        assert plotting(s, 1)
+        expose(mut s, 1, "")
+        step(mut s, .Settle { answer: .Hear })
+        assert !plotting(s, 1) && s.homes[0].wrong == .Nothing
+        match w {
+            .Killing => { assert !ruled(s, 1) && s.homes[0].bond == .Stranger },
+            .Hunger => { assert ruled(s, 1) && s.blood == 80 },
+            .Neglect => { assert ruled(s, 1) && s.coins == 60 },
+            _ => { assert ruled(s, 1) && s.homes[0].rest == 3 && forecast(s).0 == 24 },
+        }
+    }
+    // Too poor for peace.
+    let s = tyrant()
+    wrong_them(mut s, 1, .Hunger)
+    begin_plot(mut s, 1)
+    expose(mut s, 1, "")
+    s.blood = 5
+    step(mut s, .Settle { answer: .Hear })
+    assert plotting(s, 1) && s.blood == 5
+}
+
+test "a family without work goes back to it" {
+    let s = tyrant()
+    s.homes[0].rest = 3
+    for _ in 0..3 { scheme(mut s) }
+    assert s.homes[0].rest == 0 && forecast(s).0 == 36
+}
+
+test "punishing needs guards and friends, and the others remember it" {
+    let s = tyrant()
+    begin_plot(mut s, 1)
+    expose(mut s, 1, "")
+    let alone = s.clone()
+    alone.homes[1].rule = .Free
+    alone.homes[2].rule = .Free
+    assert !answer_bar(alone, 1, .Jail).is_empty()
+    let open = s.clone()
+    open.homes[3].job = .Mine
+    assert !answer_bar(open, 1, .Kill).is_empty()
+    let jail = s.clone()
+    step(mut jail, .Settle { answer: .Jail })
+    assert !plotting(jail, 1) && jail.homes[0].rest == 3 && jail.homes[1].unrest == 10 && grown_here(jail, 1) == 2
+    let kill = s.clone()
+    step(mut kill, .Settle { answer: .Kill })
+    assert !plotting(kill, 1) && kill.homes[0].wrong == .Killing && kill.homes[1].unrest == 20 && grown_here(kill, 1) == 1
+    assert kill.depravity > jail.depravity && kill.humanity < jail.humanity && kill.missing == 0
+}
+
+test "calling them out ends in a fight, and winning it brings them back" {
+    for rule in [Rule.Fear, .Loyal, .Blood] {
+        let s = tyrant()
+        s.homes[0].rule = rule
+        begin_plot(mut s, 1)
+        expose(mut s, 1, "")
+        step(mut s, .Settle { answer: .Fight })
+        assert !ruled(s, 1) && champions(s) == 1 && !claim_bar(s, 1, .Blood).is_empty()
+        beat_champions(mut s)
+        assert rule_of(s, 1) == (if rule == .Blood { Rule.Blood } else { .Fear }) && s.homes[0].was == .Free
+    }
+}
+
+test "they rise only when they can match you, and a day decides it" {
+    let s = tyrant()
+    s.level = 30
+    begin_plot(mut s, 1)
+    s.homes[0].unrest = 100
+    town_dusk(mut s)
+    assert champions(s) == 0 && ruled(s, 1)
+    let weak = tyrant()
+    weak.level = 5
+    for home in [1u64, 2, 3] {
+        begin_plot(mut weak, home)
+        weak.homes[home - 1].unrest = 100
+    }
+    town_dusk(mut weak)
+    assert champions(weak) >= 3 && count_ruled(weak) <= 1
+    let lost = weak.clone()
+    beat_champions(mut weak)
+    assert ruled(weak, 1) && ruled(weak, 2) && ruled(weak, 3)
+    champions_win(mut lost)
+    assert champions(lost) == 0 && !ruled(lost, 1) && lost.homes[0].was == .Free
+    // From here they can be taken like anyone else.
+    lost.fanged = true
+    assert claim_bar(lost, 1, .Fear).is_empty()
+}
+
+test "beating a rising gives back the town" {
+    let s = tyrant()
+    s.crown = true
+    s.sire_dead = true
+    s.priest_dead = true
+    begin_plot(mut s, 1)
+    expose(mut s, 1, "")
+    step(mut s, .Settle { answer: .Fight })
+    assert !s.crown
+    beat_champions(mut s)
+    assert s.crown
+}
+
+test "a rival takes a family if you let him, and killing him keeps it" {
+    let came: u64 = 0
+    for seed in 1u64..40 {
+        let s = tyrant()
+        s.rng = seed * 7919
+        s.homes[2].unrest = 50
+        rivals_come(mut s)
+        if champions(s) == 0 { continue }
+        came += 1
+        // He wants whoever is least yours, and there's only ever one of him.
+        assert s.mobs[s.mobs.len() - 1].home == 3 && ruled(s, 3)
+        for _ in 0..20 { rivals_come(mut s) }
+        assert champions(s) == 1
+        let lost = s.clone()
+        beat_champions(mut s)
+        assert ruled(s, 3) && s.homes[2].unrest == 25
+        champions_win(mut lost)
+        assert !ruled(lost, 3) && champions(lost) == 0
+    }
+    assert came > 0
+}
+
+test "a plot on the screen, and in a save" {
+    let u = Ui { s: tyrant(), mode: .Claim }
+    begin_plot(mut u.s, 1)
+    expose(mut u.s, 1, "")
+    let c = Canvas.new(1, 1)
+    for w in [Wrong.Cruelty, .Neglect, .Hunger, .Killing] { for (cols, rows) in [(70u64, 22u64), (130, 40)] {
+        u.s.homes[0].wrong = w
+        let g = terminal.new_grid(cols, rows)
+        draw(mut g, mut c, u)
+    } }
+    u.s.homes[0].wrong = .Hunger
+    let .Found(save) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
+    let .Some(t) = save.now else { assert false; return }
+    assert exposed(t, 1) && t.homes[0].wrong == .Hunger
+    // An old save knows nothing of plots.
+    let text = encode_save(.Some(tyrant()), .None)
+    let gone = ",\"wrong\":\"Nothing\",\"plot\":0,\"known\":false,\"rest\":0,\"was\":\"Free\""
+    assert text.contains(gone) && decode_save(text.replace(gone, "")) is .Found(_)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World && !plotting(u.s, 1)
+}
+
+test "random ruling keeps the town valid" (seed: u64) {
+    let s = tyrant()
+    s.rng = seed * 7919 + 1
+    s.grade = match seed % 3 { 0 => .Easy, 1 => .Hard, _ => .Nightmare }
+    let r = seed * 31 + 17
+    for _ in 0..400 {
+        r = (r * 1103 + 12345) % 1000003
+        let home = r / 16 % 4 + 1
+        s.coins += 5
+        s.blood = std.num.min(s.blood + 5, s.max_blood)
+        s.fanged = r % 5 == 0
+        // Face somebody from that family, wherever they are.
+        for m in s.mobs { if m.kind == .Villager && m.home == home && m.hp > 0 && walkable(m.x, m.y + 1) && mob_at(s, m.x, m.y + 1) is .None {
+            s.x = m.x
+            s.y = m.y + 1
+            s.dx = 0
+            s.dy = -1
+            break
+        } }
+        match r % 12 {
+            0 => step(mut s, .Claim { rule: .Fear }),
+            1 => step(mut s, .Claim { rule: .Mind }),
+            2 => step(mut s, .Claim { rule: .Blood }),
+            3 => step(mut s, .Settle { answer: ANSWERS[r / 64 % 4] }),
+            4 => step(mut s, .Assign { home, by: 1 }),
+            5 => step(mut s, .Talk),
+            6 => step(mut s, .Sip),
+            7 => beat_champions(mut s),
+            _ => town_dusk(mut s),
+        }
+        s.hp = s.max_hp
+        s.foe = .None
+        s.phase = .Playing
+        s.mobs.retain { m => m.hp > 0 }
+        assert sound(s)
+        for h in s.homes {
+            // Nobody free, dead or spellbound plots, and only the free are fought over from outside.
+            if h.rule is .Free || h.silent { assert h.plot == 0 }
+            if h.was != .Free {
+                assert h.rule == .Free && champions(s) > 0
+            }
+        }
+        if s.crown { assert conquered(s) && s.sire_dead && s.priest_dead }
+    }
+}

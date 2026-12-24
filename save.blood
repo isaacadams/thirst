@@ -35,7 +35,7 @@ pub fn sound(s: State) -> bool {
     if s.level < 1 || s.vitae < 0 || s.humanity < 0 || s.humanity > 100 { return false }
     if s.max_hp > 1_000_000 || s.max_blood > 1_000_000 || s.level > 10_000 { return false }
     if dist(0, 0, s.dx, s.dy) != 1 { return false }
-    for h in s.homes { if h.unrest < 0 || h.unrest > 100 { return false } }
+    for h in s.homes { if h.unrest < 0 || h.unrest > 100 || h.plot < 0 || h.plot > PATIENCE + 1 || h.rest < 0 || h.rest > LEAVE { return false } }
     if s.year < 1 || s.year > 1_000_000 || s.births > 1_000_000 || s.people.len() > 5_000 || s.date < 0 { return false }
     if s.age < 0 || s.age > 1_000_000 || s.stiff < 0 || s.stiff > STIFFEST || (s.memories | s.dreams) >> MEMORIES.len() != 0 || s.clues >> CLUES.len() != 0 { return false }
     if s.depravity < 0 || s.worst > 100 || s.depravity > s.worst || (!s.gifts.is_empty() && s.gifts.len() != POWERS.len()) { return false }

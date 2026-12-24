@@ -42,6 +42,15 @@ pub struct Home {
     /// The year they came to hate you, and whether nobody will ever live here again.
     pub grudge: i64 = 0
     pub shunned: bool = false
+    /// The worst you've done to them, and the nights they've plotted against you, or 0.
+    pub wrong: Wrong = Wrong.Nothing
+    pub plot: i64 = 0
+    /// Whether you know about it.
+    pub known: bool = false
+    /// Nights left without work.
+    pub rest: i64 = 0
+    /// How you held them, while someone fights to keep them from you.
+    pub was: Rule = Rule.Free
 }
 
 priv fn new_homes() -> Vec<Home> {
@@ -251,6 +260,7 @@ priv fn count_death(mut s: State, m: Mob) {
         },
         _ => (),
     }
+    if champion(m) { champion_falls(mut s, m.home) }
 }
 
 /// Whether someone thinks enough of you to share their blood. They do it once.
@@ -284,6 +294,12 @@ priv fn talk(mut s: State) {
     }
     if s.fanged && !ruled(s, m.home) {
         say(mut s, "They're screaming too loudly to talk.")
+        return
+    }
+    if plotting(s, m.home) {
+        // The turned can't lie to whoever made them.
+        if rule_of(s, m.home) == .Blood { expose(mut s, m.home, "\"Master, I... don't make me say it.\"") }
+        small_talk(mut s, if exposed(s, m.home) { s.homes[m.home - 1].wrong.words() } else { "\"All is well, my lord.\" They look at the door when they say it." })
         return
     }
     if rule_of(s, m.home) == .Loyal && offers(s, m) {
@@ -461,7 +477,9 @@ pub fn anyone_left(s: State) -> bool {
 priv fn town_dusk(mut s: State) {
     wander_in(mut s)
     keep_vigil(mut s)
+    champions_win(mut s)
     collect(mut s)
+    rivals_come(mut s)
     if s.crown {
         raid(mut s)
         return

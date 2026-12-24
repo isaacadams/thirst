@@ -280,7 +280,7 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.save_due = true
         u.curtain = 14
     }
-    if cmd is .Buy { .. } | .Open | .Learn { .. } | .Claim { .. } | .Assign { .. } | .Answer { .. } { u.save_due = true }
+    if cmd is .Buy { .. } | .Open | .Learn { .. } | .Claim { .. } | .Settle { .. } | .Assign { .. } | .Answer { .. } { u.save_due = true }
     if rank(u.s) > form {
         u.mode = .Rise
         u.rise = 0
@@ -900,6 +900,15 @@ priv fn claim_key(mut u: Ui, code: u32) {
     }
     if !is_confirm(code) { return }
     let .Some(i) = faced(u.s) else { u.mode = .World; return }
+    if exposed(u.s, u.s.mobs[i].home) {
+        let answer = ANSWERS[u.pick]
+        if answer_bar(u.s, u.s.mobs[i].home, answer).is_empty() {
+            u.mode = .World
+            u.pick = 0
+            act(mut u, .Settle { answer })
+        }
+        return
+    }
     let rule = RULES[u.pick]
     if claim_bar(u.s, u.s.mobs[i].home, rule).is_empty() {
         u.mode = .World
@@ -1396,7 +1405,7 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
         return
     }
     if u.mode == .Claim {
-        draw_claim(mut g, u)
+        if faced(u.s) is .Some(i) && exposed(u.s, u.s.mobs[i].home) { draw_plot(mut g, u, u.s.mobs[i].home) } else { draw_claim(mut g, u) }
         return
     }
     draw_banner(mut g, u, free)
@@ -1481,6 +1490,27 @@ priv fn draw_claim(mut g: terminal.Grid, u: Ui) {
     let _ = write(mut g, x + 3, y + 11, rule.what(), ink_on(BONE, PAPER, true))
     let _ = write(mut g, x + 3, y + 12, if bar.is_empty() { "Enter: make them yours" } else { bar }, if bar.is_empty() { ink_on(GOLD, PAPER, true) } else { ink_on(RED, PAPER) })
     let _ = write(mut g, x + 3, y + 14, "up/down, Enter    t: ${if u.s.fanged { "look human" } else { "true form" }}    Esc: leave", ink_on(FAINT, PAPER))
+}
+
+/// What you can do about a family's plot.
+priv fn draw_plot(mut g: terminal.Grid, u: Ui, home: u64) {
+    let x = g.cols.to_i64() / 2 - 34
+    let y = g.rows.to_i64() / 2 - 7
+    panel(mut g, x, y, 68, 16)
+    let left = nights_left(u.s, home)
+    let _ = write(mut g, x + 3, y + 1, "THE ${FAMILIES[home].upper()} ARE PLOTTING", ink_on(RED, PAPER, true))
+    let _ = write(mut g, x + 40, y + 1, if left > 1 { "$left nights left" } else { "They go at nightfall" }, ink_on(GOLD, PAPER))
+    let _ = write(mut g, x + 3, y + 2, u.s.homes[home - 1].wrong.words(), ink_on(BONE, PAPER))
+    for k in 0..ANSWERS.len() {
+        let can = answer_bar(u.s, home, ANSWERS[k]).is_empty()
+        let at = y + 4 + k.to_i64() * 2
+        entry(mut g, x + 2, at, ANSWERS[k].name(), k == u.pick, if can { BONE } else { FAINT })
+        let _ = write(mut g, x + 20, at, toll(u.s, home, ANSWERS[k]), ink_on(if can { 0x60D070 } else { FAINT }, PAPER))
+    }
+    let bar = answer_bar(u.s, home, ANSWERS[u.pick])
+    let _ = write(mut g, x + 3, y + 12, ANSWERS[u.pick].what(), ink_on(BONE, PAPER, true))
+    let _ = write(mut g, x + 3, y + 13, if bar.is_empty() { "Enter: do it" } else { bar }, if bar.is_empty() { ink_on(GOLD, PAPER, true) } else { ink_on(RED, PAPER) })
+    let _ = write(mut g, x + 3, y + 14, "up/down, Enter    Esc: leave", ink_on(FAINT, PAPER))
 }
 
 priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
@@ -1763,7 +1793,7 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
             continue
         }
         let _ = write(mut g, x + 15, at, h.rule.name(), ink_on(rule_color(h.rule), PAPER, true))
-        let job = if h.rule == .Blood { "Guards the town" } else if on { "< ${h.job.name()} >" } else { h.job.name() }
+        let job = if exposed(s, i + 1) { "PLOTTING" } else if h.rest > 0 { "No work: ${h.rest} nights" } else if h.rule == .Blood { "Guards the town" } else if on { "< ${h.job.name()} >" } else { h.job.name() }
         let _ = write(mut g, x + 31, at, job, ink_on(if on { GOLD } else { BONE }, PAPER))
         let to = write(mut g, x + 15, at + 1, "Unrest ", faint)
         to = bar(mut g, to, at + 1, 8, h.unrest, 100, health_color(100 - h.unrest, 100))
@@ -1771,7 +1801,7 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let _ = write(mut g, to, at + 1, " ${h.unrest} (${if change > 0 { "+" } else { "" }}$change a night)", faint)
     }
     let at = u.pick + 1
-    let what = if !ruled(s, at) { "" } else if rule_of(s, at) == .Blood { "The turned guard, and fight beside you in town." } else { s.homes[u.pick].job.what() }
+    let what = if exposed(s, at) { "Nights left: ${nights_left(s, at)}. Go to one, choose Rule." } else if !ruled(s, at) { "" } else if rule_of(s, at) == .Blood { "The turned guard, and fight beside you in town." } else { s.homes[u.pick].job.what() }
     let _ = write(mut g, x + 2, y + 17, what, ink_on(BONE, PAPER, true))
     let (coins, blood, cost) = forecast(s)
     let _ = write(mut g, x + 2, y + 18, "Tonight: +$coins coins, +$blood blood, -$cost to hold them", ink_on(GOLD, PAPER))

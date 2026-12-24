@@ -54,12 +54,23 @@ pub fn count_ruled(s: State) -> i64 { s.homes.len().to_i64() - count_rule(s, .Fr
 
 priv fn count_job(s: State, job: Job) -> i64 {
     let n: i64 = 0
-    for h in s.homes { if h.rule != .Free && h.rule != .Blood && h.job == job { n += 1 } }
+    for h in s.homes { 
+        // Those who plot against you won't watch your back.
+        if h.rule is .Free | .Blood || h.job != job || h.rest > 0 || (h.plot > 0 && job is .Guard | .Spy) { continue }
+        n += 1
+    }
     n
 }
 
 /// Families who keep watch: guards, and everyone you turned.
-pub fn guards(s: State) -> i64 { count_job(s, .Guard) + count_rule(s, .Blood) }
+pub fn guards(s: State) -> i64 { count_job(s, .Guard) + faithful(s) }
+
+/// Families you turned who are still on your side.
+pub fn faithful(s: State) -> i64 {
+    let n: i64 = 0
+    for h in s.homes { if h.rule == .Blood && h.plot == 0 { n += 1 } }
+    n
+}
 
 /// Families you can hold by the mind at once, and the blood each costs a night.
 pub fn mind_limit(s: State) -> i64 { if s.class == .Noble { 3 } else { 1 } }
@@ -126,6 +137,8 @@ pub fn claim_bar(s: State, home: u64, rule: Rule) -> str {
     if home < 1 || home > s.homes.len() { return "They have no family here." }
     if form_of(s) == .Horror && rule == .Loyal { return "Nobody could love that face." }
     let h = s.homes[home - 1]
+    if h.was != .Free { return "Beat whoever stands for them first." }
+    if h.plot > 0 { return if h.known { "Settle their plot first." } else { "They agree too quickly. Something is wrong here." } }
     if h.rule == rule { return "They're already yours this way." }
     if h.rule == .Blood { return "There's no way back from being turned." }
     if rule != .Blood && all_turned(s, home) { return "They're vampires now. Only your blood holds them." }
@@ -247,7 +260,7 @@ pub fn forecast(s: State) -> (i64, i64, i64) {
     for h in s.homes {
         if h.rule == .Free { continue }
         cost += upkeep(s, h.rule)
-        if h.rule == .Blood { continue }
+        if h.rule == .Blood || h.rest > 0 { continue }
         let share: i64 = if h.rule == .Loyal { 125 } else { 100 }
         if h.job == .Tithe { blood += 8 * share / 100 }
         if h.job == .Mine { coins += 12 * share / 100 }
@@ -263,7 +276,8 @@ pub fn unrest_change(s: State, home: u64) -> i64 {
         _ => -10,
     }
     let watch = guards(s)
-    if rule_of(s, home) == .Blood || s.homes[home - 1].job == .Guard { watch -= 1 }
+    let h = s.homes[home - 1]
+    if h.plot == 0 && (h.rule == .Blood || (h.job == .Guard && h.rest == 0)) { watch -= 1 }
     by - watch * 8
 }
 
@@ -291,18 +305,20 @@ priv fn collect(mut s: State) {
                 continue
             } else {
                 more = 35
+                wrong_them(mut s, home, .Hunger)
                 announce(mut s, "The ${FAMILIES[home]} went hungry tonight, and they blame you.")
             }
         }
         s.homes[home - 1].unrest = std.num.clamp(s.homes[home - 1].unrest + more, 0, 100)
-        if s.homes[home - 1].unrest >= 100 { revolt(mut s, home) }
+        // Content people let small things go, but not a death.
+        if s.homes[home - 1].unrest == 0 && s.homes[home - 1].wrong != .Killing { s.homes[home - 1].wrong = .Nothing }
     }
     if coins > 0 || blood > 0 || paid > 0 {
         let cost = if paid > 0 { ", -$paid blood to hold them" } else { "" }
         announce(mut s, "Your families pay their dues. (+$coins coins, +$blood blood$cost)")
     }
     for home in 1u64..5 {
-        if !ruled(s, home) || s.homes[home - 1].unrest < 70 { continue }
+        if !ruled(s, home) || s.homes[home - 1].unrest < 70 || plotting(s, home) { continue }
         let cure = match rule_of(s, home) {
             .Fear => "Show them your true form, or post guards.",
             .Loyal => "Be kinder, or post guards.",
@@ -311,6 +327,7 @@ priv fn collect(mut s: State) {
         announce(mut s, "The ${FAMILIES[home]} are close to revolt. $cure")
     }
     if !s.crown && count_job(s, .Spy) > 0 { calm(mut s, 12 * count_job(s, .Spy)) }
+    scheme(mut s)
 }
 
 /// Ends your hold on a family, and whatever they did for you.
@@ -318,12 +335,21 @@ priv fn release(mut s: State, home: u64) {
     s.homes[home - 1].rule = .Free
     s.homes[home - 1].unrest = 0
     s.homes[home - 1].job = .Idle
+    s.homes[home - 1].wrong = .Nothing
+    s.homes[home - 1].was = .Free
+    s.homes[home - 1].rest = 0
+    end_plot(mut s, home)
 }
 
 priv fn free_family(mut s: State, home: u64) {
-    release(mut s, home)
+    break_away(mut s, home)
     // Free people send for a new priest.
     s.priest_dead = false
+}
+
+/// A family leaves you, and hates you for having held it.
+priv fn break_away(mut s: State, home: u64) {
+    release(mut s, home)
     s.homes[home - 1].bond = .Enemy
     s.homes[home - 1].grudge = s.year
     if s.crown {
@@ -332,24 +358,13 @@ priv fn free_family(mut s: State, home: u64) {
     }
 }
 
-priv fn revolt(mut s: State, home: u64) {
-    announce(mut s, "REVOLT! The ${FAMILIES[home]} throw off your rule.")
-    free_family(mut s, home)
-    if s.grade == .Nightmare {
-        // They won't be back. The rules clear away anyone at no health on their next turn.
-        for m in mut s.mobs { if m.home == home { m.hp = 0 } }
-        for i in 0..s.people.len() { if s.people[i].lives() && s.people[i].home == home { bury(mut s, i, .Gone) } }
-        s.homes[home - 1].silent = true
-        s.homes[home - 1].shunned = true
-        announce(mut s, "They flee into the night, and they will never return.")
-    }
-    suspect(mut s, 25)
-}
-
 /// Hunters come for a town that belongs to a vampire.
 priv fn raid(mut s: State) {
     if living(s, .Hunter) > 0 {
-        for i in 0..s.homes.len() { if s.homes[i].rule != .Free { s.homes[i].unrest = std.num.min(s.homes[i].unrest + 15, 99) } }
+        for i in 0..s.homes.len() { if s.homes[i].rule != .Free { 
+            s.homes[i].unrest = std.num.min(s.homes[i].unrest + 15, 99)
+            wrong_them(mut s, i + 1, .Neglect)
+        } }
         announce(mut s, "Hunters still walk your streets, and your people lose faith.")
         return
     }

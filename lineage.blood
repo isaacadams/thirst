@@ -347,6 +347,7 @@ pub fn live_year(mut s: State) {
     calm(mut s, 4)
     for i in 0..s.homes.len() {
         if s.homes[i].bond == .Enemy && s.year - s.homes[i].grudge >= GRUDGE {
+            s.homes[i].wrong = .Nothing
             s.homes[i].bond = .Stranger
             s.homes[i].count = 0
             if !s.homes[i].silent { tell_news(mut s, "Nobody among the ${FAMILIES[i + 1]} remembers why they hated you.", true) }

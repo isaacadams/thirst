@@ -126,9 +126,6 @@ In order. If owning one town isn't fun, more towns won't fix it, so the first to
 
 Promised as part of taking the first town, but missing or only partly there.
 
-- [ ] **Families that revolt for a reason,** designed below.
-- [ ] **Rival vampires attack your town.** Today only hunters raid it.
-- [ ] **Turned families fight beside you.** Today they stop hunters like guards do, and now and then one bites your foe for 4 when you fight in town.
 - [ ] **The town changes with how you rule.** Today you only get colored banners. Still to come: empty streets under fear, and a thriving night market.
 
 ### Later
@@ -141,6 +138,9 @@ Promised as part of taking the first town, but missing or only partly there.
 
 ### Done
 
+- [x] **Families that revolt for a reason,** plots you can find and settle, and open risings. Described below.
+- [x] **Rival vampires come for your families.** Kill one within a day or he keeps the family. The turned sometimes drive him off.
+- [x] **Turned families fight beside you** in town, harder the stronger you are, and every one of them can join in.
 - [x] **The climb:** foes in tiers, a level cap that rises with your years, woods that stay hunted out, and stiffness from years without blood.
 - [x] **The old lord's story:** the grave, memories, clues, the crypt door, his fight, and the old map.
 - [x] **Feel:** people who wait and make way, news and a journal, keys always on screen, smoother walking, and kills and levels that land.
@@ -154,16 +154,17 @@ Promised as part of taking the first town, but missing or only partly there.
 
 - **Who buried you?** The current idea, not settled: someone with a deep connection to you, who felt it when you were bitten. They hurried to where you lay and buried you. Still open: who they are, why the bond is so strong, and where they are now. Nothing built so far depends on it.
 
-## Revolts: the design for the next build
+## Revolts
 
-Today a family simply breaks free when its unrest runs out. A turned family can only be won back by turning it again. The next build replaces that:
+A family at full unrest doesn't just leave. It starts to plot.
 
-- **They have a reason,** and the game remembers it: hunger, neglect or a killing.
-- **They don't fight you while you're stronger.** They plot, and either slip away or win over other unhappy families. They only rise openly once they can match you.
-- **You can find out early,** from a spy, or a sip from someone who knows.
-- **Hear them out.** Peace has a price that fits the grievance, such as several nights of blood, or release from service.
-- **Punish them.** Jail one of them or kill one. This needs at least two other families held, and a guard. It buys quiet, and costs unrest elsewhere and depravity.
-- **Fight them.** Beat them and they submit or die.
+- **They have a reason,** the worst thing you've done to them: a killing, hunger, hunters left in their street, or plain cruelty.
+- **They plot for three nights.** Each night they may win over other unhappy families. Calm them below 70 unrest and it comes to nothing.
+- **You can find out early,** from a spy, from a sip, or by asking the turned, who can't lie to you. Until then you only hear that somebody is hiding something.
+- **If they can match you, they rise.** Your level and guards are weighed against how many plot, and any hunters in town. Each family has someone who fights for it, and you have a day to beat them. If they can't match you, they slip away.
+- **Hear them out.** The price fits the reason: letting them go, blood, coins, or nights without work.
+- **Punish them.** Jail one or kill one. This needs a guard and two other families on your side. It buys quiet, and costs humanity, depravity and unrest elsewhere.
+- **Call them out.** Fight whoever stands for them on the spot. Win and they submit, out of fear, whatever held them before.
 
 ## Review backlog
 

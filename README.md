@@ -17,7 +17,7 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 - **A past to find.** Memories return as you grow. Clues around town lead to the name that opens the crypt, and to a map of the world beyond.
 - **Two forms.** As a human you blend in, but you're weak. Your true form is a monster with full power, and it burns blood the whole time. Anyone who sees it runs to tell.
 - **Three bloodlines,** one of which wakes in you at level 3. Shade (stealth and mist), Beast (claws and healing) and Noble (charm and blood magic). Each has its own skill tree, and a true form that grows into a giant.
-- **A town to rule.** Take each family by loyalty, fear, mind control or by turning them. Give them jobs, collect coins and blood every night, and stop the revolts and raids.
+- **A town to rule.** Take each family by loyalty, fear, mind control or by turning them. Give them jobs, collect coins and blood every night, and stop the raids. Push a family too far and it plots against you: find out in time and you can hear them out, punish them or fight.
 - **A town that notices.** Do a family's favour and their home is yours to sleep in. Get caught trespassing and you have seconds to silence the witness.
 - **You outlive everyone.** The town ages by the real calendar, even while the game is closed: eight hours is a year. People marry, have children, grow old and die, and they remember what you said to them.
 - **Bloodline powers.** Something sleeps in a few families' blood and wakes in their descendants. Feed too early and it's gone. The longer you wait, the stronger it is.

@@ -48,6 +48,8 @@ pub enum Cmd {
     Read
     /// Makes the family of the villager you're facing yours.
     Claim { rule: Rule }
+    /// Answers the plot of the villager you're facing.
+    Settle { answer: Answer }
     /// Gives a family the next job, or the one before.
     Assign { home: u64, by: i64 }
     /// Lets a moment pass: everyone else moves, and the clock goes on.
@@ -601,6 +603,7 @@ pub fn step(mut s: State, cmd: Cmd) {
                 .Mesmerize => mesmerize(mut s),
                 .Shift => shift_form(mut s),
                 .Claim { rule } => claim(mut s, rule),
+                .Settle { answer } => settle_plot(mut s, answer),
                 .Answer { pick } => answer(mut s, pick),
                 .Read => read_grave(mut s),
                 _ => (),
@@ -972,10 +975,15 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             }
             tire(mut s)
             // The turned fight beside you in their town.
-            if count_rule(s, .Blood) > 0 && s.y < BELOW && (in_town(s.x, s.y) || home_at(s.x, s.y) > 0) && roll(mut s, 3) == 0 {
-                s.mobs[i].hp = std.num.max(s.mobs[i].hp - 4, 1)
-                s.dealt += 4
-                say(mut s, "One of your turned leaps from the dark and bites the $name for 4!")
+            if s.y < BELOW && (in_town(s.x, s.y) || home_at(s.x, s.y) > 0) {
+                for _ in 0..faithful(s) {
+                    if s.mobs[i].hp <= 1 || roll(mut s, 3) != 0 { continue }
+                    // They grow with you.
+                    let bite = std.num.min(3 + s.level / 2, s.mobs[i].hp - 1)
+                    s.mobs[i].hp -= bite
+                    s.dealt += bite
+                    say(mut s, "One of your turned leaps from the dark and bites the $name for $bite!")
+                }
             }
         },
         .Feed => {
@@ -1096,6 +1104,7 @@ priv fn sip(mut s: State) {
     loosen(mut s)
     recall(mut s, FIRST_PERSON)
     taste(mut s, s.mobs[i].who)
+    expose(mut s, s.mobs[i].home, "There's a secret in their blood.")
     if willing { return }
     change_humanity(mut s, -3)
     sully(mut s, 1)
@@ -1169,13 +1178,14 @@ priv fn drain(mut s: State, i: u64) {
         if m.home >= 1 && m.home <= 4 {
             s.homes[m.home - 1].bond = .Enemy
             s.homes[m.home - 1].grudge = s.year
+            if ruled(s, m.home) { wrong_them(mut s, m.home, .Killing) }
             if s.homes[m.home - 1].rule is .Loyal | .Fear {
                 s.homes[m.home - 1].unrest = std.num.min(s.homes[m.home - 1].unrest + 40, 99)
                 note(mut s, "The ${FAMILIES[m.home]} won't forget this.")
             }
             // Nobody is left to serve you. The town finds the empty house at dawn.
             let left = false
-            for o in s.mobs { if o.home == m.home && o.hp > 0 && !is_child(s, o) { left = true } }
+            for o in s.mobs { if o.kind == .Villager && o.home == m.home && o.hp > 0 && !is_child(s, o) { left = true } }
             if !left { release(mut s, m.home) }
         }
         murder_seen(mut s, m.x, m.y)
