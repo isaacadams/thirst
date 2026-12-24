@@ -173,6 +173,8 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 
 **Reading the clock.** Character → You → Details shows how far you are through the current eight-hour year. The night count and time to dawn or dusk track play separately. Open Tab for your current objective and upcoming unlocks.
 
+**Finding villagers.** Try the road outside a family's door at dusk. In free households, adults take turns staying out after supper so you can report a favour without trespassing. Later they head inside to sleep. As the sky pales, adults head to work and children play by the pool. Frightened villagers, vigils and your rule can change those plans.
+
 **The missing grain.** Once Bram introduces you, speak to the Millers. Face the marked lamp northwest of the pool and press Enter. Follow the trail east. G shows your next lead. Older campaigns with an active Miller rat hunt can finish it as before.
 
 **Earning loyalty.** Complete a favour and report back for shelter. Choose **Hear request** when the family asks you to stay. The Diggers ask after the grave watch. Agree to protect them and G will track the hunts. Declining keeps your bed and leaves every route to rule available. Esc postpones your answer. Hunt the family's requested quarry on two separate later nights. If the southwest woods are out of wolves, an eligible wolf hunt brings one back, including on an existing save. You also need 60 humanity and 30 coins to claim loyalty. Press O to track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
@@ -210,10 +212,11 @@ Build once, then compare the same seeds through the game rules. The runner start
 ```sh
 blood build --release -o ./thirst
 ./thirst --runs 100
+./thirst --runs 200 1 compare easy --csv > runs.csv
 ./thirst --runs 1 27 village easy --csv
 ```
 
-The first command after the build runs 100 campaigns per route and prints three summary lines. The second reproduces one run. See [campaign benchmarks](docs/progression.md) for routes, limits, and the starting measurements. Use the browser for input, dialogue, layout and animation checks.
+The first command after the build runs 100 campaigns per route and prints three summary lines. The second exports all 600 benchmark campaigns. The last reproduces one run. See [campaign benchmarks](docs/progression.md) for routes, limits and results. Use the browser for input, dialogue, layout and animation checks.
 
 ### Code map
 

@@ -1,0 +1,39 @@
+/// Free households in Karsby. The clock and the living family determine
+/// the day's plans, so a save needs no extra timers or stored routes.
+namespace thirst
+
+// Millers by the west road, Weavers near the pool, Diggers by the
+// graveyard road and Smiths in the yard behind their house.
+const WORKPLACES: [(i64, i64); 4] = [(20, 10), (31, 10), (39, 13), (35, 20)]
+const SUPPER: u64 = 60
+const LAST_CALL: u64 = 180
+
+/// Take turns staying out to receive visitors. Skip children, the turned,
+/// anyone keeping vigil and witnesses who are still fleeing.
+priv fn evening_host(s: State, home: u64) -> u64 {
+    let adults: Vec<u64> = []
+    for m in s.mobs {
+        if m.kind != .Villager || m.home != home || m.hp <= 0 || m.tale > 0 || m.y >= BELOW { continue }
+        if person_of(s, m) is .Some(p) && is_grown(s, p) && !p.turned && p.vigil == 0 { adults.push(m.who) }
+    }
+    if adults.is_empty() { 0 } else { adults[(night_of(s) - 1) % adults.len()] }
+}
+
+priv fn daily_round(s: State, m: Mob) -> Option<(i64, i64)> {
+    // Leave the opening, witnesses and frightened villagers to their own behaviour.
+    if s.lesson != .Done || m.who == 0 || m.tale > 0 || shuns(s, m) { return .None }
+    let hour = hour_of(s)
+    let child = is_child(s, m)
+    let goal: (i64, i64) = if hour >= DAWN - PALING {
+        if child { (28, 12) } else { WORKPLACES[m.home - 1] }
+    } else {
+        if child || hour >= LAST_CALL || (hour >= SUPPER && evening_host(s, m.home) != m.who) {
+            return shelter_spot(s, m)
+        }
+        // Meet on the road, clear of the doorway even when someone else is leaving.
+        let (x, y) = hearth(m.home)
+        (x + (if m.who % 2 == 0 { 1 } else { -1 }), y + 3)
+    }
+    // Wander a little on arrival. Always finish crossing a threshold.
+    if home_at(m.x, m.y) == 0 && dist(m.x, m.y, goal.0, goal.1) <= 1 { .None } else { .Some(goal) }
+}

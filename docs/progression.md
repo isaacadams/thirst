@@ -4,7 +4,7 @@ Build once with `blood build --release -o ./thirst`. A [run](../src/app/runs.blo
 
 ```sh
 ./thirst --runs 10
-./thirst --runs 100 1 compare easy --csv > runs.csv
+./thirst --runs 200 1 compare easy --csv > runs.csv
 ./thirst --runs 1 59 village easy --csv
 ```
 
@@ -25,7 +25,24 @@ The run ends at the class choice (`level5`), death or capture (`lost`), or the e
 
 The summary reports all outcomes. Medians use only campaigns that reached level 5, rounded down. The CSV includes the final level, coordinates, elapsed world turns including sleep, active beats excluding sleep, combat commands and the turns when Bram paid out, claws were bought, grain was reported and Mist unlocked. Zero means the milestone was missed. A night cycle is 600 turns. Three active beats correspond to one simulated second. The bot walks up to two tiles per beat, like the existing playthrough tests. Combat pauses the world clock.
 
-### Karsby baseline
+The final three columns help diagnose delays. `grain_asked` records the turn the Millers gave the job, `grain_ready` the turn both lamps were checked and `level4_crossings` the number of times the hunter changed floors at level 4. The existing `grain` column records the report to the family.
+
+### Evening visits and hunting
+
+The hunter prefers nearby prey. After unlocking Mist it considers ghouls in the eastern galleries while still avoiding the surface graveyard. Before changing floors to hunt it checks for eligible prey on the other side. When neither floor has a target it heads back to shelter. The village route still waits for an adult outside. Free households now receive visitors at dusk, with one adult taking a turn outside after supper.
+
+The same 200 Easy seeds per route (odd seeds 1 through 399) ran with the same eight-night limit and XP rules. Both sets use the full 600 campaigns. Medians refer to finishers.
+
+| Route | Level 5 before → now | Lost before → now | Limit before → now | Median turn before → now |
+|---|---:|---:|---:|---:|
+| hunt | 178 → 186 | 10 → 14 | 12 → 0 | 3,681 → 1,846 |
+| claws | 181 → 200 | 2 → 0 | 17 → 0 | 3,829 → 1,844 |
+| village | 190 → 199 | 3 → 1 | 7 → 0 | 3,615 → 1,830 |
+| **All** | **549 → 585** | **15 → 15** | **36 → 0** | **3,688 → 1,841** |
+
+The median finish moved from night 7 to night 4. Median level 4 floor changes fell from 1,138 to 4. Of the 36 previous timeouts, 35 reached level 5 and one lost. All 600 reported to Bram. Miller reports rose from 197 to 200, including seeds 3, 59 and 107. The unequipped route lost four more campaigns. These results measure one automated strategy and include changes to both the hunter and the village.
+
+### Original Karsby baseline
 
 The release build ran 100 Easy campaigns per route on odd seeds 1 through 199. All 300 reported back to Bram. Both equipment routes bought claws in all 100 runs. The village route completed the grain investigation in 97. Seeds 3, 59 and 107 missed it.
 
@@ -41,9 +58,9 @@ For context, two scripted browser checks of the merged opening on `910ece0` reac
 
 ### Why some runs stopped short
 
-Replaying the original 300 campaigns reproduced every result. These follow-up experiments used temporary changes to isolate causes. The runner and game rules above are unchanged.
+Replaying the original 300 campaigns reproduced every result. These follow-up experiments used temporary changes to isolate causes before the hunting and household changes above.
 
-**Level 4.** All 22 unfinished campaigns reached level 5 on night 9 or 10 when given more time. The bot ignores prey east of column 36. When no target qualifies on its floor, it heads for the ladder without checking the other floor. The 22 runs had a median of 1,497 floor changes at level 4 before the cutoff.
+**Level 4.** All 22 unfinished campaigns reached level 5 on night 9 or 10 when given more time. The original bot ignored prey east of column 36. When no target qualified on its floor, it headed for the ladder without checking the other floor. The 22 runs had a median of 1,497 floor changes at level 4 before the cutoff.
 
 Allowing level 4 hunters to target eastern ghouls alone produced the following results. Each batch used 100 odd seeds per route on Easy, with the original eight-night limit, XP, combat and spawns.
 

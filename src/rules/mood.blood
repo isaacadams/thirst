@@ -82,12 +82,13 @@ priv fn hearth(home: u64) -> (i64, i64) {
     (h.x0 + 1, h.y1 - 1)
 }
 
-/// Where someone from one of your families is off to, if anywhere.
+/// A free household follows its own schedule. Ruling it can change that.
 priv fn errand(s: State, m: Mob) -> Option<(i64, i64)> {
-    if m.kind != .Villager || !ruled(s, m.home) || m.y >= BELOW { return .None }
+    if m.kind != .Villager || m.home < 1 || m.home > 4 || m.y >= BELOW { return .None }
     if person_of(s, m) is .Some(p) && p.vigil > 0 { return .None }
     let rule = rule_of(s, m.home)
     let turned = is_turned(s, m)
+    if rule == .Free && !turned { return daily_round(s, m) }
     let homeward = if turned { hour_of(s) >= DAWN - PALING } else { match rule {
         .Fear => is_late(s),
         // The market packs up, and children were never at it.

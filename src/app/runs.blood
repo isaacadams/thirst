@@ -12,6 +12,9 @@ struct Run {
     bram: u64 = 0
     gear: u64 = 0
     grain: u64 = 0
+    grain_asked: u64 = 0
+    grain_ready: u64 = 0
+    crossings: u64 = 0
     mist: u64 = 0
     turn: u64 = 0
     x: i64 = 0
@@ -43,22 +46,33 @@ priv fn to_ladder(mut s: State, i: u64) {
     else { probe_toward(mut s,l.x,l.y,.Wait) }
 }
 
+/// Hunt locally first. Only take a ladder for a quarry we'd actually pursue.
 priv fn closest_prey(s: State, rats: bool) -> Option<u64> {
-    let best = MAP_W + MAP_H
+    let other_floor = MAP_W + MAP_H
+    let best = other_floor + 1
     let target: Option<u64> = .None
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
-        if m.hp <= 0 || !same_layer(m.y,s.y) || m.x > 36 { continue }
-        if rats && m.kind != .Rat { continue }
+        if m.hp <= 0 { continue }
+        let local = same_layer(m.y,s.y)
+        if rats && (!local || m.kind != .Rat) { continue }
+        // Stay clear of the eastern graveyard. Below it, the far galleries
+        // have fresh ghouls each dawn and are worth exploring after Mist.
+        if m.x > 36 && !(m.kind == .Ghoul && can_mist(s)) { continue }
         if s.lesson == .Rat && !is_bold(s,m) { continue }
         if owes_bram(s) && m.y >= DEEP { continue }
         if !rats && m.kind.small() && risky(s,m) { continue }
         if !(m.kind is .Rat | .Deer) && !(m.kind == .Wolf && s.hp > 13) &&
             !(m.kind == .Ghoul && s.level >= 3 && s.hp > 16) { continue }
-        let d = dist(s.x,s.y,m.x,m.y)
+        let d = if local { dist(s.x,s.y,m.x,m.y) } else { other_floor }
         if d < best { best = d; target = .Some(i) }
     }
     target
+}
+
+priv fn back_to_hut(mut s: State) {
+    if s.y >= BELOW { to_ladder(mut s, if s.x < 13 { 0 } else { 1 }); return }
+    if is_bedtime(s) || dist(s.x,s.y,4,4)>1 || !s.found_bed { probe_toward(mut s,4,4,.Sleep) }
 }
 
 priv fn miller_visit(mut s: State) -> bool {
@@ -89,11 +103,7 @@ priv fn run_stride(mut s: State, route: str) {
         return
     }
     let late = s.turn % DAY_LENGTH >= DAWN - PALING - 55
-    if late || s.hp < 12 {
-        if below { to_ladder(mut s, if s.x < 13 { 0 } else { 1 }); return }
-        if is_bedtime(s) || dist(s.x,s.y,4,4)>1 || !s.found_bed { probe_toward(mut s,4,4,.Sleep) }
-        return
-    }
+    if late || s.hp < 12 { back_to_hut(mut s); return }
     let rats = s.lesson == .Rat || owes_bram(s)
     // Keep hunting if the whole family has gone inside. Never trespass.
     if !rats && route == "village" && !below {
@@ -111,11 +121,9 @@ priv fn run_stride(mut s: State, route: str) {
     }
     if closest_prey(s,rats) is .Some(i) {
         let (x,y) = (s.mobs[i].x,s.mobs[i].y)
-        probe_toward(mut s,x,y,.Feed)
-    } else if owes_bram(s) {
-        // Stay in the shallow woods until more rats arrive at dusk.
-        if dist(s.x,s.y,4,4)>1 { probe_toward(mut s,4,4,.Sleep) }
-    } else { to_ladder(mut s,1) }
+        if same_layer(y,s.y) { probe_toward(mut s,x,y,.Feed) }
+        else { to_ladder(mut s,1) }
+    } else { back_to_hut(mut s) }
 }
 
 priv fn campaign(seed: u64, grade: Grade, route: str) -> Run {
@@ -127,7 +135,10 @@ priv fn campaign(seed: u64, grade: Grade, route: str) -> Run {
         if u.s.phase != .Playing || u.s.pyre > 0 { r.outcome = "lost"; break }
         if r.bram == 0 && u.s.homes[DIGGERS-1].bond == .Trusted { r.bram = u.s.turn }
         if r.gear == 0 && u.s.claws > 0 { r.gear = u.s.turn }
-        if r.grain == 0 && u.s.homes[0].bond == .Trusted { r.grain = u.s.turn }
+        let bond = u.s.homes[0].bond
+        if r.grain_asked == 0 && bond == .Asked { r.grain_asked = u.s.turn }
+        if r.grain_ready == 0 && bond == .Done { r.grain_ready = u.s.turn }
+        if r.grain == 0 && bond == .Trusted { r.grain = u.s.turn }
         if r.mist == 0 && can_mist(u.s) { r.mist = u.s.turn }
         if u.s.level >= AWAKENING { r.outcome = "level5"; break }
         if u.s.turn >= RUN_LIMIT { break }
@@ -146,6 +157,7 @@ priv fn campaign(seed: u64, grade: Grade, route: str) -> Run {
             let (x,y) = (u.s.x,u.s.y)
             let before = u.s.turn
             run_stride(mut u.s,route)
+            if can_mist(u.s) && !same_layer(y,u.s.y) { r.crossings += 1 }
             // Match the playthrough tests. Two walking strides to a beat.
             if (x != u.s.x || y != u.s.y) && (u.s.x + u.s.y) % 2 == 0 { continue }
             if u.s.turn == before && u.s.foe is .None && !in_lesson(u.s) && u.s.level < AWAKENING {
@@ -175,7 +187,7 @@ priv fn run_campaigns(args: [str]) -> u8 needs { std.sys.Stdio } {
     }
     let grade: Grade = match difficulty { "easy" => .Easy, "hard" => .Hard, _ => .Nightmare }
     let out = std.bytes.Bytes.new()
-    if csv { out.push_str("route,grade,seed,result,level,turn,beats,rounds,bram,gear,grain,mist,x,y\n") }
+    if csv { out.push_str("route,grade,seed,result,level,turn,beats,rounds,bram,gear,grain,mist,x,y,grain_asked,grain_ready,level4_crossings\n") }
     for name in ROUTES {
         if route != "compare" && route != name { continue }
         let times: Vec<u64> = []
@@ -186,7 +198,7 @@ priv fn run_campaigns(args: [str]) -> u8 needs { std.sys.Stdio } {
             let r = campaign(seed,grade,name)
             if r.outcome == "level5" { times.push(r.turn); active.push(r.beats) }
             if r.outcome == "lost" { lost += 1 }
-            if csv { out.push_str("$name,$difficulty,$seed,${r.outcome},${r.level},${r.turn},${r.beats},${r.rounds},${r.bram},${r.gear},${r.grain},${r.mist},${r.x},${r.y}\n") }
+            if csv { out.push_str("$name,$difficulty,$seed,${r.outcome},${r.level},${r.turn},${r.beats},${r.rounds},${r.bram},${r.gear},${r.grain},${r.mist},${r.x},${r.y},${r.grain_asked},${r.grain_ready},${r.crossings}\n") }
         }
         if csv { continue }
         times.sort()

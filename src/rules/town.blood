@@ -80,7 +80,7 @@ pub fn asleep(s: State, m: Mob) -> bool {
     let hour = s.turn % DAY_LENGTH
     if m.kind != .Villager || m.tale > 0 || home_at(m.x, m.y) == 0 { return false }
     // The turned keep your hours.
-    if is_turned(s, m) { is_day(s) } else { hour >= 60 && hour < DAWN - PALING }
+    if is_turned(s, m) { is_day(s) } else { hour >= SUPPER && hour < DAWN - PALING }
 }
 
 // ---- Suspicion ----

@@ -24,7 +24,7 @@ priv fn route(s: State, gx: i64, gy: i64, reach: i64) -> Option<Cmd> {
         for (dx, dy) in dirs {
             let nx = x + dx
             let ny = y + dy
-            if !walkable(nx, ny) || blocked(s, nx, ny) || is_ladder(tile(nx, ny)) || mob_at(s, nx, ny) is .Some(_) { continue }
+            if !walkable(nx, ny) || blocked(s, nx, ny) || warded(s, nx, ny) || is_ladder(tile(nx, ny)) || mob_at(s, nx, ny) is .Some(_) { continue }
             let at = (ny * MAP_W + nx).to_u64()
             if seen[at] { continue }
             seen[at] = true
@@ -231,6 +231,8 @@ priv fn conquer(s: State) -> Cmd {
     let pick: Option<Mob> = .None
     for m in s.mobs {
         if !((m.kind == .Priest && dares(s, m, false)) || (m.kind == .Villager && !ruled(s, m.home) && m.tale == 0 && !is_child(s, m))) || m.hp <= 0 { continue }
+        // Use Fear in private. Transforming in a crowded street scatters witnesses.
+        if s.class == .Beast && m.kind == .Villager && !asleep(s, m) { continue }
         let d = dist(m.x, m.y, s.x, s.y)
         if d < best && (route(s, m.x, m.y, 1) is .Some(_) || d == 1) {
             best = d
