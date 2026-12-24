@@ -20,11 +20,12 @@ priv fn is_late(s: State) -> bool { hour_of(s) >= SET_OUT && hour_of(s) < DAWN -
 /// A town that loves you trades by night.
 pub fn market_open(s: State) -> bool { mood(s) == .Loyal && is_late(s) }
 
-/// Whether a piece of dressing is out now.
-pub fn is_out(s: State, p: Prop) -> bool { p.when == .Free || (p.when == mood(s) && (p.when != .Loyal || is_late(s))) }
+/// Whether a piece of dressing is out now. Nothing is put up where you're standing.
+pub fn is_out(s: State, p: Prop) -> bool { !(p.x == s.x && p.y == s.y) && (p.when == .Free || (p.when == mood(s) && (p.when != .Loyal || is_late(s)))) }
 
 /// Whether something you can't walk through stands on a cell for now.
 pub fn blocked(s: State, x: i64, y: i64) -> bool {
+    if slab_at(s, x, y) { return true }
     for p in PROPS { if p.solid && p.x == x && p.y == y && is_out(s, p) { return true } }
     false
 }

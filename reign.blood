@@ -100,26 +100,23 @@ pub fn conquered(s: State) -> bool {
     count_ruled(s) > 0
 }
 
-/// How old you must be to turn people. Shades learn it young.
-priv fn turn_level(s: State) -> i64 { if s.class == .Shade { 3 } else { 4 } }
-
 /// What taking a family needs, and what it costs: `humanity` is needed, and `shame` is lost.
 @derive(Copy)
 struct Price { level: i64 = 0, coins: i64 = 0, blood: i64 = 0, humanity: i64 = 0, shame: i64 = 0 }
 
-priv fn price_of(s: State, rule: Rule) -> Price {
+priv fn price_of(rule: Rule) -> Price {
     match rule {
         .Free => Price {},
         .Loyal => Price { humanity: 50, coins: 30 },
         .Fear => Price { level: 3, shame: 10 },
         .Mind => Price { level: 3, blood: 15 },
-        .Blood => Price { level: turn_level(s), blood: 20, shame: 8 },
+        .Blood => Price { level: 4, blood: 20, shame: 8 },
     }
 }
 
 /// The same as text for the screen.
 pub fn terms(s: State, rule: Rule) -> str {
-    let p = price_of(s, rule)
+    let p = price_of(rule)
     match rule {
         .Free => "",
         .Loyal => "Needs their trust, ${p.humanity} humanity and ${p.coins} coins",
@@ -143,7 +140,7 @@ pub fn claim_bar(s: State, home: u64, rule: Rule) -> str {
     if h.rule == .Blood { return "There's no way back from being turned." }
     if rule != .Blood && all_turned(s, home) { return "They're vampires now. Only your blood holds them." }
     if rule == .Loyal && h.bond != .Trusted { return "They don't trust you yet." }
-    let p = price_of(s, rule)
+    let p = price_of(rule)
     if s.level < p.level { return if rule == .Blood { "You aren't old enough yet." } else { "You need level ${p.level}." } }
     if s.humanity < p.humanity { return "You're too cruel to love." }
     if rule == .Fear && !s.fanged { return "Show them your true form first (t)." }
@@ -171,7 +168,7 @@ priv fn claim(mut s: State, rule: Rule) {
     s.homes[at].unrest = 0
     s.homes[at].cross = false
     if s.homes[at].job == .Idle { s.homes[at].job = .Tithe }
-    let price = price_of(s, rule)
+    let price = price_of(rule)
     s.coins -= price.coins
     s.blood -= price.blood
     face_you(mut s, i)

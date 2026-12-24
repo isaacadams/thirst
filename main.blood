@@ -609,6 +609,7 @@ pub fn advance(mut u: Ui) {
         }
         u.passing = false
         live_on(mut u)
+        if u.mode == .World { trim_lines(mut u) }
     }
     if u.idle > IDLE && u.mode == .World { pause(mut u, 0) }
 }
@@ -640,6 +641,27 @@ priv fn listen(mut u: Ui) {
     // Whatever was waiting under it has been on screen for a while already.
     while u.told < u.s.journal.len() && !u.s.journal[u.told].news { u.told += 1 }
     if u.told < u.s.journal.len() { u.told_for = reading(u.s.journal[u.told].what) / 2 }
+}
+
+/// The most lines of the log and the journal kept while you play. Every save copies them.
+const KEPT: u64 = 2 * REMEMBERED
+
+/// Forgets the oldest lines, once they've been on screen, so a long night doesn't slow the game down.
+priv fn trim_lines(mut u: Ui) {
+    let n = u.s.log.len()
+    if n > KEPT {
+        let gone = std.num.min(n - REMEMBERED, std.num.min(u.seen, u.heard))
+        u.s.log = u.s.log.slice(gone, n)
+        u.seen -= gone
+        u.heard -= gone
+    }
+    let m = u.s.journal.len()
+    if m > KEPT {
+        let gone = std.num.min(m - REMEMBERED, u.told)
+        u.s.journal = u.s.journal.slice(gone, m)
+        u.told -= gone
+        u.read = if u.read > gone { u.read - gone } else { 0 }
+    }
 }
 
 /// How much news there has been since you last opened the journal.
@@ -951,6 +973,12 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             if code == 'k' { open_page(mut u, TREE_PAGE) }
         },
         .Memory => if u.rise >= GROWN_FOR {
+            // The first key brings up the rest of the words, so nobody skips what they haven't read.
+            let typed = memory_length(u.s) / TYPED + 1
+            if u.rise < typed {
+                u.rise = typed
+                return false
+            }
             if dreaming(u.s) is .Some(i) { u.s.dreams = u.s.dreams ^ (1u64 << i) }
             u.mode = .World
             u.save_due = true
@@ -1054,7 +1082,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                     u.held.clear()
                 } else if faced(u.s) is .Some(_) {
                     act(mut u, .Feed)
-                } else if faces_chest(u.s) {
+                } else if faces_chest(u.s) || faces_slab(u.s) {
                     act(mut u, .Open)
                 } else if faces_bed(u.s) {
                     act(mut u, .Sleep)
@@ -1077,6 +1105,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
 
 priv fn start(mut u: Ui) {
     u.s = begin(u.s.rng + u.tick.to_u64(), .Unsworn, u.grade)
+    seal_in(mut u.s)
     enter(mut u)
     u.seen = 0
     u.safe = .Some(u.s.clone())
@@ -1321,6 +1350,7 @@ priv fn hint(s: State) -> str {
         let p = kind.prey()
         return "Enter: hunt the ${kind.name()} (+${p.blood} blood, +${worth(s, kind)} XP)"
     }
+    if faces_slab(s) { return "Enter: pull the iron ring" }
     if faces_stall(s) { return "Enter: see what the market sells" }
     if faces_chest(s) {
         let home = home_at(s.x + s.dx, s.y + s.dy)
@@ -1419,8 +1449,8 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     let line = hint(u.s)
     if u.left == 0 && !line.is_empty() {
         centered(mut g, rows - 2, " $line ", lit_up())
-    } else if u.s.turn < 60 {
-        centered(mut g, rows - 2, " WASD or arrows: walk    Enter: act on whatever you face ", ink_on(BONE, PAPER))
+    } else if !guide(u.s).is_empty() {
+        centered(mut g, rows - 2, " ${guide(u.s)} ", ink_on(PAPER, GOLD, true))
     }
     draw_said(mut g, u, x, rows - 2, w)
 }
@@ -1590,7 +1620,25 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     // Until you've won a few fights, point out what wins them.
     let green = !u.s.fanged && u.s.blood >= SHIFT_BLOOD && u.s.ghouls + u.s.rivals + u.s.hunters < 3 && u.tick / 8 % 2 == 0
     let ripe = u.foe is .Some(m) && m.hp > 0 && drainable(u.s, m)
+    if u.foe is .Some(m) && m.hp > 0 && u.s.foe is .Some(_) && is_green(u.s) { draw_coach(mut g, u, m) }
     draw_menu(mut g, split + 2, rows - 4, 10, items, u.pick, if ripe { .Some(1) } else if green { .Some(4) } else { .None })
+}
+
+/// What to do in the first fight, and what the chosen move does in the first few.
+priv fn draw_coach(mut g: terminal.Grid, u: Ui, m: Mob) {
+    let what = fight_guide(u.s, m)
+    let help = move_help(u.s, u.pick)
+    let w: i64 = 68
+    let x = (g.cols.to_i64() - w) / 2
+    let y: i64 = 3
+    panel(mut g, x, y, w, if what.is_empty() { 3 } else { 5 })
+    if what.is_empty() {
+        centered(mut g, y + 1, help, ink_on(BONE, PAPER))
+        return
+    }
+    centered(mut g, y + 1, what, ink_on(GOLD, PAPER, true))
+    centered(mut g, y + 2, help, ink_on(BONE, PAPER))
+    centered(mut g, y + 3, "arrows: choose    Enter: do it", ink_on(FAINT, PAPER))
 }
 
 priv fn draw_pyre_text(mut g: terminal.Grid, u: Ui) {
@@ -2073,12 +2121,22 @@ priv fn draw_memory(mut g: terminal.Grid, u: Ui) {
     let y = g.rows.to_i64() / 2 - 5
     panel(mut g, x, y, 70, 11)
     centered(mut g, y + 1, m.title, ink_on(0xE0A0FF, PAPER, true))
-    let typed = u.rise * 4
+    let typed = u.rise * TYPED
     for k in 0..m.lines.len() {
         type_row(mut g, x + 4, y + 3 + k.to_i64(), m.lines[k], typed)
         typed -= m.lines[k].len().to_i64()
     }
     if u.rise >= GROWN_FOR { centered(mut g, y + 9, "any key", ink_on(FAINT, PAPER)) }
+}
+
+/// Letters of a memory that appear each tick.
+const TYPED: i64 = 4
+
+/// How many letters the memory on screen has.
+priv fn memory_length(s: State) -> i64 {
+    let n: i64 = 0
+    if dreaming(s) is .Some(i) { for l in MEMORIES[i].lines { n += l.len().to_i64() } }
+    n
 }
 
 /// What a new level gave you.
@@ -2087,7 +2145,7 @@ priv fn draw_level(mut g: terminal.Grid, u: Ui) {
     let rows = g.rows.to_i64()
     let _ = draw_hud(mut g, u)
     if u.rise < 6 { return }
-    let mist = s.level - u.grown < MIST_LEVEL && can_mist(s) && !has(s, .Shade, 1)
+    let mist = s.level - u.grown < MIST_LEVEL && can_mist(s)
     let y = rows - (if mist { 9 } else { 8 })
     let x = g.cols.to_i64() / 2 - 25
     panel(mut g, x, y, 50, rows - y - 1)

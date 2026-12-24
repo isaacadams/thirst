@@ -31,7 +31,7 @@ pub const RANK_THREE: u64 = 7
 
 const SHADE: [Skill; 8] = [
     Skill { name: "Soft Step", what: "People notice you half as fast." },
-    Skill { name: "Thin Air", what: "Mist from now on, for 2 less blood." },
+    Skill { name: "Thin Air", what: "Mist costs 2 less blood." },
     Skill { name: "Ambush", what: "True form: your first claw hits twice as hard." },
     Skill { name: "PHANTOM", what: "New form. +6 HP, and mist goes 1 further." },
     Skill { name: "Unseen Hand", what: "Chests give half again; thefts go unnoticed." },
@@ -82,15 +82,19 @@ pub fn learned(s: State, i: u64) -> bool { (s.skills >> i) & 1 == 1 }
 /// Whether you are of this bloodline and have this skill.
 pub fn has(s: State, c: Class, i: u64) -> bool { s.class == c && learned(s, i) }
 
-/// The level at which your blood wakes: you choose your bloodline, and get your first skill.
-pub const AWAKENING: i64 = 3
+/// The level at which your blood wakes: you choose your bloodline, and spend what you've saved.
+pub const AWAKENING: i64 = 5
+/// The first level that's worth a skill point. The points wait for you until you've chosen.
+const FIRST_POINT: i64 = 3
+/// The level your true form first evolves at, so nobody skips the shape they've just chosen.
+pub const EVOLVES: i64 = 6
 
 /// Whether you're old enough for a bloodline and still have none.
 pub fn awakening(s: State) -> bool { s.class == .Unsworn && s.level >= AWAKENING }
 
-/// Skill points left: one for each level from the awakening on, less what you've spent.
+/// Skill points left: one for each level from `FIRST_POINT` on, less what you've spent.
 pub fn points(s: State) -> i64 {
-    let left = s.level - AWAKENING + 1
+    let left = s.level - FIRST_POINT + 1
     for i in 0..SKILLS { if learned(s, i) { left -= 1 } }
     std.num.max(left, 0)
 }
@@ -115,7 +119,7 @@ pub fn barred(s: State, i: u64) -> str {
         if learned(s, k + 4) { limbs += 1 }
     }
     if i < 3 { return "" }
-    if i == RANK_TWO { return if roots >= 2 { "" } else { "Needs any two of the first row." } }
+    if i == RANK_TWO { return if roots < 2 { "Needs any two of the first row." } else if s.level < EVOLVES { "Needs level $EVOLVES." } else { "" } }
     if !learned(s, RANK_TWO) { return "Needs ${s.class.skill(RANK_TWO).name}." }
     if i == RANK_THREE { return if limbs >= 2 { "" } else { "Needs any two of the row above." } }
     if learned(s, i - 4) { "" } else { "Needs ${s.class.skill(i - 4).name}." }

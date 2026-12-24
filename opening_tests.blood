@@ -1,0 +1,110 @@
+/// Tests for the opening, played the way a new player would: with the keys, on the screen.
+namespace thirst
+
+/// Lets time pass until something else fills the screen, or for `most` ticks.
+priv fn pass_until(mut u: Ui, mode: Mode, most: i64 = 400) {
+    for _ in 0..most { if u.mode == mode { return } else { advance(mut u) } }
+}
+
+/// Reads whatever memory is showing, and carries on.
+priv fn read_memory(mut u: Ui) {
+    pass_until(mut u, .Memory)
+    assert u.mode == .Memory
+    for _ in 0..GROWN_FOR + 1 { advance(mut u) }
+    // One key for the rest of the words, and one to go on.
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Memory
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World
+}
+
+priv fn tap(mut u: Ui, code: u32) {
+    let _ = press(mut u, code)
+    for _ in 0..12 { advance(mut u) }
+}
+
+test "the opening teaches you to walk, act, claw, drain and climb out" {
+    let u = Ui.new(3)
+    for _ in 0..2 { let _ = press(mut u, terminal.KEY_ENTER) }
+    assert u.s.lesson == .Ring && u.mode == .World
+    read_memory(mut u)
+    assert screen(u, 70, 22).contains("Walk to the iron ring")
+    // Shut in: there's no way out but the ring, and nothing gets in.
+    assert route(u.s, SLAB_X, SLAB_Y + 1, 0) is .None
+    tap(mut u, 'd')
+    assert screen(u, 70, 22).contains("Walk DOWN")
+    tap(mut u, 's')
+    assert u.s.y == SLAB_Y - 1 && screen(u, 70, 22).contains("Enter: pull the iron ring")
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.lesson == .Rat && !slab_at(u.s, SLAB_X, SLAB_Y)
+    pass_until(mut u, .Memory)
+    pass_until(mut u, .World, 100)
+    assert screen(u, 70, 22).contains("trapped in here")
+    let _ = press(mut u, terminal.KEY_ENTER)
+    // It comes to you, wherever you are.
+    pass_until(mut u, .Fight)
+    assert u.mode == .Fight
+    assert u.foe is .Some(m) && m.kind == .Rat
+    pass_until(mut u, .Over, 30)
+    assert screen(u, 70, 22).contains("CLAW it until") && screen(u, 70, 22).contains("Claw: ")
+    for _ in 0..12 {
+        if u.s.foe is .Some(i) && drainable(u.s, u.s.mobs[i]) { break }
+        let _ = press(mut u, terminal.KEY_ENTER)
+        for _ in 0..40 { advance(mut u) }
+    }
+    // The pointer has moved to what you should do now.
+    assert u.pick == 1 && screen(u, 70, 22).contains("Choose DRAIN")
+    // Clawing on can't waste the lesson.
+    let t = u.s.clone()
+    for _ in 0..4 { step(mut t, .Claw) }
+    assert t.foe is .Some(_)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.vitae > 0 && u.s.lesson == .Climb && u.s.phase == .Playing
+    read_memory(mut u)
+    assert screen(u, 70, 22).contains("ladder")
+    for _ in 0..200 {
+        if u.s.y < BELOW { break }
+        act(mut u, change_layer(u.s))
+    }
+    assert u.s.lesson == .Done && guide(u.s).is_empty()
+}
+
+test "the rat comes back if you run from it" {
+    let s = begin(9, .Unsworn, .Easy)
+    seal_in(mut s)
+    s.x = SLAB_X
+    s.dy = 1
+    s.dx = 0
+    step(mut s, .Open)
+    for _ in 0..3 {
+        for _ in 0..40 { if s.foe is .None { step(mut s, .Beat) } }
+        assert s.foe is .Some(_)
+        s.hp = s.max_hp
+        step(mut s, .Flee)
+        assert s.foe is .None && s.lesson == .Rat
+    }
+    // Climbing out without a fight is fine too.
+    s.x = 4
+    s.y = 5
+    step(mut s, .Beat)
+    assert s.lesson == .Done
+}
+
+test "a save from the middle of the opening carries on, and an old one skips it" {
+    let s = begin(9, .Unsworn, .Easy)
+    seal_in(mut s)
+    let text = encode_save(.Some(s), .None)
+    let .Found(save) = decode_save(text) else { assert false; return }
+    assert save.now is .Some(t) && t.lesson == .Ring
+    let .Found(old) = decode_save(text.replace("\"lesson\":\"Ring\",", "")) else { assert false; return }
+    assert old.now is .Some(t) && t.lesson == .Done
+}
+
+test "every line of help fits its box" {
+    let s = begin(9, .Beast, .Easy)
+    s.level = 40
+    for fanged in [false, true] {
+        s.fanged = fanged
+        for i in 0u64..5 { assert move_help(s, i).len() <= 66 }
+    }
+}

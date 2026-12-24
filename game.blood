@@ -147,6 +147,8 @@ pub struct State {
     pub memories: u64 = 0
     pub dreams: u64 = 0
     pub clues: u64 = 0
+    /// How far you've come through the opening.
+    pub lesson: Lesson = Lesson.Done
     /// Whether this fight's first claw is still to come.
     pub fresh: bool = false
     /// What the town thinks of you, from 0 to 100, and each household.
@@ -489,7 +491,7 @@ pub fn mist_cost(s: State) -> i64 { std.num.max(6 - s.mist * 2 - (if has(s, .Sha
 /// The level at which anyone can turn to mist.
 pub const MIST_LEVEL: i64 = 4
 
-pub fn can_mist(s: State) -> bool { s.level >= MIST_LEVEL || has(s, .Shade, 1) }
+pub fn can_mist(s: State) -> bool { s.level >= MIST_LEVEL }
 
 /// How far mist carries you, in cells.
 pub fn mist_reach(s: State) -> i64 { 3 + s.mist + (if has(s, .Shade, RANK_TWO) { 1 } else { 0 }) }
@@ -596,7 +598,7 @@ pub fn step(mut s: State, cmd: Cmd) {
                 .Sip => sip(mut s),
                 .Feed => feed(mut s),
                 .Mist => drift(mut s),
-                .Open => open_chest(mut s),
+                .Open => if faces_slab(s) { pull_ring(mut s) } else { open_chest(mut s) },
                 .Sleep => sleep(mut s),
                 .Buy { item } => buy(mut s, item),
                 .Mesmerize => mesmerize(mut s),
@@ -610,6 +612,7 @@ pub fn step(mut s: State, cmd: Cmd) {
             if s.foe is .None { s.mobs.retain { m => m.hp > 0 } }
         }
     }
+    learn_opening(mut s)
     let night = night_of(s)
     if s.hp <= 0 && gift(s, .Deathless) > 0 && s.saved != night {
         s.saved = night
@@ -936,9 +939,9 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
     let name = m.kind.name()
     match cmd {
         .Claw => {
-            // One blow never spills blood you had no chance to drink. And the old lord won't be clawed
-            // to death at all.
-            let least: i64 = if m.kind == .Sire || !drainable(s, m) { 1 } else { 0 }
+            // One blow never spills blood you had no chance to drink. The old lord won't be clawed to
+            // death at all, nor will the rat you learn to drink from.
+            let least: i64 = if m.kind == .Sire || !drainable(s, m) || s.lesson == .Rat { 1 } else { 0 }
             let (low, high) = claw_power(s, s.fanged)
             let hit = low + roll(mut s, (high - low + 1).to_u64()).to_i64()
             if s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2)) {
@@ -1303,6 +1306,14 @@ priv fn move_mobs(mut s: State) {
             continue
         }
         if stare(mut s, i) { continue }
+        if is_bold(s, m) {
+            if d == 1 {
+                start_fight(mut s, i, "Teeth in the dark! You turn on")
+                return
+            }
+            approach(mut s, i, 1)
+            continue
+        }
         if m.kind.hostile() && d == 1 && sight > 0 {
             start_fight(mut s, i, "")
             return

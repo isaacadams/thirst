@@ -848,11 +848,14 @@ test "every tree can be filled, in order, and changes your rank twice" {
         let s = begin(1, class, .Hard)
         assert points(s) == 0
         s.level = AWAKENING
-        assert points(s) == 1
+        assert points(s) == 3
         step(mut s, .Learn { skill: 7 })
         step(mut s, .Learn { skill: 3 })
         step(mut s, .Learn { skill: 4 })
         assert s.skills == 0
+        // Two roots aren't enough to skip the first evolution.
+        for i in [0u64, 1, 3] { step(mut s, .Learn { skill: i }) }
+        assert rank(s) == 1 && points(s) == 1
         s.level = 10
         for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
         assert s.skills == 255 && points(s) == 0 && rank(s) == 3
@@ -900,7 +903,7 @@ test "backing out of a new game keeps the old one" {
 test "an old save picks a bloodline and keeps everything" {
     let u = a_ui()
     let s = new_game(5)
-    s.level = 4
+    s.level = AWAKENING
     s.coins = 50
     u.offer(SaveFile { version: 4, now: .Some(s), safe: .None })
     let _ = press(mut u, terminal.KEY_ENTER)
@@ -911,7 +914,7 @@ test "an old save picks a bloodline and keeps everything" {
     assert u.mode == .Setup && u.page == 1
     let _ = press(mut u, terminal.KEY_RIGHT)
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert u.mode == .Rise && u.s.class == .Beast && u.s.coins == 50 && points(u.s) == 2
+    assert u.mode == .Rise && u.s.class == .Beast && u.s.coins == 50 && points(u.s) == 3
 }
 
 test "skills are learned from the sheet" {
@@ -1621,7 +1624,7 @@ test "the keys for what you can do are always on screen" {
     u.s.turn = 5000
     for (w, h) in [(70u64, 22u64), (120, 36)] {
         let seen = screen(u, w, h)
-        for what in ["True form", "Mist", "Skills: 1", "Town", "Journal", "Menu"] { assert seen.contains(what) }
+        for what in ["True form", "Mist", "Skills: 3", "Town", "Journal", "Menu"] { assert seen.contains(what) }
         assert seen.contains("Past") == (w > 100)
     }
 }
@@ -1759,8 +1762,9 @@ test "a new level stops the world until you've seen it" {
     assert u.mode == .Sheet && u.sheet == 1 && u.grown == 0
     // Learning says what it changed, and which skills it opened.
     u.s.class = .Beast
+    u.s.level = EVOLVES
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert learned(u.s, 0) && u.lit_for > 0 && screen(u, 70, 22).contains("damage 6-8 to 9-11")
+    assert learned(u.s, 0) && u.lit_for > 0 && screen(u, 70, 22).contains("damage 8-10 to 11-13")
     let _ = press(mut u, terminal.KEY_RIGHT)
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.opened == 1 << RANK_TWO
@@ -1879,7 +1883,7 @@ test "the menu key is always on screen, however much wants you" {
     u.s.level = AWAKENING + 1
     announce(mut u.s, "News.")
     let seen = screen(u, 70, 22)
-    assert seen.contains("Skills: 2") && seen.contains("Journal: 1") && seen.contains(" Esc  Menu")
+    assert seen.contains("Skills: 4") && seen.contains("Journal: 1") && seen.contains(" Esc  Menu")
 }
 
 test "years told once aren't written down again" {
@@ -1896,4 +1900,18 @@ test "years told once aren't written down again" {
     u.wall += YEAR * 5
     for _ in 0..12 { advance(mut u) }
     for e in u.s.journal { assert e.what != first }
+}
+
+test "a long night doesn't pile up lines, and nothing unread is lost" {
+    let u = a_ui()
+    u.mode = .World
+    for i in 0..3000 {
+        say(mut u.s, "Line $i.")
+        if i % 3 == 0 { note(mut u.s, "Note $i.") }
+        if i == 2900 { announce(mut u.s, "News you haven't read.") }
+        advance(mut u)
+        assert u.s.log.len() <= KEPT + 20 && u.s.journal.len() <= KEPT + 20
+        assert u.seen <= u.s.log.len() && u.heard <= u.s.log.len() && u.told <= u.s.journal.len() && u.read <= u.s.journal.len()
+    }
+    assert screen(u, 80, 26).contains("News you haven't read.")
 }

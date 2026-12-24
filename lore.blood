@@ -14,14 +14,15 @@ pub const HIS_NAME: u64 = 5
 pub const THE_ROAD: u64 = 6
 pub const THE_MARK: u64 = 7
 pub const THE_GRAVE: u64 = 8
+pub const FROM_INSIDE: u64 = 9
 
-pub const MEMORIES: [Memory; 9] = [
+pub const MEMORIES: [Memory; 10] = [
     Memory { title: "YOU WAKE", lines: [
         "Stone above you. Stone on every side. You don't know how long.",
         "You try to remember your name, and there's nothing there.",
         "Something cold is pinned at your throat: a clasp, with a mark",
-        "on it that you don't know. One wall has crumbled in at last.",
-        "Something small is breathing in here. You can hear its heart.",
+        "on it that you don't know. An iron ring hangs in one wall.",
+        "Something small scratches behind it. You can hear its heart.",
     ] },
     Memory { title: "THE FIRST BLOOD", lines: [
         "It's warm, and it's over too soon, and you know what you are.",
@@ -75,11 +76,21 @@ pub const MEMORIES: [Memory; 9] = [
     Memory { title: "WHAT HE DIDN'T REMEMBER", lines: [
         "He left you in the rain, on the open road, for dead.",
         "He never dug a grave. He never went back.",
-        "But you woke under stone, with your hands folded,",
-        "and your clasp pinned straight.",
+        "But you woke with your hands folded, your clasp pinned straight,",
+        "behind a stone that only you could open.",
         "So who buried you?",
     ] },
+    Memory { title: "ONLY FROM THE INSIDE", lines: [
+        "Cold air. You feel along the far side of the stone.",
+        "There's no ring there. No handle. Nothing.",
+        "\"So it could only ever be opened from in here?\"",
+        "\"Was I trapped in here? Or was something being kept out?\"",
+        "Claws on stone, close by. Something has heard you.",
+    ] },
 ]
+
+/// The order they come back in, for the page about your past. Saves know them by their place above.
+const TOLD: [u64; 10] = [WAKING, FROM_INSIDE, FIRST_ANIMAL, FIRST_PERSON, BLOOD_WAKES, THE_CRYPT, HIS_NAME, THE_ROAD, THE_MARK, THE_GRAVE]
 
 pub fn remembers(s: State, i: u64) -> bool { (s.memories >> i) & 1 == 1 }
 
@@ -192,7 +203,7 @@ pub fn past_lines(s: State) -> Vec<(str, u64)> {
     for i in 0..CLUES.len() { if has_clue(s, i) { page_lines(mut out, "- ${CLUES[i]}", 0) } }
     out.push(("", 0))
     out.push(("WHAT HAS COME BACK TO YOU", 2))
-    for i in 0..MEMORIES.len() {
+    for i in TOLD {
         if !remembers(s, i) { continue }
         out.push((MEMORIES[i].title.clone(), 1))
         let all: Vec<str> = [l.clone() for l in MEMORIES[i].lines]

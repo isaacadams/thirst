@@ -193,10 +193,9 @@ const DOZE: [str; 5] = ["....", "###.", ".#..", "###.", "...."]
 
 /// What floats over someone's head: `!` for a witness or a favour done, `?` for a favour to ask,
 /// `z` for sleep. It is drawn after the lighting, in blocks of two pixels, so it can always be read.
-priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, tick: i64) {
+priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, top: i64, tick: i64) {
     if m.kind != .Villager || m.dazed > 0 { return }
     let bond: Bond = if m.home >= 1 && m.home <= s.homes.len() { s.homes[m.home - 1].bond } else { .Enemy }
-    let top = y - 18
     if m.tale > 0 {
         let on = tick / 4 % 2 == 0
         c.rect(x, top - 2, 12, 14, if on { 0xE01030 } else { 0xFFFFFF })
@@ -316,6 +315,7 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
         for mx in x0..x1 + 1 {
             let x = mx * CELL - cam_x
             let y = my * CELL - cam_y
+            if !in_sight(s, mx, my) { continue }
             if house_at(mx, my) is .Some(n) {
                 if inside is .Some(i) && i == n {
                     draw_room(mut c, x, y, mx, my, n)
@@ -340,7 +340,7 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
         for mx in std.num.max(x0 - 1, 0)..x1 + 1 {
             let x = mx * CELL - cam_x
             let y = my * CELL - cam_y
-            if house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n) { continue }
+            if !in_sight(s, mx, my) || (house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n)) { continue }
             let t = tile(mx, my)
             if standing(t) is .Some(p) {
                 if t == 'T' { draw_shadow(mut c, x, y) }
@@ -357,6 +357,11 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
                 _ => (),
             }
         }
+        if my == SLAB_Y && slab_at(s, SLAB_X, SLAB_Y) {
+            let (x, y) = (SLAB_X * CELL - cam_x, SLAB_Y * CELL - cam_y)
+            c.piece(CRYPT_FRONT_TILE, x, y, 3)
+            lamps.push(lamp(x + CELL / 2, y + CELL / 2, 20))
+        }
         for p in PROPS {
             if p.y != my || !is_out(s, p) { continue }
             let (x, y) = (p.x * CELL - cam_x, p.y * CELL - cam_y)
@@ -365,7 +370,7 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
             if p.light > 0 { lamps.push(lamp(x + CELL / 2, y, p.light, hue_of(p.when))) }
         }
         for m in s.mobs {
-            if m.hp <= 0 || std.num.max(m.y, m.py) != my || m.x < x0 - 2 || m.x > x1 + 2 { continue }
+            if m.hp <= 0 || std.num.max(m.y, m.py) != my || m.x < x0 - 2 || m.x > x1 + 2 || !in_sight(s, m.x, m.y) { continue }
             if house_at(m.x, m.y) is .Some(n) && !(inside is .Some(i) && i == n) && tile(m.x, m.y) != '+' { continue }
             let x = m.x * CELL + slide(m.px, m.x, mobs_left) - cam_x
             let y = (m.y * CELL + slide(m.py, m.y, mobs_left)) / snap * snap - cam_y
@@ -403,9 +408,9 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
             draw_you(mut c, s, you_x - cam_x + leap_x, you_y - cam_y + leap_y, if left > 0 { stride_of(s.x + s.y, left) } else { 0 }, tick, burst, true, side, snap)
         }
     }
-    for (m, x, y) in marks { draw_mark(mut c, s, m, x, y, tick) }
-    draw_drops(mut c, effects, cam_x, cam_y, you_x - cam_x + 6, you_y - cam_y - (if s.fanged { 14 } else { 0 }))
-    draw_burst(mut c, s, you_x - cam_x + 6, you_y - cam_y - 8, burst)
+    for (m, x, y) in marks { draw_mark(mut c, s, m, x + CELL / 2 - 6, y - CELL * 3 / 2, tick) }
+    draw_drops(mut c, effects, cam_x, cam_y, you_x - cam_x + CELL / 2, you_y - cam_y - (if s.fanged { 14 } else { 0 }))
+    draw_burst(mut c, s, you_x - cam_x + CELL / 2, you_y - cam_y - CELL * 2 / 3, burst)
     (cam_x, cam_y)
 }
 

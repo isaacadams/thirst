@@ -1,0 +1,59 @@
+/// Presses random keys through the whole game, screens and all, looking for a crash or a state that
+/// should be impossible.
+namespace thirst
+
+const MASHED: [u32; 24] = ['w', 'a', 's', 'd', 'w', 'a', 's', 'd', 13, 13, 13, 13, 't', 'm', 'c', 'k', 'o', 'j', 'l', 'p', 'z', 27, '1', '4']
+
+/// Somewhere interesting to start, by seed: any class, rank, mood, place and hour.
+priv fn anywhere(seed: u64) -> Ui {
+    let u = Ui.new(seed * 7919 + 1)
+    let s = begin(seed * 7919 + 1, [Class.Unsworn, .Shade, .Beast, .Noble][seed % 4], [Grade.Easy, .Hard, .Nightmare][seed / 4 % 3])
+    if seed % 5 == 0 { seal_in(mut s) } else {
+        s.level = [1i64, 4, 6, 9, 14][seed / 3 % 5]
+        s.age = 9
+        s.blood = 40
+        s.coins = 300
+        if s.class != .Unsworn && s.level >= EVOLVES { s.skills = [0u64, 0b1011, 0b10111011, 255][seed / 7 % 4] }
+        let rule: Rule = [Rule.Free, .Loyal, .Fear, .Mind, .Blood][seed / 2 % 5]
+        for i in 0..(seed / 11 % 5) { s.homes[i].rule = rule; s.homes[i].unrest = (seed * 13 % 100).to_i64() }
+        if seed % 3 != 0 {
+            let (x, y) = [(28i64, 9i64), (24, 12), (45, 15), (48, 14), (10, 15), (4, 5), (23, 8)][seed % 7]
+            if mob_at(s, x, y) is .None { s.x = x; s.y = y }
+        }
+        s.turn = seed * 97 % (DAY_LENGTH * 2)
+        s.suspicion = (seed * 31 % 101).to_i64()
+        s.clues = if seed % 2 == 0 { 7 } else { 0 }
+        s.depravity = (seed * 17 % 101).to_i64()
+        s.worst = s.depravity
+    }
+    u.s = move s
+    u.wall = 1000
+    enter(mut u)
+    u
+}
+
+test "mashing the keys never breaks the game" (seed: u64) {
+    let u = anywhere(seed)
+    let g = terminal.new_grid(80, 26)
+    let c = Canvas.new(1, 1)
+    let r = seed * 48271 + 11
+    for i in 0u64..700 {
+        r = (r * 48271) % 2147483647
+        let _ = press(mut u, MASHED[r / 7 % MASHED.len()])
+        for _ in 0..r / 200 % 9 { advance(mut u) }
+        if r % 97 == 0 { u.wall += YEAR }
+        if i % 9 == 0 { draw(mut g, mut c, u) }
+        let s = u.s
+        assert walkable(s.x, s.y) && !slab_at(s, s.x, s.y)
+        assert s.hp <= s.max_hp && s.blood >= 0 && s.blood <= s.max_blood
+        assert s.suspicion >= 0 && s.suspicion <= 100 && s.coins >= 0
+        assert mob_at(s, s.x, s.y) is .None
+        for a in 0..s.mobs.len() { if s.mobs[a].hp > 0 { for b in 0..a { assert s.mobs[b].hp <= 0 || s.mobs[a].x != s.mobs[b].x || s.mobs[a].y != s.mobs[b].y } } }
+        // A fight is on screen exactly while there is one, unless a menu or a new game covers it.
+        if !(u.mode is .Paused | .Setup | .Title) { assert (u.mode == .Fight) == (s.foe is .Some(_) || u.blow.ending()) }
+        if s.phase == .Playing {
+            assert sound(s)
+            if i % 50 == 0 { assert decode_save(encode_save(.Some(u.s.clone()), u.safe)) is .Found(_) }
+        }
+    }
+}
