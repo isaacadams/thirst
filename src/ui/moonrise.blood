@@ -3,8 +3,8 @@
 namespace thirst
 
 const SECTIONS: [str; 3] = ["Character", "Village", "Chronicle"]
-const NIGHT_INK: u32 = 0x110F20
-const LILAC: u32 = 0xC6BCD6
+const NIGHT_INK: u32 = PAPER
+const LILAC: u32 = FAINT
 const AMBER: u32 = 0xFFDB93
 
 priv fn first_row(h: i64) -> i64 { if h >= 26 { 1 } else { 0 } }

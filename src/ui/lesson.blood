@@ -125,7 +125,6 @@ priv fn draw_lesson(mut g: terminal.Grid, u: Ui) {
         if proving {
             centered(mut g,top+2,"Bram chuckles. You feel your fangs slide into place.",voice)
             centered(mut g,top+4,"You move faster and hit harder, but burn blood.",hint)
-            centered(mut g,top+10,"Show Bram what you are.",action)
         } else {
             lesson_line(mut g,top+2,"YOU",if s.square.is_empty() { "Tell a soul and I'll drain you." } else { "Call them back, old man, or I'll drain you." },ROSE)
             lesson_line(mut g,top+4,"BRAM",if s.square.is_empty() { "My lips are sealed. Now look human again." } else { "I will. But you'll have to look human first." },GOLD)

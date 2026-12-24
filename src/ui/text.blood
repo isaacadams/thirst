@@ -1,14 +1,15 @@
 /// Colours, boxes, bars and menus: the pieces every screen is written with.
 namespace thirst
 
-const PAPER: u32 = 0x180F1A
+// The midnight ground and brass of the title and the character sheet.
+const PAPER: u32 = 0x110F20
 const BONE: u32 = 0xFFF0D6
-const FAINT: u32 = 0xC1A49F
+const FAINT: u32 = 0xC6BCD6
 const GOLD: u32 = 0xFFCF75
 const RED: u32 = 0xFF6173
-const WINE: u32 = 0x872139
-const VELVET: u32 = 0x381927
-const BRASS: u32 = 0xB58056
+const WINE: u32 = 0x781B32
+const VELVET: u32 = 0x272035
+const BRASS: u32 = 0xBD9263
 const ROSE: u32 = 0xFF8C91
 
 priv fn ink_on(fg: u32, bg: u32, bold: bool = false) -> terminal.Style {

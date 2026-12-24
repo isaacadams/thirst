@@ -5,6 +5,10 @@ namespace thirst
 const QUEST_HOLD: i64 = 64
 const QUEST_END: i64 = 84
 
+priv fn quest_card(u: Ui) -> bool {
+    u.quest_home > 0 && u.quest_home <= u.s.homes.len() && u.quest_tick <= QUEST_HOLD && active_quest(u.s.homes[u.quest_home-1])
+}
+
 priv fn quest_title(s: State, home: u64) -> str {
     let work = favour(s, home)
     match work {

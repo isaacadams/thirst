@@ -1,5 +1,26 @@
 namespace thirst
 
+test "Open slot enters the selected campaign exactly once from the title" {
+    let s = new_game(9)
+    s.dreams = 0
+    s.level = 4
+    let text = encode_save(.Some(s), .None)
+    let page = web_open(0, 19, 60, true, std.bytes.of_str(text))
+    web_blur(page)
+    assert web_continue(page)
+    web_focus(page, 500)
+    assert !web_continue(page)
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { assert false; return }
+    assert p.u.mode == .World && p.u.playing && p.u.s.level == 4
+    std.hot.box_put<Page>(page, move p)
+    assert web_close(page)
+    for bad in ["","unreadable"] {
+        let other = web_open(0, 31, 60, true, std.bytes.of_str(bad))
+        assert !web_continue(other)
+        assert web_close(other)
+    }
+}
+
 test "browser Continue survives a focus handoff without losing the first move" {
     let s = new_game(88)
     s.level = 4

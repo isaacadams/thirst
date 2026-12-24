@@ -85,13 +85,12 @@ priv fn draw_story(mut g: terminal.Grid, u: Ui) {
     let n = t.lines.len().to_i64()
     let x = w / 2 - 35
     let gap = if n>3 { 1 } else { 0 }
-    let y = rows - n - 8 - gap
-    panel(mut g, x, y, 70, n + 8 + gap)
-    let _ = write(mut g, x + 3, y + 1, t.title, ink_on(if t.beat == .Chapter { GOLD } else { 0xF07088 }, PAPER, true))
-    for k in 0..t.lines.len() { let _ = write(mut g, x + 3, y + 3 + k.to_i64() + (if k>=3 { gap } else { 0 }), t.lines[k], ink_on(if k >= 3 { 0xE0A0FF } else { BONE }, PAPER)) }
+    let y = rows - n - 6 - gap
+    panel(mut g, x, y, 70, n + 6 + gap, t.title)
+    for k in 0..t.lines.len() { let _ = write(mut g, x + 3, y + 1 + k.to_i64() + (if k>=3 { gap } else { 0 }), t.lines[k], ink_on(if k >= 3 { LILAC } else { BONE }, PAPER)) }
     let answers = [t.a, t.b]
-    for k in 0..2 { entry(mut g, x + 2, y + n + gap + 4 + k.to_i64(), answers[k], k == u.pick) }
-    shortcuts(mut g, u, y + n + gap + 6, [("Arrows", "Choose"), ("Enter", "Answer"), ("Esc", "Another time")])
+    for k in 0..2 { entry(mut g, x + 2, rows - 4 + k.to_i64(), answers[k], k == u.pick) }
+    shortcuts(mut g, u, rows - 2, [("Arrows", "Choose"), ("Enter", "Answer"), ("Esc", "Another time")])
 }
 
 priv fn draw_setup(mut g: terminal.Grid, u: Ui) {
@@ -140,7 +139,7 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     if u.practice == 0 && u.help && u.sharp && u.back != .World && u.pick == 4 {
         panel(mut g, w / 2 - 30, rows / 2 - 5, 60, 10, "CAMPAIGNS")
         centered(mut g, rows / 2 - 3, "Pick a slot below the game to load its title screen.", ink_on(BONE, PAPER))
-        centered(mut g, rows / 2 - 1, "New game keeps your old slot. Export saves a copy.", ink_on(BONE, PAPER))
+        centered(mut g, rows / 2 - 1, "New game keeps your old slot. Open Files to export.", ink_on(BONE, PAPER))
         centered(mut g, rows / 2 + 1, "Open All saves to delete or restore a campaign.", ink_on(BONE, PAPER))
         shortcuts(mut g,u,rows/2+3,[("Esc","Back")])
         return

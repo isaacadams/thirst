@@ -56,6 +56,18 @@ pub fn web_open(now: u64, seed: u64, fps: u32, far: bool, save: [u8]) -> u64 {
 @export("web_close")
 pub fn web_close(page: u64) -> bool { std.hot.try_box_drop<Page>(page) }
 
+/// An explicit choice in Saved campaigns uses the normal Continue path.
+/// Never restart a world already in progress or start an empty slot.
+@export("web_continue")
+pub fn web_continue(page: u64) -> bool {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
+    defer { std.hot.box_put<Page>(page, move p) }
+    if p.practice || p.broken || !p.u.saved || p.u.playing || p.u.mode != .Title { return false }
+    enter(mut p.u)
+    p.stale = true
+    true
+}
+
 /// A key went down or up. `kind` is a `terminal.KEY_PRESS`, `KEY_REPEAT` or `KEY_RELEASE`.
 @export("web_key")
 pub fn web_key(page: u64, code: u32, kind: u32) -> u32 {

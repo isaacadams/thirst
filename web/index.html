@@ -17,28 +17,37 @@
   #message button { margin-top:1em; padding:10px; cursor:pointer }
   #message { max-width: 36em; padding: 1em; text-align: center; color: #f0e8d8 }
   footer { padding: 4px 10px; text-align: center }
-  footer { background:#0d0c19; border-top:1px solid #453143; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px 12px; font-size:12px }
-  footer button, footer select { background:#151527; border:1px solid #443a4f; color:#f5d6ad; font:inherit; cursor:pointer; border-radius:1px; padding:4px 7px }
+  footer { background:#110f20; border-top:1px solid #433048; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px 12px; font-size:12px }
+  footer button, footer select { background:#1a172d; border:1px solid #55415a; color:#ffdb93; font:inherit; cursor:pointer; border-radius:1px; padding:4px 7px }
   footer button:hover, footer select:hover { border-color:#dbac65 }
   #slot { max-width:min(47vw, 17em) }
-  dialog { border:1px solid #af805b; background:#0e0e20; color:#fff0d6; width:min(700px,95vw); padding:20px; max-height:88dvh }
-  dialog::backdrop { background:#03031891 }
-  dialog h2 { margin:0 0 6px; color:#ffcf75; letter-spacing:.04em; font-size:18px }
-  dialog p { margin:6px 0 16px; color:#d6bcb7 }
-  #saves article { border-top:1px solid #413649; padding:12px 0; display:flex; align-items:center; flex-wrap:wrap; gap:8px }
-  #saves article div { flex:1 0 min(260px,100%) }
-  #saves strong { display:block; color:#ffcf75; margin-bottom:4px }
-  dialog button { font:inherit; cursor:pointer; padding:7px 10px; background:#231d30; color:#ffe6c1; border:1px solid #80546a; border-radius:1px }
-  dialog button.danger { color:#ffa0a8; background:#2e111b; margin-left:auto }
-  dialog button:hover, dialog button:focus-visible { border-color:#ffcf75; background:#872139; color:white }
+  #files { width:min(360px,94vw) }
+  #files button:not([hidden]) { display:block; width:100%; margin-bottom:6px; padding:8px 16px }
+  #files a { display:inline-block; margin-top:12px }
+  dialog { border:1px solid #bd9263; outline:4px solid #110f20; background:#110f20; color:#fff0d6; width:min(780px,95vw); padding:clamp(14px,3vw,28px); max-height:88dvh; color-scheme:dark }
+  dialog::backdrop { background:#070617bd }
+  dialog h2 { margin:0 0 8px; padding-top:4px; color:#ffdb93; letter-spacing:.08em; font-size:18px; text-transform:uppercase }
+  dialog p { margin:8px 0 20px; color:#c6bcd6 }
+  #saves article { border-top:1px solid #433655; padding:16px 8px; display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+  #saves article div { flex:1 0 min(260px,100%); color:#c6bcd6 }
+  #saves strong { display:block; color:#fff0d6; margin-bottom:4px; font-size:14px }
+  #saves article.current { background:#242039; border-left:3px solid #acead3; padding-left:12px }
+  #saves article.current strong { color:#acead3 }
+  dialog button { font:inherit; cursor:pointer; padding:8px 10px; background:#272035; color:#fff0d6; border:1px solid #61516f; border-radius:0 }
+  dialog button.primary { background:#781b32; border-color:#bd9263; color:#fff0d6 }
+  dialog button.danger { color:#ff9faa; background:transparent; border-color:transparent; margin-left:auto }
+  dialog button:hover, dialog button:focus-visible { border-color:#ffcf75; background:#781b32; color:white }
+  dialog button:focus-visible, dialog summary:focus-visible { outline:2px solid #ffdb93; outline-offset:2px }
   #confirmSave { max-width:430px }
   #confirmSave form { display:flex; gap:8px; flex-wrap:wrap }
-  #saves summary { padding:12px 0; cursor:pointer; color:#ffcf75; border-top:1px solid #80546a }
+  #saves summary { padding:12px 8px; cursor:pointer; color:#ffdb93; border-top:1px solid #80546a }
+  #saveList summary { border:none; font-size:12px; color:#c6bcd6; padding:4px 12px 12px }
+  #saveList details article { padding-left:22px; border:none }
   #saves #closeSaves { float:right }
   #saveError { color:#ff8e9e }
   #saveNotice { color:#9fe1d1 }
   #saveError:empty, #saveNotice:empty { display:none }
-  #status { color:#dfc0bc }
+  #status { color:#acead3 }
   #status.error { color:#ff8e9e }
   a { color: #f0c050 }
   #touch { display: none; justify-content: space-between; align-items: center; padding: 8px 14px 12px; touch-action: none; user-select: none; -webkit-user-select: none }
@@ -110,15 +119,21 @@
   </select>
   <button id="browse">All saves</button>
   <span id="status" role="status"></span>
-  <button id="export">Export</button><button id="import">Import</button>
-  <button id="restore" hidden>Restore backup</button><button id="recover" hidden>Export backup</button>
-  <input type="file" id="file" accept=".json,application/json" hidden>
-  <a href="font-license.txt">Font license</a>
+  <button id="browseFiles">Files</button>
 </footer>
+<dialog id="files" aria-labelledby="fileHeading">
+    <h2 id="fileHeading">Campaign files</h2>
+    <p id="fileSlot"></p>
+    <button id="export">Export</button><button id="import">Import</button>
+    <button id="restore" hidden>Restore backup</button><button id="recover" hidden>Export backup</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <button id="closeFiles" autofocus>Back</button>
+    <a href="font-license.txt">Font license</a>
+</dialog>
 <dialog id="saves" aria-labelledby="saveHeading">
   <button type="button" id="closeSaves" autofocus>Close</button>
   <h2 id="saveHeading">Saved campaigns</h2>
-  <p>Saved in this browser. Restoring a backup uses a free slot. Deleted campaigns go to Trash.</p>
+  <p>Stored in this browser. Restore opens a free slot. Deleted campaigns go to Trash.</p>
   <p role="alert" id="saveError"></p>
   <p role="status" id="saveNotice"></p>
   <div id="saveList"></div>

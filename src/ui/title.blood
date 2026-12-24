@@ -28,7 +28,7 @@ priv fn campaign_place(s: State) -> str {
     if s.vesper.away { "Vesper" } else if s.y >= BELOW { "Catacombs" } else { "Karsby" }
 }
 
-priv fn title_fill(on: bool) -> u32 { if on { 0x781B32 } else { 0x110F20 } }
+priv fn title_fill(on: bool) -> u32 { if on { WINE } else { PAPER } }
 
 priv fn title_keys() -> Vec<(str, str)> { [("Arrows", "Choose"), ("Enter", "Select"), ("Esc", "Menu")] }
 

@@ -24,10 +24,13 @@ if (query.has('demo') && Number(selected)) selected = slot.value = 'village'
 const sample = !Number(selected)
 let GAME = keyFor(selected)
 const SETTINGS = 'thirst.settings'
+// Only an explicit Open slot in this tab may bypass the title on navigation.
+const RESUME = 'thirst.resume.' + location.pathname
 let backup = GAME + '.previous'
 const restore = document.getElementById('restore')
 const recover = document.getElementById('recover')
 const saves = document.getElementById('saves')
+const files = document.getElementById('files')
 const confirmSave = document.getElementById('confirmSave')
 const TRASH = 'thirst.trash.'
 const status = document.getElementById('status')
@@ -195,6 +198,7 @@ function renderSaves(notice = '') {
     item.textContent = title
     item.onclick = action
     if (danger) item.className = 'danger'
+    else if (title !== 'Export') item.className = 'primary'
     row.append(item)
   }
   function remove(id, current, previous, stamp) {
@@ -241,7 +245,10 @@ function renderSaves(notice = '') {
     const heading = document.createElement('strong')
     heading.textContent = 'Slot ' + id
     if (previous) heading.textContent += ' · Backup'
-    else if (id === selected) heading.textContent += ' · Selected'
+    else if (id === selected) {
+      row.className = 'current'
+      heading.textContent += ' · Selected'
+    }
     const details = summary(text)
     const [level, ...progress] = details.split(' | ')
     if (level) heading.textContent += ' · ' + level
@@ -249,17 +256,30 @@ function renderSaves(notice = '') {
     row.append(info)
     if (details) button(row, previous ? 'Restore copy' : 'Open slot', () => {
       if (store.get(key) !== text) { error.textContent = 'This save changed. Reopen All saves to refresh.'; return }
-      if (!previous && id === selected && !stopped && unchanged(text)) { saves.close(); return }
+      if (!previous && id === selected && !stopped && unchanged(text)) {
+        if (game.web_continue(page)) report('Playing slot ' + id)
+        saves.close()
+        return
+      }
       if (!sample && !stopped) keep(true)
       if (pending) { error.textContent = 'Export your unsaved progress before switching.'; return }
       const target = previous ? freeSlot() : id
       if (previous && !store.set(keyFor(target), text)) { error.textContent = 'Could not copy backup. Original kept.'; return }
+      if (!previous) {
+        try { sessionStorage.setItem(RESUME, target) } catch { /* The title still offers Continue. */ }
+      }
       stopped = true
       changeSlot(target)
     })
     button(row, 'Export', () => download(text, id + (previous ? '-backup' : '')))
     if (!previous || !current) button(row, 'Delete campaign', () => remove(id, current, copy, stamp), true)
-    list.append(row)
+    if (previous && current) {
+      const fold = document.createElement('details')
+      const label = document.createElement('summary')
+      label.textContent = 'Backup for slot ' + id
+      fold.append(label, row)
+      list.append(fold)
+    } else list.append(row)
   }
   for (const option of slot.querySelector('optgroup').children) {
     const id = option.value, key = keyFor(id)
@@ -317,11 +337,19 @@ function renderSaves(notice = '') {
 
 function saveControls() {
   labelSlots()
+  document.getElementById('browseFiles').onclick = () => {
+    if (!stopped) guard(() => game.web_blur(page))
+    document.getElementById('fileSlot').textContent = slot.selectedOptions[0].textContent
+    files.showModal()
+  }
+  files.addEventListener('click', event => {
+    if (event.target.closest('button')) files.close()
+  })
   document.getElementById('browse').onclick = browseSaves
   document.getElementById('closeSaves').onclick = () => saves.close()
-  saves.onclose = () => { canvas.focus(); regainFocus() }
+  files.onclose = saves.onclose = () => { canvas.focus(); regainFocus() }
   document.querySelector('footer').addEventListener('click', event => {
-    if (!saves.open && event.target.closest('button')) canvas.focus()
+    if (!saves.open && !files.open && event.target.closest('button')) canvas.focus()
   })
   slot.onchange = () => {
     const next = slot.value
@@ -332,6 +360,8 @@ function saveControls() {
   }
   if (sample) {
     report('Practice only · progress resets on reload')
+    document.getElementById('fileHeading').textContent = 'Practice'
+    document.getElementById('browseFiles').textContent = 'About'
     for (const id of ['export','import']) document.getElementById(id).hidden = true
     return
   }
@@ -474,7 +504,7 @@ function frame() {
     const said = game.web_frame(page, nanoseconds(), BigInt(Math.floor(Date.now() / 1000)), cols, rows, picture, pictureSize / 4)
     if (said & BROKEN) {
       blocked = unreadable = true
-      report('Unreadable save kept. ' + (restore.hidden ? 'Choose New game.' : 'Try Restore backup.'), true)
+      report('Unreadable save kept. ' + (restore.hidden ? 'Choose New game.' : 'Try Files → Restore backup.'), true)
     }
     if ((said & ERASE) && !sample && unchanged(store.get(GAME))) {
       try {
@@ -539,7 +569,7 @@ function codeOf(event) {
 }
 
 function regainFocus() {
-  if (!stopped && !saves.open && !document.hidden) guard(() => game.web_focus(page, nanoseconds()))
+  if (!stopped && !saves.open && !files.open && !document.hidden) guard(() => game.web_focus(page, nanoseconds()))
 }
 
 function listen() {
@@ -559,7 +589,7 @@ function listen() {
   const down = new Map()
   let ctrlTap = false
   addEventListener('keydown', event => {
-    if (saves.open) return
+    if (saves.open || files.open) return
     if (event.target instanceof Element && event.target.closest('footer')) {
       if (event.key === 'Escape') { event.preventDefault(); canvas.focus() }
       return
@@ -578,6 +608,7 @@ function listen() {
     key(code, event.repeat ? REPEAT : PRESS)
   })
   addEventListener('keyup', event => {
+    if (saves.open || files.open) { ctrlTap = false; down.delete(event.code); return }
     if (event.key === 'Control' && ctrlTap) {
       ctrlTap = false
       key(CTRL_TAP, PRESS)
@@ -659,6 +690,14 @@ try {
   else {
     saveControls()
     open()
+    let resume = null
+    try {
+      resume = sessionStorage.getItem(RESUME)
+      sessionStorage.removeItem(RESUME)
+    } catch { /* Opening the title is safe even without session storage. */ }
+    if (resume === selected && !sample && !blocked && !query.has('saves') && game.web_continue(page)) {
+      report('Playing slot ' + selected)
+    }
     message.hidden = true
     canvas.hidden = false
     fit()

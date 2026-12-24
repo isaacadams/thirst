@@ -1,0 +1,50 @@
+namespace thirst
+
+test "field news and results share one reading area above the action" {
+    let u = chat()
+    u.told = u.s.journal.len()
+    announce(mut u.s,"The mill is open.")
+    announce(mut u.s,"The priest has returned.")
+    u.said = [("The mill is open.",50), ("Ten coins.",50)]
+    for layout in 0..LAYOUTS.len() {
+        u.layout = layout
+        for (w,h) in [(70u64,22u64),(124,42)] {
+            let frame = screen(u,w,h)
+            let rows = frame.lines()
+            let end = h - (if layout == 2 { 3 } else { 2 })
+            assert rows[end].contains("approach")
+            assert rows[end+1].contains("Map")
+            assert rows[end-2].contains("Ten coins.")
+            assert rows[end-3].contains("The mill is open.")
+            assert rows[end-4].contains("TOWN NEWS")
+            assert !frame.contains("The priest has returned.")
+        }
+    }
+}
+
+test "quest reveals reserve their reading time and leave town news queued" {
+    let u = chat()
+    u.s.homes[0].bond = .Asked
+    u.quest_home = 1
+    u.told = u.s.journal.len()
+    announce(mut u.s, "A stranger arrived.")
+    listen(mut u)
+    assert u.told_for == 0
+    let card = screen(u,70,22)
+    assert card.contains("NEW QUEST") && !card.contains("A stranger arrived.")
+    u.quest_tick = QUEST_HOLD+1
+    listen(mut u)
+    assert u.told_for == 1 && screen(u,70,22).contains("A stranger arrived.")
+}
+
+test "conversation and shops keep field notices off the page" {
+    let u = chat()
+    announce(mut u.s,"A stranger arrived.")
+    for mode in [Mode.Villager,Mode.Shop,Mode.Claim] {
+        u.mode = mode
+        let words = screen(u,70,22)
+        assert !words.contains("A stranger arrived.") && !words.contains("Suspicion") && !words.contains("NIGHT 1")
+    }
+    u.mode = .World
+    assert screen(u,70,22).contains("A stranger arrived.")
+}

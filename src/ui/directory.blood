@@ -146,8 +146,7 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     if u.mode == .World && in_lesson(u.s) { return lesson_point(u, w, h, x, y) }
     if u.mode == .World {
         let base = h-(if u.layout == 2 { 3 } else { 2 })
-        if u.s.lesson == .Ring && u.said.is_empty() && y == base-2 && centered_hit(x,w,prompt(u," Press Tab for the Night Guide and your next goal. ")) { return terminal.KEY_TAB }
-        if y == base && u.s.lesson == .SeekBram && u.s.y < BELOW && first_warning(u.s).is_empty() {
+        if y == base && u.s.lesson == .SeekBram && u.s.y < BELOW && first_warning(u.s).is_empty() && !quest_card(u) {
             let label = next_step(u)
             if !label.is_empty() && centered_hit(x,w," $label ") {
                 if u.walk_to != 0 { return terminal.KEY_ESCAPE }
