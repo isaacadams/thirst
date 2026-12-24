@@ -221,13 +221,14 @@ priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, 
         .Villager | .Peddler => {
             let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
             let rule = rule_of(s, m.home)
+            let turned = is_turned(s, m)
             let d = Show {
                 flip: m.dx < 0, shine,
-                eye: if m.kind == .Peddler { 0xF0C040 } else if rule == .Mind { 0xE060FF } else if rule == .Blood { 0xFF2030 } else { 0x201828 },
-                tint: 0xC8C8E8, tint_by: if rule == .Blood { 90 } else { 0 },
+                eye: if m.kind == .Peddler { 0xF0C040 } else if turned { 0xFF2030 } else if rule == .Mind { 0xE060FF } else { 0x201828 },
+                tint: 0xC8C8E8, tint_by: if turned { 90 } else { 0 },
             }
             // Only eyes that aren't human any more shine.
-            if shine && rule != .Mind && rule != .Blood { return }
+            if shine && rule != .Mind && !turned { return }
             c.form(person(if m.kind == .Peddler { PEDDLER_AT } else { folk_at(s, m) }, m.dx, m.dy, stride), x + 6, y + 11, d)
         },
         .Sire => {
@@ -297,7 +298,8 @@ priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, tick: i64) {
         for i in 0..std.num.min(tick / 10 % 4, 3) { c.rect(x + 1 + i * 4, top + 3, 2, 2, 0x181020) }
     } else if asleep(s, m) {
         mark(mut c, DOZE, x + 8, top + 4 - tick / 16 % 3 * 2, 0xD8D8FF)
-    } else if ruled(s, m.home) {
+    } else if ruled(s, m.home) || is_child(s, m) {
+        // Children have no favours to ask.
         return
     } else if bond == .Done || (bond == .Stranger && s.humanity > DREADED && alert(s) < 3) {
         c.rect(x, top - 2, 12, 14, 0x181020)

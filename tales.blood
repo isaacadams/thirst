@@ -276,8 +276,8 @@ priv fn fill(s: State, p: Person, line: str) -> str {
     out.replace("{her}", p.her()).replace("{hers}", p.hers()).replace("{she}", p.she())
 }
 
-/// Whether someone has more to say to you than a few words.
-pub fn has_scene(s: State, m: Mob) -> bool { m.kind == .Villager && scene_with(s, m.who) is .Some(_) }
+/// Whether someone has more to say to you than a few words. Not while they're running to tell on you.
+pub fn has_scene(s: State, m: Mob) -> bool { m.kind == .Villager && m.tale == 0 && scene_with(s, m.who) is .Some(_) }
 
 /// The chapter someone would tell now, if they would.
 priv fn next_chapter(s: State, p: Person) -> Option<Scene> {
@@ -306,6 +306,7 @@ pub fn scene_with(s: State, id: u64) -> Option<Shown> {
         return .Some(Shown { beat: .Offer, title: "${p.full().upper()} OFFERS YOU ${p.hers().upper()} LIFE", lines: move lines, a: "Accept.", b: if p.vigil > 0 { "Only hold ${p.hers()} hand." } else { "\"Not while there's time left.\"" } })
     }
     if p.vigil > 0 {
+        if p.parted { return .None }
         let mem = memory(p, "me", "my", "I")
         let lines: Vec<str> = ["${p.called()} is very small in the bed, and very old.", "\"You came. Look at you. You haven't changed at all.", if mem.is_empty() { "I wish I'd known you better.\"" } else { "Do you remember? ${upper_first(mem)}.\"" }]
         return .Some(Shown { beat: .Farewell, title: "${p.full().upper()}, AGED ${age_of(s, p)}", lines: move lines, a: "Hold ${p.hers()} hand until it's over.", b: "\"I'll remember you when nobody else does.\"" })
@@ -318,6 +319,7 @@ pub fn scene_with(s: State, id: u64) -> Option<Shown> {
 priv fn answer(mut s: State, pick: u64) {
     let .Some(m) = faced(s) else { return }
     let who = s.mobs[m].who
+    if !has_scene(s, s.mobs[m]) { return }
     let .Some(shown) = scene_with(s, who) else { return }
     let .Some(i) = find(s, who) else { return }
     let p = s.people[i]
@@ -336,6 +338,7 @@ priv fn answer(mut s: State, pick: u64) {
         .Farewell => {
             // They go before the next night.
             s.people[i].vigil = 1
+            s.people[i].parted = true
             note(mut s, if pick == 0 { "The hand in yours is warm, and then a little less so." } else { "\"I know,\" says ${p.called()}. \"That's what I'm counting on.\"" })
             change_humanity(mut s, 3)
         },
@@ -344,7 +347,10 @@ priv fn answer(mut s: State, pick: u64) {
         } else {
             s.people[i].offers = false
             s.people[i].refused += 1
-            if p.vigil > 0 { s.people[i].vigil = 1 }
+            if p.vigil > 0 {
+                s.people[i].vigil = 1
+                s.people[i].parted = true
+            }
             note(mut s, "\"Stubborn,\" says ${p.called()}, and holds on to your sleeve.")
             change_humanity(mut s, 2)
         },
@@ -395,8 +401,10 @@ priv fn keep_vigil(mut s: State) {
         bury(mut s, i, .Age)
         announce(mut s, "${p.full()} is gone, aged ${age_of(s, p)}. There's a new grave by the crypt.")
     }
+    let from = s.news.len()
     take_in(mut s)
     empty_homes(mut s)
+    tell_now(mut s, from)
 }
 
 /// What's written on a grave.

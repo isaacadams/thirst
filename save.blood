@@ -67,12 +67,14 @@ pub fn encode_save(now: Option<State>, safe: Option<State>) -> str {
     std.json.encode(SaveFile { version: SAVE_VERSION, now: move a, safe: move b })
 }
 
-/// Brings a state from an older version up to date.
-priv fn renew(from: Option<State>, version: u64) -> Option<State> {
+/// Brings a state from an older version up to date. `luck` decides who has which blood, and is the
+/// same for every state in a file, so waking up in the last safe place can't change it.
+priv fn renew(from: Option<State>, version: u64, luck: u64) -> Option<State> {
     let .Some(s) = from else { return .None }
     let t = s.clone()
     if version == 1 { modernize(mut t) }
     if version < SETTLED { settle(mut t) }
+    t.fates = luck
     found(mut t)
     .Some(move t)
 }
@@ -87,8 +89,9 @@ pub fn decode_save(text: str) -> Loaded {
         if h is .Some(s) && s.homes.len() != (if save.version < SETTLED { 0 } else { 4 }) { return .Broken }
     }
     if save.version < NAMED {
-        save.now = renew(save.now, save.version)
-        save.safe = renew(save.safe, save.version)
+        let luck = 0x9E3779B97F4A7C15 ^ ((if save.now is .Some(s) { s.rng } else if save.safe is .Some(s) { s.rng } else { 0 }) | 1)
+        save.now = renew(save.now, save.version, luck)
+        save.safe = renew(save.safe, save.version, luck)
     }
     save.version = SAVE_VERSION
     .Found(move save)

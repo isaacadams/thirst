@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# Changes to main are built and published one after another, so an older one can never land on top
+# of a newer one. Pull requests don't wait for anything.
+concurrency:
+  group: demo-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}
+  cancel-in-progress: false
+
 env:
   # Keep this the same as the version package.lock was made with.
   BLOOD_VERSION: 0.0.20
@@ -53,10 +59,6 @@ jobs:
     permissions:
       pages: write
       id-token: write
-    # A newer publish waits for the one before it, and never cuts it off halfway.
-    concurrency:
-      group: pages
-      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

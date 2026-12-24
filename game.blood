@@ -974,7 +974,7 @@ pub fn path_name(s: State) -> str {
 
 /// Whether this is someone you turned, who has no blood to give.
 priv fn bloodless(mut s: State, i: u64) -> bool {
-    if s.mobs[i].kind != .Villager || (rule_of(s, s.mobs[i].home) != .Blood && !(person_of(s, s.mobs[i]) is .Some(p) && p.turned)) { return false }
+    if !is_turned(s, s.mobs[i]) { return false }
     say(mut s, "There's nothing warm left in them. They're like you now.")
     true
 }
@@ -1010,9 +1010,8 @@ priv fn sip(mut s: State) {
     change_humanity(mut s, -3)
     sully(mut s, 1)
     if roll(mut s, 4) == 0 && !sleeping && !has(s, .Noble, 5) && s.mobs[i].dazed == 0 && !ruled(s, s.mobs[i].home) && !s.crown {
-        note(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.")
         change_humanity(mut s, -4)
-        witness(mut s, i, 12)
+        if witness(mut s, i, 12) { note(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.") }
     }
 }
 
@@ -1079,7 +1078,7 @@ priv fn drain(mut s: State, i: u64) {
             }
             // Nobody is left to serve you. The town finds the empty house at dawn.
             let left = false
-            for o in s.mobs { if o.home == m.home && o.hp > 0 { left = true } }
+            for o in s.mobs { if o.home == m.home && o.hp > 0 && !is_child(s, o) { left = true } }
             if !left { release(mut s, m.home) }
         }
         murder_seen(mut s, m.x, m.y)
