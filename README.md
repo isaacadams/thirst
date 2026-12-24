@@ -85,7 +85,7 @@ Where the game is going is in [VISION.md](VISION.md).
 
 ### Browser demo
 
-The demo is the same game built for WebAssembly: `web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `lld` and run:
+The demo is the same game built for WebAssembly: `web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `clang` and `lld`, version 19 or newer, and run:
 
 ```sh
 blood run --release tools/web.blood
