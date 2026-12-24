@@ -35,6 +35,10 @@ priv fn walk(mut s: State, dx: i64, dy: i64) {
     if on_ladder(s) { s.landing = LANDING_BEATS }
     let x = s.x + dx
     let y = s.y + dy
+    if walkable(x, y) && first_boundary(s, s.x, s.y, x, y) {
+        say(mut s, first_fear(s))
+        return
+    }
     if sealed(s, x, y) {
         recall(mut s, THE_CRYPT)
         say(mut s, lock_hint(s))
@@ -84,6 +88,7 @@ priv fn pass(mut s: State) {
     let x = s.x + s.dx
     let y = s.y + s.dy
     if is_ladder(tile(x, y)) { return }
+    if first_boundary(s, s.x, s.y, x, y) { say(mut s, first_fear(s)); return }
     if warded(s, x, y) {
         say(mut s, "Garlic and salt on the doorstep. You can't cross it uninvited.")
         return
@@ -135,45 +140,43 @@ priv fn drift(mut s: State) {
         say(mut s, "You need ${mist_cost(s)} blood to become mist.")
         return
     }
-    let mouth = vault_mouth(s.x, s.y)
     let crossing = over_pool(s)
-    let aimed = (mouth == WEST_VAULT && s.dy == 1) || (mouth == EAST_VAULT && s.dy == -1)
-    let most = if aimed { 3 } else { mist_reach(s) }
-    for step_no in 1i64..most + 1 {
-        if sealed(s, s.x + s.dx * step_no, s.y + s.dy * step_no) {
-            say(mut s, "Mist breaks against the seal. ${lock_hint(s)}")
-            return
-        }
+    let far = mist_distance(s, s.x, s.y, s.dx, s.dy)
+    if far < 0 {
+        say(mut s, "Mist breaks against the seal. ${lock_hint(s)}")
+        return
     }
-    for back in 0..most {
-        let far = most - back
-        let x = s.x + s.dx * far
-        let y = s.y + s.dy * far
-        if free(s, x, y) && same_layer(y, s.y) && !is_ladder(tile(x, y)) && !sealed(s, x, y) {
-            s.x = x
-            s.y = y
-            s.landing = 0
-            s.blood -= mist_cost(s)
-            // Break pursuit on landing. A wolf or hunter can't immediately start another fight.
-            let escaped = lose_pursuit(mut s)
-            if crossing && far >= 3 && s.relics & OFFERING == 0 { open_relic(mut s, OFFERING) }
-            else if escaped { say(mut s, "Mist hides your trail. Nearby pursuers lose you for two seconds.") }
-            return
-        }
-    }
-    say(mut s, "There is nowhere to drift to.")
+    if far == 0 { say(mut s, "There is nowhere to drift to."); return }
+    let x = s.x + s.dx * far
+    let y = s.y + s.dy * far
+    if first_boundary(s, s.x, s.y, x, y) { say(mut s, first_fear(s)); return }
+    s.x = x
+    s.y = y
+    s.landing = 0
+    s.blood -= mist_cost(s)
+    // Break pursuit on landing. A wolf or hunter can't immediately start another fight.
+    let escaped = lose_pursuit(mut s)
+    if crossing && far >= 3 && s.relics & OFFERING == 0 { open_relic(mut s, OFFERING) }
+    else if escaped { say(mut s, "Mist hides your trail. Nearby pursuers lose you for two seconds.") }
 }
 
 priv fn move_mobs(mut s: State) {
     let safe = on_ladder(s) || landing_safe(s)
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
+        if bram_waits(s,m) { continue }
         if s.lesson == .SeekBram && (is_bram(s, m) || (s.first_witness > 0 && m.who == s.first_witness)) { continue }
         if m.dazed > 0 {
             s.mobs[i].dazed -= 1
             continue
         }
         let d = dist(m.x, m.y, s.x, s.y)
+        // No pursuit across the safe road. Leave space to get past a
+        // stronger enemy already on it in a returning player's save.
+        if first_foe(s, m.kind) {
+            if same_layer(m.y, s.y) && d <= 2 { approach(mut s, i, -1) }
+            continue
+        }
         if safe && m.kind.hostile() && same_layer(m.y, s.y) && d <= 3 {
             if d <= 2 { approach(mut s, i, -1) }
             continue

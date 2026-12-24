@@ -262,6 +262,11 @@ priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, top: i64, tick: i64) 
         for i in 0..std.num.min(tick / 10 % 4, 3) { c.rect(x + 1 + i * 4, top + 3, 2, 2, 0x181020) }
     } else if asleep(s, m) {
         mark(mut c, DOZE, x + 8, top + 4 - tick / 16 % 3 * 2, 0xD8D8FF)
+    } else if before_favours(s) {
+        if is_bram(s,m) && (s.lesson == .SeekBram || bond == .Done) {
+            c.rect(x, top - 2, 12, 14, 0x181020)
+            mark(mut c, BANG, x + 2, top, 0xFFD840)
+        }
     } else if ruled(s, m.home) || is_child(s, m) {
         // Children have no favours to ask.
         return
@@ -314,21 +319,6 @@ priv fn hue_of(r: Rule) -> u64 { match r { .Mind => 1, .Blood => 2, _ => 0 } }
 
 /// Something that gives light, `r` pixels across in cells of 12.
 priv fn lamp(x: i64, y: i64, r: i64, hue: u64 = 0) -> Lamp { Lamp { x, y, r: r * CELL / 12, hue } }
-
-/// Violet marks a Mist crossing and its unopened relic, never an empty stretch of floor.
-priv fn vault_light(s: State, mx: i64, my: i64, t: u8, tick: i64) -> Option<Lamp> {
-    if !can_mist(s) || my < BELOW { return .None }
-    let mouth = vault_mouth(mx, my)
-    let x = mx * CELL + CELL / 2
-    let y = my * CELL
-    if mouth != 0 && s.relics & mouth == 0 {
-        // Pin the light to the edge of the stone you can pass through.
-        let edge = if mouth == WEST_VAULT { y + CELL } else { y }
-        return .Some(lamp(x, edge, 11 + flicker(tick, mx, my), 1))
-    }
-    if t == 'v' && !is_open(s, mx, my) { return .Some(lamp(x, y + CELL / 2, 9, 1)) }
-    .None
-}
 
 priv fn camera(want: i64, from: i64, to: i64, size: i64) -> i64 {
     if to - from <= size { from - (size - (to - from)) / 2 } else { std.num.clamp(want, from, to - size) }
@@ -448,9 +438,6 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
             let y = my * CELL - cam_y
             if !in_sight(s, mx, my) || (house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n)) { continue }
             let t = tile(mx, my)
-            if vault_light(s, mx, my, t, tick) is .Some(l) {
-                lamps.push(Lamp { x: l.x - cam_x, y: l.y - cam_y, ..l })
-            }
             if standing(t) is .Some(p) {
                 if t == 'T' { draw_shadow(mut c, x, y) }
                 let kind = if t == '*' || t == 'v' { if is_open(s, mx, my) { 1u64 } else { 0 } } else if t == 'l' { if lamp_lit(s, mx) { 0 } else { 1 } } else { grain(mx, my) }
@@ -550,6 +537,7 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
     }
     if unsealing { reveal_passage(mut c, SLAB_X * CELL - cam_x, SLAB_Y * CELL - cam_y, elapsed) }
     if focus > 0 || unsealing { return (cam_x, cam_y) }
+    if !waking && square_pan == 0 && !in_lesson(s) { draw_mist_route(mut c, s, cam_x, cam_y, tick) }
     for (m, x, y) in marks {
         if in_lesson(s) { continue }
         if house_at(m.x, m.y) == inside { scent(mut c, s, m, x + CELL / 2, y + CELL / 2, you_x - cam_x + CELL / 2, you_y - cam_y, tick) }

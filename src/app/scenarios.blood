@@ -1,7 +1,7 @@
 /// Stable one-based scenario numbers shared with the browser bridge.
 namespace thirst
 
-const SCENARIOS: [(str, str); 14] = [
+const SCENARIOS: [(str, str); 15] = [
     ("village", "Explore Karsby as a fledgling"),
     ("classes", "Choose a class and bloodline"),
     ("vesper", "Cross the water"),
@@ -16,6 +16,7 @@ const SCENARIOS: [(str, str); 14] = [
     ("night2", "Meet the peddler and find shelter"),
     ("night3", "Decide how to rule the Millers"),
     ("steps", "Leave the dungeon and walk to Bram"),
+    ("favour", "Report four ghouls to Bram"),
 ]
 
 priv fn scenario_id(name: str) -> Option<u32> {
@@ -105,7 +106,7 @@ priv fn sample(mut u: Ui, which: u32) {
         u.s.homes[0].bond = .Trusted
         u.s.homes[0].patrols = 2
     }
-    if which >= 10 {
+    if which >= 10 && which <= 14 {
         u.s.memories = (1u64 << WAKING) | (1u64 << FIRST_ANIMAL) | (1u64 << FROM_INSIDE)
         u.s.bram_trust = true
         u.s.dx = 0
@@ -125,6 +126,7 @@ priv fn sample(mut u: Ui, which: u32) {
             u.s.level = 2
             u.s.turn = DAY_LENGTH
             u.s.found_bed = true
+            if which == 12 { begin_bram_favour(mut u.s) }
             u.s.coins = 15
             if which == 13 {
                 u.s.level = 3
@@ -149,6 +151,25 @@ priv fn sample(mut u: Ui, which: u32) {
         u.s.beasts = 1
         u.s.x = SLAB_X
         u.s.y = SLAB_Y - 1
+    }
+    if which == 15 {
+        u.s.x = 22
+        u.s.y = 11
+        u.s.dx = 1
+        u.s.dy = 0
+        meet_bram(mut u.s)
+        u.s.lesson = .Done
+        u.s.first_witness = 0
+        u.s.bram_trust = true
+        begin_bram_favour(mut u.s)
+        for i in 0..u.s.mobs.len() {
+            if u.s.mobs[i].kind != .Ghoul { continue }
+            let ghoul = u.s.mobs[i]
+            u.s.mobs[i].hp = 0
+            count_death(mut u.s, ghoul)
+            if u.s.homes[DIGGERS-1].bond == .Done { break }
+        }
+        u.s.level = 2
     }
     u.safe = .Some(u.s.clone())
     enter(mut u, which == 11)

@@ -284,6 +284,7 @@ priv fn next_chapter(s: State, p: Person) -> Option<Scene> {
     if p.tale == 0 || p.chapter >= CHAPTERS || !p.lives() || p.turned || !is_grown(s, p) { return .None }
     let h = s.homes[p.home - 1]
     if h.cross || h.bond == .Enemy || h.rule is .Fear | .Mind | .Blood || s.fanged || s.humanity <= DREADED || form_of(s) == .Horror { return .None }
+    if before_favours(s) && p.chapter == 0 { return .None }
     // Anyone may say hello. The rest is for friends.
     if p.chapter > 0 && !trusts(s, p.home) { return .None }
     if p.chapter == 0 && (alert(s) >= 3 || h.bond == .Stranger && h.rule == .Free) { return .None }
@@ -292,6 +293,13 @@ priv fn next_chapter(s: State, p: Person) -> Option<Scene> {
         if s.year - p.told_year < GAPS[p.chapter] && age_of(s, p) < OLD { return .None }
     }
     if p.chapter == 0 && find(s, p.after) is .Some(i) && choice(s.people[i], 2) > 0 { return .Some(HEIR.clone()) }
+    if p.chapter == 0 && p.tale == DIGGERS && s.bram_trust && p.called() == "Bram" {
+        return .Some(Scene {
+            lines: ["Bram rubs a crease out of his collar.", "\"I meant what I said. You've a place here, dead or alive.\"", "He nods at the empty graves. \"I'd know the difference.\""],
+            a: "\"You're still not afraid?\"", b: "\"You could have told them.\"",
+            said_a: "\"At my age? You'd be saving me the stairs.\"", said_b: "\"Aye. And who'd have put the dead back to bed?\"",
+        })
+    }
     .Some(TALES[p.tale - 1].scenes[p.chapter].clone())
 }
 

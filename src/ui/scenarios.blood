@@ -13,7 +13,7 @@ priv fn draw_scenarios(mut g: terminal.Grid, u: Ui, at: u64) {
         let _ = write(mut g, x + 4, row, name, ink_on(if i == at { GOLD } else { BRASS }, bg, true))
         let _ = write(mut g, x + 16, row, what, ink_on(BONE, bg))
     }
-    centered(mut g, y + 16, "Each start resets practice. Press I to return here.", ink_on(FAINT, PAPER))
+    centered(mut g, y + 17, "Each start resets practice. Press I to return here.", ink_on(FAINT, PAPER))
     shortcuts(mut g, u, y + 18, [("Arrows", "Choose"), ("Enter", "Start"), ("Esc", "Back"), ("Q", "Quit")])
 }
 

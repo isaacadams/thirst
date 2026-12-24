@@ -137,6 +137,8 @@ pub struct State {
     pub found_bed: bool = false
     pub gave_order: bool = false
     pub bram_trust: bool = false
+    /// Only set by the bargain in the square. Older campaigns keep their existing quest access.
+    pub bram_debt: bool = false
     pub first_witness: u64 = 0
     pub square: Vec<SquareSpot> = []
     /// Whether the priest has fallen since you last held every family.

@@ -5,7 +5,7 @@ pub fn is_bram(s: State, m: Mob) -> bool {
     person_of(s, m) is .Some(p) && p.tale == 3 && p.called() == "Bram"
 }
 
-pub fn in_lesson(s: State) -> bool { s.lesson is .Dare | .Prove | .Seen | .Counsel }
+pub fn in_lesson(s: State) -> bool { s.lesson is .Dare | .Prove | .Seen | .Counsel | .Favour }
 pub fn form_ready(s: State) -> bool { s.lesson == .Done || in_lesson(s) }
 
 priv fn station(mut s: State, i: u64, x: i64) {
@@ -30,7 +30,9 @@ priv fn meet_bram(mut s: State) {
             station(mut s, i, 21)
         }
     }
-    announce(mut s, "Old Bram waits by the ladder in the square. Find him to unlock true form.")
+    if elder(s) is .Some(_) {
+        note(mut s, "A voice above the pounding of my heart. \"Bram! Someone's come up from below!\"")
+    }
 }
 
 priv fn elder(s: State) -> Option<u64> {
@@ -41,10 +43,11 @@ priv fn elder(s: State) -> Option<u64> {
 }
 
 pub fn bram_way(s: State) -> str {
-    if s.y >= BELOW { return "Climb to the village. Find Bram by the square ladder." }
-    if house_at(s.x, s.y) is .Some(_) { return "Leave by the south door. Bram waits in the square." }
+    if s.y >= BELOW { return ladder_way(s) }
+    if house_at(s.x, s.y) is .Some(_) { return "Take the south door. Find Bram by the square ladder." }
     let .Some(i) = elder(s) else { return "" }
     let m = s.mobs[i]
+    if dist(s.x, s.y, m.x, m.y) == 1 { return "Talk to Bram Digger (Enter)" }
     if s.x < 10 && s.y < 10 { return "Walk south to the path, then east to Bram." }
     let way = if s.x < m.x { "east" } else if s.x > m.x { "west" } else if s.y > m.y { "north" } else { "south" }
     "Go $way to Bram by the square ladder. M shows his location."
@@ -133,4 +136,60 @@ priv fn square_step(mut s: State) -> bool {
 pub fn first_name(s: State) -> str {
     if s.first_witness > 0 && find(s, s.first_witness) is .Some(i) { return s.people[i].full() }
     ""
+}
+
+/// The bargain uses the existing Digger favour and its normal progress,
+/// rewards and shelter. It never resets a job in a campaign already in progress.
+const DIGGERS: u64 = 3
+const BRAM_ADVANCE: i64 = 10
+
+priv fn begin_bram_favour(mut s: State) {
+    if s.homes.len() < DIGGERS || elder(s) is .None { return }
+    let h = s.homes[DIGGERS-1]
+    if h.bond == .Stranger && h.rule == .Free && !h.silent {
+        s.homes[DIGGERS-1].bond = .Asked
+        s.bram_debt = true
+        s.coins += BRAM_ADVANCE
+        announce(mut s,"Bram's favour   Put down four ghouls in the catacombs. Return to Bram in the square. He'll introduce you to the other families.")
+        note(mut s,"Bram paid $BRAM_ADVANCE coins up front. Take his note from the west hut bed to the peddler below for sharper claws.")
+    }
+}
+
+/// A lost patron or hostile household must never strand the rest of town.
+priv fn owes_bram(s: State) -> bool {
+    if !s.bram_debt || s.homes.len() < DIGGERS { return false }
+    let h = s.homes[DIGGERS-1]
+    !h.silent && h.rule != .Blood && h.bond is .Asked | .Done && elder(s) is .Some(_)
+}
+
+priv fn bram_waits(s: State, m: Mob) -> bool {
+    s.bram_debt && m.kind == .Villager && m.home == DIGGERS && m.tale == 0 &&
+        is_bram(s,m) && owes_bram(s) && in_town(m.x,m.y) && tile(m.x,m.y) != '+'
+}
+
+priv fn before_favours(s: State) -> bool { s.lesson != .Done || owes_bram(s) }
+
+priv fn bram_goal(s: State) -> str {
+    let h = s.homes[DIGGERS-1]
+    if h.bond == .Done {
+        if s.y >= BELOW { return "All four are dead. Climb back to Bram in the square." }
+        if s.fanged { return "Press T to look human, then report to Bram." }
+        return "Return to Bram in the square. Find him on the map (M)."
+    }
+    let tally = "Bram   Ghouls ${h.count}/${need(DIGGERS)}"
+    if s.y >= BELOW {
+        if living(s,.Ghoul) == 0 { return "$tally   More rise at dawn." }
+        if s.x < 12 && s.y <= 31 && bram_discount(s) && s.coins >= price(s,0) {
+            return "$tally   Buy claws from the peddler first."
+        }
+        if s.x <= 28 && s.y <= 31 {
+            return if s.fanged { "$tally   Hunt south or east of the square ladder." }
+                else { "$tally   Lv 3 ahead. Fight in true form (T)." }
+        }
+        return if s.fanged { "$tally   Drain staggered ghouls to heal." } else { "$tally   Use true form (T) to fight below." }
+    }
+    if s.fanged { return "$tally   Press T to hide your fangs in town." }
+    if !s.found_bed && s.claws+s.leather == 0 { return "$tally   Get Bram's note at the west hut bed." }
+    if bram_discount(s) && s.coins >= price(s,0) { return "$tally   Buy claws below the west hut." }
+    "$tally   Take the square ladder down."
 }

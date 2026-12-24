@@ -8,6 +8,47 @@ pub fn threat(s: State, k: Kind) -> Threat {
     if k.tier() > s.level { .Higher } else if k.tier() == s.level { .Even } else { .Lower }
 }
 
+/// Both ways up stay open. The first two cave rooms connect the grave,
+/// the west hut and the square. Ghouls live beyond their south and east
+/// exits. Above ground the forest and the graves flank the village road.
+priv fn first_risk(x: i64, y: i64) -> i64 {
+    if y >= BELOW { return if x > 28 || y > 31 { Kind.Ghoul.tier() } else { 0 } }
+    if x <= 18 && y >= DEEP {
+        return if dist(x, y, DEN_X, DEN_Y) <= STRAYS { Kind.Bear.tier() } else { Kind.Wolf.tier() }
+    }
+    if house_at(x, y) == .Some(CRYPT) { return Kind.Sire.tier() }
+    if x >= 39 { return if x >= 43 { Kind.Wight.tier() } else { Kind.Vampire.tier() } }
+    0
+}
+
+/// Check each edge, including those in a planned walk. Someone loading
+/// an older game beyond a boundary can still walk back out.
+priv fn first_boundary(s: State, from_x: i64, from_y: i64, x: i64, y: i64) -> bool {
+    if s.lesson == .Done { return false }
+    let risk = first_risk(x, y)
+    risk > s.level && risk > first_risk(from_x, from_y)
+}
+
+priv fn first_foe(s: State, k: Kind) -> bool {
+    s.lesson != .Done && k.hostile() && threat(s, k) == .Higher
+}
+
+priv fn first_fear(s: State) -> str {
+    if s.y >= BELOW { return "Something growls. I need to find the voices by the ladder." }
+    if s.x <= 19 && s.y >= DEEP - 1 { return "Howling. I can't face that alone. Find Bram in the square." }
+    if s.x >= 38 { return "I'm afraid of those graves. Find Bram in the square first." }
+    "I can't fight that. I need to find Bram in the square."
+}
+
+priv fn first_warning(s: State) -> str {
+    if s.lesson == .Done { return "" }
+    let x = s.x + s.dx
+    let y = s.y + s.dy
+    if walkable(x, y) && first_boundary(s, s.x, s.y, x, y) { return first_fear(s) }
+    if faced(s) is .Some(i) && first_foe(s, s.mobs[i].kind) { return first_fear(s) }
+    ""
+}
+
 /// The destination of a crossing up to three steps ahead. The landing at the far end of a
 /// ladder can be dangerous even while the player sees nothing but an empty chamber.
 priv fn crossing(s: State) -> Option<(i64, i64)> {

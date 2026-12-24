@@ -21,6 +21,7 @@ priv fn objective(s: State) -> str {
     if vault(s.x, s.y) != 0 { return "Take the relic with Enter. X takes you back for free." }
     if starving(s) { return "Hunt before anyone sees your eyes glow." }
     if s.turn % DAY_LENGTH >= DAWN - PALING && !sheltered(s.x, s.y) { return "Find a roof or take a ladder underground." }
+    if owes_bram(s) { return bram_goal(s) }
     for i in 0..s.homes.len() {
         let h = s.homes[i]
         if h.bond == .Done && !h.silent && h.rule != .Blood { return "Return to the ${FAMILIES[i + 1]} to report your favour." }
@@ -52,8 +53,8 @@ priv fn objective(s: State) -> str {
     let tip = opening_tip(s)
     if !tip.is_empty() { return tip }
     if can_mist(s) && s.relics & OFFERING == 0 { return "Face south at the square pool. Mist across it with X." }
-    if can_mist(s) && s.relics & WEST_VAULT == 0 { return "Below your grave, mist south through the violet light." }
-    if can_mist(s) && s.relics & EAST_VAULT == 0 { return "West of the SE ladder below, mist north at violet light." }
+    if can_mist(s) && s.relics & WEST_VAULT == 0 { return "Below your grave, face south at the gap. X crosses it." }
+    if can_mist(s) && s.relics & EAST_VAULT == 0 { return "West of the SE ladder, face north at the gap. Press X." }
     if s.coins >= 20 && s.claws == 0 && s.leather == 0 { return "Visit the peddler below the west hut for stronger claws." }
     if s.homes.len() > 0 && s.homes[0].bond == .Stranger && !ruled(s, 1) && s.level < 4 { return "Ask a Miller for a favour at the northwest house." }
     if s.y >= BELOW { return "Find a ladder to Karsby or explore the tunnels." }

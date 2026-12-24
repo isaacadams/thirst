@@ -20,8 +20,12 @@ priv fn villager_name(s: State, m: Mob) -> str {
 }
 
 priv fn first_contact(s: State) -> Option<u64> {
-    if s.sire_dead || s.fanged || s.lesson != .Done || !s.bram_trust || night_of(s) > 3 || s.homes.is_empty() || s.homes[0].cross { return .None }
-    for h in s.homes { if h.bond != .Stranger || h.rule != .Free { return .None } }
+    if s.sire_dead || s.fanged || before_favours(s) || !s.bram_trust || s.homes.is_empty() || s.homes[0].cross { return .None }
+    for j in 0..s.homes.len() {
+        let h = s.homes[j]
+        if j+1 == DIGGERS && h.bond == .Trusted { continue }
+        if h.bond != .Stranger || h.rule != .Free { return .None }
+    }
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
         if m.home == 1 && m.hp > 0 && m.kind == .Villager && !is_child(s,m) && m.tale == 0 && m.y < BELOW && home_at(m.x,m.y) == 0 { return .Some(i) }
@@ -29,10 +33,14 @@ priv fn first_contact(s: State) -> Option<u64> {
     .None
 }
 
+priv fn map_bram(s: State) -> bool {
+    s.lesson == .SeekBram || (owes_bram(s) && s.homes[DIGGERS-1].bond == .Done)
+}
+
 priv fn contacts(s: State) -> Vec<u64> {
     let list: Vec<u64> = []
     if s.lesson == .Ring { return list }
-    let lead = if s.lesson == .SeekBram { elder(s) } else { first_contact(s) }
+    let lead = if map_bram(s) { elder(s) } else { first_contact(s) }
     if lead is .Some(i) && same_layer(s.y,s.mobs[i].y) { list.push(i) }
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
@@ -86,6 +94,7 @@ priv fn road_route(s: State, goal: Mob) -> Vec<(i64,i64)> {
             if !walkable(a,b) || !same_layer(s.y,b) { continue }
             let idx = (b * MAP_W + a).to_u64()
             if seen[idx] { continue }
+            if first_boundary(s,x,y,a,b) { continue }
             seen[idx] = true
             if is_ladder(tile(a,b)) || blocked(s,a,b) || sealed(s,a,b) || warded(s,a,b) { continue }
             if is_day(s) && !sheltered(a,b) { continue }

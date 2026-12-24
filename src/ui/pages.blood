@@ -128,9 +128,9 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         let at = y + 15 + home.to_i64()
         let _ = write(mut g, x + 3, at, FAMILIES[home], faint)
         let (line, color): (str, u32) = if h.silent { ("Gone, all of them", RED) } else if h.rule != .Free { ("Yours (${h.rule.name().lower()})", rule_color(h.rule)) } else { match h.bond {
-            .Stranger => ("Strangers. Talk to them.", BONE),
+            .Stranger => (if before_favours(s) { "Favours locked   Help Bram" } else { "Strangers. Talk to them." }, BONE),
             .Asked => (if need(home) > 1 { "${DEEDS[home]}: ${h.count} of ${need(home)}" } else { DEEDS[home].clone() }, GOLD),
-            .Done => ("Favour done. Go and tell them!", GOLD),
+            .Done => (if home == DIGGERS && owes_bram(s) { "Report to Bram in the square" } else { "Favour done. Go and tell them!" }, GOLD),
             .Trusted => (patrol_hint(s, home), 0x60D070),
             .Enemy => ("Will never forgive you", RED),
         } }
@@ -211,9 +211,9 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         if h.rule == .Free {
             let _ = write(mut g, x + 22, at, if h.was != .Free { "CONTESTED" } else if h.bond == .Trusted { "FREE / Shelter" } else { "FREE" }, faint)
             let request = if h.was != .Free { "Defeat their champion." } else { match h.bond {
-                .Stranger => "Talk to the ${FAMILIES[home]} or choose Rule.",
+                .Stranger => if before_favours(s) { "Favour locked until you help Bram." } else { "Talk to the ${FAMILIES[home]} or choose Rule." },
                 .Asked => "${DEEDS[home]}  ${h.count}/${need(home)}",
-                .Done => "Favour done. Tell the ${FAMILIES[home]}.",
+                .Done => if home == DIGGERS && owes_bram(s) { "Return to Bram in the square." } else { "Favour done. Tell the ${FAMILIES[home]}." },
                 .Trusted => "Loyalty  ${patrol_hint(s, home)}",
                 .Enemy => "They still hold a grudge.",
             } }
@@ -230,7 +230,7 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
                 else if h.bond == .Asked { "${DEEDS[home]}  ${h.count}/${need(home)}" }
                 else if h.bond == .Done { "Report your favour" }
                 else if h.bond == .Enemy { "They hold a grudge" }
-                else { "Talk in human form for a favour" }
+                else if before_favours(s) { "Help Bram first" } else { "Talk in human form for a favour" }
             let _ = write(mut g, x + 4, at + 2, "Loyalty   $path", faint)
         }
         let change = unrest_change(s, i + 1)

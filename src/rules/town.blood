@@ -280,7 +280,9 @@ priv fn credit(mut s: State, home: u64) {
     let n = s.homes[home - 1].count
     if n >= NEEDED[home] {
         s.homes[home - 1].bond = .Done
-        announce(mut s, "The ${FAMILIES[home]}' favour is done. Go and tell them.")
+        if home == DIGGERS && owes_bram(s) {
+            announce(mut s, "Four ghouls laid to rest. Return to Bram in the square to collect your pay.")
+        } else { announce(mut s, "The ${FAMILIES[home]}' favour is done. Go and tell them.") }
     } else {
         note(mut s, "For the ${FAMILIES[home]}: $n of ${NEEDED[home]}.")
     }
@@ -345,6 +347,7 @@ priv fn seeking_trust(s: State, home: u64) -> bool {
 pub fn more_to_say(s: State) -> bool {
     let .Some(i) = faced(s) else { return false }
     let m = s.mobs[i]
+    if before_favours(s) { return false }
     if has_scene(s, m) { return true }
     if m.kind != .Villager || m.home == 0 || m.home > s.homes.len() || m.tale > 0 || is_child(s, m) { return false }
     let h = s.homes[m.home - 1]
@@ -382,6 +385,22 @@ priv fn talk(mut s: State) {
     if s.fanged && !ruled(s, m.home) {
         say(mut s, "They're screaming too loudly to talk.")
         return
+    }
+    if s.lesson != .Done {
+        small_talk(mut s, "\"You look as if you've seen a ghost. Find old Bram by the ladder in the square.\"")
+        return
+    }
+    if owes_bram(s) {
+        let h = s.homes[DIGGERS-1]
+        if !is_bram(s,m) {
+            small_talk(mut s, if h.bond == .Done { "\"Bram's waiting for you in the square. Go on.\"" }
+                else { "\"Bram says you're helping him. Come back when the dead are quiet.\"" })
+            return
+        }
+        if h.bond == .Asked {
+            small_talk(mut s, "\"${h.count} of four. Get the rest below the square. Let the beast out down there.\"")
+            return
+        }
     }
     if plotting(s, m.home) {
         // The turned can't lie to whoever made them.
@@ -445,17 +464,25 @@ priv fn talk(mut s: State) {
                 return
             },
             .Done => {
+                let bargain = s.bram_debt && m.home == DIGGERS
+                if bargain { s.bram_debt = false }
                 s.homes[m.home - 1].bond = .Trusted
                 s.homes[m.home - 1].patrols = 0
                 s.homes[m.home - 1].last_patrol = night_of(s)
                 let coins: i64 = if has(s, .Noble, 0) { 38 } else { 25 }
+                if bargain { coins -= BRAM_ADVANCE }
                 s.coins += coins
                 let thanks = if ruled(s, m.home) { "You kept your word, my lord." } else { "You're one of us now. Our door is always open." }
-                note(mut s, "\"$thanks\" (+$coins coins, +8 XP)")
+                if bargain {
+                    note(mut s, if is_bram(s,m) { "\"Four graves, and all quiet. Sleep at ours whenever you like.\" (+$coins coins, +8 XP)" }
+                        else { "\"You kept your word to Bram. Our door is open.\" (+$coins coins, +8 XP)" })
+                    note(mut s, "\"Ask around. Others need a hand too. Try the Millers up northwest.\"")
+                    announce(mut s, "Village favours unlocked. Talk to the other families. The Diggers now offer shelter.")
+                } else { note(mut s, "\"$thanks\" (+$coins coins, +8 XP)") }
                 change_humanity(mut s, 5)
                 calm(mut s, 15)
                 gain(mut s, 8)
-                if rule_of(s, m.home) != .Loyal && rule_of(s, m.home) != .Blood {
+                if !bargain && rule_of(s, m.home) != .Loyal && rule_of(s, m.home) != .Blood {
                     let one = patrol_quarry(m.home, false).name()
                     let two = patrol_quarry(m.home, true).name()
                     note(mut s, "The $family offer shelter. For loyalty, hunt a $one next night and a $two on another. O tracks their request.")

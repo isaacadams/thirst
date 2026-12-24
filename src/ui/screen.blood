@@ -243,7 +243,7 @@ priv fn draw_level(mut g: terminal.Grid, u: Ui) {
     }
     if u.rise >= GROWN_FOR {
         let n = points(s)
-        centered(mut g, rows - 4, if s.class != .Unsworn && n > 0 { " ${cap_for(u, 'k')}: spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " } else if s.level < MIST_LEVEL { " Lv 4  Mist     Lv 5  Class & skills " } else if s.level < AWAKENING { " ${cap_for(u, 'x')}  Mist through violet stone below or across the town pool " } else { " Your blood runs deeper " }, ink_on(PAPER, GOLD, true))
+        centered(mut g, rows - 4, if s.class != .Unsworn && n > 0 { " ${cap_for(u, 'k')}: spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " } else if s.level < MIST_LEVEL { " Lv 4  Mist     Lv 5  Class & skills " } else if s.level < AWAKENING { " ${cap_for(u, 'x')}  Mist through thin walls or across the town pool " } else { " Your blood runs deeper " }, ink_on(PAPER, GOLD, true))
         centered(mut g, rows - 3, "any other key: carry on", ink_on(FAINT, PAPER))
     }
 }

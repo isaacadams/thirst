@@ -16,6 +16,7 @@ pub enum Lesson {
     Seen
     Counsel
     Done
+    Favour
 }
 
 /// The stone that shuts your grave, under the cell where the ring hangs.
@@ -59,14 +60,37 @@ priv fn learn_opening(mut s: State) {
     if s.lesson == .SeekBram && elder(s) is .None { approach_bram(mut s) }
 }
 
+/// The passage below the grave is clear all the way to both ladders.
+/// The nearer eastern one comes up beside Bram. Going west still works.
+priv fn ladder_way(s: State) -> str {
+    let east = s.x >= 13
+    let goal = if east { LADDERS[1].to_x } else { LADDERS[0].to_x }
+    if s.x == goal && s.y == 28 { return "Walk UP onto the ladder. I hear voices." }
+    if s.x == goal && s.y == 26 { return "Walk DOWN onto the ladder. I hear voices." }
+    if s.x == goal && s.y == 27 { return "Step off the ladder and back on to climb." }
+    if s.y != 28 {
+        let dy: i64 = if s.y < 28 { 1 } else { -1 }
+        let way = if dy > 0 { "DOWN" } else { "UP" }
+        if !free(s, s.x, s.y + dy) {
+            for side in [1i64, -1] {
+                if free(s, s.x + side, s.y) && free(s, s.x + side, s.y + dy) {
+                    let turn = if side > 0 { "RIGHT" } else { "LEFT" }
+                    return "$turn, then $way to the ladder passage."
+                }
+            }
+        }
+        return "$way to the passage leading to the ladder."
+    }
+    let way = if s.x < goal { "RIGHT" } else { "LEFT" }
+    if east { "$way to the square ladder. Voices above." } else { "$way past the peddler to the hut ladder." }
+}
+
 /// What to do next out in the world, or nothing.
 pub fn guide(s: State) -> str {
     match s.lesson {
         .Ring => if s.x == SLAB_X { "Walk DOWN, into the iron ring" } else { "Walk to the iron ring in the wall: arrow keys or WASD" },
         .Rat => "Something is coming! Walk into it, or let it come to you",
-        .Climb => if s.x >= 11 && s.y != 28 { "Reach the gap between the torches. Go left to the ladder." }
-            else if s.x > 4 { "Walk left to the ladder by the peddler." }
-            else { "Walk into the ladder to reach the village." },
+        .Climb => ladder_way(s),
         .SeekBram => bram_way(s),
         .Done => opening_tip(s),
         _ => "Bram waits for your answer.",

@@ -81,8 +81,9 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 | Name | Try this |
 |---|---|
 | `night1` | Wake in the sealed grave. Watch the fledgling rise or press Enter to skip to the first memory. Follow the ring, rat and ladder to Bram. |
-| `steps` | Start just after the first rat. Take the west ladder, open M and click Bram's name. |
-| `bram` | Answer Bram. Press T to reveal your fangs. Watch Wren and the villagers, then press T again to see Bram wave everyone back. |
+| `steps` | Start just after the first rat. Go down, then right to the square ladder. Climb up, open M and click Bram's name. |
+| `bram` | Answer Bram. Press T to reveal your fangs. Watch Wren and the villagers, then press T again to see Bram wave everyone back and hear his request. |
+| `favour` | Return from the hunt. Speak to Bram to collect your pay and unlock the other families’ requests. |
 | `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
 | `night3` | Press Enter and choose Rule Miller House. Compare the terms, then use O for jobs. |
 | `mist` | Press X, face right, press Enter, then X again for a free return. |
@@ -114,15 +115,15 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 | Tab / H in the world | Night guide with your next goal / how to play |
 | Esc | Menu and help |
 
-**Find a villager.** After the first rat, First Steps walks you through the ladder, map and first introductions. Gold dots trace the route to the selected person. Your marker is red and the ladders are blue. Press M and click a marker or a name in Walk To. You can also select a name with the arrows and press Enter. You'll walk there one step at a time. Press a movement key to take over. When you arrive, press Enter to talk. If someone is inside a private home, the route stops outside to avoid trespassing.
+**Find a villager.** After the first rat, First Steps points toward the voices by the square ladder. You can also leave through the west hut. Until you meet Bram, you can explore the village and the upper catacombs. The fledgling balks at stronger enemies' territory and those enemies keep their distance. Gold dots trace the route to the selected person. Your marker is red and the ladders are blue. Press M and click a marker or a name in Walk To. You can also select a name with the arrows and press Enter. You'll walk there one step at a time. Press a movement key to take over. When you arrive, press Enter to talk. If someone is inside a private home, the route stops outside to avoid trespassing.
 
 **Preview abilities.** Open C → Mechanics. Click a card or use arrows or 1–8 to see the ability in action, its cost and what unlocks it. Enter replays the example without spending anything.
 
 **Compare layouts.** Nocturne is the default. If you previously picked a layout, the game keeps it. Open Esc → HUD and use Left or Right to switch between Classic, Nocturne, Duet, Watchtower, Veil and Grimoire. The browser build also has a `?compare=hud` page showing all five alternatives in the village and on pause. Each link opens a practice game. A layout chosen in the menu is remembered separately from your campaign.
 
-**Your first three nights.** Once you regain control in the grave, press Tab or click Night Guide for your next goal and shortcuts. First Steps links directly to the guide too. N opens a checklist. Each night suggests a focus and unfinished goals stay available. Learn true form with Bram, then inspect the bed in the western hut for a credit of 10 coins toward your first claws or leather. Help a family for shelter. Ask an adult about their house to compare Loyalty, Fear and Mind, then use O to assign work.
+**Your first three nights.** Once you regain control in the grave, press Tab or click Night Guide for your next goal and shortcuts. First Steps links directly to the guide too. N opens a checklist. Each night suggests a focus and unfinished goals stay available. Bram asks you to kill four ghouls in exchange for covering for you. He advances 10 coins from the reward. Inspect the bed in the western hut for a further 10 coins off your first claws or leather. Return to Bram for the balance, shelter with the Diggers and introductions to other families. Saves already past the conversation keep their quest access. Ask an adult about their house to compare Loyalty, Fear and Mind, then use O to assign work.
 
-**Ladders and Mist.** A ladder protects you from ambush on either side. When you step off, cover lasts up to three seconds within two steps. Press Enter to engage deliberately. From level 4, mist across the square pool or face the violet stone below your grave and west of the southeast ladder. The violet light appears when you learn Mist and fades once you take the relic. X inside either vault always carries you back for free. Each treasure can be collected once.
+**Ladders and Mist.** A ladder protects you from ambush on either side. When you step off, cover lasts up to three seconds within two steps. Press Enter to engage deliberately. At level 4, look for gold brackets by the square pool or near the hidden vaults below your grave and north of the southeast ladder. Stand on gold, face along the arrows and cast Mist to land on the diamond. The markers disappear once you take the treasure. X inside either vault always carries you back for free. Each treasure can be collected once.
 
 **At level 5**, use Left/Right to compare Shade, Beast and Noble. The highlighted class holds still. Use Up/Down or tap a small portrait to bring a bloodline forward. Press Enter to see its evolution. Use the same arrows to compare forms, or Tab to compare skills. Esc goes back and remembers your last preview for each class. Enter opens the review. Only confirming there makes your choice permanent. In the browser you can also click or tap portraits, bloodlines and buttons. After confirmation, select a skill to inspect it and use Learn to spend a point.
 

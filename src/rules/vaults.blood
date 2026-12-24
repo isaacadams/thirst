@@ -24,7 +24,7 @@ priv fn open_relic(mut s: State, id: u64) {
     if id == WEST_VAULT {
         s.max_blood += 5
         drink(mut s, 5)
-        announce(mut s, "A glass heart, still warm. +5 maximum blood. Another violet light burns north of the southeast ladder.")
+        announce(mut s, "A glass heart, still warm. +5 maximum blood. Look for a gold mark north of the southeast ladder.")
     } else if id == EAST_VAULT {
         s.max_hp += 4
         mend(mut s, 4)
@@ -46,7 +46,7 @@ priv fn leave_vault(mut s: State, id: u64) {
     s.dx = 0
     s.dy = if id == WEST_VAULT { -1 } else { 1 }
     let _ = lose_pursuit(mut s)
-    say(mut s, "The violet current carries you back. No blood spent.")
+    say(mut s, "Mist carries you back. No blood spent.")
 }
 
 priv fn lose_pursuit(mut s: State) -> bool {

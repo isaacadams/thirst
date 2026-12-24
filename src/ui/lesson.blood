@@ -5,7 +5,8 @@ priv fn lesson_button(s: State) -> (str, str) {
     match s.lesson {
         .Prove => ("T", "Show your true form"),
         .Seen => ("T", "Return to human form"),
-        .Counsel => ("Enter", "Return to the square"),
+        .Counsel => ("Enter", "Hear Bram out"),
+        .Favour => ("Enter", "I'll do it"),
         _ => ("Enter", "Answer Bram"),
     }
 }
@@ -17,6 +18,12 @@ const SQUARE_END: i64 = 144
 
 priv fn crossing_square(u: Ui) -> bool {
     u.s.lesson is .Seen | .Counsel && u.lesson_tick < SQUARE_END && !u.s.square.is_empty()
+}
+
+/// Give the cry a moment of its own. The exchange stays on screen until
+/// the player turns human, even after the camera has settled.
+priv fn first_cry(u: Ui) -> bool {
+    u.s.lesson == .Seen && crossing_square(u) && u.lesson_tick < SQUARE_START + 24
 }
 
 priv fn advance_lesson(mut u: Ui) {
@@ -59,7 +66,9 @@ priv fn lesson_key(mut u: Ui, code: u32) {
             u.s.lesson = .Counsel
         }
     } else if is_confirm(code) {
-        if lesson == .Dare { u.s.lesson = .Prove } else {
+        if lesson == .Dare { u.s.lesson = .Prove }
+        else if lesson == .Counsel && elder(u.s) is .Some(_) { u.s.lesson = .Favour }
+        else {
             // Older saves gave Bram's scripted witness a fresh report.
             if u.s.square.is_empty() && u.s.first_witness > 0 {
                 for m in mut u.s.mobs {
@@ -73,8 +82,9 @@ priv fn lesson_key(mut u: Ui, code: u32) {
             u.told = u.s.journal.len()
             u.told_for = 0
             note(mut u.s, "Bram kept your secret. Other witnesses can report your true form. At 50 suspicion, hunters come.")
+            if lesson == .Favour { begin_bram_favour(mut u.s) }
+            u.said.clear()
             u.seen = u.s.log.len()
-            announce(mut u.s, "Bram points west. \"Ask the Millers for work. Then look under the pillow in my hut. I left you something.\"")
         }
     }
     u.save_due = true
@@ -92,7 +102,7 @@ priv fn form_box(w: i64, h: i64) -> (i64, i64, i64) {
 }
 
 priv fn lesson_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
-    if u.lesson_pending { return 0 }
+    if u.lesson_pending || first_cry(u) { return 0 }
     if form_prompt(u) {
         let (left, top, width) = form_box(w, h)
         if x >= left && x < left + width && y >= top && y < top + 3 { return 't' }
@@ -130,11 +140,28 @@ priv fn draw_lesson(mut g: terminal.Grid, u: Ui) {
             "He laughs. Your jaw tightens.",
             "Something in you rises, aching to show him.",
             "True form gives you speed and strength. It burns blood."),
-        .Seen => (if child { "A CHILD'S CRY   /   BRAM STANDS HIS GROUND" } else { "BRAM STANDS HIS GROUND" },
+        .Seen => if first_cry(u) {
+            (if child { "A CHILD'S CRY   /   BRAM STANDS HIS GROUND" } else { "BRAM STANDS HIS GROUND" },
             if name.is_empty() { "Bram barely flinches at the sight of your fangs." }
             else { "$name screams.  \"AAAH! A monster!\"" },
-            if s.square.is_empty() { "Bram lowers his voice." } else { "Feet pound the cobbles. Doors slam shut." },
-            "Bram whispers, \"Quick. Put those teeth away.\""),
+            "Feet pound the cobbles. Doors slam shut.",
+            "Bram plants his spade and waits.")
+        } else if s.square.is_empty() {
+            ("BRAM STANDS HIS GROUND",
+            "You bare your fangs. \"Tell a soul and I'll drain you.\"",
+            "Bram leans on his spade.",
+            "\"My lips are sealed. Now look human again.\"")
+        } else {
+            ("BRAM STANDS HIS GROUND",
+            "You seize Bram by the collar.",
+            "\"Call them back, old man, or I'll drain you.\"",
+            "Bram says, \"I will. But you have to look human first.\"")
+        },
+        .Favour => ("BRAM DIGGER   /   A FAVOUR IN RETURN",
+            if s.square.is_empty() { "\"I kept your secret. Now do me a favour.\"" }
+            else { "\"I called them back. Now do me a favour.\"" },
+            "\"Put down the four ghouls below town. Then come back to me.\"",
+            "\"Here's $BRAM_ADVANCE coins. My note's by the bed in the west hut.\""),
         _ => ("BRAM   /   A SECRET BETWEEN US",
             if s.square.is_empty() { "Bram leans close. \"I'll keep your secret.\"" }
             else { "Bram waves them back. \"Come on out! It's safe!\"" },
@@ -153,5 +180,5 @@ priv fn draw_lesson(mut g: terminal.Grid, u: Ui) {
         draw_form_prompt(mut g, u, label)
         let cap = cap_for(u, 't')
         centered(mut g, y + 6, if u.sharp { "Click the button or press $cap" } else { "Press $cap to transform" }, ink_on(GOLD, VELVET, true))
-    } else { shortcuts(mut g, u, y + 6, [(key,label)]) }
+    } else if !first_cry(u) { shortcuts(mut g, u, y + 6, [(key,label)]) }
 }

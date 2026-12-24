@@ -3,6 +3,7 @@ namespace thirst
 
 priv fn start_fight(mut s: State, i: u64, how: str) {
     let m = s.mobs[i]
+    if first_foe(s, m.kind) { say(mut s, first_fear(s)); return }
     s.foe = .Some(i)
     s.landing = 0
     s.veiled = false

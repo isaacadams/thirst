@@ -28,7 +28,7 @@ priv fn pin_pos(w: i64, h: i64, s: State, m: Mob) -> (i64,i64) {
 }
 
 priv fn bram_label(s: State,w: i64,h: i64) -> Option<(i64,i64)> {
-    if s.lesson != .SeekBram || s.y >= BELOW { return .None }
+    if !map_bram(s) || s.y >= BELOW { return .None }
     let .Some(i) = elder(s) else { return .None }
     let (bx,by) = pin_pos(w,h,s,s.mobs[i])
     let (_,py) = locate(chart(w,h,s),s.x,s.y,4)
@@ -149,7 +149,7 @@ priv fn draw_atlas(mut c: Canvas, u: Ui, z: i64) {
                 c.rect(px-z,py-z-1,z*2+1,z*2+3,CHART)
                 for k in [1-z,z-1] { c.rect(px+k,py-z,1,z*2+1,RUNG) }
                 for k in [1-z,0,z-1] { c.rect(px-z+1,py+k,z*2-1,1,RUNG) }
-            } else if can_mist(s) && mouth != 0 && s.relics & mouth == 0 { atlas_dot(mut c,px,py,z,0xC5A0FF) }
+            } else if can_mist(s) && mouth != 0 && s.relics & mouth == 0 { atlas_dot(mut c,px,py,z,0x83E6DB) }
             else if t == 'b' || t == 'c' { atlas_dot(mut c,px,py,z/2,0xFBB1CC) }
         }
     }
@@ -231,7 +231,7 @@ priv fn atlas_text(mut g: terminal.Grid, u: Ui) {
     for (label,tone) in [(" You ",PIN),(" People ",MINT),(" Ladder ",RUNG),(" Rest ",0xFBB1CC),(" Target ",GOLD)] {
         at = write(mut g,at,h-2,label,ink_on(tone,CHART,true)) + gap
     }
-    if mist { let _ = write(mut g,at,h-2," Mist ",ink_on(0xC5A0FF,CHART,true)) }
+    if mist { let _ = write(mut g,at,h-2," Mist ",ink_on(0x83E6DB,CHART,true)) }
     if list.is_empty() { return }
     if a.w >= 68 {
         at_center(mut g,mid,1,if u.sharp { " Click a name or marker to walk " } else { " Choose a destination " },ink_on(BONE,CHART))

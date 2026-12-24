@@ -210,20 +210,26 @@ priv fn alert_color(s: State) -> u32 {
     match alert(s) { 0 => 0x80A890, 1 => 0xE8D060, 2 => 0xF0A040, _ => RED }
 }
 
-/// What Enter would do to what you're facing, or nothing.
+/// First guide the player to the launch tile, then explain the cast.
+priv fn crossing_hint(s: State, p: MistRoute) -> str {
+    let way = if p.dy > 0 { "south" } else { "north" }
+    let goal = if p.id == OFFERING { "across water" } else { "through stone" }
+    if s.x != p.x || s.y != p.y { return "Mist $goal   Stand on gold, face $way   X to reach the diamond" }
+    if s.blood < mist_cost(s) { return "Mist $goal   Need ${mist_cost(s)} blood" }
+    if s.dy != p.dy { return "Face $way   X  Mist $goal to the diamond   ${mist_cost(s)} blood" }
+    return "X  Mist $way $goal to the diamond   ${mist_cost(s)} blood"
+}
+
+/// What to do with a nearby object or character.
 priv fn hint(s: State) -> str {
     if vault(s.x, s.y) != 0 {
-        if faces_chest(s) { return "Enter  Take relic      X  Return for free" }
-        return if s.relics & vault(s.x, s.y) != 0 { "X  Return for free" } else { "Face the chest and press Enter    X  Free return" }
+        if s.relics & vault(s.x, s.y) != 0 { return "X  Mist back for free" }
+        if faces_chest(s) { return "Enter  Take relic      X  Mist back for free" }
+        return "Face the chest and press Enter    X  Mist back for free"
     }
     let mouth = vault_mouth(s.x, s.y)
-    if mouth != 0 && s.relics & mouth == 0 {
-        let way = if mouth == WEST_VAULT { "south" } else { "north" }
-        if !can_mist(s) { return "Sealed vault   Return with Mist at level $MIST_LEVEL" }
-        if s.blood < mist_cost(s) { return "Violet stone   Need ${mist_cost(s)} blood to use Mist" }
-        return "Violet stone   Face $way and press X to Mist into the vault"
-    }
-    if can_mist(s) && over_pool(s) && s.relics & OFFERING == 0 { return "Something glitters below   X  Mist across the pool" }
+    if mouth != 0 && s.relics & mouth == 0 && !can_mist(s) { return "Sealed vault   Return with Mist at level $MIST_LEVEL" }
+    if mist_route(s) is .Some(p) && s.x == p.x && s.y == p.y && faced(s) is .None { return crossing_hint(s, p) }
     if faced(s) is .Some(i) {
         if s.mobs[i].tale > 0 { return "${witness_name(s, s.mobs[i])} is fleeing you. Changing back won't stop this report." }
         let kind = s.mobs[i].kind
@@ -266,6 +272,7 @@ priv fn hint(s: State) -> str {
     if ahead(s) == 'n' { return epitaph(s, grave_at(s.x + s.dx, s.y + s.dy)) }
     if bram_bed(s) { return "Enter  Check the note under the pillow" }
     if faces_bed(s) { return if is_bedtime(s) { "Enter: sleep until nightfall" } else { "You can sleep here once dawn is near" } }
+    if mist_route(s) is .Some(p) { return crossing_hint(s, p) }
     ""
 }
 
@@ -337,7 +344,9 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     draw_actions(mut g, u)
     let line = prompt(u, hint(u.s))
     let next = next_step(u)
-    if !next.is_empty() { line = next.clone() }
+    if !next.is_empty() && (mist_route(u.s) is .None || u.s.lesson != .Done) { line = next.clone() }
+    let warning = first_warning(u.s)
+    if !warning.is_empty() { line = warning.clone() }
     let end = rows - (if u.layout == 2 { 3 } else { 2 })
     if (u.left == 0 || !next.is_empty()) && !line.is_empty() {
         let hints = wrap(line, (cols - 2).to_u64())

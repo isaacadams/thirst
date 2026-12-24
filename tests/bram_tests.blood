@@ -26,6 +26,7 @@ test "Wren screams, the villagers scatter and Bram calls them back" {
     assert u.s.mobs[i].tale == 0 && u.s.bram_trust && u.s.suspicion == 0
     assert screen(u, 70, 22).contains("$name screams")
     assert screen(u, 70, 22).contains("A CHILD'S CRY")
+    assert !screen(u, 70, 22).contains("Return to human form")
     for _ in 0..SQUARE_START - 1 { advance(mut u) }
     assert u.mobs_left == 0
     advance(mut u)
@@ -35,7 +36,12 @@ test "Wren screams, the villagers scatter and Bram calls them back" {
     assert t.lesson == .Seen && first_name(t) == name && t.square.len() == u.s.square.len()
     u.s = t
     enter(mut u)
-    for _ in 0..SQUARE_END { advance(mut u) }
+    for _ in 0..60 { advance(mut u) }
+    assert crossing_square(u) && screen(u, 70, 22).contains("Call them back, old man")
+    assert screen(u, 70, 22).contains("look human first")
+    for _ in 60i64..SQUARE_END { advance(mut u) }
+    assert screen(u, 70, 22).contains("look human first")
+    assert screen(u, 70, 22).contains("Return to human form")
     assert u.s.turn == before && u.s.mobs[i].x == bram.x && u.s.mobs[i].y == bram.y
     for spot in u.s.square { for m in u.s.mobs {
         if m.who == spot.who { assert home_at(m.x, m.y) == m.home && tile(m.x, m.y) != '+' }
@@ -48,10 +54,24 @@ test "Wren screams, the villagers scatter and Bram calls them back" {
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.lesson_pending
     for _ in 0..SQUARE_END {
-        if u.s.lesson == .Done { break }
+        if u.s.lesson == .Favour { break }
         advance(mut u)
     }
+    assert u.s.lesson == .Favour && !u.s.bram_debt && u.s.turn == before
+    assert screen(u, 70, 22).contains("I called them back")
+    assert screen(u, 70, 22).contains("four ghouls below town")
+    assert screen(u, 70, 22).contains("come back to me")
+    assert screen(u, 70, 22).contains("10 coins")
+    let .Found(saved) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
+    let .Some(offer) = saved.now else { assert false; return }
+    u.s = offer
+    enter(mut u)
+    assert u.s.lesson == .Favour && screen(u, 70, 22).contains("I'll do it")
+    let accept = menu_point(mut u, 70, 22, 35, 20)
+    assert accept == terminal.KEY_ENTER
+    let _ = press(mut u, accept)
     assert u.s.lesson == .Done && !u.s.fanged
+    assert u.s.homes[2].bond == .Asked && u.s.bram_debt
     assert u.s.turn == before && u.s.square.is_empty()
     for spot in square { for m in u.s.mobs {
         if m.who == spot.who { assert m.x == spot.x && m.y == spot.y }
