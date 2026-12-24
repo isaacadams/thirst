@@ -1,0 +1,278 @@
+/// Bram waits in the square until the fledgling hears his challenge.
+namespace thirst
+
+pub fn is_bram(s: State, m: Mob) -> bool {
+    person_of(s, m) is .Some(p) && p.tale == 3 && p.called() == "Bram"
+}
+
+pub fn in_lesson(s: State) -> bool { s.lesson is .Dare | .Prove | .Seen | .Counsel | .Favour }
+pub fn form_ready(s: State) -> bool { s.lesson == .Done || in_lesson(s) }
+
+priv fn station(mut s: State, i: u64, x: i64) {
+    for y in [11i64, 12, 10, 9, 13] {
+        if !free(s, x, y) || is_ladder(tile(x, y)) { continue }
+        s.mobs[i].px = x
+        s.mobs[i].py = y
+        s.mobs[i].x = x
+        s.mobs[i].y = y
+        return
+    }
+}
+
+priv fn meet_bram(mut s: State) {
+    s.lesson = .SeekBram
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if m.kind != .Villager || m.hp <= 0 { continue }
+        if is_bram(s, m) { station(mut s, i, 23) }
+        else if s.first_witness == 0 && is_child(s, m) {
+            s.first_witness = m.who
+            station(mut s, i, 21)
+        }
+    }
+    if elder(s) is .Some(_) {
+        note(mut s, "A voice above the pounding of my heart. \"Bram! Someone's come up from below!\"")
+    }
+}
+
+priv fn elder(s: State) -> Option<u64> {
+    for i in 0..s.mobs.len() {
+        if s.mobs[i].hp > 0 && is_bram(s, s.mobs[i]) { return .Some(i) }
+    }
+    .None
+}
+
+pub fn bram_way(s: State) -> str {
+    if s.y >= BELOW { return ladder_way(s) }
+    if house_at(s.x, s.y) is .Some(_) { return "Take the south door. Find Bram by the square ladder." }
+    let .Some(i) = elder(s) else { return "" }
+    let m = s.mobs[i]
+    if dist(s.x, s.y, m.x, m.y) == 1 { return "Enter   Talk to Bram Digger" }
+    if s.x < 10 && s.y < 10 { return "Walk south to the path, then east to Bram." }
+    let way = if s.x < m.x { "east" } else if s.x > m.x { "west" } else if s.y > m.y { "north" } else { "south" }
+    "Go $way to Bram by the square ladder. M shows his location."
+}
+
+priv fn approach_bram(mut s: State) {
+    let .Some(i) = elder(s) else {
+        // A very long absence may have outlived him.
+        s.lesson = .Done
+        announce(mut s, "Bram is gone. Your blood remembers. Press T for true form.")
+        return
+    }
+    let m = s.mobs[i]
+    if s.foe is .Some(_) || s.pyre > 0 || dist(m.x, m.y, s.x, s.y) > 1 { return }
+    s.dx = m.x - s.x
+    s.dy = m.y - s.y
+    face_you(mut s, i)
+    s.lesson = .Dare
+    s.bram_trust = true
+    if s.blood < SHIFT_BLOOD { s.blood = SHIFT_BLOOD }
+    note(mut s, "Bram Digger recognized the marks of a vampire. He offered to keep my secret.")
+}
+
+/// Remember actual residents, even when resuming a save halfway through the panic.
+@derive(Copy, std.Json)
+pub struct SquareSpot {
+    pub who: u64
+    pub x: i64
+    pub y: i64
+}
+
+priv fn first_sighting(mut s: State) {
+    s.square.clear()
+    s.first_witness = 0
+    let nearest: i64 = 8
+    let miller_out = false
+    for m in s.mobs {
+        if m.kind != .Villager || m.who == 0 || m.hp <= 0 || m.home < 1 || m.home > 4 || is_bram(s, m) { continue }
+        if m.y >= BELOW || (house_at(m.x, m.y) is .Some(_) && tile(m.x, m.y) != '+') { continue }
+        if m.home == 1 && !is_child(s,m) && home_at(m.x,m.y) == 0 { miller_out = true }
+        s.square.push(SquareSpot { who: m.who, x: m.x, y: m.y })
+        // In an old village the children may already have grown up.
+        let d = dist(s.x, s.y, m.x, m.y)
+        if d < 8 && (is_child(s, m) || d < nearest) {
+            s.first_witness = m.who
+            nearest = if is_child(s, m) { 0 } else { d }
+        }
+    }
+    // If the whole family stayed home, an adult comes out to check on Wren.
+    // The next introduction can then happen without trespassing.
+    if !miller_out && !s.square.is_empty() {
+        for m in s.mobs {
+            if m.kind != .Villager || m.hp <= 0 || m.home != 1 || is_child(s,m) || m.tale > 0 || home_at(m.x,m.y) != 1 || tile(m.x,m.y) == '+' { continue }
+            for x in [22i64,24,21,25] {
+                if free(s,x,9) {
+                    s.square.push(SquareSpot { who: m.who, x, y: 9 })
+                    return
+                }
+            }
+        }
+    }
+}
+
+/// Advance just the people in the square. The clock, hunger and real reports stay frozen.
+priv fn square_step(mut s: State) -> bool {
+    let moved = false
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        s.mobs[i].px = m.x
+        s.mobs[i].py = m.y
+        if m.kind != .Villager || m.hp <= 0 || m.home < 1 || m.home > 4 || m.y >= BELOW || is_bram(s, m) { continue }
+        let to: Option<(i64, i64)> = .None
+        for spot in s.square {
+            if spot.who == m.who && spot.y < BELOW && walkable(spot.x, spot.y) { to = .Some((spot.x, spot.y)) }
+        }
+        if s.lesson == .Seen {
+            // Move anyone just inside a door out of the way, too.
+            if home_at(m.x, m.y) != m.home && to is .None { continue }
+            if shelter_spot(s, m) is .Some(goal) { send(mut s, i, goal) }
+        } else if to is .Some(goal) && (goal.0 != m.x || goal.1 != m.y) { send(mut s, i, goal) }
+        if m.x != s.mobs[i].x || m.y != s.mobs[i].y { moved = true }
+    }
+    moved
+}
+
+pub fn first_name(s: State) -> str {
+    if s.first_witness > 0 && find(s, s.first_witness) is .Some(i) { return s.people[i].full() }
+    ""
+}
+
+/// The bargain uses the existing Digger favour and its normal progress,
+/// rewards and shelter. It never resets a job in a campaign already in progress.
+const DIGGERS: u64 = 3
+const BRAM_ADVANCE: i64 = 10
+
+priv fn rat_errand(s: State) -> bool {
+    s.homes.len()>=DIGGERS && s.homes[DIGGERS-1].bram==.Rats
+}
+
+priv fn grave_watch(s: State) -> bool {
+    if s.homes.len()<DIGGERS { return false }
+    let h = s.homes[DIGGERS-1]
+    h.bram==.Ghouls && h.bond==.Trusted && !h.silent && h.rule!=.Blood
+}
+
+priv fn watch_done(s: State) -> bool {
+    grave_watch(s) && s.homes[DIGGERS-1].count>=favour(s, DIGGERS).goal()
+}
+
+priv fn offer_watch(s: State,m: Mob) -> bool {
+    if m.home!=DIGGERS || s.homes.len()<DIGGERS || s.level<3 { return false }
+    let h = s.homes[DIGGERS-1]
+    h.bram==.Invited && h.bond==.Trusted && !h.silent && h.rule!=.Blood && (is_bram(s,m) || elder(s) is .None)
+}
+
+/// Keep the tutorial hunt clear of the high-level southern animals.
+priv fn stock_rats(mut s: State) {
+    let nearby: i64 = 0
+    for m in s.mobs {
+        if m.kind==.Rat && m.hp>0 && m.x<18 && m.y<14 { nearby+=1 }
+    }
+    for (x,y) in [(12i64,9i64),(8,11),(2,8),(14,6),(10,3),(5,10),(13,12)] {
+        if nearby>=3 { break }
+        if free(s,x,y) && house_at(x,y) is .None && !is_ladder(tile(x,y)) {
+            spawn(mut s,.Rat,x,y)
+            nearby+=1
+        }
+    }
+}
+
+priv fn begin_bram_favour(mut s: State) {
+    if s.homes.len() < DIGGERS || elder(s) is .None { return }
+    let h = s.homes[DIGGERS-1]
+    if h.bond == .Stranger && h.rule == .Free && !h.silent {
+        ask_favour(mut s, DIGGERS)
+        s.bram_debt = true
+        s.homes[DIGGERS-1].bram = .Rats
+        stock_rats(mut s)
+        s.coins += BRAM_ADVANCE
+        note(mut s,"Bram's favour   Hunt three rats near the west hut. Return to Bram in the square. He'll introduce you to the other families.")
+        note(mut s,"Bram paid $BRAM_ADVANCE coins up front. Take his note from the west hut bed to the peddler below for sharper claws.")
+    }
+}
+
+/// A lost patron or hostile household must never strand the rest of town.
+priv fn owes_bram(s: State) -> bool {
+    if !s.bram_debt || s.homes.len() < DIGGERS { return false }
+    let h = s.homes[DIGGERS-1]
+    !h.silent && h.rule != .Blood && h.bond is .Asked | .Done && elder(s) is .Some(_)
+}
+
+/// Handle Bram's reminders and the grave watch. Turning in the first hunt
+/// falls through to the usual family reward and shelter.
+priv fn bram_conversation(mut s: State, m: Mob) -> bool {
+    if owes_bram(s) {
+        let h = s.homes[DIGGERS - 1]
+        if !is_bram(s, m) {
+            small_talk(mut s, if h.bond == .Done { "\"Bram's waiting for you in the square. Go on.\"" }
+                else { "\"Finish your work for Bram first.\"" })
+            return true
+        }
+        if h.bond == .Asked {
+            if rat_errand(s) {
+                small_talk(mut s, "${h.count} of three. Hunt rats in the woods around the west hut.")
+                return true
+            }
+            small_talk(mut s, "\"${h.count} of four. Get the rest below the square. Let the beast out down there.\"")
+            return true
+        }
+    }
+    if m.home != DIGGERS || s.fanged || plotting(s, DIGGERS) || s.homes[DIGGERS - 1].cross {
+        return false
+    }
+    if offer_watch(s, m) {
+        s.homes[DIGGERS - 1].bram = .Ghouls
+        s.homes[DIGGERS - 1].count = 0
+        s.homes[DIGGERS - 1].new_quest = true
+        note(mut s, "I buried those four myself. Now I hear them scratching under the square.")
+        note(mut s, "Lay four ghouls to rest below the ladder. Come back to us when it's quiet.")
+        return true
+    }
+    if watch_done(s) {
+        s.homes[DIGGERS - 1].bram = .Finished
+        s.homes[DIGGERS - 1].new_quest = false
+        s.coins += 20
+        gain(mut s, 12)
+        note(mut s, "Four graves, all quiet. You've given us a night's peace.")
+        note(mut s, "The Diggers gave you 20 coins. You earned 12 XP.")
+        return true
+    }
+    false
+}
+
+priv fn bram_waits(s: State, m: Mob) -> bool {
+    s.bram_debt && m.kind == .Villager && m.home == DIGGERS && m.tale == 0 &&
+        is_bram(s,m) && owes_bram(s) && in_town(m.x,m.y) && tile(m.x,m.y) != '+'
+}
+
+priv fn before_favours(s: State) -> bool { s.lesson != .Done || owes_bram(s) }
+
+priv fn bram_goal(s: State) -> str {
+    let h = s.homes[DIGGERS-1]
+    if h.bond == .Done {
+        if rat_errand(s) { return "Three rats down. Return to Bram in human form. M   Map" }
+        if s.y >= BELOW { return "All four are dead. Climb back to Bram in the square." }
+        if s.fanged { return "Press T to look human, then report to Bram." }
+        return "Return to Bram in the square. Press M to find him."
+    }
+    if rat_errand(s) {
+        return "Bram   Rats ${h.count} of 3   Hunt near the west hut."
+    }
+    let tally = "Bram   Ghouls ${h.count}/${favour(s, DIGGERS).goal()}"
+    if s.y >= BELOW {
+        if living(s,.Ghoul) == 0 { return "$tally   More rise at dawn." }
+        if s.x < 12 && s.y <= 31 && bram_discount(s) && s.coins >= price(s,0) {
+            return "$tally   Buy claws from the peddler first."
+        }
+        if s.x <= 28 && s.y <= 31 {
+            return if s.fanged { "$tally   Hunt south or east of the square ladder." }
+                else { "$tally   Lv 3 ahead. Press T for true form." }
+        }
+        return if s.fanged { "$tally   Drain staggered ghouls to heal." } else { "$tally   Press T for true form." }
+    }
+    if s.fanged { return "$tally   Press T to hide your fangs in town." }
+    if !s.found_bed && s.claws+s.leather == 0 { return "$tally   Get Bram's note at the west hut bed." }
+    if bram_discount(s) && s.coins >= price(s,0) { return "$tally   Buy claws below the west hut." }
+    "$tally   Take the square ladder down."
+}

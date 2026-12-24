@@ -1,0 +1,261 @@
+/// Both the terminal and browser use the same chart, in text cells. Scale
+/// the art only after laying it out so a map click always hits the same tile.
+namespace thirst
+
+const CHART: u32 = 0x101820
+const MINT: u32 = 0xACEAD3
+const PIN: u32 = 0xFF526B
+const RUNG: u32 = 0x60E7FF
+
+@derive(Copy)
+struct Chart { x: i64, y: i64, w: i64, h: i64, place: Place }
+
+priv fn chart(w: i64, h: i64, s: State) -> Chart {
+    let place = place_at(s.y)
+    let room = w - (if s.lesson == .Ring { 0 } else { 25 })
+    let width = std.num.min(room - 4, (h-9)*5)
+    let height = std.num.min(h-9, width*(place.to-place.from+6)/(2*MAP_W))
+    Chart { x: (room-width)/2, y: (h-height)/2, w: width, h: height, place }
+}
+
+priv fn locate(a: Chart, x: i64, y: i64, z: i64) -> (i64,i64) {
+    (a.x*z + (x*2+1)*a.w*z/(MAP_W*2), a.y*2*z + ((y-a.place.from)*2+1)*a.h*z/(a.place.to-a.place.from))
+}
+
+priv fn pin_pos(w: i64, h: i64, s: State, m: Mob) -> (i64,i64) {
+    let (x,y) = locate(chart(w,h,s),m.x,m.y,4)
+    (x/4,y/8)
+}
+
+priv fn bram_label(s: State,w: i64,h: i64) -> Option<(i64,i64)> {
+    if !map_bram(s) || s.y >= BELOW { return .None }
+    let .Some(i) = elder(s) else { return .None }
+    let (bx,by) = pin_pos(w,h,s,s.mobs[i])
+    let (_,py) = locate(chart(w,h,s),s.x,s.y,4)
+    let offset: i64 = if py/8 >= by { -2 } else { 2 }
+    // Keep the callout out of other people's click targets.
+    for y in [by+offset,by-offset,by+offset*2,by-offset*2] {
+        let free_row = true
+        for m in s.mobs {
+            if m.hp <= 0 || m.kind != .Villager || m.y >= BELOW { continue }
+            let (px,row) = pin_pos(w,h,s,m)
+            if row == y && (px-bx).abs() <= 3 { free_row = false }
+        }
+        if free_row && y != py/8 { return .Some((bx,y)) }
+    }
+    .None
+}
+
+priv fn roster_start(at: u64, rows: i64) -> u64 { at / (rows-10).to_u64() * (rows-10).to_u64() }
+
+priv fn atlas_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    let list = contacts(u.s)
+    let a = chart(w,h,u.s)
+    let close = prompt(u," M   Esc  Close ")
+    if y == 1 && x < a.x+a.w && x >= a.x+a.w-close.len().to_i64() { return terminal.KEY_ESCAPE }
+    if list.is_empty() { return 0 }
+    if x >= w-25 {
+        let walk = prompt(u," Enter  Walk there ")
+        let left = w-12-walk.len().to_i64()/2
+        if y == h-2 && x >= left && x < left+walk.len().to_i64() && u.contact < list.len() { return terminal.KEY_ENTER }
+        if y < 4 || x < w-23 || x >= w-1 { return 0 }
+        let start = roster_start(u.contact,h)
+        let at = start + (y-4).to_u64()
+        if y < h-6 && at < list.len() { u.contact = at; return terminal.KEY_ENTER }
+        if list.len() > 1 && y == std.num.min(4+(list.len()-start).to_i64(),h-6) && (x-w+12).abs() <= 7 { return if x < w-12 { terminal.KEY_UP } else { terminal.KEY_DOWN } }
+        return 0
+    }
+    if u.contact == 0 && bram_label(u.s,w,h) is .Some((bx,by)) && y == by && x >= bx-3 && x < bx+3 {
+        u.contact = 0
+        return terminal.KEY_ENTER
+    }
+    let best: i64 = 2
+    for j in 0..list.len() {
+        let (px,py) = pin_pos(w,h,u.s,u.s.mobs[list[j]])
+        let d = dist(x,2*y,px,2*py)
+        if d < best { u.contact = j; best = d }
+    }
+    if best < 2 { terminal.KEY_ENTER } else { 0 }
+}
+
+/// Paint a miniature from Karsby's own tiles, including the actual roofs,
+/// window lights, tree line and obstructions that the player walks around.
+priv fn survey(s: State, place: Place) -> Canvas {
+    let map = Canvas.new(MAP_W*CELL,(place.to-place.from)*CELL)
+    for my in place.from..place.to {
+        for mx in 0..MAP_W {
+            let x = mx*CELL
+            let y = (my-place.from)*CELL
+            if house_at(mx,my) is .Some(n) {
+                draw_house(mut map,s,x,y,mx,my,n,1,true)
+            } else { draw_ground(mut map,x,y,mx,my,0) }
+        }
+    }
+    for my in place.from..place.to {
+        for mx in 0..MAP_W {
+            if house_at(mx,my) is .Some(_) { continue }
+            let t = tile(mx,my)
+            if t == 'v' && !can_mist(s) { continue }
+            if standing(t) is .Some(p) {
+                map.piece(p,mx*CELL,(my-place.from)*CELL,if t == 'T' || t == 'n' { grain(mx,my) } else { 0 })
+            }
+        }
+    }
+    map
+}
+
+priv fn atlas_dot(mut c: Canvas, x: i64, y: i64, r: i64, color: u32) {
+    c.disc(x,y,r+1,0x110F1D)
+    c.disc(x,y,r,color)
+}
+
+priv fn draw_atlas(mut c: Canvas, u: Ui, z: i64) {
+    let w = c.w/z
+    let h = c.h/(2*z)
+    let s = u.s
+    let a = chart(w,h,s)
+    let x = a.x*z
+    let y = a.y*2*z
+    let dx = a.w*z
+    let dy = a.h*2*z
+    let list = contacts(s)
+    c.fade(c.h,24,0x172835,0x0A0D17,10)
+    c.rect(x-3,y-3,dx+6,dy+6,0x88754C)
+    c.rect(x-2,y-2,dx+4,dy+4,0x0D1218)
+    let map = survey(s,a.place)
+    for j in 0..dy {
+        let my = j*map.h/dy
+        for i in 0..dx {
+            let mx = i*map.w/dx
+            let pixel = mix(mix(map.at(mx,my),map.at(mx+1,my),128),mix(map.at(mx,my+1),map.at(mx+1,my+1),128),128)
+            let shade: u32 = if ground(mx/CELL,my/CELL+a.place.from) == '.' { 40 } else { 93 }
+            c.put(x+i,y+j,mix(pixel,0x091A2E,shade))
+        }
+    }
+    for row in a.place.from..a.place.to {
+        for col in 0..MAP_W {
+            let t = tile(col,row)
+            let (px,py) = locate(a,col,row,z)
+            let mouth = vault_mouth(col,row)
+            if t == 'l' || (t == 'i' && a.place.under) || (t == '+' && col != CRYPT_X) {
+                let r = std.num.min(z*3,dx/MAP_W+z)
+                for j in 0-r..r+1 { for i in 0-r..r+1 {
+                    let power = r*r - j*j - i*i
+                    if power <= 0 { continue }
+                    let bright = (power*power*105/(r*r*r*r)).to_u32()
+                    c.put(px+i,py+j,mix(c.at(px+i,py+j),0xFFC45C,bright))
+                } }
+            }
+            if is_ladder(t) {
+                c.rect(px-z,py-z-1,z*2+1,z*2+3,CHART)
+                for k in [1-z,z-1] { c.rect(px+k,py-z,1,z*2+1,RUNG) }
+                for k in [1-z,0,z-1] { c.rect(px-z+1,py+k,z*2-1,1,RUNG) }
+            } else if can_mist(s) && mouth != 0 && s.relics & mouth == 0 { atlas_dot(mut c,px,py,z,0x83E6DB) }
+            else if t == 'b' || t == 'c' { atlas_dot(mut c,px,py,z/2,0xFBB1CC) }
+        }
+    }
+    if u.contact < list.len() {
+        let m = s.mobs[list[u.contact]]
+        if m.tale == 0 {
+            for (sx,sy) in road_route(s,walk_goal(s,m)) {
+                let (ax,ay) = locate(a,sx,sy,z)
+                let d = if dx >= 300 { 2i64 } else { 1 }
+                c.rect(ax-1,ay-1,d+2,d+2,0x392634)
+                c.rect(ax,ay,d,d,0xFFE1A4)
+            }
+        }
+    }
+    for i in 0..list.len() {
+        let m = s.mobs[list[i]]
+        let (px,py) = locate(a,m.x,m.y,z)
+        if i != u.contact { atlas_dot(mut c,px,py,z/2,MINT) }
+    }
+    if u.contact < list.len() {
+        let m = s.mobs[list[u.contact]]
+        let (px,py) = locate(a,m.x,m.y,z)
+        atlas_dot(mut c,px,py,z+1,GOLD)
+        c.disc(px,py,z-1,CHART)
+        c.disc(px,py,1,GOLD)
+        // A portrait makes the selection recognizable even with overlapping pins.
+        let side = (w-25)*z
+        c.rect(side,0,25*z,c.h,CHART)
+        c.rect(side,0,1,c.h,0x466065)
+        let floor = (h-6)*2*z
+        let room = floor - (6+list.len().to_i64())*2*z
+        if room >= 10*z {
+            let which = if m.kind == .Peddler { PEDDLER_AT } else { folk_at(s,m) }
+            if m.kind == .Peddler { which = PORTRAIT_AT + FOUNDERS*6+3 }
+            else if person_of(s,m) is .Some(p) && p.tale > 0 && p.tale <= FOUNDERS { which = PORTRAIT_AT+(p.tale-1)*6+3 }
+            let mid = c.w-12*z
+            let size = std.num.min(18*z,room)
+            let bottom = floor-(room-size)/2
+            c.disc(mid,bottom-size/2,size/2,0x203940)
+            c.form(which,mid,bottom,Show { scale: 3, fit: (size,size) })
+        }
+    }
+    let (px,py) = locate(a,s.x,s.y,z)
+    atlas_dot(mut c,px,py,z,BONE)
+    c.disc(px,py,std.num.max(1,z-1),PIN)
+}
+
+priv fn atlas_text(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64()
+    let a = chart(w,h,s)
+    let list = contacts(s)
+    let left = a.x
+    let right = left+a.w
+    let _ = write(mut g,left,1,if a.place.under { " THE CATACOMBS " } else { " KARSBY " },ink_on(CHART,MINT,true))
+    let close = prompt(u," M   Esc  Close ")
+    let _ = write(mut g,right-close.len().to_i64(),1,close,ink_on(BONE,CHART))
+    if !a.place.under {
+        for n in 0u64..6 {
+            let plot = HOUSES[n]
+            let (mid,_) = locate(a,(plot.x0+plot.x1)/2,plot.y0,1)
+            let name = if n == 0 { "Hut" } else if n == CRYPT { "Crypt" } else { SURNAMES[n] }
+            let tint = if n == 0 || n == CRYPT || rule_of(s,n) == .Free { BONE } else { rule_color(rule_of(s,n)) }
+            let row = if n == 3 || n == 4 { a.y+a.h+1 } else { a.y-2 }
+            if a.w < 55 && n == 1 { mid -= 1 }
+            if a.w < 55 && n == 2 { mid += 1 }
+            at_center(mut g,mid,row," $name ",ink_on(tint,CHART,true))
+        }
+        if u.contact == 0 && bram_label(s,w,h) is .Some((bx,by)) { at_center(mut g,bx,by," BRAM ",ink_on(CHART,GOLD,true)) }
+        if !s.sire_dead && !s.crypt_key && (knows_name(s) || remembers(s,THE_CRYPT)) {
+            at_center(mut g,right-5,a.y," Old grave ",ink_on(GOLD,CHART,true))
+        }
+    }
+    let mid = (left+right)/2
+    let mist = a.place.under && can_mist(s)
+    let gap: i64 = if a.w >= 56 { 3 } else if mist { 0 } else { 1 }
+    let at = mid - (35+4*gap+(if mist { gap+6 } else { 0 }))/2
+    for (label,tone) in [(" You ",PIN),(" People ",MINT),(" Ladder ",RUNG),(" Rest ",0xFBB1CC),(" Target ",GOLD)] {
+        at = write(mut g,at,h-2,label,ink_on(tone,CHART,true)) + gap
+    }
+    if mist { let _ = write(mut g,at,h-2," Mist ",ink_on(0x83E6DB,CHART,true)) }
+    if list.is_empty() { return }
+    if a.w >= 68 {
+        at_center(mut g,mid,1,if u.sharp { " Click a name or marker to walk " } else { " Choose a destination " },ink_on(BONE,CHART))
+    }
+    let start = roster_start(u.contact,h)
+    let stop = std.num.min(start+(h-10).to_u64(),list.len())
+    let _ = write(mut g,w-22,1,"WALK TO",ink_on(MINT,CHART,true))
+    let _ = write(mut g,w-9,1,"${u.contact+1}/${list.len()}",ink_on(FAINT,CHART))
+    for j in start..stop {
+        let m = s.mobs[list[j]]
+        let name = villager_name(s,m)
+        let row = 4+(j-start).to_i64()
+        let active = j == u.contact
+        let bg = if active { GOLD } else { CHART }
+        strip(mut g,w-23,row,22,bg)
+        let _ = write(mut g,w-22,row,name,if active { ink_on(CHART,GOLD,true) } else { ink_on(BONE,CHART) })
+    }
+    if list.len() > 1 { at_center(mut g,w-12,stop.to_i64()-start.to_i64()+4,prompt(u,"Up   Down  Choose"),ink_on(FAINT,CHART)) }
+    if u.contact < list.len() {
+        let m = s.mobs[list[u.contact]]
+        let title = if home_at(m.x,m.y)>0 { "${SURNAMES[home_at(m.x,m.y)]} House" } else if a.place.under { "Underground" } else { "Outdoors" }
+        at_center(mut g,w-12,h-5,villager_name(s,m),ink_on(BONE,CHART,true))
+        at_center(mut g,w-12,h-4,title,ink_on(MINT,CHART))
+        at_center(mut g,w-12,h-2,prompt(u," Enter  Walk there "),ink_on(CHART,GOLD,true))
+    }
+}

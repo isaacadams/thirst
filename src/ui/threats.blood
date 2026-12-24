@@ -1,0 +1,74 @@
+/// Keep the number and symbol identical on the map, in the facing hint and in combat.
+namespace thirst
+
+pub fn threat_color(s: State, k: Kind) -> u32 {
+    match threat(s, k) { .Lower => 0x86EDA1, .Even => 0xFFDF65, .Higher => 0xFF7077 }
+}
+
+priv fn threat_tag(s: State, k: Kind) -> str {
+    let sign = match threat(s, k) { .Lower => "-", .Even => "=", .Higher => "!" }
+    "Lv${k.tier()}$sign"
+}
+
+pub fn threat_label(s: State, k: Kind) -> str {
+    let word = match threat(s, k) { .Lower => "Weaker", .Even => "Even", .Higher => "Stronger" }
+    "${threat_tag(s, k)} $word"
+}
+
+priv fn territory(m: Mob) -> str {
+    if m.y >= BELOW { return "Catacombs" }
+    if house_at(m.x, m.y) == .Some(CRYPT) { return "Crypt" }
+    if m.x > 38 { return "Graveyard" }
+    if m.x <= 18 && m.y >= DEEP { return if m.kind == .Bear { "Bear den" } else { "Deep woods" } }
+    if m.x <= 18 { "Woods" } else { "Karsby" }
+}
+
+/// Use a landmark at a crossing, without revealing who is waiting behind a closed door.
+pub fn danger_cue(s: State) -> Option<(str, u32)> {
+    let .Some((m, crossing)) = danger_ahead(s) else { return .None }
+    let where = territory(m)
+    let level = threat_tag(s, m.kind)
+    let color = threat_color(s, m.kind)
+    if crossing { return .Some(("DANGER   $where ahead   $level enemy   You Lv${s.level}", color)) }
+    let north = if m.y < s.y { "N" } else if m.y > s.y { "S" } else { "" }
+    let east = if m.x < s.x { "W" } else if m.x > s.x { "E" } else { "" }
+    .Some(("DANGER   $where $north$east   $level ${quarry_name(m)}   You Lv${s.level}", color))
+}
+
+/// Measure the actual painted silhouette from its foot anchor. The idle height keeps
+/// the tag steady as a creature takes a step or turns.
+priv fn monster_height(m: Mob) -> i64 {
+    let n = if quarry(m) is .Some(_) { quarry_walk(m) } else if m.kind == .Sire { SIRE_WALK_AT } else { foe_walk(m.kind) }
+    for (first, count, at, repeat) in SWAPS {
+        if n >= first && n < first + count { return 0 - TILES[at + (n - first) / repeat].oy }
+    }
+    CELL
+}
+
+/// Use the renderer's visible figures, after lighting. A tag is just four letters at
+/// either zoom. If a head is behind the HUD or the player, try just below the feet.
+priv fn draw_threats(mut g: terminal.Grid, u: Ui, cam: (i64, i64), z: i64, marks: [(Mob, i64, i64)]) {
+    let step = glide(u.left, u.half, u.pace)
+    let player_x = u.s.x * CELL + slide(u.s.px, u.s.x, step) + CELL / 2 - cam.0
+    let player_y = u.s.y * CELL + slide(u.s.py, u.s.y, step) + CELL - cam.1
+    let occupied: Vec<(i64, i64)> = []
+    let bottom = g.rows.to_i64() - 2
+    for (m, x, y) in marks {
+        if !m.kind.fights() { continue }
+        let cx = x + CELL / 2
+        let head = y + CELL - 1 - monster_height(m)
+        if cx < 0 || cx >= g.cols.to_i64() * z || y + CELL <= 4 * z || head >= bottom * 2 * z { continue }
+        let col = std.num.clamp(cx / z - 2, 0, g.cols.to_i64() - 4)
+        for row in [head / (2 * z) - 1, (y + CELL + 2 * z - 1) / (2 * z)] {
+            if row < 2 || row >= bottom { continue }
+            let py = row * 2 * z
+            if (cx - player_x).abs() < CELL / 2 + 2 * z && py < player_y && py + 2 * z > player_y - (if u.s.fanged { 40 } else { 25 }) { continue }
+            let clear = true
+            for (other, line) in occupied { if row == line && (col - other).abs() < 4 { clear = false } }
+            if !clear { continue }
+            let _ = write(mut g, col, row, threat_tag(u.s, m.kind), ink_on(threat_color(u.s, m.kind), PAPER, true))
+            occupied.push((col, row))
+            break
+        }
+    }
+}

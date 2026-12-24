@@ -73,7 +73,7 @@ priv fn dares(s: State, m: Mob, evil: bool) -> bool {
     let needy = s.blood * 10 < s.max_blood * 7 || well < 70
     let harder: i64 = if s.grade == .Easy { 0 } else { 1 }
     match m.kind {
-        .Villager => evil && !is_child(s, m) && !is_turned(s, m),
+        .Villager => evil && lethal_lock(s).is_empty() && !is_child(s, m) && !is_turned(s, m),
         .Rat | .Deer => (m.y < BELOW || haven(m.x, m.y) || s.level >= 4) && (needy || worth(s, m.kind) > 0),
         .Wolf => s.level >= 2 + harder && well >= 60 && (needy || worth(s, m.kind) > 0),
         .Ghoul => s.level >= 3 + harder && well >= 60 && worth(s, m.kind) > 0,
@@ -175,8 +175,9 @@ priv fn wins(from: u64, to: u64, evil: bool, class: Class = Class.Beast, grade: 
     let won: u64 = 0
     for seed in from..to {
         let s = begin(seed * 7919 + 3, .Unsworn, grade)
-        // What a player learns by asking around.
+        // This combat bot starts after investigating the lord and his servant's grave.
         s.clues = 7
+        s.crypt_key = true
         let years: i64 = 0
         let nights: Vec<u64> = []
         let level = s.level

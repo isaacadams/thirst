@@ -1,0 +1,67 @@
+namespace thirst
+
+/// Check the compiled pixels as well as the PNGs. Repeated stills resolve to the
+/// same slots as full sheets and can otherwise look correct to an index-only test.
+test "animated sheets keep three different poses at every game resolution" {
+    let walks: u64 = 0
+    let attacks: u64 = 0
+    for (_, count, at, repeat) in SWAPS {
+        if repeat != 1 { continue }
+        if count == 9 { walks += 1 } else { assert count == 3; attacks += 1 }
+        for row in 0..count / 3 {
+            let first = at + row * 3
+            let (w, h) = pose_bounds(first)
+            assert w > 0 && h > 0
+            for i in first..first + 3 {
+                let f = TILES[i]
+                assert f.w > 0 && f.h > 0 && f.w <= w && f.h <= h
+                for j in first..i { assert f.runs != TILES[j].runs }
+            }
+        }
+    }
+    assert walks >= 60 && attacks >= 55 * 3
+}
+
+test "an upward step faces away and never mirrors because of the previous turn" {
+    for slot in 0..1 + CLASSES.len() * LINES {
+        for stage in 1u64..4 {
+            let s = MotionRoom { slot, stage, facing: 3 }.model(0)
+            let (up, mirrored) = your_world_form(s, 1, 0, -1)
+            assert !mirrored
+            s.dy = 1
+            let (down, flip) = your_world_form(s, 1, 0, -1)
+            assert !flip && up == down + 6
+            s.dy = 0
+            s.dx = -1
+            let (left, turn) = your_world_form(s, 3, 0, 1)
+            assert turn && left == down + 4
+            s.dx = 1
+            let (right, right_flip) = your_world_form(s, 3, 0, -1)
+            assert !right_flip && left == right
+        }
+    }
+}
+
+test "a landed attack holds its painted contact pose through hit stop" {
+    let b = Blow { foe: 10, dealt: 8, heavy: true }
+    assert combat_pose(10 - b.foe) == 1
+    for _ in 0..3 { b.advance() }
+    assert b.freeze > 0 && b.foe == LANDS
+    while b.freeze > 0 {
+        assert combat_pose(10 - b.foe) == 2
+        b.advance()
+    }
+    for _ in 0..4 { b.advance() }
+    assert combat_pose(10 - b.foe) == 1
+    assert combat_pose(-1) == 0
+}
+
+test "every local coat maps to its own set of nine directional pictures" {
+    let slots = [(Kind.Rat, WICK), (.Rat, WISP), (.Rat, BRIAR), (.Deer, BRIAR), (.Deer, WICK), (.Deer, WISP), (.Bear, BRIAR), (.Wolf, WISP)]
+    for i in 0..slots.len() {
+        let (kind, look) = slots[i]
+        let at = quarry_walk(Mob { look, ..new_mob(kind, 0, 0) })
+        assert at == QUARRY_WALK_AT + i * 9
+        for j in 0u64..9 { assert painted(at + j) }
+    }
+}

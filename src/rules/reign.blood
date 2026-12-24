@@ -107,7 +107,7 @@ struct Price { level: i64 = 0, coins: i64 = 0, blood: i64 = 0, humanity: i64 = 0
 priv fn price_of(rule: Rule) -> Price {
     match rule {
         .Free => Price {},
-        .Loyal => Price { humanity: 50, coins: 30 },
+        .Loyal => Price { humanity: 60, coins: 30 },
         .Fear => Price { level: 3, shame: 10 },
         .Mind => Price { level: 3, blood: 15 },
         .Blood => Price { level: 4, blood: 20, shame: 8 },
@@ -119,7 +119,7 @@ pub fn terms(s: State, rule: Rule) -> str {
     let p = price_of(rule)
     match rule {
         .Free => "",
-        .Loyal => "Needs their trust, ${p.humanity} humanity and ${p.coins} coins",
+        .Loyal => "Trust, 2 hunts, ${p.humanity} humanity, ${p.coins} coins",
         .Fear => "Needs true form, level ${p.level}. Costs ${p.shame} humanity",
         .Mind => "Needs level ${p.level} and ${p.blood} blood. You can hold ${mind_limit(s)}",
         .Blood => "Needs level ${p.level} and ${p.blood} blood. Costs ${p.shame} humanity",
@@ -139,10 +139,20 @@ pub fn claim_bar(s: State, home: u64, rule: Rule) -> str {
     if h.rule == rule { return "They're already yours this way." }
     if h.rule == .Blood { return "There's no way back from being turned." }
     if rule != .Blood && all_turned(s, home) { return "They're vampires now. Only your blood holds them." }
-    if rule == .Loyal && h.bond != .Trusted { return "They don't trust you yet." }
+    if rule == .Loyal {
+        if h.bond != .Trusted {
+            return match h.bond {
+                .Enemy => "The family still holds a grudge.",
+                .Done => "Tell them you finished their favour first.",
+                .Asked => "First, ${favour(s, home).deed().lower()}.",
+                _ => "Talk to them and complete their family favour first.",
+            }
+        }
+        if h.patrols < 2 { return patrol_hint(s, home) }
+    }
     let p = price_of(rule)
     if s.level < p.level { return if rule == .Blood { "You aren't old enough yet." } else { "You need level ${p.level}." } }
-    if s.humanity < p.humanity { return "You're too cruel to love." }
+    if s.humanity < p.humanity { return "Humanity ${s.humanity}/${p.humanity}. Help families or hunt wolves." }
     if rule == .Fear && !s.fanged { return "Show them your true form first (t)." }
     if rule == .Mind && count_rule(s, .Mind) >= mind_limit(s) { return "You can't hold any more minds." }
     if s.coins < p.coins { return "You need ${p.coins} coins." }
@@ -200,7 +210,7 @@ priv fn claim(mut s: State, rule: Rule) {
         },
     }
     if fresh { gain(mut s, 10) }
-    if count_ruled(s) == 1 && fresh { note(mut s, "Your first family. Press o to give them work.") }
+    announce(mut s, "${CORNERS[m.home]} ${SURNAMES[m.home]} House is yours by ${rule.name()}. Press O to manage it.")
     last_stand(mut s)
 }
 
@@ -212,6 +222,10 @@ priv fn assign(mut s: State, home: u64, by: i64) {
     // The first is no job at all, which nobody would choose.
     let next = (std.num.max(now, 1) - 1 + by + 5) % 5 + 1
     s.homes[home - 1].job = JOBS[next.to_u64()]
+    if !s.gave_order && by != 0 {
+        s.gave_order = true
+        note(mut s, "Your first order. The ${FAMILIES[home]} get to work at dusk. Press O to check unrest.")
+    }
 }
 
 /// Once every family is yours or gone, the priest makes his stand in the square.
@@ -281,7 +295,7 @@ pub fn unrest_change(s: State, home: u64) -> i64 {
 
 /// Nightfall: the town pays, and holding it has its price.
 priv fn collect(mut s: State) {
-    for i in 0..s.homes.len() { s.homes[i].awed = false }
+    for home in mut s.homes { home.awed = false }
     if count_ruled(s) == 0 { return }
     let (coins, blood, _) = forecast(s)
     s.coins += coins

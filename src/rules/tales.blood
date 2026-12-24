@@ -277,13 +277,14 @@ priv fn fill(s: State, p: Person, line: str) -> str {
 }
 
 /// Whether someone has more to say to you than a few words. Not while they're running to tell on you.
-pub fn has_scene(s: State, m: Mob) -> bool { m.kind == .Villager && m.tale == 0 && scene_with(s, m.who) is .Some(_) }
+pub fn has_scene(s: State, m: Mob) -> bool { m.kind == .Villager && m.tale == 0 && !offer_watch(s,m) && !(m.home==DIGGERS && watch_done(s)) && scene_with(s, m.who) is .Some(_) }
 
 /// The chapter someone would tell now, if they would.
 priv fn next_chapter(s: State, p: Person) -> Option<Scene> {
     if p.tale == 0 || p.chapter >= CHAPTERS || !p.lives() || p.turned || !is_grown(s, p) { return .None }
     let h = s.homes[p.home - 1]
     if h.cross || h.bond == .Enemy || h.rule is .Fear | .Mind | .Blood || s.fanged || s.humanity <= DREADED || form_of(s) == .Horror { return .None }
+    if before_favours(s) && p.chapter == 0 { return .None }
     // Anyone may say hello. The rest is for friends.
     if p.chapter > 0 && !trusts(s, p.home) { return .None }
     if p.chapter == 0 && (alert(s) >= 3 || h.bond == .Stranger && h.rule == .Free) { return .None }
@@ -292,6 +293,13 @@ priv fn next_chapter(s: State, p: Person) -> Option<Scene> {
         if s.year - p.told_year < GAPS[p.chapter] && age_of(s, p) < OLD { return .None }
     }
     if p.chapter == 0 && find(s, p.after) is .Some(i) && choice(s.people[i], 2) > 0 { return .Some(HEIR.clone()) }
+    if p.chapter == 0 && p.tale == DIGGERS && s.bram_trust && p.called() == "Bram" {
+        return .Some(Scene {
+            lines: ["Bram rubs a crease out of his collar.", "\"I meant what I said. You've a place here, dead or alive.\"", "He nods at the empty graves. \"I'd know the difference.\""],
+            a: "\"You're still not afraid?\"", b: "\"You could have told them.\"",
+            said_a: "\"At my age? You'd be saving me the stairs.\"", said_b: "\"Aye. And who'd have put the dead back to bed?\"",
+        })
+    }
     .Some(TALES[p.tale - 1].scenes[p.chapter].clone())
 }
 
@@ -417,6 +425,11 @@ pub fn epitaph(s: State, grave: u64) -> str {
 priv fn read_grave(mut s: State) {
     if ahead(s) == 'N' {
         note(mut s, "The oldest stone here. SERVANT TO A. KARS, WHO DOES NOT DIE.")
+        if !s.crypt_key && !s.sire_dead {
+            s.crypt_key = true
+            recall(mut s, IRON_KEY)
+            note(mut s, "You found the servant's iron key under the oldest grave. The crypt also requires the lord's name.")
+        }
         find_clue(mut s, OLD_GRAVE)
         return
     }
@@ -424,6 +437,7 @@ priv fn read_grave(mut s: State) {
     if grave == 0 { return }
     say(mut s, epitaph(s, grave))
     let .Some(p) = lies_in(s, grave) else { return }
+    tell_bram(mut s, p)
     let mem = memory(p, p.her(), p.hers(), p.she())
     if !mem.is_empty() { say(mut s, "${upper_first(mem)}.") }
     if p.end == .Killed { say(mut s, "That was you.") } else if p.end == .Given { say(mut s, "You can still feel ${p.her()} in your blood.") }

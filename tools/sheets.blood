@@ -10,10 +10,16 @@ const LETTERS: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 const CLEAR: u32 = 0xFF000000
 
 pub fn main() -> u8 needs { std.sys.Host } {
-    let list = try { std.sys.Fs.read_text("art/sheets.txt")? } catch { _ => {
-        std.sys.Stdio.eprintln("Couldn't read art/sheets.txt. Are you in the project folder?")
-        return 1
-    } }
+    let list = try { std.sys.Fs.read_text("art/sheets.txt")? } catch {
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("art/sheets.txt must contain UTF-8 text.")
+            return 1
+        },
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("Couldn't read art/sheets.txt. Are you in the project folder?")
+            return 1
+        },
+    }
     let b = Baker {}
     let photos: Vec<(str, Photo)> = []
     let n: u64 = 0
@@ -67,7 +73,7 @@ struct Baker {
     /// Each piece: its name, first picture, kinds, frames and whether it's a patch.
     names: Vec<(str, u64, i64, i64, bool)> = []
     /// Figures drawn elsewhere that pictures from here replace: which, how many, and by what.
-    swaps: Vec<(str, str, u64, u64)> = []
+    swaps: Vec<(str, str, u64, u64, u64)> = []
 }
 
 priv fn number(w: str) -> Option<i64> {
@@ -165,19 +171,23 @@ priv fn Baker.piece(mut b: Baker, words: [str], photos: [(str, Photo)]) -> str {
 }
 
 /// `walk FILE NAME [+PLACE] [HEIGHT] [flip] [glow RRGGBB]`: three facings down, three steps across.
-/// `fight FILE NAME [+PLACE] [HEIGHT] [flip] [glow RRGGBB]`: breathing in, breathing out, striking.
+/// `fight FILE NAME [+PLACE] [HEIGHT] [flip] [glow RRGGBB]`: resting, winding up, striking.
 priv fn Baker.people(mut b: Baker, words: [str], photos: [(str, Photo)]) -> str {
-    let how = "write `${words[0]} FILE NAME`, then any of `+PLACE`, a height in pixels, `flip` and `glow RRGGBB`."
+    let how = "write `${words[0]} FILE NAME`, then any of `+PLACE`, a height in pixels, `still` or `single`, `flip` and `glow RRGGBB`."
     if words.len() < 3 { return how }
     let walks = words[0] == "walk"
     let name = words[2].upper()
     let (place, tall): (i64, i64) = (0, if walks { b.cell * 3 / 2 } else { 176 })
     let flip = false
+    // Number of logical poses sharing each source image.
+    let repeat: u64 = 1
     let glow: Option<u32> = .None
     let i: u64 = 3
     while i < words.len() {
         let w = words[i]
-        if w == "flip" { flip = true } else if w == "glow" && i + 1 < words.len() {
+        if w == "still" && repeat == 1 { repeat = 3 }
+        else if w == "single" && walks && repeat == 1 { repeat = 9 }
+        else if w == "flip" { flip = true } else if w == "glow" && i + 1 < words.len() {
             i += 1
             glow = colour(words[i])
             if glow is .None { return how }
@@ -191,19 +201,19 @@ priv fn Baker.people(mut b: Baker, words: [str], photos: [(str, Photo)]) -> str 
         }
         i += 1
     }
-    if walks { return b.figures(photos, words[1], 3, name, "$place", tall, flip, glow) }
+    if walks { return b.figures(photos, words[1], if repeat == 9 { 1 } else { 3 }, name, "$place", tall, flip, glow, repeat) }
     // A small one, a middling one and the largest, which a wide window shows.
     let step: i64 = if name == "HUMAN" { 36 } else if name.ends_with("_HERO") { 9 } else { 3 }
     for (first, high) in [("$place", tall / 2), ("${place + step}", tall * 78 / 100), ("$place + BIG_AT", tall)] {
-        let wrong = b.figures(photos, words[1], 1, name, first, high, flip, glow)
+        let wrong = b.figures(photos, words[1], 1, name, first, high, flip, glow, repeat)
         if !wrong.is_empty() { return wrong }
     }
     ""
 }
 
-/// Cuts out figures standing in `rows` rows of three, and puts them in place of `name` from `first`.
-priv fn Baker.figures(mut b: Baker, photos: [(str, Photo)], file: str, rows: i64, name: str, first: str, tall: i64, flip: bool, glow: Option<u32>) -> str {
-    let cols: i64 = 3
+/// Cut each distinct pose once, even if several steps use the same picture.
+priv fn Baker.figures(mut b: Baker, photos: [(str, Photo)], file: str, rows: i64, name: str, first: str, tall: i64, flip: bool, glow: Option<u32>, repeat: u64) -> str {
+    let cols: i64 = if repeat == 1 { 3 } else { 1 }
     let .Some(at) = find(photos, file) else { return "there's no picture called $file." }
     let photo = photos[at].1
     // One scale for all of them, so nobody grows or shrinks between poses.
@@ -231,7 +241,7 @@ priv fn Baker.figures(mut b: Baker, photos: [(str, Photo)], file: str, rows: i64
         p.oy = 1 - high
         pics.push(p)
     }
-    b.swaps.push((name.clone(), first.clone(), pics.len(), b.tiles.len()))
+    b.swaps.push((name.clone(), first.clone(), pics.len() * repeat, b.tiles.len(), repeat))
     b.add(mut pics, glow)
     ""
 }
@@ -289,9 +299,9 @@ priv fn Baker.write(b: Baker) -> str {
     for t in b.tiles { out.push("    ${t},") }
     out.push("]")
     out.push("")
-    out.push("/// Figures from `FORMS` that painted ones replace: the first, how many, and where they are in `TILES`.")
-    out.push("pub const SWAPS: [(u64, u64, u64); ${b.swaps.len()}] = [")
-    for (name, first, n, at) in b.swaps { out.push("    (${name}_AT + $first, $n, $at),") }
+    out.push("/// First logical pose, pose count, first picture in `TILES`, poses per picture.")
+    out.push("pub const SWAPS: [(u64, u64, u64, u64); ${b.swaps.len()}] = [")
+    for (name, first, n, at, repeat) in b.swaps { out.push("    (${name}_AT + $first, $n, $at, $repeat),") }
     out.push("]")
     out.push("")
     std.text.join(out, "\n")
@@ -405,12 +415,11 @@ priv fn few(mut pics: [Pic]) -> Vec<u32> {
         seen[b] = seen[seen.len() - 1]
         seen.truncate(seen.len() - 1)
     }
-    for i in 0..pics.len() { for k in 0..pics[i].px.len() {
-        let c = pics[i].px[k]
+    for pic in mut pics { for c in mut pic.px {
         if c == CLEAR { continue }
         let best: u64 = 0
         for s in 1..seen.len() { if apart(seen[s].0, c) < apart(seen[best].0, c) { best = s } }
-        pics[i].px[k] = seen[best].0
+        c = seen[best].0
     } }
     [c for (c, _) in seen]
 }

@@ -1,0 +1,134 @@
+/// Keep the log in its original order. Bookmarks jump into those same
+/// wrapped lines, so following one doesn't interrupt continuous scrolling.
+namespace thirst
+
+const VELLUM: u32 = 0xF1D7A6
+const SEPIA: u32 = 0x3B211F
+const RUBRIC: u32 = 0x872827
+const WALNUT: u32 = 0x69422D
+
+priv fn binding(w: i64) -> i64 { std.num.min(w/2,w-inset(w)-52) }
+
+priv fn bookmarks(u: Ui) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..u.leaves.len() {
+        if u.leaves[i].1==2 || (u.sheet==PAST && u.leaves[i].1==1 && u.leaves[i].0==u.leaves[i].0.upper()) { out.push(i) }
+    }
+    out
+}
+
+priv fn bookmark_window(u: Ui, marks: [u64]) -> (u64,u64) {
+    let current: u64 = 0
+    for i in 0..marks.len() { if marks[i]<=u.pick { current=i } }
+    let first = if current>2 { current-2 } else { 0 }
+    (first,current)
+}
+
+priv fn draw_chronicle(mut g: terminal.Grid,u: Ui) {
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64()
+    let y = sheet_top(h)
+    let x = inset(w)+4
+    let fold = binding(w)
+    let width = fold-x-2
+    let mid = (fold+w-inset(w))/2
+    let paper = ink_on(SEPIA,VELLUM)
+    let red = ink_on(RUBRIC,VELLUM,true)
+    let light = ink_on(WALNUT,VELLUM)
+    let active = ink_on(BONE,RUBRIC,true)
+    let past = u.sheet==PAST
+    let homes = quest_list(u.s)
+    let _ = write(mut g,x,y+3,if past { "MEMORIES" } else { "QUESTS" },red)
+    if past {
+        let n = memory_count(u.s)
+        let _ = write(mut g,x,y+15,"$n of ${TOLD.len()}",red)
+        let filled = width*n.to_i64()/TOLD.len().to_i64()
+        strip(mut g,x,y+16,width,0xCFAD77)
+        if filled>0 { strip(mut g,x,y+16,filled,RUBRIC) }
+    }
+    if !past {
+        if homes.is_empty() { let _ = write(mut g,x,y+5,"None active",light) }
+        for i in 0..homes.len() {
+            let home = homes[i]
+            let a = u.s.homes[home-1]
+            let label = if width>=30 { quest_title(u.s,home) } else { FAMILIES[home].clone() }
+            let prefix = cap_for(u,'1'+i.to_u32())
+            if a.new_quest { prefix.push("!") }
+            let _ = write(mut g,x,y+5+i.to_i64(),"$prefix $label",if u.quests && u.pick==i { active } else { paper })
+        }
+        let _ = write(mut g,x,y+10,"${cap_for(u,'j')}  Events",if !u.quests { active } else { red })
+    }
+    if u.quests {
+        let _ = write(mut g,x,y+12,"${cap_for(u,'p')}  Past",red)
+        quest_page(mut g,u,mid,y,homes)
+    } else {
+        let marks = bookmarks(u)
+        let (first,current) = bookmark_window(u,marks)
+        for i in first..std.num.min(first+(if past { 9 } else { 3 }),marks.len()) {
+            let label = u.leaves[marks[i]].0
+            let short = if label.len()>width.to_u64() {
+                match label {
+                    "WHO SLEEPS IN THE CRYPT?" => "THE CRYPT",
+                    "WHAT HAS COME BACK TO YOU" => "RECOLLECTIONS",
+                    "AMBRUS KARS, LORD OF KARSBY" => "AMBRUS KARS",
+                    "THE FIRST BLOOD" => "FIRST BLOOD",
+                    _ => label.clone(),
+                }
+            } else { label.clone() }
+            let cut = std.num.min(short.len(),width.to_u64())
+            let row = y+(if past { 5 } else { 12 })+(i-first).to_i64()
+            let _ = write(mut g,x,row,if cut<short.len() { "${short[0..short.floor_char_boundary(cut-2)]}.." } else { short },if i==current { active } else { light })
+        }
+        let n = u.leaves.len()
+        let start = mid-23
+        if n==0 { at_center(mut g,mid,y+9,"No events recorded yet.",light) }
+        for i in 0..std.num.min(LEAF,n-std.num.min(n,u.pick)) {
+            let (line,tone) = u.leaves[u.pick+i]
+            let _ = write(mut g,start,y+3+i.to_i64(),line,if tone==2 { red } else if tone==1 { ink_on(0x854327,VELLUM,true) } else { paper })
+        }
+        if n>LEAF {
+            let size = std.num.max(1,LEAF*LEAF/n)
+            let thumb = u.pick*(LEAF-size)/(n-LEAF)
+            for i in 0..LEAF { strip(mut g,w-inset(w)-4,y+3+i.to_i64(),1,if i>=thumb && i<thumb+size { RUBRIC } else { 0xC9A26E }) }
+        }
+        let last = std.num.min(n,u.pick+LEAF)
+        let prev = cap_for(u,terminal.KEY_LEFT)
+        let next = cap_for(u,terminal.KEY_RIGHT)
+        if n>LEAF { at_center(mut g,mid,y+20,"< $prev    $last of $n lines    $next >",red) }
+    }
+    let year = "Year ${u.s.year}"
+    let _ = write(mut g,x,y+18,year,light)
+    let _ = write(mut g,x,y+19,"Night ${night_of(u.s)}",light)
+}
+
+priv fn chronicle_point(mut u: Ui,w:i64,h:i64,x:i64,y:i64) -> u32 {
+    let row = y-sheet_top(h)
+    let edge = binding(w)
+    if x >= inset(w)+4 && x<edge-2 {
+        let past = u.sheet==PAST
+        if !past {
+            let list = quest_list(u.s)
+            if row>=5 && row<5+list.len().to_i64() { return '1'+(row-5).to_u32() }
+            if row==10 && u.quests { return 'j' }
+            if row==12 && u.quests { return 'p' }
+        }
+        if !u.quests {
+            let marks = bookmarks(u)
+            let start = if past { 5 } else { 12 }
+            if row>=start && row<start+(if past { 9 } else { 3 }) {
+                let k = bookmark_window(u,marks).0+(row-start).to_u64()
+                if k<marks.len() {
+                    u.pick=std.num.min(marks[k],u.leaves.len()-std.num.min(u.leaves.len(),LEAF))
+                    return '0'
+                }
+            }
+        }
+    }
+    let mid = (edge+w-inset(w))/2
+    if row==20 && x>=mid-21 && x<=mid+21 {
+        if u.quests { return 'j' }
+        if x<mid-5 { return terminal.KEY_LEFT }
+        if x>mid+5 { return terminal.KEY_RIGHT }
+    }
+    0
+}

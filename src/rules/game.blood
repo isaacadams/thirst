@@ -33,10 +33,14 @@ pub fn step(mut s: State, cmd: Cmd) {
             }
             s.turn += 1
             move_mobs(mut s)
+            if on_ladder(s) { s.landing = LANDING_BEATS }
+            else if s.landing > 0 { s.landing -= 1 }
             pass_time(mut s)
         } else {
-            s.px = s.x
-            s.py = s.y
+            if cmd != .Shift {
+                s.px = s.x
+                s.py = s.y
+            }
             match cmd {
                 .Move { dx, dy } => walk(mut s, dx, dy),
                 .Pass => pass(mut s),
@@ -95,6 +99,7 @@ priv fn win(mut s: State) {
     add_years(mut s, HIS_YEARS)
     gain(mut s, Kind.Sire.prey().vitae)
     take_town(mut s)
+    note(mut s, succession(s))
 }
 
 /// The ending your choices earned, as two lines.
@@ -120,6 +125,7 @@ priv fn pass_time(mut s: State) {
         announce(mut s, "Night falls.")
         town_dusk(mut s)
     }
+    restore_quarry(mut s)
     watch(mut s)
     if s.holy && in_town(s.x, s.y) && s.turn % 6 == 0 {
         s.hp -= 1

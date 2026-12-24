@@ -2,7 +2,8 @@
 namespace thirst
 
 /// The most of each kind the woods hold, how many come in a night, and every how many nights.
-const HERDS: [(Kind, u64, u64, u64); 4] = [(.Rat, 5, 2, 1), (.Deer, 4, 1, 1), (.Wolf, 3, 1, 2), (.Bear, 1, 1, 6)]
+const WOLF_INTERVAL: u64 = 2
+const HERDS: [(Kind, u64, u64, u64); 4] = [(.Rat, 5, 2, 1), (.Deer, 4, 1, 1), (.Wolf, 3, 1, WOLF_INTERVAL), (.Bear, 1, 1, 6)]
 
 /// Nightfall in the woods: a few animals wander in from beyond the map. What you've hunted out
 /// stays thin.
@@ -11,6 +12,7 @@ priv fn wander_in(mut s: State) {
         if night_of(s) % every != 0 { continue }
         for _ in 0..come { if in_woods(s, kind) < most { let _ = from_afar(mut s, kind) } }
     }
+    restore_quarry(mut s, night_of(s) % WOLF_INTERVAL == 0)
     // Vampires pass through too, and one may stay in the graveyard. The stronger you get, the more
     // of them come to see for themselves.
     let every: u64 = if s.level >= Kind.Vampire.tier() + 2 { 1 } else { 2 }
@@ -39,4 +41,31 @@ priv fn from_afar(mut s: State, kind: Kind) -> bool {
         return true
     }
     false
+}
+
+/// A promised hunt must be possible even on an old save with an empty forest.
+/// Pick the farthest legal clearing without rolling against the player every beat.
+priv fn restore_quarry(mut s: State, wolf_night: bool = false) {
+    if is_day(s) || in_woods(s, .Wolf) > 0 { return }
+    let home: u64 = 0
+    for i in 0..s.homes.len() {
+        let h = s.homes[i]
+        if h.bond != .Trusted || h.patrols >= 2 || h.last_patrol >= night_of(s) || h.silent || h.rule is .Loyal | .Blood { continue }
+        if patrol_quarry(i + 1, h.patrols == 1) != .Wolf { continue }
+        home = i + 1
+        break
+    }
+    if home == 0 && !wolf_night { return }
+    let best: i64 = 0
+    let spot = (0i64, 0i64)
+    for y in 14i64..23 { for x in 1i64..18 {
+        let d = dist(s.x, s.y, x, y)
+        if d > best && tile(x, y) == ',' && free(s, x, y) {
+            best = d
+            spot = (x, y)
+        }
+    } }
+    if best < 6 { return }
+    spawn(mut s, .Wolf, spot.0, spot.1)
+    if home > 0 { announce(mut s, "A wolf howls in the southwest woods. The ${FAMILIES[home]} need you tonight.") }
 }

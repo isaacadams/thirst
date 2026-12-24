@@ -1,0 +1,80 @@
+namespace thirst
+
+test "memories accept only their visible reveal or continue control" {
+    for (w,h) in [(70i64,22i64),(115,41)] {
+        for id in [WAKING,FIRST_ANIMAL,FROM_INSIDE] {
+            let u = Ui.new(81)
+            u.mode = .Memory
+            u.s.dreams = 1u64 << id
+            let row = memory_row(id,h)
+            assert menu_point(mut u,w,h,w/2,row) == 0
+            u.rise = GROWN_FOR
+            assert menu_point(mut u,w,h,w/2,row-1) == 0
+            assert menu_point(mut u,w,h,1,row) == 0
+            assert menu_point(mut u,w,h,w/2,row) == terminal.KEY_ENTER
+            let _ = press(mut u,'d')
+            assert u.mode == .Memory && u.rise == GROWN_FOR
+            u.rise = 200
+            let left = shortcut_start(w,[("Enter","Continue")])
+            assert menu_point(mut u,w,h,left-1,row) == 0
+            assert menu_point(mut u,w,h,left+16,row) == 0
+            assert menu_point(mut u,w,h,left,row) == terminal.KEY_ENTER
+            let _ = press(mut u,terminal.KEY_ENTER)
+            assert u.mode == .World && dreaming(u.s) is .None
+        }
+    }
+}
+
+test "the first three steps have no hidden links and ignore movement keys" {
+    let u = Ui.new(7)
+    sample(mut u,14)
+    let card = screen(u,70,22)
+    assert card.contains("FIRST STEPS") && card.contains("catacombs") && card.contains("Find and talk to Bram Digger")
+    assert !card.contains("NIGHT ONE") && !card.contains("(Enter)")
+    for y in 0i64..22 {
+        if y == 16 { continue }
+        for x in [0i64,21,35,48,69] { assert menu_point(mut u,70,22,x,y) == 0 }
+    }
+    let _ = press(mut u,'d')
+    assert showing_steps(u)
+    assert menu_point(mut u,70,22,0,16) == 0
+    assert menu_point(mut u,70,22,35,16) == 0
+    assert menu_point(mut u,70,22,46,16) == terminal.KEY_TAB
+    let button = menu_point(mut u,70,22,24,16)
+    assert button == terminal.KEY_ENTER
+    let _ = press(mut u,button)
+    assert !showing_steps(u)
+}
+
+test "conversation margins and modal backdrops cannot confirm or close" {
+    let u = chat()
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert u.mode == .Villager
+    assert menu_point(mut u,70,22,35,11) == 0
+    assert menu_point(mut u,70,22,26,18) == 0
+    assert menu_point(mut u,70,22,69,17) == 0
+    assert menu_point(mut u,70,22,55,17) == terminal.KEY_ESCAPE
+    assert menu_point(mut u,70,22,6,18) == '1'
+    for mode in [Mode.News,Mode.Level,Mode.Rise,Mode.Over,Mode.Sheet,Mode.Atlas,Mode.Paused] {
+        u.mode = mode
+        u.rise = 200
+        for y in 0i64..22 { assert menu_point(mut u,70,22,0,y) == 0 }
+    }
+    u.help = true
+    assert menu_point(mut u,70,22,35,11) == 0
+    assert menu_point(mut u,70,22,35,20) == terminal.KEY_ESCAPE
+}
+
+test "a second click cannot activate a menu before it has been drawn" {
+    let page = web_open(0,77,60,false,[])
+    let out: Vec<u32> = []
+    let _ = web_frame(page,0,0,70,22,mut out)
+    assert web_point(page,24,14) == 0
+    assert web_point(page,24,15) == terminal.KEY_ENTER
+    let _ = web_key(page,terminal.KEY_ENTER,terminal.KEY_PRESS.to_u32())
+    assert web_point(page,24,7) == 0
+    let _ = web_frame(page,TICK_NS,0,70,22,mut out)
+    assert web_point(page,24,8) == 0
+    assert web_point(page,24,7) == terminal.KEY_ENTER
+    assert web_close(page)
+}

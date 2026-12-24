@@ -1,0 +1,71 @@
+namespace thirst
+
+test "the right passage leads from the grave to a safe walk up to Bram" {
+    let u = Ui.new(12)
+    sample(mut u, 14)
+    let s = u.s.clone()
+    assert guide(s).contains("DOWN")
+    for _ in 0..2 { step(mut s, .Move { dx: 0, dy: 1 }) }
+    assert guide(s).contains("RIGHT")
+    for _ in 0..8 {
+        step(mut s, .Move { dx: 1, dy: 0 })
+        step(mut s, .Beat)
+        assert s.foe is .None
+    }
+    assert guide(s).contains("UP")
+    step(mut s, .Move { dx: 0, dy: -1 })
+    assert s.lesson == .SeekBram && s.y < BELOW && on_ladder(s)
+    let .Some(i) = elder(s) else { assert false; return }
+    let bram = s.mobs[i]
+    let path = road_route(s, bram)
+    assert !path.is_empty()
+    for n in 0..path.len() {
+        let (x,y) = path[path.len() - n - 1]
+        step(mut s, .Move { dx: x - s.x, dy: y - s.y })
+        assert s.x == x && s.y == y && s.foe is .None
+    }
+    assert dist(s.x, s.y, bram.x, bram.y) == 1
+}
+
+test "fear protects the woods and both dungeon exits without trapping a returning player" {
+    for (x,y,dx,dy) in [(8i64,12i64,0i64,1i64),(38,11,1,0),(28,28,1,0),(7,31,0,1)] {
+        let s = new_game(15)
+        s.lesson = if y < BELOW { .SeekBram } else { .Climb }
+        s.x = x
+        s.y = y
+        let a = x + dx
+        let b = y + dy
+        assert walkable(a,b) && walkable(x,y)
+        step(mut s, .Move { dx, dy })
+        assert s.x == x && s.y == y && !first_warning(s).is_empty()
+        s.x = a
+        s.y = b
+        step(mut s, .Move { dx: 0 - dx, dy: 0 - dy })
+        assert s.x == x && s.y == y
+        s.lesson = .Done
+        step(mut s, .Move { dx, dy })
+        assert s.x == a && s.y == b
+    }
+}
+
+test "before Bram the map cannot lead through wolf country and enemies cannot ambush a fledgling" {
+    let s = new_game(21)
+    s.lesson = .SeekBram
+    s.x = 8
+    s.y = 12
+    s.dx = 0
+    s.dy = 1
+    s.mobs.push(new_mob(.Wolf,8,13))
+    let i = s.mobs.len()-1
+    let target = new_mob(.Villager,8,15)
+    assert road_route(s,target).is_empty()
+    step(mut s, .Feed)
+    assert s.foe is .None
+    move_mobs(mut s)
+    assert s.foe is .None && s.mobs[i].y >= 13
+    s.mobs[i] = new_mob(.Rat,8,13)
+    step(mut s, .Pass)
+    assert s.y == 12
+    s.lesson = .Done
+    assert !road_route(s,target).is_empty()
+}

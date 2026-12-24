@@ -117,6 +117,8 @@ pub struct State {
     pub coins: i64 = 0
     pub grade: Grade = Grade.Easy
     pub class: Class = Class.Unsworn
+    pub line: u64 = 0
+    pub vesper: Vesper = Vesper {}
     /// One bit for each skill you've learned.
     pub skills: u64 = 0
     /// Whether you're in your true form, and whether you were hiding it when this fight began.
@@ -125,6 +127,20 @@ pub struct State {
     /// Whether the whole town is yours.
     pub crown: bool = false
     pub sire_dead: bool = false
+    /// The confrontation can resume between lines, even on a reload.
+    pub sire_speech: u64 = 0
+    pub crypt_key: bool = false
+    /// A safe landing survives reopening a campaign on the ladder.
+    pub landing: u64 = 0
+    /// The well and two buried rooms are one-time finds.
+    pub relics: u64 = 0
+    pub found_bed: bool = false
+    pub gave_order: bool = false
+    pub bram_trust: bool = false
+    /// Only set by the bargain in the square. Older campaigns keep their existing quest access.
+    pub bram_debt: bool = false
+    pub first_witness: u64 = 0
+    pub square: Vec<SquareSpot> = []
     /// Whether the priest has fallen since you last held every family.
     pub priest_dead: bool = false
     /// Years you've been awake, how stiff you are from years without blood, and whether you've fed
@@ -139,6 +155,8 @@ pub struct State {
     pub clues: u64 = 0
     /// How far you've come through the opening.
     pub lesson: Lesson = Lesson.Done
+    /// Keep First Steps pending through the first blood memory and any reloads.
+    pub steps_read: bool = false
     /// Whether this fight's first claw is still to come.
     pub fresh: bool = false
     /// What the town thinks of you, from 0 to 100, and each household.

@@ -76,5 +76,5 @@ pub const RUSTED: i64 = 8
 
 pub fn new_mob(kind: Kind, x: i64, y: i64) -> Mob {
     let hp = kind.health()
-    Mob { kind, x, y, px: x, py: y, hp, max_hp: hp, rust: if kind == .Sire { RUSTED } else { 0 } }
+    Mob { kind, x, y, px: x, py: y, hp, max_hp: hp, look: if kind.small() { coat_at(x, y) } else { 0 }, rust: if kind == .Sire { RUSTED } else { 0 } }
 }

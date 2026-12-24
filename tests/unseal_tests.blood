@@ -1,0 +1,73 @@
+namespace thirst
+
+test "the iron ring holds the world still until the passage and memory are ready" {
+    let u = Ui.new(81)
+    u.mode = .World
+    u.s.lesson = .Ring
+    u.s.dreams = 0
+    u.s.x = SLAB_X
+    u.s.y = SLAB_Y - 1
+    u.s.dx = 0
+    u.s.dy = 1
+    u.held.push(.Move { dx: 0, dy: 1 })
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.unseal == UNSEAL_TICKS && u.held.is_empty() && u.save_due
+    assert u.s.lesson == .Rat && dreaming(u.s) == .Some(FROM_INSIDE)
+    let saved = encode_save(.Some(u.s.clone()), u.safe)
+    for _ in 0..20 { advance(mut u) }
+    assert !screen(u, 70, 22).contains("BLOOD")
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .Paused
+    let left = u.unseal
+    for _ in 0..10 { advance(mut u) }
+    assert u.unseal == left
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let _ = press(mut u, 's')
+    let _ = press(mut u, terminal.KEY_ENTER)
+    for _ in 0..left - 1 { advance(mut u) }
+    assert u.unseal == 1 && u.mode == .World
+    assert encode_save(.Some(u.s.clone()), u.safe) == saved
+    advance(mut u)
+    assert u.unseal == 0 && u.mode == .Memory && u.rise == 0
+    // Continuing during the shot resumes at the memory without replaying or spawning another rat.
+    let .Found(file) = decode_save(saved) else { assert false; return }
+    let restored = Ui.new(90)
+    restored.offer(move file)
+    enter(mut restored)
+    advance(mut restored)
+    assert restored.mode == .Memory && restored.unseal == 0
+    assert living(restored.s, .Rat) == living(u.s, .Rat)
+}
+
+test "the iron door retracts from the middle, leaving the cave floor intact" {
+    let lamps: Vec<Lamp> = []
+    let shut = Canvas.new(CELL, CELL)
+    shut.piece(CRYPT_FRONT_TILE, 0, 0, 3)
+    for t in [0i64, 26, 40] {
+        let c = Canvas.new(CELL, CELL)
+        c.rect(0, 0, CELL, CELL, 0xABCDEF)
+        moving_door(mut c, mut lamps, 0, 0, t)
+        let y = CELL / 2
+        if t == 0 { assert c.at(0, y) == shut.at(0, y) && c.at(y, y) == shut.at(y, y) }
+        else {
+            assert c.at(y, y) == 0xABCDEF
+            assert (c.at(0, y) == 0xABCDEF) == (t == 40)
+            assert (c.at(CELL - 1, y) == 0xABCDEF) == (t == 40)
+        }
+    }
+}
+
+test "the iron door camera begins at the grave and settles at the ordinary view" {
+    let s = new_game(43)
+    s.x = SLAB_X
+    s.lesson = .Rat
+    for (w, h) in [(70i64, 44i64), (140, 88), (292, 168)] {
+        let c = Canvas.new(w, h)
+        let normal = draw_world(mut c, s, 43, Motion {}, [])
+        let start = draw_world(mut c, s, 43, Motion { unsealing: true }, [])
+        assert start.1 == SLAB_Y * CELL - CELL / 2 - h / 2
+        let end = draw_world(mut c, s, 43, Motion { unsealing: true, elapsed: UNSEAL_TICKS - 1 }, [])
+        assert end == normal
+        for t in [15i64, 25, 40, 51, 68] { draw_unseal(mut c, s, t, 43, false) }
+    }
+}

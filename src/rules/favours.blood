@@ -1,0 +1,78 @@
+/// A household owns the progress. The current errand decides what counts.
+/// Old Digger contracts have no Bram stage and still mean four ghouls.
+namespace thirst
+
+@derive(Copy, Eq)
+pub enum Favour { Grain, BurialCloth, Locket, Graves, Rival }
+
+priv fn favour(s: State, home: u64) -> Favour {
+    match home {
+        1 => .Grain,
+        2 => .Locket,
+        DIGGERS => if rat_errand(s) { .BurialCloth } else { .Graves },
+        _ => .Rival,
+    }
+}
+
+pub fn Favour.goal(f: Favour) -> i64 {
+    match f { .Grain | .BurialCloth => 3, .Graves => 4, .Locket | .Rival => 1 }
+}
+
+pub fn Favour.deed(f: Favour) -> str {
+    match f {
+        .Grain => "Kill rats",
+        .BurialCloth => "Hunt rats near the west hut",
+        .Locket => "Locket in the far east chest below",
+        .Graves => "Kill ghouls",
+        .Rival => "Kill a rival vampire",
+    }
+}
+
+pub fn Favour.reminder(f: Favour) -> str {
+    match f {
+        .Grain => "The rats are still eating my grain.",
+        .BurialCloth => "Look for rats around the west hut.",
+        .Locket => "Try the chest at the far east end of the tunnels.",
+        .Graves => "I can still hear them scratching below the square.",
+        .Rival => "That vampire is still in the graveyard.",
+    }
+}
+
+priv fn finish_favour(mut s: State, m: Mob) {
+    let home = m.home
+    let bargain = s.bram_debt && home == DIGGERS
+    let rats = bargain && rat_errand(s)
+    if rats { s.homes[home - 1].bram = .Invited }
+    if bargain { s.bram_debt = false }
+    s.homes[home - 1].new_quest = false
+    s.homes[home - 1].bond = .Trusted
+    s.homes[home - 1].patrols = 0
+    s.homes[home - 1].last_patrol = night_of(s)
+    let coins: i64 = if has(s, .Noble, 0) { 38 } else { 25 }
+    if bargain { coins -= BRAM_ADVANCE }
+    s.coins += coins
+    let xp: i64 = if rats { 13 } else { 8 }
+    if rats {
+        note(mut s, "That should keep the rats out of my shrouds. Our door is open to you.")
+        note(mut s, "Ask the other families for work. Come back at level 3 about the graves.")
+        note(mut s, "+$coins coins    +$xp XP    Digger shelter")
+        announce(mut s, "Village favours unlocked. Bram has another job at level 3.")
+    } else if bargain {
+        note(mut s, if is_bram(s, m) { "\"Four graves, and all quiet. Sleep at ours whenever you like.\" (+$coins coins, +$xp XP)" }
+            else { "\"You kept your word to Bram. Our door is open.\" (+$coins coins, +$xp XP)" })
+        note(mut s, "\"Ask around. Others need a hand too. Try the Millers up northwest.\"")
+        announce(mut s, "Village favours unlocked. Talk to the other families. The Diggers now offer shelter.")
+    } else {
+        let thanks = if ruled(s, home) { "You kept your word, my lord." } else { "You're one of us now. Our door is always open." }
+        note(mut s, "\"$thanks\" (+$coins coins, +$xp XP)")
+    }
+    change_humanity(mut s, 5)
+    calm(mut s, 15)
+    gain(mut s, xp)
+    if !bargain && rule_of(s, home) != .Loyal && rule_of(s, home) != .Blood {
+        let family = FAMILIES[home]
+        let one = patrol_quarry(home, false).name()
+        let two = patrol_quarry(home, true).name()
+        note(mut s, "The $family offer shelter. For loyalty, hunt a $one next night and a $two on another. O tracks their request.")
+    }
+}

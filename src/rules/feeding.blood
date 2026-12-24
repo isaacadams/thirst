@@ -84,12 +84,26 @@ priv fn sip(mut s: State) {
     taste(mut s, s.mobs[i].who)
     expose(mut s, s.mobs[i].home, "There's a secret in their blood.")
     if willing { return }
+    if is_bram(s, s.mobs[i]) { s.bram_trust = false }
+    let home = s.mobs[i].home
+    if home > 0 && home <= s.homes.len() && s.homes[home - 1].bond == .Trusted {
+        s.homes[home - 1].patrols = 0
+        s.homes[home - 1].last_patrol = night_of(s)
+        note(mut s, "The ${FAMILIES[home]} feel betrayed. Their loyalty hunts start over next night.")
+    }
     change_humanity(mut s, -3)
     sully(mut s, 1)
     if roll(mut s, 4) == 0 && !sleeping && !has(s, .Noble, 5) && s.mobs[i].dazed == 0 && !ruled(s, s.mobs[i].home) && !s.crown {
         change_humanity(mut s, -4)
         if witness(mut s, i, 12) { note(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.") }
     }
+}
+
+pub const LETHAL_LEVEL: i64 = 3
+pub fn lethal_lock(s: State) -> str {
+    if s.lesson != .Done { "Meet Bram first" }
+    else if s.level < LETHAL_LEVEL { "Unlocks at Lv $LETHAL_LEVEL" }
+    else { "" }
 }
 
 priv fn feed(mut s: State) {
@@ -108,6 +122,10 @@ priv fn feed(mut s: State) {
         return
     }
     if bloodless(mut s, i) || spared(mut s, i) { return }
+    if s.mobs[i].kind == .Villager && !lethal_lock(s).is_empty() {
+        say(mut s,"Lethal feeding locked. ${lethal_lock(s)}.")
+        return
+    }
     drain(mut s, i)
 }
 

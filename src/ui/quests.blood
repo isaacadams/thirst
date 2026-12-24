@@ -1,0 +1,153 @@
+/// Quests are views of household favours. A kill, a lost patron or a
+/// completed hand-in changes the same record that the Town page uses.
+namespace thirst
+
+const QUEST_HOLD: i64 = 64
+const QUEST_END: i64 = 84
+
+priv fn quest_title(s: State, home: u64) -> str {
+    let work = favour(s, home)
+    match work {
+        .Grain => "Defeat ${work.goal()} rats",
+        .BurialCloth => "Bram    Defeat ${work.goal()} rats",
+        .Locket => "Recover the stolen locket",
+        .Graves => "Defeat ${work.goal()} ghouls",
+        .Rival => "Kill the rival vampire",
+    }
+}
+
+priv fn offered_home(s: State) -> u64 {
+    if faced(s) is .Some(i) {
+        let home = s.mobs[i].home
+        if offer_watch(s,s.mobs[i]) { return home }
+        if home > 0 && home <= s.homes.len() && s.homes[home-1].bond == .Stranger { return home }
+    }
+    0
+}
+
+priv fn active_quest(h: Home) -> bool {
+    !h.silent && h.rule != .Blood && (h.bond is .Asked | .Done || h.bond==.Trusted && h.bram==.Ghouls)
+}
+
+priv fn quest_received(mut u: Ui, home: u64) {
+    if home > u.s.homes.len() || !active_quest(u.s.homes[home-1]) || !u.s.homes[home-1].new_quest { return }
+    u.quest_home = home
+    u.quest_tick = 0
+}
+
+priv fn quest_list(s: State) -> Vec<u64> {
+    [i + 1 for i in 0..s.homes.len() if active_quest(s.homes[i])]
+}
+
+priv fn quest_status(s: State) -> (bool,bool) {
+    let active = false
+    for h in s.homes {
+        if !active_quest(h) { continue }
+        if h.new_quest { return (true,true) }
+        active = true
+    }
+    (active,false)
+}
+
+priv fn read_quest(mut u: Ui, homes: [u64], index: u64) {
+    if index >= homes.len() { return }
+    u.pick = index
+    let i = homes[index]-1
+    if u.s.homes[i].new_quest {
+        u.s.homes[i].new_quest = false
+        u.save_due = true
+    }
+}
+
+priv fn open_quests(mut u: Ui) {
+    halt(mut u)
+    open_page(mut u, JOURNAL, true)
+    let homes = quest_list(u.s)
+    let index: u64 = 0
+    for i in 0..homes.len() {
+        if homes[i] == u.quest_home { index = i; break }
+        if u.s.homes[homes[i]-1].new_quest { index = i }
+    }
+    u.quest_home = 0
+    read_quest(mut u,homes,index)
+}
+
+priv fn quest_key(mut u: Ui, code: u32) {
+    if code == terminal.KEY_ESCAPE || code == 'g' {
+        u.quests = false
+        u.mode = .World
+        u.pick = 0
+        return
+    }
+    if page_key(code) is .Some(page) { open_page(mut u, page); return }
+    let homes = quest_list(u.s)
+    if homes.is_empty() { return }
+    if direction(code) is .Some(.Move { dx, dy }) {
+        let by = if dx+dy > 0 { 1 } else { homes.len()-1 }
+        read_quest(mut u,homes,(u.pick+by)%homes.len())
+    } else if code >= '1' && code <= '4' {
+        read_quest(mut u,homes,(code-'1').to_u64())
+    }
+}
+
+priv fn quest_page(mut g: terminal.Grid,u: Ui,mid: i64,y: i64,homes:[u64]) {
+    let red = ink_on(RUBRIC,VELLUM,true)
+    let plain = ink_on(SEPIA,VELLUM)
+    at_center(mut g,mid,y+20," ${cap_for(u,'j')}  Read events ",ink_on(BONE,RUBRIC,true))
+    if u.pick>=homes.len() {
+        at_center(mut g,mid,y+9,"No active quests",red)
+        at_center(mut g,mid,y+11,if !form_ready(u.s) { "Find Bram Digger in the village square." } else { "Talk to the families in the village." },plain)
+        return
+    }
+    let home = homes[u.pick]
+    let a = u.s.homes[home-1]
+    let work = favour(u.s, home)
+    let done = a.bond==.Done || (home==DIGGERS && watch_done(u.s))
+    at_center(mut g,mid,y+3,quest_title(u.s,home),red)
+    at_center(mut g,mid,y+10,if done { "READY TO REPORT" } else { "${FAMILIES[home]}    ${a.count} of ${work.goal()}" },red)
+    let (where, what) = match work {
+        .BurialCloth => ("West of the square", "Hunt around the west hut. Claw a rat, then drain it when it staggers."),
+        .Grain => ("West of the square", "Try the western woods or lower tunnels."),
+        .Locket => ("Eastern catacombs", "Open the chest at the far east end of the tunnels."),
+        .Graves => ("Catacombs beneath the square", if living(u.s, .Ghoul) == 0 { "More ghouls rise at dawn." } else { "Take the square ladder. Hunt south or east." }),
+        .Rival => ("Graveyard east of the village", "Hunt the rival vampire among the graves."),
+    }
+    let report = if home==DIGGERS && owes_bram(u.s) { "Speak to Bram Digger in the village square." }
+        else { "Visit the ${FAMILIES[home]} at the ${CORNERS[home]} house." }
+    at_center(mut g,mid,y+12,if done { report.clone() } else { where },red)
+    let text = if done { "Return in human form to collect your reward." } else { what }
+    let lines = wrap(text,43)
+    for i in 0..lines.len() { at_center(mut g,mid,y+13+i.to_i64(),lines[i],plain) }
+    if !done {
+        at_center(mut g,mid,y+16,"Afterwards",red)
+        at_center(mut g,mid,y+17,report,plain)
+    }
+}
+
+
+/// Once the conversation ends, fold the card into the actual
+/// button. Layouts, window sizes and rebound keys move its destination.
+priv fn draw_quest_notice(mut g: terminal.Grid, u: Ui) {
+    let home = u.quest_home
+    if home == 0 || home > u.s.homes.len() || !active_quest(u.s.homes[home-1]) { return }
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64()
+    let y = h/2-2
+    if u.quest_tick <= QUEST_HOLD {
+        panel(mut g,w/2-19,y,38,5)
+        centered(mut g,y+1,"NEW QUEST",ink_on(MINT,PAPER,true))
+        centered(mut g,y+3,quest_title(u.s,home),ink_on(GOLD,PAPER,true))
+        return
+    }
+    for a in field_actions(u,w) {
+        if a.code != 'g' { continue }
+        let t = u.quest_tick-QUEST_HOLD
+        let span = QUEST_END-QUEST_HOLD
+        let dest = a.at+(a.cap.len()+a.label.len()).to_i64()/2
+        let x = w/2+(dest-w/2)*t*t/(span*span)
+        let row = y+2+(h-(if u.layout == 2 { 2 } else { 1 })-y-2)*t/span
+        let half = 1+17*(span-t)/span
+        strip(mut g,x-half,row,half*2+1,VELVET)
+        at_center(mut g,x,row,if half > 5 { " Quests " } else { "!" },ink_on(PAPER,GOLD,true))
+    }
+}

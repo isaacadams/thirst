@@ -1,0 +1,65 @@
+namespace thirst
+
+test "Bram's bargain survives saving and pays the original reward only once" {
+    let u = a_ui()
+    sample(mut u, 15)
+    assert u.s.homes[2].bond == .Done && map_bram(u.s)
+    let start = u.s.coins - BRAM_ADVANCE
+    begin_bram_favour(mut u.s)
+    assert u.s.coins == start + BRAM_ADVANCE
+    let .Found(file) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
+    let .Some(s) = file.now else { assert false; return }
+    assert owes_bram(s)
+    step(mut s, .Talk)
+    assert s.homes[2].bond == .Trusted && !before_favours(s) && s.coins == start + 25
+    step(mut s, .Talk)
+    assert s.coins == start + 25
+}
+
+test "the other families wait until Bram introduces you but losing him cannot block them" {
+    let u = a_ui()
+    sample(mut u, 15)
+    u.s.x = 24
+    assert faced(u.s) is .Some(k) && u.s.mobs[k].home == 1
+    step(mut u.s, .Talk)
+    assert u.s.homes[0].bond == .Stranger && first_contact(u.s) is .None
+    let .Some(i) = elder(u.s) else { assert false; return }
+    u.s.mobs[i].hp = 0
+    assert !before_favours(u.s)
+    step(mut u.s, .Talk)
+    assert u.s.homes[0].bond == .Asked
+    count_death(mut u.s, new_mob(.Rat, 8, 11))
+    assert u.s.homes[0].count == 1 && u.s.homes[DIGGERS - 1].count == 3
+}
+
+test "the Millers can finish their rat hunt after the player drains Bram" {
+    let s = practice_start(.Favour)
+    gain(mut s, 50)
+    assert owes_bram(s) && faced(s) is .Some(i) && is_bram(s, s.mobs[i])
+    step(mut s, .Feed)
+    assert !owes_bram(s) && s.homes[DIGGERS - 1].bond == .Enemy
+
+    // Once the town has calmed down, ask the Miller in the square for work.
+    s.humanity = 55
+    s.suspicion = 0
+    for m in mut s.mobs { hush(mut m) }
+    s.x = 24
+    step(mut s, .Talk)
+    assert s.homes[0].bond == .Asked
+    for _ in 0..3 { count_death(mut s, new_mob(.Rat, 8, 11)) }
+    assert s.homes[0].count == 3 && s.homes[0].bond == .Done
+    step(mut s, .Talk)
+    assert s.homes[0].bond == .Trusted && s.homes[DIGGERS - 1].bond == .Enemy
+}
+
+test "older campaigns that have met Bram keep village quests open" {
+    let s = new_game(3)
+    s.lesson = .Done
+    s.bram_trust = true
+    let text = encode_save(.Some(s), .None)
+    let gone = "\"bram_debt\":false,"
+    assert text.contains(gone)
+    let .Found(file) = decode_save(text.replace(gone,"")) else { assert false; return }
+    let .Some(t) = file.now else { assert false; return }
+    assert !before_favours(t)
+}

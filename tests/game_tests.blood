@@ -17,7 +17,7 @@ test "no part of the woods is walled in, so nothing you hunt can hide there for 
     s.x = 24
     s.y = 10
     for y in 0i64..BELOW { for x in 0i64..19 {
-        if walkable(x, y) && !is_ladder(tile(x, y)) { assert route(s, x, y, 0) is .Some(_) }
+        assert !walkable(x, y) || is_ladder(tile(x, y)) || route(s, x, y, 0) is .Some(_)
     } }
 }
 
@@ -62,6 +62,7 @@ priv fn facing(kind: Kind) -> State {
 
 test "draining a villager costs more humanity than a sip, and a deer costs none" {
     let a = facing(.Villager)
+    a.level = LETHAL_LEVEL
     step(mut a, .Feed)
     assert a.humanity == 35 && a.vitae == 8 && a.mobs.is_empty()
     let b = facing(.Villager)
@@ -173,7 +174,7 @@ test "a save that makes no sense is refused" {
     assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
     let good = encode_save(.Some(new_game(3)), .None)
     assert decode_save(good) is .Found { .. }
-    assert decode_save(good.replace("\"version\":6", "\"version\":7")) is .Broken
+    assert decode_save(good.replace("\"version\":7", "\"version\":8")) is .Broken
     assert decode_save(encode_save(.None, .None)) is .Nothing
 }
 
@@ -298,6 +299,7 @@ test "being seen in a home makes a witness, who tells the town" {
 test "a silenced witness tells nobody, but the town counts its dead at dawn" {
     let s = trespass()
     s.turn = DAWN - 20
+    s.level = LETHAL_LEVEL
     for _ in 0..CAUGHT { step(mut s, .Beat) }
     assert s.mobs[0].tale > 0
     s.x = s.mobs[0].x - 1
@@ -498,6 +500,8 @@ test "each way to take a family has its price" {
     step(mut s, .Claim { rule: .Loyal })
     assert !ruled(s, 1)
     s.homes[0].bond = .Trusted
+    s.humanity = 60
+    s.homes[0].patrols = 2
     step(mut s, .Claim { rule: .Loyal })
     assert rule_of(s, 1) == .Loyal && s.coins == 70 && s.homes[0].unrest == 0
     let f = ruler(.Noble)
@@ -585,6 +589,8 @@ test "the last family brings the priest, and beating him wins the town" {
     s.homes[2].rule = .Free
     s.homes[2].silent = true
     s.homes[0].bond = .Trusted
+    s.humanity = 60
+    s.homes[0].patrols = 2
     s.suspicion = 60
     s.holy = true
     step(mut s, .Claim { rule: .Loyal })
@@ -652,14 +658,14 @@ test "a save from before you could rule still works" {
     // There were no children then.
     s.mobs.retain { m => m.who != 3 }
     s.homes[1].bond = .Trusted
-    let text = encode_save(.Some(s), .None).replace("\"version\":6", "\"version\":3")
+    let text = encode_save(.Some(s), .None).replace("\"version\":7", "\"version\":3")
     for gone in ["\"fanged\":false,", "\"masked\":false,", "\"crown\":false,", "\"sire_dead\":false,", ",\"rule\":\"Free\",\"job\":\"Idle\",\"unrest\":0,\"awed\":false"] {
         assert text.contains(gone)
         text = text.replace(gone, "")
     }
     let .Found(save) = decode_save(text) else { assert false; return }
     let .Some(t) = save.now else { assert false; return }
-    assert t.homes[1].bond == .Trusted && !t.fanged && count_ruled(t) == 0 && save.version == 6 && t.people.len() == 9
+    assert t.homes[1].bond == .Trusted && !t.fanged && count_ruled(t) == 0 && save.version == 7 && t.people.len() == 9
 }
 
 test "every figure is well formed" {
@@ -688,7 +694,7 @@ test "a favour done before you take a family can still be collected" {
     let s = ruler(.Noble)
     s.homes[0].bond = .Asked
     s.homes[0].rule = .Fear
-    for _ in 0..NEEDED[1] { credit(mut s, 1) }
+    for _ in 0..favour(s, 1).goal() { credit(mut s, 1) }
     assert s.homes[0].bond == .Done
     step(mut s, .Talk)
     assert s.homes[0].bond == .Trusted && s.coins == 125

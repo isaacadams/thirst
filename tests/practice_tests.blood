@@ -1,0 +1,221 @@
+namespace thirst
+
+test "the terminal scenario names lead to the browser starts" {
+    assert scenario_id("missing") is .None
+    for i in 0..SCENARIOS.len() {
+        let name = SCENARIOS[i].0
+        let .Some(id) = scenario_id(name) else { assert false; return }
+        assert id.to_u64() == i + 1
+        let u = a_ui()
+        sample(mut u, id)
+        if name == "motion" { assert u.mode == .MotionRoom; continue }
+        assert sound(u.s)
+        if name == "bram" { assert u.s.lesson == .Dare }
+        if name == "crypt" {
+            assert !u.s.crypt_key
+            step(mut u.s, .Read)
+            assert u.s.crypt_key
+        }
+        if name == "lord" {
+            step(mut u.s, .Feed)
+            assert u.s.sire_dead && u.s.phase == .Won
+            for (line, _) in past_lines(u.s) { assert !line.contains("draining into you") }
+        }
+        if name == "night1" {
+            assert u.s.lesson == .Ring && in_sight(u.s, u.s.x, u.s.y)
+            assert dreaming(u.s) is .Some(WAKING)
+        }
+        if name == "night2" { assert night_of(u.s) == 2 && bram_discount(u.s) }
+        if name == "night3" {
+            assert night_of(u.s) == 3 && claim_bar(u.s, 1, .Loyal).is_empty()
+            step(mut u.s, .Claim { rule: .Loyal })
+            assert ruled(u.s, 1)
+            step(mut u.s, .Assign { home: 1, by: 1 })
+            assert u.s.gave_order
+        }
+    }
+}
+
+test "all ladder pairs protect both arrivals and the first few steps" {
+    for l in LADDERS {
+        for (x,y,a,b) in [(l.x,l.y,l.to_x,l.to_y), (l.to_x,l.to_y,l.x,l.y)] {
+            let s = new_game(8)
+            s.x = x + 1
+            s.y = y
+            s.mobs = [new_mob(.Ghoul, a + 1, b)]
+            step(mut s, .Move { dx: -1, dy: 0 })
+            assert s.x == a && s.y == b && on_ladder(s)
+            for _ in 0..20 { step(mut s, .Beat) }
+            assert s.foe is .None && s.landing == LANDING_BEATS
+            s.mobs.clear()
+            step(mut s, .Move { dx: 1, dy: 0 })
+            assert !on_ladder(s) && landing_safe(s)
+            for _ in 0..LANDING_BEATS {
+                s.mobs = [new_mob(.Ghoul, a + 2, b)]
+                step(mut s, .Beat)
+                assert s.foe is .None
+            }
+            assert !landing_safe(s)
+            s.mobs = [new_mob(.Ghoul, a + 2, b)]
+            step(mut s, .Move { dx: 1, dy: 0 })
+            assert s.foe is .Some(_)
+        }
+    }
+}
+
+test "bumping a ghoul from a ladder is safe until Enter" {
+    let s = new_game(8)
+    s.x = 23
+    s.y = 27
+    s.mobs = [new_mob(.Ghoul, 24, 27)]
+    step(mut s, .Move { dx: 1, dy: 0 })
+    assert s.foe is .None
+    step(mut s, .Feed)
+    assert s.foe is .Some(_)
+}
+
+test "both violet vaults stay sealed to footsteps and let empty vampires out" {
+    for (x,y,dy,id) in [(15i64,29i64,1i64,WEST_VAULT),(44,35,-1,EAST_VAULT)] {
+        let s = new_game(8)
+        s.x = x
+        s.y = y
+        for row in BELOW..MAP_H { for col in 0..MAP_W {
+            if vault(col,row) == id {
+                for (a,b) in [(0i64,1i64),(0,-1),(1,0),(-1,0)] {
+                    assert vault(col+a,row+b) == id || !walkable(col+a,row+b)
+                }
+            }
+        } }
+        step(mut s, .Move { dx: 0, dy })
+        step(mut s, .Mist)
+        assert s.y == y
+        s.level = MIST_LEVEL
+        s.mist = 2
+        s.blood = mist_cost(s)
+        step(mut s, .Mist)
+        assert vault(s.x,s.y) == id && s.blood == 0
+        let .Found(f) = decode_save(encode_save(.Some(s.clone()), .None)) else { assert false; return }
+        let .Some(t) = f.now else { assert false; return }
+        step(mut t, .Mist)
+        assert t.x == x && t.y == y && t.blood == 0
+        step(mut s, .Move { dx: 1, dy: 0 })
+        assert faces_chest(s)
+        step(mut s, .Open)
+        assert s.relics == id
+        let total = s.max_blood + s.max_hp
+        assert total == (if id == WEST_VAULT { 69 } else { 68 })
+        s.turn = (REFILL - 1) * DAY_LENGTH
+        stir(mut s)
+        step(mut s, .Open)
+        assert !faces_chest(s) && s.max_blood + s.max_hp == total
+        step(mut s, .Mist)
+        assert s.x == x && s.y == y
+    }
+}
+
+test "a crossing of the square pool finds the offering only once" {
+    let s = new_game(8)
+    s.x = 29
+    s.y = 9
+    s.dx = 0
+    s.dy = 1
+    s.level = MIST_LEVEL
+    let coins = s.coins
+    step(mut s, .Mist)
+    assert s.y == 12 && s.coins == coins + 12
+    s.dy = -1
+    step(mut s, .Mist)
+    assert s.y == 9 && s.coins == coins + 12
+}
+
+test "the west hut note survives dusk and pays for just the first equipment purchase" {
+    let s = new_game(8)
+    s.bram_trust = true
+    s.x = 5
+    s.y = 4
+    s.dx = -1
+    s.dy = 0
+    s.coins = 15
+    step(mut s, .Sleep)
+    assert bram_discount(s) && price(s,0) == 10 && price(s,1) == 15
+    s.turn = DAWN
+    step(mut s, .Sleep)
+    assert night_of(s) == 2 && logged(s, "Night 2")
+    step(mut s, .Buy { item: 1 })
+    assert s.coins == 0 && s.leather == 1 && price(s,0) == 20
+    s.turn = DAY_LENGTH + DAWN
+    step(mut s, .Sleep)
+    assert night_of(s) == 3 && logged(s,"Night 3") && !bram_discount(s)
+}
+
+test "class portraits move only on a deliberate choice" {
+    let u = a_ui()
+    begin_choice(mut u)
+    u.tick = 119
+    advance(mut u)
+    assert u.lines[0] == 0 && u.lines[1] == 0 && u.lines[2] == 0
+    let _ = press(mut u, terminal.KEY_UP)
+    assert u.lines[0] == 3 && u.page == PICK_CLASS
+    let _ = press(mut u, terminal.KEY_RIGHT)
+    for _ in 0..120 { advance(mut u) }
+    assert u.lines[0] == 3 && u.lines[1] == 0 && u.lines[2] == 0
+    let thumb = menu_point(mut u, 120, 38, 60, 7)
+    let _ = press(mut u, thumb)
+    assert u.page == PICK_CLASS && u.lines[1] == 2 && u.s.class == .Unsworn
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.page == PICK_LINE && u.lines[1] == 2 && !u.save_due
+}
+
+test "practice names never produce save data at autosave or exit" {
+    for (name, _, _) in SCENARIOS {
+        let page = web_open(0, 17, 60, false, [])
+        let data = std.bytes.Bytes.new()
+        data.push_str(name)
+        assert web_scenario(page, data)
+        let out: Vec<u8> = []
+        assert web_save(page, false, mut out) == 0 && web_save(page, true, mut out) == 0
+        assert web_close(page)
+    }
+}
+
+test "first nights can be opened from the guide and track a purchase" {
+    let u = a_ui()
+    sample(mut u, 12)
+    let _ = press(mut u, terminal.KEY_TAB)
+    let key = menu_point(mut u, 70, 22, 35, 16)
+    assert key == 'n'
+    let _ = press(mut u, key)
+    assert screen(u, 70, 22).contains("SURVIVAL")
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Shop
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.claws == 1 && u.s.coins == 5
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let _ = press(mut u, 'n')
+    assert screen(u, 70, 22).contains("[x] Buy claws")
+}
+
+test "the practice chooser pauses and starts a clean scene even in a fight" {
+    let u = Ui.new(27)
+    sample(mut u, 9)
+    assert u.mode == .Fight
+    let _ = press(mut u, 'i')
+    let menu = screen(u, 70, 22)
+    assert menu.contains("NO SAVES") && menu.contains("Each start resets practice")
+    for (_, description, _) in SCENARIOS { assert menu.contains(description) }
+    let turn = u.s.turn
+    for _ in 0..50 { advance(mut u) }
+    assert u.s.turn == turn
+    let _ = press(mut u, terminal.KEY_DOWN)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World && u.s.foe is .None && u.practice == 10 && u.chooser is .None
+    let _ = press(mut u, 'x')
+    assert vault(u.s.x, u.s.y) == WEST_VAULT
+    let _ = press(mut u, 'i')
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.x == 15 && u.s.y == 29 && u.s.blood == 30
+    let _ = press(mut u, 'q')
+    assert screen(u, 70, 22).contains("Quit practice")
+}

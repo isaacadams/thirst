@@ -1,0 +1,139 @@
+/// The eight examples on You share the sheet's navigation. They never issue a game command.
+namespace thirst
+
+const MECHANICS: [str; 8] = ["True form", "Loyalty", "Fear", "Mind control", "Mist", "Turning", "Bloodline", "Skill tree"]
+
+/// True form has a story gate. The other locks follow the actual level requirements.
+priv fn mechanic_lock(s: State, i: u64) -> str {
+    let level = match i {
+        2 => price_of(.Fear).level,
+        3 => price_of(.Mind).level,
+        4 => MIST_LEVEL,
+        5 => price_of(.Blood).level,
+        6 | 7 => AWAKENING,
+        _ => 0,
+    }
+    if s.level < level { return "Unlocks at Lv $level" }
+    if (i == 0 || i == 2) && !form_ready(s) { return "Meet Bram" }
+    if i == 7 && s.class == .Unsworn { return "Choose a bloodline" }
+    ""
+}
+
+priv fn mechanic_text(u: Ui, i: u64) -> str {
+    let s = u.s
+    let shift = cap_for(u, 't')
+    match i {
+        0 => {
+            let (low, high) = claw_power(s, true)
+            "Find Bram by the ladder in the square. With $SHIFT_BLOOD blood, press $shift to change. Move faster and hit for $low-$high. Time and blows drain blood. Press $shift again to hide from witnesses."
+        },
+        1 => {
+            let p = price_of(.Loyal)
+            "Do a family's favour and report back. Finish both hunts. With ${p.humanity} humanity, spend ${p.coins} coins to win their loyalty. Two loyal houses can open the night market."
+        },
+        2 => {
+            let p = price_of(.Fear)
+            "Press $shift for true form. Frighten a free family into paying 15 coins at the cost of ${p.shame} humanity. Unrest grows each night. At 70 they can plot against you."
+        },
+        3 => {
+            let p = price_of(.Mind)
+            "Bind an entire house for ${p.blood} blood. Each costs ${mind_cost(s)} blood nightly. They obey without unrest. You can hold ${mind_limit(s)} at once. Keep blood in reserve to maintain control."
+        },
+        4 => "Face a wall and press ${cap_for(u,'x')}. Spend ${mist_cost(s)} blood to drift up to ${mist_reach(s)} tiles to open ground. Seals stop you. In battle, Mist dodges a hit and doubles your next strike.",
+        5 => {
+            let p = price_of(.Blood)
+            "Turn a family into vampires for ${p.blood} blood and ${p.shame} humanity. They guard you and need $FEED_COST blood nightly. Turning raises depravity and cannot be undone."
+        },
+        6 => "At Lv $AWAKENING choose Shade, Beast or Noble, then a line within that class. Preview each before you commit. Your line shapes your skills and all three ranks of your true form.",
+        _ => "Earn one point per level from Lv $FIRST_POINT. After choosing a class, open ${cap_for(u,'k')} to spend points. Learn two roots and reach Lv $EVOLVES for rank II. Learn two branches to reach rank III.",
+    }
+}
+
+priv fn mechanic_tip(u: Ui, i: u64) -> str {
+    let s = u.s
+    match i {
+        0 => "${cap_for(u, 't')}  Change form    Blood ${s.blood}/${s.max_blood}",
+        4 => "${cap_for(u, 'x')}  Drift     ${mist_cost(s)} blood per use",
+        6 => if s.class == .Unsworn { "Choose once. Your bloodline is permanent." } else { "${s.class.name()}    ${s.class.line_name(s.line)}" },
+        7 => "${points(s)} unspent points     True rank ${rank(s)}/3",
+        _ => "Face an adult > Rule their family",
+    }
+}
+
+priv fn mechanic_point(u: Ui, col: i64, row: i64) -> u32 {
+    if col < 1 || col >= 49 { return 0 }
+    if row >= 4 && row < 12 { return '1' + (row - 4).to_u32() }
+    if row == 20 {
+        if col >= 35 { return terminal.KEY_ESCAPE }
+        if col >= 18 { return terminal.KEY_ENTER }
+        if col >= 2 { return if col < 6 { terminal.KEY_UP } else { terminal.KEY_DOWN } }
+    }
+    0
+}
+
+priv fn mechanic_key(mut u: Ui, code: u32) -> bool {
+    if code == terminal.KEY_ESCAPE && u.mechanics {
+        u.mechanics = false
+        u.pick = 0
+        return true
+    }
+    if code >= '1' && code < '1' + MECHANICS.len().to_u32() {
+        u.pick = (code - '1').to_u64()
+    } else if direction(code) is .Some(.Move { dx, dy }) {
+        if !u.mechanics && dx != 0 { return false }
+        if u.mechanics { move_pick(mut u, dx + dy, MECHANICS.len()) }
+    } else if !is_confirm(code) { return false }
+    u.mechanics = true
+    u.demo_start = u.tick
+    true
+}
+
+priv fn demo_tick(u: Ui) -> i64 { std.num.max(0, u.tick - u.demo_start) % 120 }
+
+priv fn demo_caption(s: State, topic: u64, t: i64) -> str {
+    match topic {
+        0 => if t < 30 || t >= 98 { "Human guise" } else if t < 57 { "True form" } else { "Stronger attack" },
+        1 => if t < 58 { "Earn trust" } else { "Loyal house" },
+        2 => if t < 41 { "Show your fangs" } else { "+15 coins" },
+        3 => if t < 58 { "Bind their mind" } else { "They follow" },
+        4 => if t < 24 { "Face the wall" } else if t < 86 { "Drift through" } else { "Open ground" },
+        5 => if t < 58 { "Share blood" } else { "Vampire guard" },
+        6 => example_class(s, topic, t).name(),
+        _ => "${example_class(s, topic, t).name()}    Rank ${t / 40 + 1}",
+    }
+}
+
+priv fn draw_mechanics(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
+    let s = u.s
+    let which = u.pick
+    let _ = write(mut g, x + 2, y + 3, "MECHANICS                       LEVEL ${s.level}", ink_on(GOLD, PAPER, true))
+    for i in 0..MECHANICS.len() {
+        let on = i == which
+        let bg = if on { WINE } else { PAPER }
+        let at = y + 4 + i.to_i64()
+        let lock = mechanic_lock(s, i)
+        let open = lock.is_empty()
+        if on { strip(mut g, x + 1, at, 48, bg) }
+        let _ = write(mut g, x + 2, at, "${cap_for(u, '1' + i.to_u32())}  ${MECHANICS[i]}", ink_on(BONE, bg, on))
+        let reason = if !open { lock } else { match i {
+            0 => "Needs $SHIFT_BLOOD blood",
+            1 => "Earn their trust",
+            2 => "Use true form",
+            3 => "${price_of(.Mind).blood} blood per house",
+            4 => "${mist_cost(s)} blood per use",
+            5 => "Irreversible",
+            6 => if s.class == .Unsworn { "Choose a class" } else { s.class.name() },
+            _ => "${points(s)} unspent points",
+        } }
+        let _ = write(mut g, x + 20, at, if open { " OPEN " } else { "LOCKED" }, ink_on(if open { 0x98E9CD } else { ROSE }, VELVET, true))
+        let _ = write(mut g, x + 28, at, reason, ink_on(if on { BONE } else { FAINT }, bg))
+    }
+    strip(mut g, x + 1, y + 12, 48, VELVET)
+    let _ = write(mut g, x + 2, y + 12, "${MECHANICS[which].upper()}    DEMO ${which + 1} OF 8", ink_on(GOLD, VELVET, true))
+    let lines = wrap(mechanic_text(u, which), 46)
+    for i in 0..std.num.min(lines.len(), 5) { let _ = write(mut g, x + 2, y + 13 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
+    let _ = write(mut g, x + 2, y + 18, mechanic_tip(u, which), ink_on(GOLD, PAPER))
+    let _ = write(mut g, x + 2, y + 20, prompt(u,"Up and Down Pick"), ink_on(FAINT, PAPER))
+    let _ = write(mut g, x + 18, y + 20, prompt(u," Enter Replay "), ink_on(GOLD, VELVET))
+    let _ = write(mut g, x + 35, y + 20, prompt(u," Esc Back "), ink_on(GOLD, VELVET))
+}

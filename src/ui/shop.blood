@@ -1,0 +1,112 @@
+/// The market and the peddler both let you try a purchase before committing.
+namespace thirst
+
+priv fn shop_damage(s: State, true_form: bool) -> str {
+    let (lo, hi) = claw_power(s, true_form)
+    "$lo-$hi"
+}
+
+/// Compare against a purchase on a copy. This includes rounded damage, skill
+/// thresholds, smith prices and the limits on healing and suspicion.
+priv fn shop_stats(s: State, item: u64) -> Vec<(str, str)> {
+    match item {
+        0 => [("True hit", shop_damage(s, true)), ("Human hit", shop_damage(s, false))],
+        1 => [("True armor", "${armor(s, true)}"), ("Human armor", "${armor(s, false)}")],
+        2 => [("Capacity", "${s.max_blood}")],
+        3 => [("Beats per HP", if gift(s, .Sunblood) == STRONGEST { "immune" } else { "${sun_bite(s)}" })],
+        4 => [("Blood cost", "${mist_cost(s)}"), ("Reach", "${mist_reach(s)}")],
+        5 => [("Blood", "${s.blood}"), ("HP", "${s.hp}")],
+        6 => [("Suspicion", "${s.suspicion}"), ("Holy ground", if s.holy { "yes" } else { "no" })],
+        7 => [("HP", "${s.hp}")],
+        8 => [("Blood", "${s.blood}"), ("Stiffness", "${s.stiff}")],
+        _ => [("Total unrest", "${ruled_unrest(s)}")],
+    }
+}
+
+priv fn shop_detail(mut g: terminal.Grid, s: State, item: u64, x: i64, y: i64) {
+    let ware = WARES[item]
+    let label = if faces_stall(s) {
+        match item { 7 | 8 => "APOTHECARY", 3 | 4 => "OUTFITTER", _ => "TOWN CRIER" }
+    } else if ware.most > 0 { "PERMANENT" } else { "IMMEDIATE" }
+    panel(mut g, x, y, 34, 11, label)
+    let _ = write(mut g, x + 2, y + 1, ware.name, ink_on(BONE, PAPER, true))
+    let _ = write(mut g, x + 2, y + 2, ware.what, ink_on(FAINT, PAPER))
+    let why = shop_bar(s, item)
+    let cost = price(s, item)
+    let saving = list_price(s, item) - cost
+    let after = s.clone()
+    if why.is_empty() { exchange(mut after, item, std.num.min(cost, s.coins)) }
+    let before = shop_stats(s, item)
+    let next = shop_stats(after, item)
+    for i in 0..before.len() {
+        let (stat, was) = before[i]
+        let now = next[i].1
+        let at = y + 4 + i.to_i64()
+        let line = if !why.is_empty() { was } else if was.len() + now.len() > 16 { "$was>$now" } else { "$was -> $now" }
+        let _ = write(mut g, x + 2, at, stat, ink_on(FAINT, PAPER))
+        let _ = write(mut g, x + 32 - line.len().to_i64(), at, line, ink_on(if now == was { BONE } else { 0x8EE0A4 }, PAPER, true))
+    }
+    let old_hit = claw_power(s, true).0
+    let new_hit = claw_power(after, true).0
+    let weaker = cost <= s.coins && new_hit < old_hit
+    let advice = if weaker { "True damage -${old_hit - new_hit} after purchase" } else { match item {
+        2 => "Does not refill blood.",
+        4 => if can_mist(s) { "Reach is measured in tiles." } else { "Mist unlocks at level $MIST_LEVEL." },
+        9 => "Active plots continue.",
+        _ => if ware.most == 0 { "Takes effect immediately." } else { "" },
+    } }
+    let _ = write(mut g, x + 2, y + 6, advice, ink_on(if weaker { ROSE } else { FAINT }, PAPER))
+    if !why.is_empty() {
+        let _ = write(mut g, x + 2, y + 9, why, ink_on(ROSE, PAPER, true))
+        return
+    }
+    let sale = if saving > 0 { "   Save $saving" } else { "" }
+    let _ = write(mut g, x + 2, y + 8, "Price  $cost coins$sale", ink_on(GOLD, PAPER))
+    let short = s.coins < cost
+    let balance = if short { "Need ${cost - s.coins} more coins" } else { "After purchase  ${after.coins} coins" }
+    let _ = write(mut g, x + 2, y + 9, balance, ink_on(if short { RED } else { BONE }, PAPER, true))
+}
+
+priv fn shop_keys(u: Ui, n: u64, leave: bool) -> Vec<(str, str)> {
+    [("Arrows", "Browse"), (if u.binds.is_empty() { "1-$n" } else { "Key" }, "Inspect"), ("Enter", if leave { "Leave" } else { "Buy" }), ("Esc", "Exit")]
+}
+
+priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let x = (g.cols.to_i64() - 68) / 2
+    let y = (g.rows.to_i64() - 18) / 2
+    let market = faces_stall(s)
+    let stock = shop_stock(s)
+    panel(mut g, x, y, 68, 18, if market { "THE NIGHT MARKET" } else { "THE PEDDLER" })
+    let heading = if market { "Remedies, travel gear and town favors" } else if bram_discount(s) { "Bram pays 10 toward claws or leather" } else { "Catacomb arms and provisions" }
+    let _ = write(mut g, x + 3, y + 1, heading, ink_on(BONE, PAPER, true))
+    let purse = " ${s.coins} coins "
+    let _ = write(mut g, x + 65 - purse.len().to_i64(), y + 1, purse, ink_on(PAPER, GOLD, true))
+    let _ = write(mut g, x + 3, y + 3, "GOODS           OWN   COST", ink_on(BRASS, PAPER, true))
+    for i in 0..stock.len() {
+        let item = stock[i]
+        let on = i == u.pick
+        let at = y + 4 + i.to_i64()
+        let bg = if on { WINE } else { PAPER }
+        if on { strip(mut g, x + 2, at, 28, bg) }
+        let gone = sold_out(s, item)
+        let have = if WARES[item].most > 0 { "${owned(s, item)}/${WARES[item].most}" } else { "-" }
+        let cost = if gone { "MAX" } else { "${price(s, item)}" }
+        let _ = write(mut g, x + 3, at, "${cap_for(u,'1' + i.to_u32())} ${WARES[item].name}", ink_on(if gone { FAINT } else { BONE }, bg, on))
+        let _ = write(mut g, x + 19, at, have, ink_on(FAINT, bg))
+        let color = if gone { FAINT } else if price(s, item) > s.coins { ROSE } else { GOLD }
+        let _ = write(mut g, x + 29 - cost.len().to_i64(), at, cost, ink_on(color, bg, on))
+    }
+    let leave = u.pick >= stock.len()
+    entry(mut g, x + 2, y + 12, "Leave", leave)
+    if !leave { shop_detail(mut g, s, stock[u.pick], x + 32, y + 2) }
+    let hint = if market { "Loyalty saves 20% on gear and alibis." } else { "Rank two costs double, rank three triple." }
+    let smith = if count_job(s, .Smith) > 0 { "   Smith discount 25%" } else { "" }
+    let line = if u.heard < s.log.len() { s.log[u.heard] } else { "$hint$smith" }
+    let _ = write(mut g, x + 3, y + 13, line[0..line.floor_char_boundary(std.num.min(line.len(), 62))], ink_on(if u.heard < s.log.len() { GOLD } else { FAINT }, PAPER))
+    if u.heard + 1 < s.log.len() {
+        let detail = s.log[u.heard + 1]
+        let _ = write(mut g, x + 3, y + 14, detail[0..detail.floor_char_boundary(std.num.min(detail.len(), 62))], ink_on(BONE, PAPER))
+    }
+    shortcuts(mut g, u, y + 16, shop_keys(u, stock.len(), leave))
+}

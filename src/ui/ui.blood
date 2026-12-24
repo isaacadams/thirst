@@ -12,14 +12,14 @@ const FALL: i64 = 22
 const GROWN_FOR: i64 = 20
 
 @derive(Copy, Eq)
-pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Rise, Story, News, Level, Memory }
+pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Pledge, Rise, Story, News, Level, Memory, Vesper, Book, Atlas, MotionRoom }
 
 /// Whether Esc opens the menu here, rather than leaving this screen.
 pub fn Mode.pauses(m: Mode) -> bool { m == .Title || m == .World || m == .Fight || m == .Pyre || m == .Over }
 
 /// Whether the world is what you see behind it.
 pub fn Mode.outside(m: Mode) -> bool {
-    m == .World || m == .Villager || m == .Shop || m == .Over || m == .Claim || m == .Story || m == .News || m == .Level || m == .Memory
+    m == .World || m == .Villager || m == .Shop || m == .Over || m == .Claim || m == .Pledge || m == .Story || m == .News || m == .Level || m == .Memory
 }
 
 /// Whether nothing here shows what is said, so it has to wait for the world.
@@ -47,9 +47,21 @@ pub fn Gauge.follow(mut a: Gauge, real: i64) {
 }
 
 pub struct Ui {
+    pub contact: u64 = 0
+    pub walk_to: u64 = 0
+    pub walk_left: u64 = 0
+    pub layout: u64 = 1
+    pub layout_changed: bool = false
     pub s: State
     pub mode: Mode = Mode.Title
+    pub practice: u32 = 0
+    pub chooser: Option<u64> = Option<u64>.None
+    pub motion: MotionRoom = MotionRoom {}
     pub tick: i64 = 0
+    /// Ticks left watching the first door move. The rules have already opened it.
+    pub unseal: i64 = 0
+    /// Ticks before the first memory. Only a new game starts on the floor.
+    pub waking: i64 = 0
     /// Ticks left in the current step.
     pub left: i64 = 0
     /// How many ticks that step takes, and which way you last faced sideways.
@@ -75,16 +87,36 @@ pub struct Ui {
     pub change: str = ""
     /// Ticks left of everyone else's step, and ticks since the last beat.
     pub mobs_left: i64 = 0
+    pub lesson_tick: i64 = 0
+    pub quests: bool = false
+    pub quest_home: u64 = 0
+    pub quest_tick: i64 = 0
     pub beat: i64 = 0
     /// Ticks since you last did anything.
     pub idle: i64 = 0
-    /// What's been picked on the way into a new game, and which page of that is showing: 0 to start
-    /// one, or 1 to choose a bloodline once your blood wakes.
+    /// Page zero sets difficulty. At awakening, remember a preview for each class.
     pub grade: Grade = Grade.Easy
     pub class: u64 = 0
+    pub lines: [u64; 3] = [0, 0, 0]
+    pub orbit: [i64; 3] = [0, 0, 0]
+    pub reader: u64 = 0
+    pub binds: Vec<u32> = []
+    pub controls: bool = false
+    pub binding: u64 = 0
+    pub capturing: bool = false
+    pub binding_dirty: bool = false
+    pub changed_key: str = ""
+    pub reading: u32 = 0
+    pub repeat_in: i64 = 0
     pub page: u64 = 0
     /// Which of `PAGES` the sheet shows.
     pub sheet: u64 = 0
+    pub details: bool = false
+    pub compare_true: bool = false
+    pub member: u64 = 0
+    /// The Mechanics index is part of You. Its examples only run on the UI clock.
+    pub mechanics: bool = false
+    pub demo_start: i64 = 0
     /// The power whose waking that scene shows, rather than a new form.
     pub gained: Power = Power.Nothing
     /// The real time in seconds, set by whoever runs the game. 0 means it isn't known, and nobody ages.
@@ -93,6 +125,8 @@ pub struct Ui {
     pub away: i64 = 0
     /// Ticks into the scene of rising to a new form, and ticks left of the flash of changing.
     pub rise: i64 = 0
+    /// The house in the takeover scene. The rule is already saved.
+    pub pledge: u64 = 0
     pub burst: i64 = 0
     /// Whether that flash is you changing, and not a family bowing to you.
     pub shifting: bool = false
@@ -101,6 +135,8 @@ pub struct Ui {
     /// What the pause menu covers, and whether it is showing the help page.
     pub back: Mode = Mode.Title
     pub help: bool = false
+    pub directory: bool = false
+    pub nights: bool = false
     pub fps: u64 = 60
     /// Whether whoever shows the frames can show the canvas itself, as a web page can, instead of
     /// letters that stand for a few pixels each.
@@ -155,6 +191,8 @@ pub struct Ui {
     /// has been on screen, and how much of the journal there was when you last opened it.
     pub told: u64 = 0
     pub told_for: i64 = 0
+    pub suspicion_delta: i64 = 0
+    pub suspicion_for: i64 = 0
     pub read: u64 = 0
     /// The journal or your past as its page shows it, made when that page opens.
     pub leaves: Vec<(str, u64)> = []
@@ -169,12 +207,13 @@ pub fn Ui.tell(mut u: Ui, note: str) {
 
 /// Puts a loaded game behind the title screen, ready to continue.
 pub fn Ui.offer(mut u: Ui, move save: SaveFile) {
-    u.safe = save.safe.clone()
-    let from = if save.now is .Some(_) { save.now } else { save.safe }
-    if from is .Some(s) {
-        u.s = s.clone()
-        u.saved = true
+    u.safe = move save.safe
+    match move save.now {
+        .Some(s) => u.s = move s,
+        // A shelter-only save needs an independent checkpoint for the next death.
+        .None => if u.safe is .Some(s) { u.s = s.clone() } else { return },
     }
+    u.saved = true
 }
 
 /// What you can do with a villager. The menu shows these, and picking one does what it says.
@@ -202,8 +241,8 @@ const GRADES: [(str, str); 3] = [
 ]
 
 const TITLE_MENU: [str; 2] = ["Continue", "New game (erases your save)"]
-const PAUSE_ITEMS: u64 = 7
-const QUIT_ITEM: u64 = 6
+const PAUSE_ITEMS: u64 = 9
+const QUIT_ITEM: u64 = 8
 
 /// Beats between saves while nothing else causes one.
 const SAVE_EVERY: u64 = 90

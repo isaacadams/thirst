@@ -1,0 +1,55 @@
+/// The first transformation, between the two HUD rows and Bram's dialogue.
+namespace thirst
+
+/// In both directions leave room for the shout, a full run to the far
+/// doors and a pause for the camera to come back to the two speakers.
+const SQUARE_START: i64 = 42
+const SQUARE_CLOSE: i64 = SQUARE_START + 16 * BEAT
+const SQUARE_END: i64 = SQUARE_START + 24 * BEAT
+
+/// Pivot the sleeve of Bram's existing 25px front pose at the shoulder.
+/// Wave on the side away from the player so the hand stays visible.
+priv fn wave(mut c: Canvas, at: u64, x: i64, feet: i64, tick: i64, d: Show) {
+    if at != FOUNDERS_WALK_AT + 18 { c.form(at, x, feet, d); return }
+    let pose = Canvas.new(24, 25)
+    pose.form(at, 12, 24, Show { flip: false, ..d })
+    let sweep = (tick / 2 % 16 - 8).abs()
+    for row in 0..pose.h { for col in 0..pose.w {
+        let ink = pose.at(col, row)
+        if ink == 0 { continue }
+        let arm = col < 7 && row >= 14
+        let across = if arm { col - 12 - (row - 14) * sweep / 8 } else { col - 12 }
+        let down = if arm { 14 - (row - 14) * (16 - sweep) / 16 } else { row }
+        c.put(if d.flip { x - across } else { x + across }, feet - 24 + down, ink)
+    } }
+}
+
+/// Keep the transformation and Bram's gesture close, then pull back to show
+/// all four front doors. Return the speaker's position for the shout.
+priv fn draw_square(mut c: Canvas, s: State, tick: i64, elapsed: i64, now: Motion) -> Option<(i64, i64)> {
+    let visible = c.h - 40
+    let t = std.num.clamp((elapsed - 24) / 2, 0, UNROLL)
+    let pan = if s.lesson is .Seen | .Counsel { pledge_pan(std.num.min(t, std.num.max((SQUARE_CLOSE - elapsed) / 2, 0))) }
+        else { 0 }
+    let close = std.num.max(256, 76 * 256 / visible)
+    let far = std.num.max(close, std.num.max(312 * 256 / c.w, 240 * 256 / visible))
+    let scale = close + (far - close) * pan / 256
+    // Leave room for the action under their feet, even approaching from the north.
+    let lift = (if s.dy > 0 { 18i64 } else { 4i64 }) * (256 - pan) / 256
+    let height = visible * scale / 256
+    let scene = Canvas.new(c.w * scale / 256, height + lift * 2)
+    let marks: Vec<(Mob, i64, i64)> = []
+    let _ = draw_marked_world(mut scene, s, tick, Motion { square_pan: pan, ..now }, [], mut marks)
+    c.rect(0, 0, c.w, c.h, PAPER)
+    for y in 0..visible { for x in 0..c.w {
+        c.put(x, y + 8, scene.at(x * scene.w / c.w, y * height / visible + lift * 2))
+    } }
+    if elapsed < SQUARE_START + BEAT && !s.square.is_empty() {
+        for (m, x, y) in marks {
+            if (s.lesson == .Seen && s.first_witness != 0 && s.first_witness == m.who) || (s.lesson == .Counsel && is_bram(s, m)) {
+                return .Some(((x + CELL / 2) * c.w / scene.w, 8 + (y - 12 - lift * 2) * visible / height))
+            }
+        }
+    }
+    .None
+}

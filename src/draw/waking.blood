@@ -1,0 +1,70 @@
+/// A wordless opening in the sealed chamber. The head stirs first, then
+/// the shoulders lift, the boots draw in and the fledgling finds his feet.
+namespace thirst
+
+const WAKING_TICKS: i64 = 108
+
+/// An axis in 256ths from the half-angle tangent. Zero lies flat on the
+/// stone, 256 sits upright, and a little more leans over the knees.
+priv fn wake_axis(a: i64) -> (i64, i64) {
+    let d = 65536 + a * a
+    (2 * 65536 * a / d, 256 * (65536 - a * a) / d)
+}
+
+/// Turn one piece of the painted profile about a joint. Sample backwards
+/// so the outline stays solid as it turns. Adjacent pieces overlap a row.
+priv fn wake_part(mut c: Canvas, pose: Canvas, x: i64, y: i64, joint: i64, first: i64, last: i64, axis: (i64, i64)) {
+    let (up, across) = axis
+    for dy in -16i64..17 { for dx in -16i64..17 {
+        let row = (joint * 256 + dx * across + dy * up + 128) / 256
+        if row < first || row > last { continue }
+        let col = (16 * 256 + dx * up - dy * across + 128) / 256
+        if col < 0 || col >= pose.w { continue }
+        let ink = pose.at(col, row)
+        if ink != CLEAR { c.put(x + dx, y + dy, ink) }
+    } }
+}
+
+priv fn waking_body(mut c: Canvas, s: State, x: i64, feet: i64, t: i64) {
+    // In the 25-pixel walk sprite, the belt sits six pixels above the
+    // boots and the collar seven above that.
+    let pose = Canvas.new(32, 32)
+    pose.rect(0, 0, 32, 32, CLEAR)
+    pose.form(person(human_at(s), 1, 0, 0), 16, 26, Show { eye: human_eye(s) })
+    let stir = door_ease(t, 15, 24) - door_ease(t, 24, 33)
+    let sit = door_ease(t, 32, 56)
+    let plant = door_ease(t, 59, 76)
+    let lean = door_ease(t, 54, 67) - door_ease(t, 67, 84)
+    let hip_x = x + (9 * (256 - plant) + 128) / 256
+    let hip_y = feet - 6 + (3 * sit - 3 * plant + 128) / 256
+    let chest = wake_axis(sit + stir / 24 + lean / 3)
+    let head = wake_axis(door_ease(t, 28, 51) + stir / 6 + lean / 2)
+    let neck_x = hip_x - (7 * chest.1 + 128) / 256
+    let neck_y = hip_y - (7 * chest.0 + 128) / 256
+    draw_pool(mut c, hip_x - 5 + 5 * sit / 256, feet, 14 - (5 * sit + 2 * plant) / 256, 156)
+    wake_part(mut c, pose, hip_x, hip_y, 20, 19, 27, wake_axis(plant))
+    wake_part(mut c, pose, hip_x, hip_y, 20, 13, 20, chest)
+    wake_part(mut c, pose, neck_x, neck_y, 13, 0, 13, head)
+}
+
+priv fn draw_waking(mut c: Canvas, s: State, t: i64, tick: i64, even: bool) {
+    // Start close enough to see the first movement. Pull back into the
+    // exact normal camera and turn to face the player before the memory.
+    let close = 256 - door_ease(t, 34, 92)
+    let scale = 256 + (std.num.clamp(c.h * 256 / 40, 256, 1024) - 256) * close / 256
+    let now = Motion { waking: t < 88, elapsed: t, even }
+    if scale == 256 {
+        let _ = draw_world(mut c, s, tick, now, [])
+    } else {
+        let view = Canvas.new(c.w, c.h)
+        let _ = draw_world(mut view, s, tick, now, [])
+        let pan = std.num.min(12 * close / 256, (c.w - c.w * 256 / scale) / 2)
+        for y in 0..c.h { for x in 0..c.w {
+            let sx = (x * 256 + c.w * (scale - 256) / 2 + 128) / scale
+            let sy = (y * 256 + c.h * (scale - 256) / 2 + 128) / scale
+            c.put(x, y, view.at(sx - pan, sy))
+        } }
+    }
+    let dark = 220 * (256 - door_ease(t, 0, 14)) / 256
+    if dark > 0 { c.wash(0x0C0614, dark.to_u32()) }
+}

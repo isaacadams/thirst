@@ -3,7 +3,9 @@ namespace thirst
 
 priv fn start_fight(mut s: State, i: u64, how: str) {
     let m = s.mobs[i]
+    if first_foe(s, m.kind) { say(mut s, first_fear(s)); return }
     s.foe = .Some(i)
+    s.landing = 0
     s.veiled = false
     s.fresh = true
     s.masked = !s.fanged
@@ -15,7 +17,7 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
     s.mobs[i].dx = s.x - m.x
     s.mobs[i].dy = s.y - m.y
     if m.kind == .Sire {
-        note(mut s, "\"My child. Have you come to kneel, or to die?\"")
+        if s.sire_speech == 0 { note(mut s, "Ambrus recognises you. His hand shakes on the arm of his chair.") }
     } else if m.kind == .Priest {
         note(mut s, "\"Kneel in the light, or burn in it!\"")
     } else if how.is_empty() {
@@ -40,7 +42,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             // death at all, nor will the rat you learn to drink from.
             let least: i64 = if m.kind == .Sire || !drainable(s, m) || s.lesson == .Rat { 1 } else { 0 }
             let (low, high) = claw_power(s, s.fanged)
-            let hit = low + roll(mut s, (high - low + 1).to_u64()).to_i64()
+            let hit = low + roll(mut s, (high - low + 1).to_u64()).to_i64() + line_hit(s, m)
             if s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2)) {
                 hit *= 2
                 s.doubled = true
@@ -48,9 +50,11 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             s.dealt = hit
             s.fresh = false
             if s.fanged && has(s, .Noble, 6) && s.blood >= 2 { s.blood -= 2 }
+            s.mobs[i].hp = std.num.max(m.hp - hit, least)
+            let stagger = !drainable(s, m) && drainable(s, s.mobs[i])
+            after_hit(mut s, stagger)
             if s.fanged && has(s, .Noble, 2) { mend(mut s, 2) }
             s.veiled = false
-            s.mobs[i].hp = std.num.max(m.hp - hit, least)
             if s.mobs[i].hp <= 0 {
                 s.foe = .None
                 if has(s, .Beast, 6) {
@@ -66,7 +70,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                 count_death(mut s, m)
                 return
             }
-            if !drainable(s, m) && drainable(s, s.mobs[i]) {
+            if stagger {
                 say(mut s, "You hit for $hit. The $name staggers! Drain it now!")
             } else {
                 say(mut s, "You ${strike(s).lower()} the $name for $hit.")
@@ -103,6 +107,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                 return
             }
             s.blood -= mist_cost(s)
+            if knows(s, .Cocoon) { mend(mut s, 3) }
             s.veiled = true
             say(mut s, "You melt into mist. The $name strikes at nothing.")
             return
@@ -119,9 +124,9 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
         },
         _ => return,
     }
-    if m.kind == .Deer && roll(mut s, 4) == 0 {
-        s.foe = .None
-        say(mut s, "The deer tears loose and bolts!")
+    // Skittish prey can lose a counterattack, never end an encounter.
+    if m.kind == .Deer && roll(mut s,4)==0 {
+        say(mut s,"The deer shies away and misses its kick.")
         return
     }
     let more = if m.kind == .Sire { RUSTED - m.rust } else { 0 }
@@ -139,4 +144,5 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
     } else {
         say(mut s, "The $name hits you for $hit.")
     }
+    counter(mut s, i)
 }

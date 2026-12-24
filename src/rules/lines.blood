@@ -1,0 +1,160 @@
+/// Four lines for each class. The first retains its entire original skill tree,
+/// so existing characters keep the exact effects of the eight saved skill bits.
+namespace thirst
+
+pub const LINES: u64 = 4
+
+pub fn Class.line_name(c: Class, line: u64) -> str {
+    match c {
+        .Shade => ["Lamplighter", "Moon Moth", "Raven", "Reaper"][line].clone(),
+        .Beast => ["Black Hound", "Bloodmane", "White Fang", "Ironjaw"][line].clone(),
+        .Noble => ["Ruby", "Briar Rose", "Eclipse", "Puppeteer"][line].clone(),
+        .Unsworn => "Fledgling",
+    }
+}
+
+pub fn Class.line_style(c: Class, line: u64) -> str {
+    match c {
+        .Shade => [
+            "Slip past witnesses, rob homes and strike first.",
+            "Fade into mist. Strike from cover to heal and hit harder.",
+            "Steal a fortune. Keep the coins for sharper talons.",
+            "Mark the living for an early drain. Reap the wounded.",
+        ][line].clone(),
+        .Beast => [
+            "Fight through wounds. Even a killing blow can feed you.",
+            "Hunt on an empty stomach and thrive on the edge of death.",
+            "Keep your blood high and pounce from the mist.",
+            "Weather their blows. Answer each hit with your own.",
+        ][line].clone(),
+        .Noble => [
+            "Hide your crimes and spend blood on devastating blows.",
+            "Brace behind thorns and heal in the thick of a fight.",
+            "Stalk the daylight. Mist and sunlight feed your attacks.",
+            "Turn the power of each household you rule against your foes.",
+        ][line].clone(),
+        .Unsworn => "",
+    }
+}
+
+/// A line inherits one complete branch and the two evolutions. Its other
+/// two branches each have their own root and a skill that builds on that root.
+@derive(Copy, Eq)
+enum Talent {
+    Base
+    Silk, MoonDust, Cocoon, Moonfall
+    Hoard, Scavenge, Gilt, BlackWing
+    Omen, Sickle, Harvest, LastRite
+    Hunger, RedPelt, Feast, RedMist
+    Frost, Snow, Winter, Pounce
+    Mail, Endure, Reprisal, Chain
+    Bark, Thorn, Bloom, Briar
+    HalfLight, Dusk, Zenith, Totality
+    Strings, Court, Chorus, Throne
+}
+
+/// Columns 0-2 are the three roots, 4-6 their descendants. The middle
+/// and final nodes (3, 7) keep their class effects, regardless of line.
+const LINE_SKILLS: [[Talent; 8]; 9] = [
+    [.Silk, .Base, .MoonDust, .Base, .Cocoon, .Base, .Moonfall, .Base],
+    [.Base, .Hoard, .Scavenge, .Base, .Base, .Gilt, .BlackWing, .Base],
+    [.Omen, .Sickle, .Base, .Base, .Harvest, .LastRite, .Base, .Base],
+    [.Hunger, .RedPelt, .Base, .Base, .Feast, .RedMist, .Base, .Base],
+    [.Base, .Frost, .Snow, .Base, .Base, .Winter, .Pounce, .Base],
+    [.Mail, .Base, .Endure, .Base, .Reprisal, .Base, .Chain, .Base],
+    [.Bark, .Thorn, .Base, .Base, .Bloom, .Briar, .Base, .Base],
+    [.Base, .HalfLight, .Dusk, .Base, .Base, .Zenith, .Totality, .Base],
+    [.Strings, .Base, .Court, .Base, .Chorus, .Base, .Throne, .Base],
+]
+
+priv fn talent(c: Class, line: u64, i: u64) -> Talent {
+    if c == .Unsworn || line == 0 || line >= LINES || i >= SKILLS { return .Base }
+    let offset: u64 = match c { .Shade => 0, .Beast => 3, _ => 6 }
+    LINE_SKILLS[offset + line - 1][i]
+}
+
+/// The same lookup drives both the tree and the rules. A replaced skill
+/// cannot also award the benefit of the original skill in its slot.
+priv fn knows(s: State, t: Talent) -> bool {
+    if s.line == 0 { return false }
+    for i in 0..SKILLS {
+        if learned(s, i) && talent(s.class, s.line, i) == t { return true }
+    }
+    false
+}
+
+priv fn talent_description(t: Talent) -> Skill {
+    let (name, what) = match t {
+        .Base => ("", ""),
+        .Silk => ("Silk Road", "Mist carries you 2 cells further."),
+        .MoonDust => ("Moon Dust", "Misted attacks gain 2 damage before doubling."),
+        .Cocoon => ("Cocoon", "In battle, becoming mist heals 3 HP."),
+        .Moonfall => ("Moonfall", "A misted hit returns 2 blood."),
+        .Hoard => ("Hoard", "Hold 15 coins for +2 true form damage."),
+        .Scavenge => ("Scavenge", "True form gains 1 blood on a stagger."),
+        .Gilt => ("Gilt Talons", "Hold 40 coins for +4 more true form damage."),
+        .BlackWing => ("Black Wing", "True form gains 3 coins on a stagger."),
+        .Omen => ("Death Omen", "Drain at 40% HP instead of one third."),
+        .Sickle => ("Sickle", "True form hits wounded foes for 3 more."),
+        .Harvest => ("Harvest", "Drain as soon as the foe falls to 55% HP."),
+        .LastRite => ("Last Rite", "Gain 4 HP when your true form staggers a foe."),
+        .Hunger => ("Hunger", "True form gains +4 damage below half blood."),
+        .RedPelt => ("Red Pelt", "Below half HP, true form takes 2 less damage."),
+        .Feast => ("Feast", "Below half blood, true form hits heal 3 HP."),
+        .RedMist => ("Red Mist", "Below half HP, true form gains +6 damage."),
+        .Frost => ("Frost Coat", "At half blood or more, true form has +2 armor."),
+        .Snow => ("Snowdrift", "Mist costs 2 less blood."),
+        .Winter => ("Deep Winter", "At half blood or more, gain +3 damage as wolf."),
+        .Pounce => ("Pounce", "A misted hit gains 4 damage before doubling."),
+        .Mail => ("Iron Mail", "Take 1 less damage in either form."),
+        .Endure => ("Endure", "Gain 8 HP and raise your maximum by 8."),
+        .Reprisal => ("Reprisal", "True form hits add your armor to damage."),
+        .Chain => ("Chain Bite", "Return 3 damage per hit, leaving at least 1 HP."),
+        .Bark => ("Rosewood", "Gain 6 HP and raise your maximum by 6."),
+        .Thorn => ("Thorns", "Return 2 damage per hit, leaving at least 1 HP."),
+        .Bloom => ("Blood Bloom", "True form heals 3 more per hit under half HP."),
+        .Briar => ("Briar Wall", "Thorns return 3 more damage in true form."),
+        .HalfLight => ("Half-light", "Sunlight burns half as often."),
+        .Dusk => ("Dusk", "Mist costs 2 less blood in the daytime."),
+        .Zenith => ("Zenith", "True form gains 5 damage during the day."),
+        .Totality => ("Totality", "A misted hit heals 5 HP, even at night."),
+        .Strings => ("Puppet Wire", "In true form, +1 armor per two ruled homes."),
+        .Court => ("Court", "In true form, +1 damage per ruled home."),
+        .Chorus => ("Chorus", "Each ruled home lowers mist cost by 1."),
+        .Throne => ("Throne", "True form heals 1 per ruled home on a hit."),
+    }
+    Skill { name, what }
+}
+
+/// Extra damage that depends on the particular foe, before mist doubles it.
+priv fn line_hit(s: State, m: Mob) -> i64 {
+    let bonus: i64 = 0
+    if s.fanged && m.hp < m.max_hp && knows(s, .Sickle) { bonus += 3 }
+    if s.veiled && knows(s, .MoonDust) { bonus += 2 }
+    if s.veiled && knows(s, .Pounce) { bonus += 4 }
+    bonus
+}
+
+priv fn after_hit(mut s: State, stagger: bool) {
+    if s.veiled && knows(s, .Moonfall) { drink(mut s, 2) }
+    if s.veiled && knows(s, .Totality) { mend(mut s, 5) }
+    if !s.fanged { return }
+    if stagger {
+        if knows(s, .Scavenge) { drink(mut s, 1) }
+        if knows(s, .BlackWing) { s.coins += 3 }
+        if knows(s, .LastRite) { mend(mut s, 4) }
+    }
+    if knows(s, .Feast) && s.blood * 2 < s.max_blood { mend(mut s, 3) }
+    if knows(s, .Bloom) && s.hp * 2 < s.max_hp { mend(mut s, 3) }
+    if knows(s, .Throne) { mend(mut s, count_ruled(s)) }
+}
+
+/// A counter never robs you of a chance to drain the foe.
+priv fn counter(mut s: State, i: u64) {
+    let damage: i64 = if knows(s, .Chain) { 3 } else if knows(s, .Thorn) { if s.fanged && knows(s, .Briar) { 5 } else { 2 } } else { 0 }
+    let harm = std.num.min(damage, s.mobs[i].hp - 1)
+    if harm <= 0 { return }
+    s.mobs[i].hp -= harm
+    s.dealt += harm
+    say(mut s, "Your ${if knows(s, .Chain) { "chains" } else { "thorns" }} bite back for $harm.")
+}

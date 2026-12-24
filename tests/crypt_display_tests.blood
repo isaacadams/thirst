@@ -1,0 +1,89 @@
+/// The crown changes one roof. All four earned flags and every lamp stay put.
+namespace thirst
+
+test "the coronation changes only the banner above the old lord's door" {
+    let s = town_under(.Loyal)
+    s.lesson = .Done
+    s.mobs.clear()
+    s.x = 29
+    s.y = 13
+    s.sire_dead = true
+    s.priest_dead = true
+    let before = Canvas.new(MAP_W * CELL, BELOW * CELL)
+    let after = Canvas.new(before.w, before.h)
+    let _ = draw_world(mut before, s, 16, Motion {}, [])
+    s.crown = true
+    let _ = draw_world(mut after, s, 16, Motion {}, [])
+    let changed = false
+    for i in 0..before.px.len() {
+        if before.px[i] == after.px[i] { continue }
+        let x = i.to_i64() % before.w
+        let y = i.to_i64() / before.w
+        assert (x - (CRYPT_X * CELL + CELL / 2)).abs() <= CELL + 2
+        assert y < CRYPT_Y * CELL && y >= (CRYPT_Y - 3) * CELL
+        changed = true
+    }
+    assert changed
+}
+
+test "Mist previews the actual vault landing from level four until looted" {
+    for (x,y,id) in [(15i64,29i64,WEST_VAULT),(44,35,EAST_VAULT)] {
+        let s = new_game(1)
+        s.lesson = .Done
+        s.mobs.clear()
+        s.x = x
+        s.y = y
+        s.dx = 0
+        s.dy = if id == WEST_VAULT { 1 } else { -1 }
+        s.level = MIST_LEVEL - 1
+        assert tile(x+1,32) == 'v'
+        assert mist_route(s) is .None
+        assert hint(s).contains("level $MIST_LEVEL")
+        s.level = MIST_LEVEL
+        s.blood = 0
+        assert hint(s).contains("blood")
+        s.blood = mist_cost(s)
+        assert hint(s).contains(if id == WEST_VAULT { "south" } else { "north" })
+        let .Some(p) = mist_route(s) else { assert false; return }
+        assert p.x == x && p.y == y && p.dy == s.dy && p.far == 3
+        let c = Canvas.new(64,128)
+        draw_mist_route(mut c, s, x * CELL - 16, 28 * CELL, 3)
+        assert c.at(16, (p.y - 28) * CELL) == 0xFFD36B
+        assert c.at(16, (p.y + p.dy * p.far - 28) * CELL) == 0x78EBEF
+        drift(mut s)
+        assert s.x == p.x && s.y == p.y + p.far * p.dy
+        assert s.blood == 0 && hint(s).contains("Mist back for free")
+        drift(mut s)
+        assert s.x == x && s.y == y
+        s.x = x - 1
+        assert hint(s).contains("Stand on gold")
+        s.relics = id
+        assert mist_route(s) is .None
+    }
+}
+
+test "pool preview follows the bank, upgrades and the player's Mist binding" {
+    let u = a_ui()
+    u.binds = [b.1 for b in BINDINGS]
+    u.binds[0] = 'm'
+    u.binds[1] = 'x'
+    for (y,dy) in [(9i64,1i64),(12,-1)] {
+        let s = new_game(8)
+        s.lesson = .Done
+        s.mobs.clear()
+        s.x = 29
+        s.y = y
+        s.dx = 0
+        s.dy = -dy
+        s.level = MIST_LEVEL
+        s.mist = 1
+        s.blood = mist_cost(s)
+        assert hint(s).contains("Face")
+        s.dy = dy
+        assert prompt(u, hint(s)).contains("M  Mist")
+        let .Some(p) = mist_route(s) else { assert false; return }
+        drift(mut s)
+        assert s.y == y + p.far * dy && s.relics == OFFERING
+        assert mist_route(s) is .None
+    }
+}

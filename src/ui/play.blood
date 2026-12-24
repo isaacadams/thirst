@@ -62,7 +62,26 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     let prey: Option<Mob> = if faced(u.s) is .Some(i) { .Some(u.s.mobs[i]) } else { .None }
     let traits = if cmd is .Learn { .. } { traits_of(u.s) } else { [] }
     let open = openings(u.s)
+    let suspicion = u.s.suspicion
+    let lesson = u.s.lesson
+    let pending = u.s.dreams
+    let offered = if cmd is .Talk { offered_home(u.s) } else { 0 }
     step(mut u.s, cmd)
+    if u.s.dreams != pending { halt(mut u); u.save_due = true }
+    if offered != 0 { quest_received(mut u, offered) }
+    if u.s.suspicion != suspicion {
+        u.suspicion_delta = u.s.suspicion - suspicion
+        u.suspicion_for = 180
+    }
+    if lesson != u.s.lesson {
+        u.save_due = true
+        if lesson == .Ring && u.s.lesson == .Rat {
+            halt(mut u)
+            u.unseal = UNSEAL_TICKS
+            u.mobs_left = 0
+        }
+        if in_lesson(u.s) { halt(mut u) }
+    }
     let got = Haul { blood: u.s.blood - had.blood, hp: u.s.hp - hp, xp: total_vitae(u.s) - had.xp, coins: u.s.coins - had.coins }
     u.grown += u.s.level - level
     if cmd is .Learn { skill } && u.s.skills != skills {
@@ -85,7 +104,7 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.save_due = true
         u.curtain = 14
     }
-    if cmd is .Buy { .. } | .Open | .Learn { .. } | .Claim { .. } | .Settle { .. } | .Assign { .. } | .Answer { .. } { u.save_due = true }
+    if cmd is .Buy { .. } | .Sleep | .Mist | .Open | .Read | .Learn { .. } | .Claim { .. } | .Settle { .. } | .Assign { .. } | .Answer { .. } { u.save_due = true }
     if rank(u.s) > form {
         u.mode = .Rise
         u.rise = 0
@@ -179,6 +198,9 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     }
     // Changing layer jumps, so hide it.
     if (y >= BELOW) != (u.s.y >= BELOW) {
+        u.passing = false
+        u.met = .None
+        u.push = 0
         u.curtain = 14
         halt(mut u)
     }
@@ -259,7 +281,11 @@ priv fn remember(mut u: Ui, was_in: bool, fought: bool, turn: u64) {
 }
 
 /// Picks up the game in `u.s`, in the middle of a fight if it was saved in one.
-priv fn enter(mut u: Ui) {
+priv fn enter(mut u: Ui, fresh: bool = false) {
+    u.unseal = 0
+    // Only the first entrance has a moving picture. A save still holds the unread memory.
+    u.waking = if fresh && u.s.lesson == .Ring && dreaming(u.s) == .Some(WAKING) { WAKING_TICKS } else { 0 }
+    if fresh { u.curtain = 0 }
     u.s.px = u.s.x
     u.s.py = u.s.y
     for m in mut u.s.mobs {
@@ -270,6 +296,10 @@ priv fn enter(mut u: Ui) {
     u.saved = true
     u.left = 0
     u.mobs_left = 0
+    u.lesson_tick = 0
+    u.quests = false
+    u.quest_home = 0
+    u.quest_tick = 0
     u.idle = 0
     u.pick = 0
     halt(mut u)
@@ -277,6 +307,7 @@ priv fn enter(mut u: Ui) {
     u.heard = u.s.log.len()
     u.heard_at = u.tick
     u.said.clear()
+    u.suspicion_for = 0
     u.effects.clear()
     u.lunge = 0
     u.grown = 0
@@ -296,6 +327,7 @@ priv fn enter(mut u: Ui) {
         u.curtain = 14
     }
     if u.s.pyre > 0 { u.mode = .Pyre }
+    if u.s.vesper.away { u.mode = .Vesper }
     live_on(mut u)
 }
 
@@ -342,7 +374,7 @@ priv fn wake(mut u: Ui, line: str) {
 
 /// After the old lord: back to the night, with a town to rule.
 priv fn carry_on(mut u: Ui) {
-    wake(mut u, if u.s.crown { "Ambrus Kars is ash, and his town is yours. Press p to see what he knew." } else { "Ambrus Kars is ash. His town has no lord now. Why not you?" })
+    wake(mut u, prompt(u,"Press J for your journal or P to revisit his memories."))
 }
 
 priv fn leave_fight(mut u: Ui) {
@@ -359,8 +391,32 @@ priv fn leave_fight(mut u: Ui) {
 pub fn advance(mut u: Ui) {
     if u.note_left > 0 { u.note_left -= 1 }
     if u.record_wait > 0 { u.record_wait -= 1 }
-    if u.mode == .Paused { return }
+    if u.mode == .Paused || u.chooser is .Some(_) { return }
     u.tick += 1
+    if u.mode == .World && u.waking > 0 {
+        u.waking -= 1
+        if u.waking > 0 { return }
+    }
+    // Hold the rat and the next memory until the camera has settled.
+    if u.mode == .World && u.unseal > 0 {
+        u.unseal -= 1
+        if u.unseal > 0 { return }
+    }
+    if u.reading != 0 && u.mode == .Sheet && (u.sheet == PAST || u.sheet == JOURNAL) {
+        u.repeat_in -= 1
+        if u.repeat_in <= 0 {
+            let key = u.reading
+            sheet_key(mut u, key)
+            u.reading = key
+            u.repeat_in = 3
+        }
+    }
+    if u.mode == .Setup && u.page == PICK_CLASS { advance_orbits(mut u) }
+    if u.mode == .Pledge {
+        u.rise += 1
+        if u.rise >= PLEDGE_TICKS { end_pledge(mut u) }
+        return
+    }
     if u.curtain > 0 { u.curtain -= 1 }
     if u.burst > 0 { u.burst -= 1 }
     age_effects(mut u.effects)
@@ -376,6 +432,10 @@ pub fn advance(mut u: Ui) {
         if u.blow.fall > FALL || u.blow.drink > DRINK { leave_fight(mut u) }
     }
     if u.left > 0 { u.left -= 1 }
+    if u.mode == .World && in_lesson(u.s) {
+        advance_lesson(mut u)
+        return
+    }
     if u.grown > 0 && u.mode == .World && u.left == 0 && u.curtain == 0 {
         // Once your prey has fallen, everything stops for you.
         u.mode = .Level
@@ -387,20 +447,25 @@ pub fn advance(mut u: Ui) {
             u.rise = 0
             halt(mut u)
         } else if awakening(u.s) {
-            u.mode = .Setup
-            u.page = 1
-            u.pick = 0
-            halt(mut u)
+            begin_choice(mut u)
         }
     }
+    if showing_steps(u) { return }
+    if u.mode == .World && u.quest_home != 0 {
+        u.quest_tick += 1
+        if u.quest_tick >= QUEST_END { u.quest_home = 0 }
+    }
+    if u.left == 0 && u.mode == .World && u.walk_to != 0 { travel_tick(mut u) }
     if u.left == 0 && u.mode == .World {
         let go = if u.next is .Some(_) { u.next } else { heading(u) }
         u.next = .None
         if go is .Some(c) { stride(mut u, c, false) }
     }
     if u.mobs_left > 0 { u.mobs_left -= 1 }
+    if u.mode == .Vesper { advance_vesper(mut u) }
     if u.mode != .World { return }
     listen(mut u)
+    if u.suspicion_for > 0 { u.suspicion_for -= 1 }
     u.idle = if !u.held.is_empty() { 0 } else { u.idle + 1 }
     u.beat += 1
     if u.beat >= BEAT {
@@ -420,7 +485,7 @@ pub fn advance(mut u: Ui) {
 }
 
 /// Ticks it takes to read a line without hurrying.
-pub fn reading(line: str) -> i64 { std.num.max(60 + line.len().to_i64() * 3 / 2, 120) }
+pub fn reading(line: str) -> i64 { std.num.max(90 + line.len().to_i64() * 2, 165) }
 
 /// Puts what was just said on screen, and takes away what you've had time to read. This only runs
 /// out in the world, so a fight or a menu never costs you a line.
@@ -435,7 +500,7 @@ priv fn listen(mut u: Ui) {
         u.said.push((move line, age))
     }
     u.seen = u.s.log.len()
-    for i in 0..u.said.len() { u.said[i].1 += 1 }
+    for message in mut u.said { message.1 += 1 }
     u.said.retain { old => old.1 < reading(old.0) }
     while u.told < u.s.journal.len() && !u.s.journal[u.told].news { u.told += 1 }
     if u.told >= u.s.journal.len() { return }
@@ -443,9 +508,8 @@ priv fn listen(mut u: Ui) {
     if u.told_for < reading(u.s.journal[u.told].what) { return }
     u.told += 1
     u.told_for = 0
-    // Whatever was waiting under it has been on screen for a while already.
+    // Each queued story gets its own full reading time.
     while u.told < u.s.journal.len() && !u.s.journal[u.told].news { u.told += 1 }
-    if u.told < u.s.journal.len() { u.told_for = reading(u.s.journal[u.told].what) / 2 }
 }
 
 /// The most lines of the log and the journal kept while you play. Every save copies them.

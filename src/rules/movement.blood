@@ -1,7 +1,12 @@
 /// Getting around: you on foot and as mist, and everyone else.
 namespace thirst
 
-pub fn mist_cost(s: State) -> i64 { std.num.max(6 - s.mist * 2 - (if has(s, .Shade, 1) { 2 } else { 0 }), 1) }
+pub fn mist_cost(s: State) -> i64 {
+    let cost = 6 - s.mist * 2
+    if has(s, .Shade, 1) || knows(s, .Snow) || (knows(s, .Dusk) && is_day(s)) { cost -= 2 }
+    if knows(s, .Chorus) { cost -= count_ruled(s) }
+    std.num.max(cost, 1)
+}
 
 /// The level at which anyone can turn to mist.
 pub const MIST_LEVEL: i64 = 4
@@ -9,30 +14,56 @@ pub const MIST_LEVEL: i64 = 4
 pub fn can_mist(s: State) -> bool { s.level >= MIST_LEVEL }
 
 /// How far mist carries you, in cells.
-pub fn mist_reach(s: State) -> i64 { 3 + s.mist + (if has(s, .Shade, RANK_TWO) { 1 } else { 0 }) }
+pub fn mist_reach(s: State) -> i64 { 3 + s.mist + (if has(s, .Shade, RANK_TWO) { 1 } else { 0 }) + (if knows(s, .Silk) { 2 } else { 0 }) }
+
+/// Ladders are neutral ground. After leaving, there's time to get your bearings.
+const LANDING_BEATS: u64 = 3 * BEATS
+
+priv fn on_ladder(s: State) -> bool { is_ladder(tile(s.x, s.y)) }
+
+priv fn landing_safe(s: State) -> bool {
+    if s.landing == 0 { return false }
+    for l in LADDERS {
+        if dist(s.x, s.y, l.x, l.y) <= 2 || dist(s.x, s.y, l.to_x, l.to_y) <= 2 { return true }
+    }
+    false
+}
 
 priv fn walk(mut s: State, dx: i64, dy: i64) {
     s.dx = dx
     s.dy = dy
+    if on_ladder(s) { s.landing = LANDING_BEATS }
     let x = s.x + dx
     let y = s.y + dy
+    if walkable(x, y) && first_boundary(s, s.x, s.y, x, y) {
+        say(mut s, first_fear(s))
+        return
+    }
+    if sealed(s, x, y) {
+        recall(mut s, THE_CRYPT)
+        say(mut s, lock_hint(s))
+        return
+    }
     if mob_at(s, x, y) is .Some(i) {
-        if s.mobs[i].kind.hostile() { start_fight(mut s, i, "You leap at") }
+        if s.mobs[i].kind.hostile() {
+            if landing_safe(s) || on_ladder(s) { say(mut s, "Safe landing. Press Enter to engage.") }
+            else { start_fight(mut s, i, "You leap at") }
+        }
         return
     }
     if !walkable(x, y) || blocked(s, x, y) { return }
-    if sealed(s, x, y) {
-        recall(mut s, THE_CRYPT)
-        say(mut s, "The door waits for a name. You don't have it. (${clues_found(s)} of $ENOUGH clues)")
-        return
-    }
     if warded(s, x, y) {
         say(mut s, "Garlic and salt on the doorstep. You can't cross it uninvited.")
         return
     }
     s.x = x
     s.y = y
-    if !is_ladder(tile(x, y)) { return }
+    if !is_ladder(tile(x, y)) {
+        // Walking beyond the covered area ends protection immediately.
+        if !landing_safe(s) { s.landing = 0 }
+        return
+    }
+    s.landing = LANDING_BEATS
     for l in LADDERS {
         if l.x == x && l.y == y {
             s.x = l.to_x
@@ -51,11 +82,19 @@ priv fn walk(mut s: State, dx: i64, dy: i64) {
 /// Whether someone makes way when you walk into them.
 pub fn yields(m: Mob) -> bool { m.kind is .Villager | .Rat | .Deer }
 
+/// Villagers can come home. Pursuit, wandering and stepping aside
+/// all respect the same doorways, including the player's west hut.
+priv fn may_enter(m: Mob, x: i64, y: i64) -> bool {
+    m.kind == .Villager || house_at(x,y) is .None || house_at(x,y) == .Some(CRYPT) || house_at(x,y) == house_at(m.x,m.y)
+}
+
 priv fn pass(mut s: State) {
     let .Some(i) = faced(s) else { return }
-    if !yields(s.mobs[i]) { return }
+    if !yields(s.mobs[i]) || sealed(s, s.x + s.dx, s.y + s.dy) { return }
     let x = s.x + s.dx
     let y = s.y + s.dy
+    if is_ladder(tile(x, y)) { return }
+    if first_boundary(s, s.x, s.y, x, y) { say(mut s, first_fear(s)); return }
     if warded(s, x, y) {
         say(mut s, "Garlic and salt on the doorstep. You can't cross it uninvited.")
         return
@@ -64,18 +103,20 @@ priv fn pass(mut s: State) {
     for side in [1i64, -1] {
         let ax = x + s.dy * side
         let ay = y + s.dx * side
-        if free(s, ax, ay) && tile(ax, ay) != '+' && !is_ladder(tile(ax, ay)) {
+        if may_enter(s.mobs[i],ax,ay) && vault_mouth(ax, ay) == 0 && free(s, ax, ay) && tile(ax, ay) != '+' && !is_ladder(tile(ax, ay)) {
             to_x = ax
             to_y = ay
             break
         }
     }
+    if !may_enter(s.mobs[i],to_x,to_y) || vault_mouth(to_x, to_y) != 0 || is_ladder(tile(to_x, to_y)) { return }
     s.mobs[i].px = x
     s.mobs[i].py = y
     s.mobs[i].x = to_x
     s.mobs[i].y = to_y
     s.x = x
     s.y = y
+    if !landing_safe(s) { s.landing = 0 }
 }
 
 /// Whether a villager would rather run from you than be near you.
@@ -94,6 +135,9 @@ pub fn warded(s: State, x: i64, y: i64) -> bool {
 
 /// Turns to mist and drifts a few cells, through walls and people.
 priv fn drift(mut s: State) {
+    let room = vault(s.x, s.y)
+    if room != 0 { leave_vault(mut s, room); return }
+    if s.lesson == .Ring { say(mut s, "Pull the iron ring first."); return }
     if !can_mist(s) {
         say(mut s, "You can't become mist until level $MIST_LEVEL.")
         return
@@ -102,37 +146,54 @@ priv fn drift(mut s: State) {
         say(mut s, "You need ${mist_cost(s)} blood to become mist.")
         return
     }
-    let most = mist_reach(s)
-    for back in 0..most {
-        let far = most - back
-        let x = s.x + s.dx * far
-        let y = s.y + s.dy * far
-        if free(s, x, y) && same_layer(y, s.y) && !is_ladder(tile(x, y)) && !sealed(s, x, y) {
-            s.x = x
-            s.y = y
-            s.blood -= mist_cost(s)
-            return
-        }
+    let crossing = over_pool(s)
+    let far = mist_distance(s, s.x, s.y, s.dx, s.dy)
+    if far < 0 {
+        say(mut s, "Mist breaks against the seal. ${lock_hint(s)}")
+        return
     }
-    say(mut s, "There is nowhere to drift to.")
+    if far == 0 { say(mut s, "There is nowhere to drift to."); return }
+    let x = s.x + s.dx * far
+    let y = s.y + s.dy * far
+    if first_boundary(s, s.x, s.y, x, y) { say(mut s, first_fear(s)); return }
+    s.x = x
+    s.y = y
+    s.landing = 0
+    s.blood -= mist_cost(s)
+    // Break pursuit on landing. A wolf or hunter can't immediately start another fight.
+    let escaped = lose_pursuit(mut s)
+    if crossing && far >= 3 && s.relics & OFFERING == 0 { open_relic(mut s, OFFERING) }
+    else if escaped { say(mut s, "Mist hides your trail. Nearby pursuers lose you for two seconds.") }
 }
 
 priv fn move_mobs(mut s: State) {
+    let safe = on_ladder(s) || landing_safe(s)
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
+        if bram_waits(s,m) { continue }
+        if s.lesson == .SeekBram && (is_bram(s, m) || (s.first_witness > 0 && m.who == s.first_witness)) { continue }
         if m.dazed > 0 {
             s.mobs[i].dazed -= 1
             continue
         }
         let d = dist(m.x, m.y, s.x, s.y)
+        // No pursuit across the safe road. Leave space to get past a
+        // stronger enemy already on it in a returning player's save.
+        if first_foe(s, m.kind) {
+            if same_layer(m.y, s.y) && d <= 2 { approach(mut s, i, -1) }
+            continue
+        }
+        if safe && m.kind.hostile() && same_layer(m.y, s.y) && d <= 3 {
+            if d <= 2 { approach(mut s, i, -1) }
+            continue
+        }
         let sight: i64 = if !same_layer(m.y, s.y) { 0 } else { match m.kind {
             .Hunter => 80,
             .Sire => 2,
             .Vampire => 5,
             .Ghoul => 5,
             // The woods belong to them after dark.
-            .Wolf => if is_day(s) { 0 } else { 2 },
-            .Bear => 2,
+            .Wolf | .Bear => notice(s, m),
             .Wight => 3,
             .Priest => 6,
             _ => 0,
@@ -173,10 +234,10 @@ priv fn move_mobs(mut s: State) {
         }
         if d <= sight {
             approach(mut s, i, 1)
-        } else if m.kind == .Deer && d <= 5 && same_layer(m.y, s.y) {
-            // It bolts, but it can't keep that up.
+        } else if m.kind == .Deer && d <= notice(s, m) {
+            // Wounded deer leave a trail and can't bound as far.
             approach(mut s, i, -1)
-            if roll(mut s, 2) == 0 { approach(mut s, i, -1) }
+            if m.hp == m.max_hp && roll(mut s, 2) == 0 { approach(mut s, i, -1) }
         } else if m.kind == .Villager && shuns(s, m) && d <= 4 && roll(mut s, 3) != 0 {
             approach(mut s, i, -1)
         } else if m.kind != .Sire && m.kind != .Peddler && m.kind != .Priest && m.kind != .Wight && roll(mut s, 5) == 0 {
@@ -226,11 +287,12 @@ priv fn haven(x: i64, y: i64) -> bool { x <= 18 && y >= BELOW && y <= 31 }
 
 priv fn shift(mut s: State, i: u64, dx: i64, dy: i64) -> bool {
     let m = s.mobs[i]
+    if !may_enter(m,m.x+dx,m.y+dy) { return false }
     if m.kind == .Ghoul && haven(m.x + dx, m.y + dy) { return false }
     // The big ones keep to the deep woods, so the trees by your hut are safe.
     if m.kind is .Wolf | .Bear && (m.y + dy < DEEP || m.x + dx > 18) { return false }
     if m.kind == .Bear && dist(m.x + dx, m.y + dy, DEN_X, DEN_Y) > STRAYS { return false }
-    if (dx == 0 && dy == 0) || !free(s, m.x + dx, m.y + dy) || is_ladder(tile(m.x + dx, m.y + dy)) { return false }
+    if vault_mouth(m.x + dx, m.y + dy) != 0 || (dx == 0 && dy == 0) || !free(s, m.x + dx, m.y + dy) || is_ladder(tile(m.x + dx, m.y + dy)) { return false }
     s.mobs[i].dx = dx
     s.mobs[i].dy = dy
     s.mobs[i].x += dx

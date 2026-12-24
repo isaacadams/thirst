@@ -1,0 +1,202 @@
+/// Bind physical keys to the logical keys used by the game. Pointer events
+/// already identify an action, so changing a key never changes a button.
+namespace thirst
+
+const CTRL_TAP: u32 = 57442
+const SHIFT_KEY: u32 = 57441
+const ACTION_BIT: u32 = 0x1000000
+const BINDINGS: [(str, u32); 41] = [
+    ("Mist", 'x'), ("Map", 'm'), ("True form", 't'), ("Interact, confirm", terminal.KEY_ENTER),
+    ("Move up", 'w'), ("Move left", 'a'), ("Move down", 's'), ("Move right", 'd'),
+    ("Up, scroll up", terminal.KEY_UP), ("Left, page back", terminal.KEY_LEFT),
+    ("Down, scroll down", terminal.KEY_DOWN), ("Right, page forward", terminal.KEY_RIGHT),
+    ("Interact", 'f'), ("Confirm, interact", 'e'),
+    ("Pause, back", terminal.KEY_ESCAPE), ("Guide, next tab", terminal.KEY_TAB),
+    ("Journal", 'j'), ("Past", 'p'), ("Town", 'o'), ("Character", 'c'), ("Skills", 'k'),
+    ("Families", 'l'), ("Book of Blood", 'b'), ("Vesper", 'v'), ("Zoom", 'z'),
+    ("First nights, new game", 'n'), ("How to play", 'h'), ("Quit menu", 'q'),
+    ("Confirm, interact", ' '), ("Record (terminal)", 'r'), ("Practice list (terminal)", 'i'),
+    ("Choice 1    claw", '1'), ("Choice 2    drain", '2'), ("Choice 3    mist", '3'),
+    ("Choice 4    flee", '4'), ("Choice 5    form", '5'), ("Choice 6", '6'),
+    ("Choice 7", '7'), ("Choice 8", '8'), ("Quests", 'g'), ("Mist (browser alternate)", CTRL_TAP),
+]
+
+priv fn bind_count(u: Ui) -> u64 { if u.sharp { BINDINGS.len() } else { BINDINGS.len() - 1 } }
+priv fn physical(u: Ui, i: u64) -> u32 { if u.binds.is_empty() { BINDINGS[i].1 } else { u.binds[i] } }
+
+priv fn key_name(k: u32) -> str {
+    if k == terminal.KEY_UP { return "Up" }
+    if k == terminal.KEY_DOWN { return "Down" }
+    if k == terminal.KEY_LEFT { return "Left" }
+    if k == terminal.KEY_RIGHT { return "Right" }
+    if k == terminal.KEY_TAB { return "Tab" }
+    if k == terminal.KEY_ESCAPE { return "Esc" }
+    if k == terminal.KEY_ENTER { return "Enter" }
+    if k == ' ' { return "Space" }
+    if k == CTRL_TAP { return "Ctrl" }
+    if k == SHIFT_KEY { return "Shift" }
+    let chars = "abcdefghijklmnopqrstuvwxyz0123456789,./-=[]"
+    for i in 0..chars.len() { if chars.byte(i).to_u32() == k { return chars[i..i+1].upper() } }
+    ""
+}
+
+priv fn cap_for(u: Ui, action: u32) -> str {
+    if !u.binds.is_empty() {
+        for i in 0..BINDINGS.len() { if BINDINGS[i].1 == action { return key_name(u.binds[i]) } }
+    }
+    key_name(action)
+}
+
+priv fn logical(u: Ui, code: u32) -> u32 {
+    if code & ACTION_BIT != 0 { return code ^ ACTION_BIT }
+    for i in 0..bind_count(u) {
+        if code == physical(u,i) { return if BINDINGS[i].1 == CTRL_TAP { 'x' } else { BINDINGS[i].1 } }
+    }
+    0
+}
+
+/// A profile is all or nothing. A damaged file must never cost the player
+/// the ability to open the pause menu or get back out.
+priv fn load_bindings(mut u: Ui, text: str) {
+    let keys = try { std.json.decode<Vec<u32>>(text)? } catch { std.json.Bad { .. } => { return } }
+    // Older profiles ended with the browser's alternate Mist binding.
+    // Keep every assignment, even if the player already uses G.
+    if keys.len()+1 == BINDINGS.len() {
+        let spare = "guabcdefghijklmnopqrstuvwxyz1234567890,./-=[]"
+        for i in 0..spare.len() {
+            let k = spare.byte(i).to_u32()
+            let taken = false
+            for key in keys { if k == key { taken = true } }
+            if taken { continue }
+            let last = keys.len()-1
+            let alt = keys[last]
+            keys[last] = k
+            keys.push(alt)
+            break
+        }
+    }
+    if keys.len() != BINDINGS.len() { return }
+    for i in 0..keys.len() {
+        if key_name(keys[i]).is_empty() { return }
+        if !u.sharp && i < bind_count(u) && (keys[i] == CTRL_TAP || keys[i] == SHIFT_KEY) { return }
+        for j in 0..i { if keys[i] == keys[j] { return } }
+    }
+    u.binds = move keys
+}
+
+priv fn bind_key(mut u: Ui, code: u32) {
+    if code == 127 || code == 8 || code == 57347 { u.capturing = false; return }
+    if key_name(code).is_empty() || (!u.sharp && (code == CTRL_TAP || code == SHIFT_KEY)) { return }
+    if u.binds.is_empty() { u.binds = [b.1 for b in BINDINGS] }
+    let old = u.binds[u.binding]
+    u.changed_key = ""
+    for i in 0..bind_count(u) {
+        if u.binds[i] == code && i != u.binding {
+            u.binds[i] = old
+            u.changed_key = "${BINDINGS[i].0} moved to ${key_name(old)}"
+        }
+    }
+    u.binds[u.binding] = code
+    u.binding_dirty = true
+    u.capturing = false
+}
+
+priv fn controls_key(mut u: Ui, code: u32) {
+    if u.capturing { bind_key(mut u, code); return }
+    u.changed_key = ""
+    if code == terminal.KEY_ESCAPE { u.controls = false; return }
+    if code == 'r' {
+        u.binds.clear()
+        u.binding_dirty = true
+        u.changed_key = "Default keys restored"
+    } else if code == terminal.KEY_ENTER { u.capturing = true }
+    else if direction(code) is .Some(.Move { dx, dy }) {
+        let n = bind_count(u)
+        if dx != 0 { u.binding = (u.binding / 14 + (if dx > 0 { 1 } else { 2 })) % 3 * 14 }
+        else { u.binding = (u.binding + (if dy > 0 { 1 } else { n - 1 })) % n }
+    }
+}
+
+const CONTROL_TABS: [str; 3] = ["  Movement  ", "  Menus  ", "  Other  "]
+
+priv fn controls_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    let row = y - h / 2 + 11
+    let col = x - w / 2 + 32
+    if col < 1 || col > 62 { return 0 }
+    if u.capturing {
+        let start = (w-control_help(u).len().to_i64())/2
+        return if row == 19 && x >= start && x < start+17 { 127 } else { 0 }
+    }
+    if row == 2 {
+        for j in 0u64..3 {
+            let d = col - 11 - j.to_i64()*21
+            let half = CONTROL_TABS[j].len().to_i64()/2
+            if d >= -half && d < half { u.binding = j*14 }
+        }
+        return 0
+    }
+    if row == 19 {
+        let start = (w-control_help(u).len().to_i64())/2
+        let d = x-start
+        if d >= 0 && d < 13 { return terminal.KEY_ENTER }
+        if d >= 20 && d < 32 { return 'r' }
+        if d >= 39 && d < 48 { return terminal.KEY_ESCAPE }
+        return 0
+    }
+    if row < 4 || row >= 18 { return 0 }
+    let at = u.binding / 14 * 14 + (row - 4).to_u64()
+    if at >= bind_count(u) { return 0 }
+    u.binding = at
+    terminal.KEY_ENTER
+}
+
+priv fn control_help(u: Ui) -> str {
+    if u.capturing { "Backspace cancels     Used keys swap places" } else { "Enter  Change       R  Reset all       Esc  Back" }
+}
+
+priv fn draw_controls(mut g: terminal.Grid, u: Ui) {
+    let x = g.cols.to_i64() / 2 - 32
+    let y = g.rows.to_i64() / 2 - 11
+    let page = u.binding / 14
+    panel(mut g, x, y, 64, 22, "CONTROLS    ${page + 1} OF 3")
+    for j in 0..3u64 {
+        let name = CONTROL_TABS[j]
+        at_center(mut g, x + 11 + j.to_i64()*21, y+2, name, if j == page { ink_on(PAPER, GOLD, true) } else { ink_on(BONE, VELVET) })
+    }
+    for i in page*14..std.num.min(bind_count(u),page*14+14) {
+        let row = y + 4 + (i % 14).to_i64()
+        let on = u.binding == i
+        let bg = if on { WINE } else { PAPER }
+        if on { strip(mut g, x+2, row, 60, bg) }
+        let label = if on && u.capturing { "Press a key" } else { key_name(physical(u,i)) }
+        let name = if i == 0 && u.sharp { "Mist    alternate ${cap_for(u, CTRL_TAP)} in Other" } else { BINDINGS[i].0.clone() }
+        let _ = write(mut g,x+5,row,name,ink_on(if on { GOLD } else { BONE },bg,on))
+        let _ = write(mut g,x+58-label.len().to_i64(),row,label,ink_on(if on { GOLD } else { BRASS },bg,true))
+    }
+    let help = control_help(u)
+    centered(mut g,y+19,help,ink_on(GOLD,PAPER,true))
+    centered(mut g,y+20,if u.changed_key.is_empty() { "Up and Down  Select       Left and Right  Switch group" } else { u.changed_key.clone() },ink_on(FAINT,PAPER))
+}
+
+/// Translate whole key names in control hints in a single pass. A swap
+/// (e.g. Map and Mist) must not translate the replacement a second time.
+priv fn prompt(u: Ui, hint: str) -> str {
+    if u.binds.is_empty() { return hint.clone() }
+    let out = std.bytes.Bytes.new()
+    let start: u64 = 0
+    for i in 0..hint.len()+1 {
+        let b: u8 = if i < hint.len() { hint.byte(i) } else { 0 }
+        if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') { continue }
+        let word = hint[start..i]
+        let code: u32 = if word == "Enter" { terminal.KEY_ENTER } else if word == "Esc" { terminal.KEY_ESCAPE }
+            else if word == "Up" { terminal.KEY_UP } else if word == "Down" { terminal.KEY_DOWN }
+            else if word == "Left" { terminal.KEY_LEFT } else if word == "Right" { terminal.KEY_RIGHT }
+            else if word == "Tab" { terminal.KEY_TAB }
+            else if word.len() == 1 && word.byte(0) >= 'A' && word.byte(0) <= 'Z' && word != "A" { word.byte(0).to_u32() + 32 }
+            else { 0 }
+        if code != 0 { out.push_str(cap_for(u, code)) } else { out.push_str(word) }
+        if b != 0 { out.push_byte(b) }
+        start = i+1
+    }
+    out.to_str() ?? hint.clone()
+}

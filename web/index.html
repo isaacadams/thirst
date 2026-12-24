@@ -11,28 +11,76 @@
   * { box-sizing: border-box }
   html, body { margin: 0; height: 100%; background: #0c0814; color: #9890a8; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; overflow: hidden }
   body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
-  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center }
+  #stage { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center }
+  [hidden] { display: none !important }
   canvas { display: block; image-rendering: pixelated; outline: none }
+  #message button { margin-top:1em; padding:10px; cursor:pointer }
   #message { max-width: 36em; padding: 1em; text-align: center; color: #f0e8d8 }
   footer { padding: 4px 10px; text-align: center }
+  footer { background:#170e19; border-top:1px solid #453143; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px 12px; font-size:12px }
+  footer button, footer select { background:#251626; border:1px solid #543549; color:#f5d6ad; font:inherit; cursor:pointer; border-radius:4px; padding:4px 7px }
+  footer button:hover, footer select:hover { border-color:#dbac65 }
+  #slot { max-width:min(47vw, 17em) }
+  dialog { border:1px solid #af805b; background:#180f1a; color:#fff0d6; width:min(640px,95vw); padding:20px; max-height:88dvh }
+  dialog::backdrop { background:#090510cf }
+  dialog h2 { margin:0 0 6px; color:#ffcf75; letter-spacing:.04em; font-size:18px }
+  dialog p { margin:6px 0 16px; color:#d6bcb7 }
+  #saves article { border-top:1px solid #503545; padding:12px 0; display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+  #saves article div { flex:1 0 min(260px,100%) }
+  #saves strong { display:block; color:#ffcf75; margin-bottom:4px }
+  dialog button { font:inherit; cursor:pointer; padding:7px 10px; background:#381927; color:#ffe6c1; border:1px solid #80546a; border-radius:4px }
+  dialog button.danger { color:#ffa0a8; background:#2e111b; margin-left:auto }
+  dialog button:hover, dialog button:focus-visible { border-color:#ffcf75; background:#872139; color:white }
+  #confirmSave { max-width:430px }
+  #confirmSave form { display:flex; gap:8px; flex-wrap:wrap }
+  #saves summary { padding:12px 0; cursor:pointer; color:#ffcf75; border-top:1px solid #80546a }
+  #saves #closeSaves { float:right }
+  #saveError { color:#ff8e9e }
+  #saveNotice { color:#9fe1d1 }
+  #saveError:empty, #saveNotice:empty { display:none }
+  #status { color:#dfc0bc }
+  #status.error { color:#ff8e9e }
   a { color: #f0c050 }
   #touch { display: none; justify-content: space-between; align-items: center; padding: 8px 14px 12px; touch-action: none; user-select: none; -webkit-user-select: none }
-  #touch div { display: grid; grid-template-columns: repeat(3, 52px); grid-auto-rows: 44px; gap: 5px }
+  #touch div { display: grid; grid-template-columns: repeat(3, min(13vw, 52px)); grid-auto-rows: 44px; gap: 5px }
   button { font: inherit; color: #f0e8d8; background: #2a2238; border: 1px solid #6a5a80; border-radius: 8px; padding: 0; touch-action: none }
   button.on { background: #8a1830 }
   .up, .down { grid-column: 2 }
   .left { grid-column: 1; grid-row: 2 }
   .right { grid-column: 3; grid-row: 2 }
   .down { grid-row: 3 }
-  .act { grid-column: span 3 }
-  @media (pointer: coarse) { #touch { display: flex } footer { display: none } }
+  .act { grid-column: span 2 }
+  @media (pointer: coarse) { #touch { display: flex } footer { font-size:11px; gap:3px } footer a { display:none } }
   @media (pointer: coarse) and (orientation: landscape) {
-    body { flex-direction: row; align-items: center }
+    body { flex-direction: row; align-items: center; padding-bottom: 36px }
     #stage { height: 100%; order: 1 }
     #touch { display: contents }
     #touch div { margin: 0 6px; grid-template-columns: repeat(3, 46px); font-size: 11px; touch-action: none; user-select: none; -webkit-user-select: none }
     #touch div:last-child { order: 2 }
+    footer { position:fixed; bottom:0; left:0; right:0; flex-wrap:nowrap; padding:3px }
+    #status { display:none }
+    #status.error { display:block; position:fixed; top:0; left:0; right:0; background:#170e19; padding:3px }
+    #touch div { grid-auto-rows:min(16vh,44px) }
   }
+  html:has(body.comparing) { overflow:auto }
+  body.comparing { display:block; height:auto; overflow:auto; background:#110e16; color:#dfd6d1; padding:0 4vw 6rem; font:16px/1.5 system-ui,sans-serif }
+  .comparing main { margin:auto; max-width:1480px }
+  .comparing nav, .comparing header { display:flex; align-items:center; justify-content:space-between; gap:1rem }
+  .comparing nav { border-bottom:1px solid #44333e; padding:1.5rem 0; color:#fb8a93; font:700 14px monospace; letter-spacing:.26em }
+  .comparing a { color:#ffda94; font:600 14px/1.5 monospace; text-decoration:none; letter-spacing:0 }
+  .comparing a:hover, .comparing a:focus-visible { color:white; text-decoration:underline }
+  .comparing h1, .comparing h2 { font-family:Georgia,serif; font-weight:normal; color:#fff0dc; line-height:1.1 }
+  .comparing h1 { font-size:clamp(32px,5vw,64px); margin:1em 0 .25em }
+  .comparing h2 { font-size:clamp(25px,3vw,36px); margin:0 }
+  .comparing h2 small { color:#f48b94; font:600 16px monospace; margin-right:1em; vertical-align:middle }
+  .comparing section { border-top:1px solid #44333e; padding-top:2rem; margin-top:2.5rem }
+  .comparing p { margin:.55em 0 1.5em; color:#c1b5c2; max-width:72ch }
+  .comparing article { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem }
+  .comparing figure { margin:0 }
+  .comparing figcaption { color:#bfaabb; font:12px monospace; text-transform:uppercase; letter-spacing:.14em; margin-bottom:.65rem }
+  .comparing canvas { image-rendering:auto; width:100%; height:auto; outline:1px solid #46343d }
+  .comparing header a { border:1px solid #87684b; padding:.55em 1em; white-space:nowrap }
+  @media(max-width:760px) { .comparing article { grid-template-columns:1fr } .comparing header { flex-wrap:wrap } }
 </style>
 </head>
 <body>
@@ -46,18 +94,65 @@
   </div>
   <div>
     <button data-code="116">Form</button>
-    <button data-code="109">Mist</button>
-    <button data-code="106">Journal</button>
-    <button data-code="99">You</button>
-    <button data-code="107">Skills</button>
-    <button data-code="111">Town</button>
+    <button data-code="120">Mist</button>
+    <button data-code="109">Map</button>
     <button data-code="122">Zoom</button>
     <button data-code="9">Tab</button>
     <button data-code="27">Esc</button>
+    <button data-code="118">Vesper</button>
     <button class="act" data-code="13">Enter</button>
   </div>
 </div>
-<footer>Browser demo. Your game is saved in this browser. <a href="https://github.com/isaacadams/thirst">Get the terminal version</a> · <a href="font-license.txt">Font license</a></footer>
+<footer>
+  <select id="slot" aria-label="Campaign slot or practice start">
+    <optgroup label="Saved campaigns"><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">Slot 3</option></optgroup>
+    <optgroup label="Practice · no saves"><option value="night1">Night 1 · Identity</option><option value="steps">First steps · Find Bram</option><option value="night2">Night 2 · Survival</option><option value="night3">Night 3 · Ambition</option><option value="mist">Mist vault</option><option value="village">Village</option><option value="bram">Bram and true form</option><option value="favour">Return to Bram</option><option value="tithe">Memory · The tithe</option><option value="houses">House pledge</option><option value="crypt">The servant's key</option><option value="lord">The lord's last breath</option><option value="market">Night market</option><option value="classes">Class choice</option><option value="vesper">Vesper</option><option value="motion">Motion room</option></optgroup>
+  </select>
+  <button id="browse">All saves</button>
+  <span id="status" role="status"></span>
+  <button id="export">Export</button><button id="import">Import</button>
+  <button id="restore" hidden>Restore backup</button><button id="recover" hidden>Export backup</button>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <a href="font-license.txt">Font license</a>
+</footer>
+<dialog id="saves" aria-labelledby="saveHeading">
+  <button type="button" id="closeSaves" autofocus>Close</button>
+  <h2 id="saveHeading">Saved campaigns</h2>
+  <p>Saves live in this browser. Restore copy puts a backup in a free slot. Deleting a campaign moves it and its backup to Trash.</p>
+  <p role="alert" id="saveError"></p>
+  <p role="status" id="saveNotice"></p>
+  <div id="saveList"></div>
+  <details id="trash" hidden>
+    <summary id="trashHeading">Trash</summary>
+    <p>Restore returns the campaign and any backup to a free slot. Items use browser storage until permanently deleted.</p>
+    <div id="trashList"></div>
+  </details>
+</dialog>
+<dialog id="confirmSave" aria-labelledby="confirmHeading" aria-describedby="confirmBody">
+  <h2 id="confirmHeading"></h2>
+  <p id="confirmBody"></p>
+  <form method="dialog">
+    <button value="cancel" autofocus>Cancel</button>
+    <button value="proceed" class="danger" id="confirmAction"></button>
+  </form>
+</dialog>
+<template id="comparison">
+  <main>
+    <nav>THIRST <a href="./">Back to game &rarr;</a></nav>
+    <h1>Five ways to see Karsby</h1>
+    <p>Compare the same moment outside the Miller house. Try any layout in practice, or choose one in your own game under Esc → HUD. Use Left and Right to switch.</p>
+    <section><header><h2><small>01</small>Nocturne</h2><a href="?demo=village&amp;hud=1">Try Nocturne &rarr;</a></header>
+      <p>Health and blood sit opposite the dawn clock. Pause to see your true form.</p></section>
+    <section><header><h2><small>02</small>Duet</h2><a href="?demo=village&amp;hud=2">Try Duet &rarr;</a></header>
+      <p>Both gauges flank your level along the bottom edge. The pause menu splits into two columns.</p></section>
+    <section><header><h2><small>03</small>Watchtower</h2><a href="?demo=village&amp;hud=3">Try Watchtower &rarr;</a></header>
+      <p>A single corner keeps your vitals, suspicion and coins together. The menu opens along the same edge.</p></section>
+    <section><header><h2><small>04</small>Veil</h2><a href="?demo=village&amp;hud=4">Try Veil &rarr;</a></header>
+      <p>Small numbers replace the bars. Map and Menu stay visible while the other shortcuts work in the background.</p></section>
+    <section><header><h2><small>05</small>Grimoire</h2><a href="?demo=village&amp;hud=5">Try Grimoire &rarr;</a></header>
+      <p>Read your location and vitals across the top. Pause for a ledger of your character and the town.</p></section>
+  </main>
+</template>
 <script type="module" src="thirst.js"></script>
 </body>
 </html>

@@ -38,7 +38,7 @@ priv fn Look.life(l: Look) -> i64 {
 
 /// Moves every effect on by a tick, and drops those that are over.
 pub fn age_effects(mut all: Vec<Effect>) {
-    for i in 0..all.len() { all[i].age += 1 }
+    for effect in mut all { effect.age += 1 }
     all.retain { e => e.age < e.look.life() }
 }
 
@@ -74,7 +74,7 @@ priv fn draw_husks(mut c: Canvas, s: State, all: [Effect], cam_x: i64, cam_y: i6
             let gone = std.num.clamp((e.age - 5) * 16 / (HUSK - 5), 0, 16)
             draw_shadow(mut c, x, y)
             let d = Show { flip: mob.dx < 0, tint, tint_by: by, gone }
-            if animal(mob.kind) is .Some(p) { c.piece(p, x, y, 0, 0, d) } else { c.form(person(folk_at(s, mob), mob.dx, mob.dy, 0), x + CELL / 2, y + CELL - 1, d) }
+            if quarry(mob) is .Some(p) { c.piece(p, x, y, 0, 0, d) } else { c.form(person(folk_at(s, mob), mob.dx, mob.dy, 0), x + CELL / 2, y + CELL - 1, d) }
         }
     }
 }
@@ -116,4 +116,48 @@ pub fn draw_ascent(mut c: Canvas, color: u32, x: i64, y: i64, t: i64) {
     }
     draw_aura(mut c, [color, 0xFFF4D0], x, y, 70, 100, t)
     if t < 5 { c.wash(0xFFF4F0, ((5 - t) * 36).to_u32()) }
+}
+
+/// Amber at the edge of detection. Fleeing animals send out a mint wave, hunters a red one.
+priv fn hunting_ring(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, tick: i64) {
+    let range = notice(s, m)
+    let distance = dist(m.x, m.y, s.x, s.y)
+    if range == 0 || distance > range + 1 { return }
+    let age = tick % 24
+    let r = CELL / 2 + age / 4
+    let color: u32 = if distance > range { 0xFFCA62 } else if m.kind == .Deer { 0x76FFE0 } else { 0xFF394E }
+    for (a, b) in RING {
+        for side in [-1i64, 1] {
+            let px = x + CELL / 2 + a * r * side / 16
+            let py = y + CELL - 2 + b * r * side / 48
+            c.put(px, py, mix(c.at(px, py), color, (24 - age).to_u32() * 10))
+        }
+    }
+}
+
+/// When prey is wounded, a thin red scent curls towards you. The true form picks it up
+/// from farther away. Only call this for an animal actually visible in the same room.
+priv fn scent(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, nose_x: i64, nose_y: i64, tick: i64) {
+    if m.hp <= 0 || m.hp >= m.max_hp || animal(m.kind) is .None { return }
+    if dist(m.x, m.y, s.x, s.y) > (if s.fanged { 9 } else { 4 }) { return }
+    for i in 0i64..5 {
+        let age = (tick + 9 * i) % 45
+        let bend = (age / 3 % 8 - 4).abs() - 2
+        let px = x + (nose_x - x) * age / 50
+        let py = y + (nose_y - y) * age / 50 - age * (45 - age) / 56 + bend
+        spark(mut c, px, py, if can_drain(m) { 0xFF8190 } else { 0xF12645 }, (45 - age).to_u32() * 5)
+    }
+}
+
+/// Grass blades and road dust kicked from the cell just left.
+priv fn footfall(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, left: i64) {
+    if left <= 0 || left >= WALK { return }
+    let bare = ground(mx, my)
+    if !(bare is '.' | ',' | ':') { return }
+    for i in 0i64..3 {
+        let dx = (if i % 2 == 0 { -1i64 } else { 1 }) * (2 + i + (WALK - left) / 3)
+        let dy = i - (WALK - left) / 3
+        let color: u32 = if bare == ',' { 0x99BC63 } else { 0xDAB7A8 }
+        c.put(x + dx, y + dy, mix(c.at(x + dx, y + dy), color, left.to_u32() * 16))
+    }
 }

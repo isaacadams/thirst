@@ -116,7 +116,7 @@ test "years make you stronger, and years without blood make you stiff until you 
     assert s.stiff == 0 && claw_power(s, true).0 == fresh
 }
 
-test "the crypt opens to his name and nothing else" {
+test "the crypt needs both his name and the key, even in mist" {
     for fine in 0i64..3 {
         let s = new_game(1)
         s.mobs.clear()
@@ -144,7 +144,18 @@ test "the crypt opens to his name and nothing else" {
         find_clue(mut s, SILVER)
         assert sealed(s, CRYPT_X, CRYPT_Y)
         find_clue(mut s, LEDGER)
-        assert !sealed(s, CRYPT_X, CRYPT_Y) && remembers(s, HIS_NAME)
+        assert sealed(s, CRYPT_X, CRYPT_Y) && remembers(s, HIS_NAME)
+        let before = s.blood
+        step(mut s, .Mist)
+        assert s.x == 42 && s.blood == before
+        s.x = 53
+        s.y = 3
+        s.dx = 0
+        s.dy = -1
+        step(mut s, .Read)
+        assert s.crypt_key && remembers(s, IRON_KEY) && !sealed(s, CRYPT_X, CRYPT_Y)
+        let .Found(file) = decode_save(encode_save(.Some(s.clone()), .None)) else { assert false; return }
+        assert file.now is .Some(t) && t.crypt_key
         s.x = CRYPT_X
         s.y = CRYPT_Y + 1
         step(mut s, .Move { dx: 0, dy: -1 })
@@ -206,7 +217,7 @@ test "a save from before the old lord had a name still works" {
     s.dreams = 0
     s.mobs.retain { m => !(m.kind is .Wolf | .Bear | .Wight) }
     for m in mut s.mobs { if m.kind == .Sire { m.hp = 90; m.max_hp = 90; m.rust = 0 } }
-    let text = encode_save(.Some(s), .None).replace("\"version\":6", "\"version\":5")
+    let text = encode_save(.Some(s), .None).replace("\"version\":7", "\"version\":5")
     for gone in ["\"priest_dead\":false,", "\"age\":0,", "\"stiff\":0,", "\"memories\":0,", "\"dreams\":0,", "\"clues\":0,"] {
         assert text.contains(gone)
         text = text.replace(gone, "")
@@ -265,7 +276,7 @@ test "every shape of yours has something to show, on the map and up close" {
         }
         for (w, h) in [(80i64, 60i64), (320, 180), (480, 300)] {
             let c = Canvas.new(w, h)
-            draw_sheet(mut c, s, 0, w, 9)
+            moon_hero(mut c, Ui { s: s.clone(), compare_true: fanged, tick: 9 }, w)
             draw_rise(mut c, s, 40, 9)
             draw_fight(mut c, s, new_mob(.Rat, 0, 0), Blow {}, 9, fanged)
         }

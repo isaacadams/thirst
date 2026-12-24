@@ -1,0 +1,233 @@
+namespace thirst
+
+test "Wren screams, the villagers scatter and Bram calls them back" {
+    let u = a_ui()
+    u.mode = .World
+    u.s.lesson = .Climb
+    u.s.x = 22
+    u.s.y = 11
+    u.s.blood = 1
+    act(mut u, .Shift)
+    assert !u.s.fanged && u.s.lesson == .Dare
+    let before = u.s.turn
+    for _ in 0..300 { advance(mut u) }
+    assert u.s.turn == before && screen(u, 70, 22).contains("BRAM DIGGER")
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.lesson == .Prove && !u.s.fanged
+    let action = menu_point(mut u, 70, 22, 35, 12)
+    assert action == 't'
+    let _ = press(mut u, action)
+    let name = first_name(u.s)
+    assert u.s.fanged && u.s.lesson == .Seen && name.contains("Wren")
+    assert u.s.square.len() >= 3
+    let .Some(i) = elder(u.s) else { assert false; return }
+    let bram = u.s.mobs[i]
+    assert u.s.mobs[i].tale == 0 && u.s.bram_trust && u.s.suspicion == 0
+    assert screen(u, 70, 22).contains(name.upper())
+    assert screen(u, 70, 22).contains("A child points at your fangs and screams.")
+    assert !screen(u, 70, 22).contains("Return to human form")
+    for _ in 0..SQUARE_START - 1 { advance(mut u) }
+    assert u.mobs_left == 0
+    advance(mut u)
+    assert u.mobs_left == BEAT
+    advance(mut u)
+    assert u.mobs_left == BEAT - 1
+    let .Found(f) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
+    let .Some(t) = f.now else { assert false; return }
+    assert t.lesson == .Seen && first_name(t) == name && t.square.len() == u.s.square.len()
+    u.s = t
+    enter(mut u)
+    for _ in 0..SQUARE_CLOSE - 1 { advance(mut u) }
+    assert crossing_square(u) && screen(u, 70, 22).contains("Call them back, old man")
+    assert screen(u, 70, 22).contains("look human first")
+    assert menu_point(mut u, 70, 22, 35, 12) == 0
+    let _ = press(mut u, 't')
+    for _ in 0..SQUARE_END { advance(mut u) }
+    assert u.s.lesson == .Seen && u.s.fanged
+    assert screen(u, 70, 22).contains("look human first")
+    assert screen(u, 70, 22).contains("Return to human form")
+    assert u.s.turn == before && u.s.mobs[i].x == bram.x && u.s.mobs[i].y == bram.y
+    for spot in u.s.square { for m in u.s.mobs {
+        if m.who == spot.who { assert home_at(m.x, m.y) == m.home && tile(m.x, m.y) != '+' }
+    } }
+    let _ = press(mut u, 't')
+    assert u.s.lesson == .Counsel && !u.s.fanged
+    assert screen(u, 70, 22).contains("Come on out!")
+    assert !screen(u, 70, 22).contains("Hear Bram out")
+    assert menu_point(mut u, 70, 22, 35, 20) == 0
+    let square = u.s.square.clone()
+    let _ = press(mut u, terminal.KEY_ENTER)
+    for _ in 0..SQUARE_END { advance(mut u) }
+    assert u.s.lesson == .Counsel && !crossing_square(u)
+    assert screen(u, 70, 22).contains("Press J to review")
+    assert screen(u, 70, 22).contains("Hear Bram out")
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.lesson == .Favour && !u.s.bram_debt && u.s.turn == before
+    let speech = screen(u, 70, 22)
+    assert speech.contains("BRAM DIGGER") && !speech.contains("BRAM DIGGER   /")
+    assert speech.contains("I called them back") && !speech.contains("\"I called")
+    assert speech.contains("three rats near the west hut")
+    assert speech.contains("come back to me")
+    assert speech.contains("10 coins")
+    let .Found(saved) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
+    let .Some(offer) = saved.now else { assert false; return }
+    u.s = offer
+    enter(mut u)
+    assert u.s.lesson == .Favour && screen(u, 70, 22).contains("I'll do it")
+    assert menu_point(mut u, 70, 22, 35, 19) == 0
+    assert menu_point(mut u, 70, 22, 35, 21) == 0
+    let accept = menu_point(mut u, 70, 22, 35, 20)
+    assert accept == terminal.KEY_ENTER
+    let _ = press(mut u, accept)
+    assert u.s.lesson == .Done && !u.s.fanged
+    assert u.s.homes[2].bond == .Asked && u.s.bram_debt
+    assert u.s.turn == before && u.s.square.is_empty()
+    for spot in square { for m in u.s.mobs {
+        if m.who == spot.who { assert m.x == spot.x && m.y == spot.y }
+    } }
+    for _ in 0..TELL { act(mut u, .Beat) }
+    assert u.s.suspicion == 0
+}
+
+test "Bram's central buttons show the rebound key and activate either transformation" {
+    let u = a_ui()
+    u.sharp = true
+    sample(mut u, 7)
+    u.binding = 2
+    bind_key(mut u, 'y')
+    input_down(mut u, terminal.KEY_ENTER)
+    assert screen(u, 70, 22).contains("Show your true form")
+    assert screen(u, 70, 22).contains("Click the button or press Y")
+    assert menu_point(mut u, 70, 22, 35, 12) == 't'
+    assert menu_point(mut u, 70, 22, 35, 20) == 0
+    input_down(mut u, 't')
+    assert u.s.lesson == .Prove
+    input_down(mut u, 'y')
+    assert u.s.fanged && u.s.lesson == .Seen
+    assert menu_point(mut u, 70, 22, 35, 12) == 0
+    for _ in 0..SQUARE_END { advance(mut u) }
+    assert screen(u, 100, 32).contains("Return to human form")
+    assert screen(u, 100, 32).contains("Click the button or press Y")
+    let (left, top, width) = form_box(100, 32)
+    assert menu_point(mut u, 100, 32, left - 1, top) == 0
+    assert menu_point(mut u, 100, 32, left, top) == 't'
+    let key = menu_point(mut u, 100, 32, left + width - 1, top + 2)
+    input_down(mut u, ACTION_BIT | key)
+    assert !u.s.fanged && u.s.lesson == .Counsel
+}
+
+test "Bram keeps the square clear from all four approaches, even with an early key" {
+    for (x, y) in [(22i64, 11i64), (23, 10), (24, 11), (23, 12)] {
+        let u = a_ui()
+        u.mode = .World
+        u.s.lesson = .Climb
+        u.s.x = x
+        u.s.y = y
+        act(mut u, .Shift)
+        let _ = press(mut u, terminal.KEY_ENTER)
+        let _ = press(mut u, 't')
+        let _ = press(mut u, 't')
+        assert u.s.lesson == .Seen && u.s.fanged
+        for _ in 0..SQUARE_END { advance(mut u) }
+        assert u.s.lesson == .Seen && u.s.fanged
+        let _ = press(mut u, 't')
+        assert u.s.lesson == .Counsel && !u.s.fanged
+        assert screen(u, 70, 22).contains("All clear!")
+        for m in u.s.mobs {
+            if m.kind == .Villager && !is_bram(u.s, m) && m.hp > 0 { assert home_at(m.x, m.y) == m.home }
+        }
+    }
+}
+
+test "Bram's cover preserves other reports when the village has no children" {
+    let u = a_ui()
+    u.mode = .World
+    u.s.lesson = .Prove
+    u.s.blood = 1
+    u.s.mobs = [new_mob(.Villager, 6, 5)]
+    u.s.mobs[0].tale = 35
+    u.s.mobs[0].tell = 1
+    let _ = press(mut u, 't')
+    assert u.s.fanged && u.s.lesson == .Seen && first_name(u.s).is_empty()
+    let _ = press(mut u, 't')
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.lesson == .Done && !u.s.fanged
+    watch(mut u.s)
+    assert u.s.suspicion > 0
+}
+
+test "rapport protects a true form sighting but never a witnessed murder" {
+    let s = trespass()
+    s.fanged = true
+    s.homes[0].bond = .Trusted
+    watch(mut s)
+    assert s.mobs[0].tale == 0
+    murder_seen(mut s, s.x, s.y)
+    assert s.mobs[0].tale > 0
+}
+
+test "pressing T in mid-stride preserves interpolation and the held direction" {
+    let u = a_ui()
+    u.mode = .World
+    u.releases = true
+    let _ = press(mut u, 'd')
+    assert u.left > 0 && u.s.x == 6
+    let _ = press(mut u, 't')
+    assert u.s.fanged && u.s.px == 5 && u.s.x == 6
+    for _ in 0..WALK { advance(mut u) }
+    assert u.s.x > 6
+}
+
+test "mist shakes off nearby enemies, while a key alone cannot break a seal" {
+    let s = new_game(8)
+    s.level = 4
+    s.mobs = [new_mob(.Wolf, 11, 16)]
+    s.x = 10
+    s.y = 16
+    s.dx = 1
+    s.dy = 0
+    step(mut s, .Mist)
+    assert s.x == 13 && s.mobs[0].dazed == 6
+    s.crypt_key = true
+    assert sealed(s, CRYPT_X, CRYPT_Y)
+    s.x = CRYPT_X
+    s.y = CRYPT_Y + 1
+    s.dx = 0
+    s.dy = -1
+    s.mobs = [new_mob(.Villager, CRYPT_X, CRYPT_Y)]
+    step(mut s, .Pass)
+    assert s.y == CRYPT_Y + 1
+    s.x = CRYPT_X
+    s.y = CRYPT_Y - 1
+    assert !sealed(s, CRYPT_X, CRYPT_Y)
+}
+
+test "the succession waits for acknowledgement and the downfall stays in Past" {
+    let u = a_ui()
+    win(mut u.s)
+    u.mode = .Over
+    for _ in 0..700 { advance(mut u) }
+    assert screen(u, 70, 22).contains("Karsby has no lord") && logged(u.s, "Karsby has no lord")
+    let mut_text = ""
+    for (line, _) in past_lines(u.s) { mut_text = "$mut_text $line" }
+    assert mut_text.contains("draining") && mut_text.contains("terror")
+}
+
+test "Bram, the key and the lord are isolated practice starts" {
+    for which in [7u32, 8, 9] {
+        let page = web_open(0, 17, 60, false, [])
+        assert web_sample(page, which)
+        let out: Vec<u8> = []
+        assert web_save(page, false, mut out) == 0 && web_save(page, true, mut out) == 0
+        assert web_close(page)
+    }
+    let u = a_ui()
+    sample(mut u, 8)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.crypt_key && knows_name(u.s)
+    sample(mut u, 9)
+    assert u.mode == .Fight
+    act(mut u, .Feed)
+    assert u.s.phase == .Won && dreaming(u.s) == .Some(THE_ROAD)
+}

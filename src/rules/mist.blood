@@ -1,0 +1,52 @@
+/// Preview the same landing a cast would choose. Seals stop the entire
+/// cast (-1), ordinary obstacles only rule out landing on that tile.
+namespace thirst
+
+priv fn mist_distance(s: State, ax: i64, ay: i64, dx: i64, dy: i64) -> i64 {
+    let mouth = vault_mouth(ax, ay)
+    let aimed = (mouth == WEST_VAULT && dy == 1) || (mouth == EAST_VAULT && dy == -1)
+    let most = if aimed { 3 } else { mist_reach(s) }
+    for step_no in 1i64..most + 1 {
+        if sealed(s, ax + dx * step_no, ay + dy * step_no) { return -1 }
+    }
+    for back in 0..most {
+        let far = most - back
+        let x = ax + dx * far
+        let y = ay + dy * far
+        if free(s, x, y) && same_layer(y, ay) && !is_ladder(tile(x, y)) { return far }
+    }
+    0
+}
+
+@derive(Copy)
+struct MistRoute {
+    x: i64
+    y: i64
+    dy: i64
+    far: i64
+    id: u64
+}
+
+/// Only teach unclaimed crossings. At the pool, follow the player's
+/// column instead of suggesting three competing routes.
+priv fn mist_route(s: State) -> Option<MistRoute> {
+    if !can_mist(s) || in_lesson(s) || vault(s.x, s.y) != 0 { return .None }
+    if s.y >= BELOW {
+        for (x, y, dy, id) in [(15i64, 29i64, 1i64, WEST_VAULT), (44, 35, -1, EAST_VAULT)] {
+            if s.relics & id == 0 && dist(s.x, s.y, x, y) <= 4 {
+                let far = mist_distance(s, x, y, 0, dy)
+                if far > 0 && vault(x, y + dy * far) == id && !first_boundary(s, x, y, x, y + dy * far) {
+                    return .Some(MistRoute { x, y, dy, far, id })
+                }
+            }
+        }
+    } else if s.x >= 28 && s.x <= 30 && s.relics & OFFERING == 0 {
+        for (y, dy) in [(9i64, 1i64), (12, -1)] {
+            if s.y == y || s.y == y - dy {
+                let far = mist_distance(s, s.x, y, 0, dy)
+                if far >= 3 { return .Some(MistRoute { x: s.x, y, dy, far, id: OFFERING }) }
+            }
+        }
+    }
+    .None
+}

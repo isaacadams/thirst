@@ -1,0 +1,235 @@
+/// A bed, a pledge and a job are three distinct steps in a household's story.
+namespace thirst
+
+test "a first order counts in the Night Guide without Bram's trust" {
+    let s = practice_start(.NightThree)
+    s.bram_trust = false
+    step(mut s, .Assign { home: 1, by: 1 })
+    assert !s.gave_order
+    step(mut s, .Claim { rule: .Loyal })
+    assert ruled(s, 1)
+    let old = s.homes[0].job
+    step(mut s, .Assign { home: 1, by: 1 })
+    assert s.homes[0].job != old && s.gave_order && !s.bram_trust
+}
+
+test "house loyalty takes two later nights of protection and a kind reputation" {
+    for home in 1u64..5 {
+        let s = ruler(.Beast)
+        s.mobs[0].home = home
+        s.homes[home - 1].bond = .Done
+        s.humanity = 80
+        step(mut s, .Talk)
+        assert trusts(s, home) && !ruled(s, home)
+        let price = s.coins
+        let first = patrol_quarry(home, false)
+        let second = patrol_quarry(home, true)
+        count_death(mut s, new_mob(first, 10, 12))
+        assert s.homes[home - 1].patrols == 0 && claim_bar(s, home, .Loyal).contains("Next night")
+        s.turn += DAY_LENGTH
+        count_death(mut s, new_mob(second, 10, 12))
+        assert s.homes[home - 1].patrols == 0
+        count_death(mut s, new_mob(first, 10, 12))
+        count_death(mut s, new_mob(second, 10, 12))
+        step(mut s, .Claim { rule: .Loyal })
+        assert s.homes[home - 1].patrols == 1 && s.coins == price && !ruled(s, home)
+        s.turn += DAY_LENGTH + DAWN
+        count_death(mut s, new_mob(second, 10, 12))
+        assert s.homes[home - 1].patrols == 1
+        s.turn = 3 * DAY_LENGTH
+        count_death(mut s, new_mob(second, 10, 12))
+        s.humanity = 59
+        assert claim_bar(s, home, .Loyal).contains("59/60")
+        s.humanity = 60
+        step(mut s, .Claim { rule: .Loyal })
+        assert rule_of(s, home) == .Loyal && s.coins == price - 30
+        assert logged(s, "${CORNERS[home]} ${SURNAMES[home]} House is yours")
+    }
+}
+
+test "house protection survives saving and a forced bite breaks the pledge in progress" {
+    let s = new_game(9)
+    s.homes[0].bond = .Trusted
+    s.homes[0].rule = .Loyal
+    let text = encode_save(.Some(s.clone()), .None)
+    let old = text.replace(",\"patrols\":0,\"last_patrol\":0", "")
+    assert text != old
+    let .Found(save) = decode_save(old) else { assert false; return }
+    let .Some(t) = save.now else { assert false; return }
+    assert rule_of(t, 1) == .Loyal && t.homes[0].patrols == 0
+    s.homes[1].bond = .Trusted
+    count_death(mut s, new_mob(.Ghoul, 10, 12))
+    let .Found(recent) = decode_save(encode_save(.Some(s), .None)) else { assert false; return }
+    let .Some(now) = recent.now else { assert false; return }
+    assert now.homes[1].patrols == 1 && now.homes[1].last_patrol == night_of(now)
+    let p = ruler(.Beast)
+    p.homes[0].bond = .Trusted
+    p.homes[0].patrols = 1
+    step(mut p, .Sip)
+    assert p.homes[0].patrols == 0 && p.homes[0].last_patrol == night_of(p)
+}
+
+test "house dialogue distinguishes more story from the last reply" {
+    let u = chat()
+    find_clue(mut u.s, GOAT)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert screen(u, 70, 22).contains("Enter to show full reply")
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert screen(u, 70, 22).contains("End of conversation") && choices(u.s)[u.pick] == .Leave
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .World
+    u.s = meeting(1)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    u.tick += 100
+    assert screen(u, 70, 22).contains("More to say") && u.pick == 0
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Story
+    let _ = press(mut u, '1')
+    u.tick += 100
+    assert screen(u, 70, 22).contains("More to say")
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert has_clue(u.s, GOAT)
+    u.tick += 100
+    assert screen(u, 70, 22).contains("End of conversation")
+    u.mode = .Vesper
+    u.s = at_ferry()
+    bell_walk(mut u.s, 0, -1, 2)
+    vesper_talk(mut u.s)
+    assert screen(u, 70, 22).contains("End of conversation")
+}
+
+test "only the nearby house appears in the location strip at either zoom" {
+    for home in 1u64..5 {
+        let u = chat()
+        let h = HOUSES[home]
+        u.s.x = (h.x0 + h.x1) / 2
+        u.s.y = h.y1 + 1
+        u.s.mobs[0].x = u.s.x + 1
+        u.s.mobs[0].y = u.s.y
+        u.s.mobs[0].home = home
+        for far in [true, false] {
+            u.far = far
+            u.s.homes[home - 1].rule = .Free
+            let words = screen(u, 70, 22)
+            assert words.contains("${CORNERS[home]} ${SURNAMES[home]} House") && !words.contains("House / FREE")
+            u.s.homes[home - 1].rule = .Mind
+            assert !screen(u, 70, 22).contains("YOURS")
+        }
+        let _ = press(mut u, 'o')
+        let town = screen(u, 70, 22)
+        assert u.pick + 1 == home && town.contains("${CORNERS[home]} ${SURNAMES[home]} House") && town.contains("YOURS   Mind control")
+    }
+}
+
+test "all houses show their banner on the right roof and return to the original location" {
+    for home in 1u64..5 { for far in [true, false] {
+        let u = chat()
+        let h = HOUSES[home]
+        u.far = far
+        if !far {
+            u.s.x = h.x0 + 2
+            u.s.y = h.y0 + 2
+            u.s.mobs[0].x = u.s.x + 1
+            u.s.mobs[0].y = u.s.y
+        }
+        u.s.mobs[0].home = home
+        u.s.homes[home - 1].bond = .Trusted
+        u.s.homes[home - 1].patrols = 2
+        u.s.coins = 40
+        u.s.humanity = 80
+        let start = (u.s.x, u.s.y)
+        let _ = press(mut u, terminal.KEY_ENTER)
+        let _ = press(mut u, '4')
+        let _ = press(mut u, terminal.KEY_ENTER)
+        assert u.mode == .Pledge && u.pledge == home && u.save_due && u.s.coins == 10
+        let turn = u.s.turn
+        for t in 0i64..PLEDGE_TICKS {
+            if t == 0 || t == 15 || t == 39 || t == 60 || t == 99 {
+                let words = screen(u, 70, 22)
+                if t == 60 { assert words.contains(SURNAMES[home].upper()) && words.contains("swear their loyalty") }
+            }
+            advance(mut u)
+        }
+        assert u.mode == .World && (u.s.x, u.s.y) == start && u.s.turn == turn
+        assert rule_of(u.s, home) == .Loyal && u.s.coins == 10
+        u.mode = .Atlas
+        for k in 1u64..5 { assert screen(u, 70, 22).contains(SURNAMES[k]) }
+    } }
+}
+
+test "a ruled household opens management, with a separate way to change rule" {
+    for rule in RULES {
+        let u = chat()
+        u.s.homes[0].rule = rule
+        u.s.homes[0].job = .Tithe
+        let _ = press(mut u, terminal.KEY_ENTER)
+        let words = screen(u, 70, 22)
+        assert words.contains("Manage Miller House") && !words.contains("Rule Miller House")
+        let tap = menu_point(mut u, 70, 22, 36, 19)
+        let _ = press(mut u, tap)
+        assert u.mode == .Sheet && u.sheet == TOWN_PAGE && u.pick == 0
+        let _ = press(mut u, '4')
+        if rule == .Blood {
+            assert u.mode == .Sheet && !screen(u, 70, 22).contains("Change rule")
+        } else {
+            assert u.mode == .Claim && !other_rules(u.s, 1).contains(rule)
+            let _ = press(mut u, terminal.KEY_ESCAPE)
+            assert u.mode == .Sheet && u.sheet == TOWN_PAGE && rule_of(u.s, 1) == rule
+        }
+    }
+}
+
+test "a family first claimed by fear or mind can still earn trust and pledge loyalty" {
+    for rule in [Rule.Fear, Rule.Mind] {
+        let s = ruler(.Noble)
+        s.humanity = 90
+        s.fanged = rule == .Fear
+        step(mut s, .Claim { rule })
+        assert rule_of(s, 1) == rule
+        s.fanged = false
+        step(mut s, .Talk)
+        assert s.homes[0].bond == .Asked
+        for _ in 0..3 { count_death(mut s, new_mob(.Rat, 12, 15)) }
+        step(mut s, .Talk)
+        assert s.homes[0].bond == .Trusted && rule_of(s, 1) == rule
+        s.turn += DAY_LENGTH
+        count_death(mut s, new_mob(.Rat, 12, 15))
+        s.turn += DAY_LENGTH
+        count_death(mut s, new_mob(.Wolf, 12, 15))
+        let coins = s.coins
+        step(mut s, .Claim { rule: .Loyal })
+        assert rule_of(s, 1) == .Loyal && s.coins == coins - 30
+    }
+}
+
+test "a saved hunt restores a wolf on the eligible night even in an empty forest" {
+    let s = ruler(.Noble)
+    s.lesson = .Done
+    s.turn = 2 * DAY_LENGTH
+    s.homes[0].bond = .Trusted
+    s.homes[0].patrols = 1
+    s.homes[0].last_patrol = 2
+    assert objective(s).contains("wolf in SW woods")
+    step(mut s, .Beat)
+    assert in_woods(s, .Wolf) == 1
+    for _ in 0..8 { step(mut s, .Beat) }
+    assert in_woods(s, .Wolf) == 1
+    assert patrol_hint(s, 1).contains("Tonight")
+}
+
+test "house practice faces the Millers and never writes a campaign save" {
+    let u = a_ui()
+    sample(mut u, 6)
+    assert u.mode == .Claim && family_faced(u.s) == 1 && sound(u.s)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Pledge
+    let _ = press(mut u, 'o')
+    assert u.mode == .Sheet && u.sheet == TOWN_PAGE && u.pick == 0
+    let page = web_open(0, 17, 60, false, [])
+    assert web_sample(page, 6)
+    let out: Vec<u8> = []
+    assert web_save(page, false, mut out) == 0 && web_save(page, true, mut out) == 0
+    assert web_close(page)
+}

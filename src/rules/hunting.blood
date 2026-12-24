@@ -1,0 +1,44 @@
+/// An animal keeps the coat of its birthplace, even if you chase it into another region.
+namespace thirst
+
+/// Older saves used a mob's position in a short list for its look. Keep those rats and deer
+/// in their original coats, and put new coats beyond those numbers.
+const WICK: u64 = 1001
+const WISP: u64 = 1002
+const BRIAR: u64 = 1003
+
+priv fn coat_at(x: i64, y: i64) -> u64 {
+    // Hearths around the hut and village, and the torchlit chamber where you wake.
+    if y < DEEP || (y < BELOW && x > 18) || haven(x, y) { return WICK }
+    // The thickets around the bear's den. Wisps live in the eastern glade and deeper tunnels.
+    if y < BELOW && x <= DEN_X + 6 { BRIAR } else { WISP }
+}
+
+priv fn coat(m: Mob) -> u64 {
+    if m.look == WICK || m.look == WISP || m.look == BRIAR { m.look } else if m.kind == .Deer { WISP } else { WICK }
+}
+
+pub fn quarry_name(m: Mob) -> str {
+    if m.kind.small() {
+        let prefix = if coat(m) == WICK { "Wick" } else if coat(m) == BRIAR { "Briar" } else { "Wisp" }
+        let animal = if m.kind == .Deer { "Deer" } else { "Rat" }
+        return "$prefix $animal"
+    }
+    match m.kind { .Bear => "Briar Bear", .Wolf => "Moon Wolf", _ => m.kind.name() }
+}
+
+/// Detection radius shared by movement and the rings under alert wildlife.
+/// Hearth deer tolerate people. In the thickets you can stalk closer in human guise.
+pub fn notice(s: State, m: Mob) -> i64 {
+    if m.dazed > 0 || m.hp <= 0 || !same_layer(m.y, s.y) { return 0 }
+    match m.kind {
+        .Deer => {
+            let base: i64 = if coat(m) == WICK { 4 } else if coat(m) == BRIAR { 6 } else { 5 }
+            base + (if s.fanged { 1 } else { 0 }) - (if m.hp < m.max_hp { 2 } else { 0 })
+        },
+        .Rat => if is_bold(s, m) { 8 } else { 0 },
+        .Wolf => if is_day(s) { 0 } else { 2 },
+        .Bear => 2,
+        _ => 0,
+    }
+}

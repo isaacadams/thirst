@@ -1,0 +1,70 @@
+namespace thirst
+
+test "version six keeps skills and uses the original class line" {
+    let s = begin(27, .Beast, .Hard)
+    s.skills = 37
+    let data = encode_save(.Some(s.clone()), .Some(s.clone())).replace("\"version\":7", "\"version\":6")
+    let original = data.replace("\"line\":0,", "").replace("\"vesper\":${std.json.encode(s.vesper)},", "")
+    assert !original.contains("\"vesper\"") && !original.contains("\"line\"")
+    let .Found(save) = decode_save(original) else { assert false; return }
+    for from in [save.now.clone(), save.safe.clone()] {
+        let .Some(t) = from else { assert false; return }
+        assert t.skills == 37 && t.line == 0 && t.class == .Beast && !t.vesper.away
+    }
+    s.line = LINES
+    assert !web_valid(std.bytes.of_str(encode_save(.Some(s), .None)))
+}
+
+test "practice starts reach a playable screen and the book follows family links" {
+    let u = a_ui()
+    sample(mut u, 1)
+    assert u.mode == .World && sound(u.s)
+    let turn = u.s.turn
+    let _ = press(mut u, 'b')
+    assert u.mode == .Book && screen(u, 70, 22).contains("BOOK OF BLOOD")
+    u.reader = 0
+    let p = u.s.people[0]
+    let _ = press(mut u, '4')
+    let child = u.s.people[u.reader]
+    assert p.id != child.id && (child.ma == p.id || child.pa == p.id)
+    let _ = press(mut u, if child.ma == p.id { '1' } else { '2' })
+    assert u.reader == 0
+    let _ = press(mut u, 'b')
+    let _ = press(mut u, 'm')
+    assert u.mode == .Atlas && screen(u, 70, 22).contains("KARSBY")
+    u.s.y = BELOW + 2
+    assert screen(u, 70, 22).contains("CATACOMBS")
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World && u.s.turn == turn
+    sample(mut u, 2)
+    assert u.mode == .Setup && u.page == PICK_CLASS && sound(u.s)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = press(mut u, terminal.KEY_DOWN)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Rise && u.s.line == 1 && points(u.s) > 0
+    sample(mut u, 3)
+    assert u.mode == .Vesper && u.s.vesper.away && sound(u.s)
+}
+
+test "every line has map and battle art and a drain mark true to its skills" {
+    let s = new_game(11)
+    for c in CLASSES { for line in 0..LINES {
+        s.class = c
+        s.line = line
+        for stage in 1u64..4 {
+            let .Some(n) = hero_at(c, stage, false, line) else { assert false; return }
+            let (walk, _) = world_form(c, stage, false, 1, 0, 0, 0, line)
+            assert painted(n) && painted(n + 2) && painted(walk)
+        }
+        for bits in [0u64, 255] {
+            s.skills = bits
+            for k in [Kind.Rat, Kind.Hunter, Kind.Sire] {
+                let m = new_mob(k, 0, 0)
+                let cut = drain_mark(s, m)
+                assert drainable(s, Mob { hp: cut, ..m })
+                assert cut == m.max_hp || !drainable(s, Mob { hp: cut + 1, ..m })
+            }
+        }
+    } }
+}

@@ -1,0 +1,88 @@
+/// The branch picture lives beneath the sheet text, like the player's figure.
+/// Coordinates here are in the sheet's 50 by 22 text cells unless marked pixels.
+namespace thirst
+
+priv fn skill_place(i: u64) -> (i64, i64) {
+    if i == RANK_TWO { return (25, 9) }
+    if i == RANK_THREE { return (25, 16) }
+    (9 + (i % 4).to_i64() * 16, if i < 3 { 6 } else { 13 })
+}
+
+/// A vein that joins two nodes. Blood pulses down each learned path.
+priv fn vein(mut c: Canvas, x: i64, y: i64, from: u64, to: u64, u: Ui) {
+    let (ax, ay) = skill_place(from)
+    let (bx, by) = skill_place(to)
+    let filled = learned(u.s, from)
+    let hot = from == u.pick || to == u.pick
+    let shade: u32 = if filled { 0xCE405B } else if hot { 0x9B4A5E } else { 0x593042 }
+    let x0 = (x + ax) * 2
+    let y0 = (y + ay) * 4 - 4
+    for j in 0i64..33 {
+        // Ease in and out of each join to keep the branching paths curved.
+        let px = x0 + (bx - ax) * 2 * j / 32
+        let py = y0 + (by - ay) * 4 * j * j * (48 - j) / 16384
+        let pulse = filled && (u.tick / 2 + 32 - j) % 33 < 3
+        c.put(px, py, if pulse { GOLD } else { shade })
+        if filled || hot { c.put(px, py + 1, if pulse { ROSE } else { WINE }) }
+    }
+}
+
+/// The small badges reuse the painted game pieces and the two transformations
+/// use this line's actual overworld forms.
+priv fn skill_badge(mut c: Canvas, s: State, i: u64, x: i64, y: i64, d: Show) {
+    if i == RANK_TWO || i == RANK_THREE {
+        let k: u64 = if i == RANK_TWO { 2 } else { 3 }
+        let (at, _) = world_form(s.class, k, false, 0, 1, 0, 0, s.line)
+        c.form(at, x, y + 4, d)
+        return
+    }
+    let t = talent(s.class, s.line, i)
+    if t is .Silk | .Pounce | .BlackWing | .Moonfall || (t == .Base && i == 0 && s.class == .Shade) {
+        c.sprite(if i < 3 { BAT_A } else { BAT_B }, x - 5, y - 2, Draw { tint: if i < 3 { ROSE } else { GOLD }, tint_by: 216 })
+        return
+    }
+    let icon = match t {
+        .Hoard | .Gilt | .Court => CHEST_TILE,
+        .Bloom | .Thorn | .Feast | .Scavenge => FLOWERS_TILE,
+        .Strings | .Throne | .Briar => EMBLEM_TILE,
+        .Dusk | .Zenith | .Hunger | .LastRite | .Reprisal => TORCH_TILE,
+        .Sickle | .Omen | .RedPelt | .Bark | .HalfLight => GRAVE_TILE,
+        .Mail | .Chain | .Harvest | .Totality | .Cocoon => COFFIN_TILE,
+        .Endure | .RedMist | .Chorus => LAMP_TILE,
+        _ => match i {
+            0 => if s.class == .Noble { EMBLEM_TILE } else { WOLF_TILE },
+            1 => COFFIN_TILE,
+            2 => TORCH_TILE,
+            4 => CHEST_TILE,
+            5 => FLOWERS_TILE,
+            _ => GRAVE_TILE,
+        },
+    }
+    let f = TILES[icon.first + i % icon.kinds]
+    // Terrain is anchored to a map cell. Recenter its visible ink in the badge.
+    let face = Form { ox: 0, oy: 0, ..f }
+    let by = std.num.min(std.num.min(d.fit.0 * 256 / f.w, d.fit.1 * 256 / f.h), 256)
+    paint(mut c, face, TILE_INKS[f.ink], x - f.w * by / 512, y - f.h * by / 512, d)
+}
+
+priv fn draw_skill_tree(mut c: Canvas, u: Ui, x: i64, y: i64) {
+    c.rect(x * 2, y * 4, 100, 88, PAPER)
+    for i in 0u64..3 {
+        vein(mut c, x, y, i, RANK_TWO, u)
+        vein(mut c, x, y, RANK_TWO, i + 4, u)
+        vein(mut c, x, y, i + 4, RANK_THREE, u)
+    }
+    for i in 0..SKILLS {
+        let (column, row) = skill_place(i)
+        let px = (x + column) * 2
+        let py = (y + row) * 4 - 4
+        let lit = learned(u.s, i)
+        let ready = can_learn(u.s, i)
+        let on = u.pick == i
+        let rim = if on { GOLD } else if lit { RED } else if ready { BRASS } else { 0x64364A }
+        c.disc(px, py, 5, rim)
+        c.disc(px, py, 4, if on { WINE } else { VELVET })
+        let tint = if on || lit || ready { GOLD } else { 0xBE899B }
+        skill_badge(mut c, u.s, i, px, py, Show { tint, tint_by: 64, fit: (9, 9) })
+    }
+}

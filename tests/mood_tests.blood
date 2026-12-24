@@ -153,15 +153,59 @@ test "a patch picks the square that meets its neighbours" {
 
 test "painted figures point at pictures that exist, and never at each other's" {
     for i in 0..SWAPS.len() {
-        let (first, count, at) = SWAPS[i]
-        assert count > 0 && at + count <= TILES.len()
+        let (first, count, at, repeat) = SWAPS[i]
+        assert repeat > 0 && count % repeat == 0
+        assert count > 0 && at + count / repeat <= TILES.len()
         assert painted(first) && painted(first + count - 1)
         for j in 0..i {
-            let (other, many, _) = SWAPS[j]
+            let (other, many, _, _) = SWAPS[j]
             assert first + count <= other || other + many <= first
         }
     }
     // Slots only painted figures fill mustn't run into the drawn ones, or into each other.
     assert FORMS.len() < BIG_AT && BIG_AT + FORMS.len() < HUMAN_AT && HUMAN_AT + BIG_AT + HUMANS < FLEDGLING_HERO_AT
     assert LOST_FLEDGLING_HERO_AT + BIG_AT + 9 < FLEDGLING_WALK_AT
+}
+
+test "Studio supplies each guise, rank and facing as well as the large fight sizes" {
+    for class in [Class.Unsworn, .Shade, .Beast, .Noble] {
+        let s = new_game(1)
+        s.class = class
+        let .Some(human) = human_fighter(s) else { assert false; return }
+        for size in [0u64, HUMANS, BIG_AT] { assert painted(human + size + 2) }
+        for i in 0u64..9 { assert painted(human_at(s) + i) }
+        for level in 0u64..4 {
+            if (class == .Unsworn) != (level == 0) { continue }
+            let .Some(at) = hero_at(class, level, false) else { assert false; return }
+            for size in [0u64, 9, BIG_AT] { assert painted(at + size + 2) }
+            let (walk, _) = world_form(class, level, false, 0, 1, 0, 0)
+            for i in 0u64..9 { assert painted(walk + i) }
+        }
+    }
+}
+
+test "every opponent and named speaker has a picture" {
+    for k in [Kind.Rat, .Deer, .Wolf, .Bear, .Hunter, .Vampire, .Ghoul, .Priest, .Sire, .Wight] {
+        let at = foe_at(k)
+        for size in [0u64, 3, BIG_AT] { assert painted(at + size + 2) }
+        if animal(k) is .None { assert painted(if k == .Sire { SIRE_WALK_AT } else { foe_walk(k) }) }
+    }
+    for i in 0u64..FOUNDERS + 1 {
+        assert painted(PORTRAIT_AT + i * 6)
+        assert painted(if i == FOUNDERS { PEDDLER_AT } else { FOUNDERS_WALK_AT + i * 9 })
+    }
+}
+
+test "large painted fighters fit between the bars and the log on a compact screen" {
+    for at in [SIRE_AT, BEAR_AT, BEAST_HERO_AT + 6, FLEDGLING_HERO_AT] {
+        let c = Canvas.new(140, 88)
+        c.form(at, 70, 62, Show { fit: (60, 50) })
+        let seen = false
+        for y in 0i64..88 { for x in 0i64..140 {
+            if c.at(x, y) == 0 { continue }
+            assert y >= 12 && y <= 62 && x >= 38 && x <= 102
+            seen = true
+        } }
+        assert seen
+    }
 }

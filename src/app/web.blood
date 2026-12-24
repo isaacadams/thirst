@@ -10,7 +10,7 @@ pub const WEB_SAVE: u32 = 2
 pub const WEB_ERASE: u32 = 4
 /// The player quit, so store the game if there is one and start over at the title.
 pub const WEB_QUIT: u32 = 8
-/// The stored game couldn't be read, so move it out of the way.
+/// The stored game could not be read. Keep it intact and warn the player.
 pub const WEB_BROKEN: u32 = 16
 
 struct Page {
@@ -19,6 +19,9 @@ struct Page {
     canvas: Canvas
     pace: Pace
     broken: bool
+    practice: bool = false
+    /// An embedded game can lose focus without the player opening a menu.
+    suspended: bool = false
     /// Whether something changed that time passing doesn't explain, such as a key.
     stale: bool
 }
@@ -32,11 +35,12 @@ pub fn web_open(now: u64, seed: u64, fps: u32, far: bool, save: [u8]) -> u64 {
     u.sharp = true
     let broken = false
     if !save.is_empty() {
-        match decode_save(std.text.from_utf8_slice(save) ?? "") {
-            .Found(s) => u.offer(s.clone()),
+        let loaded = decode_save(std.text.from_utf8_slice(save) ?? "")
+        match move loaded {
+            .Found(s) => u.offer(move s),
             .Broken => {
                 broken = true
-                u.tell("Your save couldn't be read, so you'll have to start again.")
+                u.tell("Unreadable save kept. Export it or choose another slot.")
             },
             .Nothing => (),
         }
@@ -57,6 +61,7 @@ pub fn web_key(page: u64, code: u32, kind: u32) -> u32 {
     defer { std.hot.box_put<Page>(page, move p) }
     p.stale = true
     // A page always hears when a key is let go.
+    if kind == terminal.KEY_PRESS { p.suspended = false }
     p.u.releases = true
     let quit = on_event(mut p.u, terminal.Event.Key { code, mods: 0, kind: kind.to_u8(), key: 0 })
     if p.u.record {
@@ -66,13 +71,28 @@ pub fn web_key(page: u64, code: u32, kind: u32) -> u32 {
     if quit { WEB_QUIT } else { 0 }
 }
 
-/// The player looked away from the page.
+/// Freeze the current screen in place. In particular a focus bounce just after
+/// Continue must not replace the world with the pause menu.
 @export("web_blur")
 pub fn web_blur(page: u64) {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
     defer { std.hot.box_put<Page>(page, move p) }
+    p.suspended = true
+    p.u.capturing = false
+    halt(mut p.u)
+    p.u.push = 0
+    p.u.passing = false
+    p.u.met = .None
+}
+
+@export("web_focus")
+pub fn web_focus(page: u64, now: u64) {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
+    defer { std.hot.box_put<Page>(page, move p) }
+    if !p.suspended { return }
+    p.suspended = false
+    p.pace = Pace { due: now, tick_due: now }
     p.stale = true
-    let _ = on_event(mut p.u, terminal.Event.Focus { gained: false })
 }
 
 /// Plays up to `now`, in nanoseconds, and draws if a frame is due and would look different. `wall`
@@ -83,7 +103,7 @@ pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: 
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
     if now < p.pace.due { return 0 }
-    let (ticks, half) = p.pace.frame(now, p.u.fps)
+    let (ticks, half) = if p.suspended { (0u64, false) } else { p.pace.frame(now, p.u.fps) }
     p.u.wall = wall
     // While it's paused, only a note about the program can come or go.
     let paused = p.u.mode == .Paused
@@ -95,14 +115,16 @@ pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: 
         p.stale = true
     }
     // Between ticks, only someone halfway through a step moves.
-    let moved = if paused && p.u.mode == .Paused { ticks > 0 && noted } else { ticks > 0 || p.u.left > 0 || p.u.mobs_left > 0 }
+    let moved = if p.suspended { false } else if paused && p.u.mode == .Paused { ticks > 0 && noted } else { ticks > 0 || p.u.left > 0 || p.u.mobs_left > 0 }
     if !p.stale && !moved { return 0 }
     p.stale = false
     draw(mut p.grid, mut p.canvas, p.u)
     draw_notes(mut p.grid, p.u)
     web_paint(p.grid, p.canvas, mut out)
     let said = WEB_DREW
-    if p.u.erase_due { said += WEB_ERASE } else if p.u.save_due { said += WEB_SAVE }
+    if !p.practice {
+        if p.u.erase_due { said += WEB_ERASE } else if p.u.save_due { said += WEB_SAVE }
+    }
     if p.broken { said += WEB_BROKEN }
     p.broken = false
     p.u.erase_due = false
@@ -117,19 +139,48 @@ pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: 
 pub fn web_save(page: u64, leaving: bool, mut out: [u8]) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
-    if leaving && (!p.u.playing || p.u.s.phase != .Playing) { return 0 }
+    if p.practice || (leaving && (!p.u.playing || p.u.s.phase != .Playing)) { return 0 }
     let text = encode_save(if p.u.s.phase == .Playing { .Some(p.u.s.clone()) } else { .None }, p.u.safe)
     let bytes = std.bytes.of_str(text)
     if bytes.len() <= out.len() { let _ = out.copy_bytes(bytes) }
     bytes.len().to_u32()
 }
 
-/// The frame rate, plus 256 if the world is seen from far away.
+/// Device preferences are separate from every campaign and practice start.
+@export("web_bind")
+pub fn web_bind(page: u64, data: [u8]) {
+    if data.len() > 512 { return }
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
+    defer { std.hot.box_put<Page>(page, move p) }
+    load_bindings(mut p.u, std.text.from_utf8_slice(data) ?? "")
+}
+
+@export("web_bindings")
+pub fn web_bindings(page: u64, mut out: [u8]) -> u32 {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
+    defer { std.hot.box_put<Page>(page, move p) }
+    if !p.u.binding_dirty { return 0 }
+    let bytes = std.bytes.of_str(std.json.encode(p.u.binds))
+    if bytes.len() > out.len() { return 0 }
+    let _ = out.copy_bytes(bytes)
+    p.u.binding_dirty = false
+    bytes.len().to_u32()
+}
+
+@export("web_layout")
+pub fn web_layout(page: u64, layout: u32) {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
+    defer { std.hot.box_put<Page>(page, move p) }
+    if layout.to_u64() < LAYOUTS.len() { p.u.layout = layout.to_u64() }
+}
+
+/// Frame rate in the low byte, far view in bit 8. The upper bits carry
+/// a one-based layout only after the player has explicitly changed it.
 @export("web_settings")
 pub fn web_settings(page: u64) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
-    p.u.fps.to_u32() + (if p.u.far { 256 } else { 0 })
+    p.u.fps.to_u32() + (if p.u.far { 256 } else { 0 }) + (if p.u.layout_changed { (1 + p.u.layout.to_u32()) * 512 } else { 0 })
 }
 
 /// A colour the way a web page wants it.
@@ -180,4 +231,67 @@ pub fn web_paint(g: terminal.Grid, c: Canvas, mut out: [u32]) {
             }
         }
     }
+}
+
+/// Keep the slot picker consistent with Continue, including older versions
+/// and campaigns that can only wake at their last shelter.
+@export("web_summary")
+pub fn web_summary(save: [u8], mut out: [u8]) -> u32 {
+    let .Found(file) = decode_save(std.text.from_utf8_slice(save) ?? "") else { return 0 }
+    let .Some(s) = (if file.now is .Some(_) { file.now } else { file.safe }) else { return 0 }
+    let place = if s.vesper.away { "Vesper" } else if s.y >= BELOW { "Catacombs" } else { "Karsby" }
+    let name = if s.class == .Unsworn { "Fledgling" } else { s.class.line_name(s.line) }
+    let mark = "Lv ${s.level} $name | Night ${night_of(s)} | $place | ${s.coins} coins | ${s.grade.name()}"
+    let bytes = std.bytes.of_str(mark)
+    if bytes.len() > out.len() { return 0 }
+    let _ = out.copy_bytes(bytes)
+    bytes.len().to_u32()
+}
+
+/// Imports pass through the same validation and migrations as Continue.
+@export("web_valid")
+pub fn web_valid(save: [u8]) -> bool {
+    decode_save(std.text.from_utf8_slice(save) ?? "") is .Found(_)
+}
+
+/// Resolve the same names as --scenario without duplicating numeric IDs in JavaScript.
+@export("web_scenario")
+pub fn web_scenario(page: u64, name: [u8]) -> bool {
+    let .Some(id) = scenario_id(std.text.from_utf8_slice(name) ?? "") else { return false }
+    web_sample(page, id)
+}
+
+/// Keep numeric entry points for pages already open on an older client.
+@export("web_sample")
+pub fn web_sample(page: u64, which: u32) -> bool {
+    if which < 1 || which.to_u64() > SCENARIOS.len() { return false }
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
+    defer { std.hot.box_put<Page>(page, move p) }
+    p.practice = true
+    sample(mut p.u, which)
+    p.stale = true
+    true
+}
+
+/// Before the final choice, the browser can reserve an unused slot for a new story.
+@export("web_starting")
+pub fn web_starting(page: u64, code: u32) -> bool {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
+    defer { std.hot.box_put<Page>(page, move p) }
+    p.u.mode == .Setup && p.u.page == 0 && is_confirm(logical(p.u, code))
+}
+
+/// Convert a pointer position in the actual grid to a menu key. Keyboard, touch and
+/// mouse then share exactly the same transitions, including save-slot protection.
+@export("web_point")
+pub fn web_point(page: u64, x: i64, y: i64) -> u32 {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
+    defer { std.hot.box_put<Page>(page, move p) }
+    // A second click before the next paint still sees the previous menu.
+    // Never send it to the next screen, or through a focus handoff.
+    if p.suspended || p.stale { return 0 }
+    let old = p.u.binding
+    let key = menu_point(mut p.u, p.grid.cols.to_i64(), p.grid.rows.to_i64(), x, y)
+    if key != 0 || old != p.u.binding { p.stale = true }
+    key
 }

@@ -7,7 +7,7 @@ pub fn aura(c: Class) -> u32 { match c { .Shade => 0x50C8FF, .Beast => 0xFF7820,
 
 /// By family likeness, and as a man or a woman, as a child (0), grown (1) or old (2).
 pub fn villager_at(look: u64, woman: bool, age: u64) -> u64 { VILLAGER_AT + (look % 4 * 6 + (if woman { 3 } else { 0 }) + age) * 9 }
-/// The old lord has none: it towers over everyone.
+/// The old lord is drawn separately, with the rust tint.
 pub fn foe_walk(k: Kind) -> u64 { match k { .Hunter => HUNTER_WALK_AT, .Ghoul => GHOUL_WALK_AT, .Priest => PRIEST_WALK_AT, .Wight => WIGHT_WALK_AT, _ => RIVAL_WALK_AT } }
 
 /// A foe up close.
@@ -28,13 +28,13 @@ pub fn auras(s: State) -> Vec<u32> {
 
 /// Your true form up close, in one of two sizes, with its feet at `x`, `feet`. `stand` is how often to
 /// magnify the figure from the map that stands in for a form without a picture.
-priv fn draw_true(mut c: Canvas, s: State, size: u64, x: i64, feet: i64, tick: i64, stand: i64, d: Show, struck: bool = false) {
-    let .Some(at) = hero_at(s.class, rank(s), form_of(s) == .Horror) else {
-        c.form(person(human_at(s), 1, 0, if struck { 1 } else { 0 }), x, feet, Show { scale: stand, eye: BURNING, ..d })
+priv fn draw_true(mut c: Canvas, s: State, size: u64, x: i64, feet: i64, tick: i64, stand: i64, d: Show, pose: u64 = 0) {
+    let .Some(at) = hero_at(s.class, rank(s), form_of(s) == .Horror, s.line) else {
+        c.form(person(human_at(s), 1, 0, if pose == 2 { 1 } else { 0 }), x, feet, Show { scale: stand, eye: BURNING, ..d })
         return
     }
     let (n, by) = if painted(at) { closest(at, 9, size, d.scale) } else { (at + size * 9, d.scale) }
-    c.form(n + (if struck && painted(at) { 2 } else { hero_pose(at, tick) }), x, feet, Show { scale: by, ..d })
+    c.form(n + (if painted(at) { pose } else { hero_pose(at, tick) }), x, feet, Show { scale: by, ..d })
 }
 
 /// Sparks of power rising around someone whose feet are at `x`, `y`.
@@ -207,20 +207,63 @@ priv fn draw_place(mut c: Canvas, s: State, horizon: i64, tick: i64) {
             }
         }
     }
+
+    // Distant silhouettes give way to the same landmarks seen on the walk here.
+    let town = s.x >= 18 && s.x <= 39
+    let distance = Show { tint: top, tint_by: if day && !crypt { 74 } else { 110 } }
+    for i in 0..c.w / 32 + 1 {
+        let seed = grain(i, s.y)
+        let x = i * 32 + (seed % 7).to_i64() - 5
+        let p = if crypt { PILLAR_TILE } else if town && i % 2 == 1 { LAMP_TILE } else if s.x > 39 && i % 2 == 0 { GRAVE_TILE } else { TREE_TILE }
+        c.piece(p, x, horizon - CELL + 2, seed, (tick / 7).to_u64(), distance)
+        if crypt && i % 2 == 0 { c.piece(TORCH_TILE, x + CELL, horizon - CELL, seed, (tick / 5).to_u64()) }
+    }
+    // Moving low fog. Draw in world space before the impact shake.
+    for i in 0..c.w / 4 {
+        let seed = grain(i, 4)
+        let x = ((seed % (c.w + 20).to_u64()).to_i64() + tick / (2 + i % 4)) % (c.w + 20) - 20
+        let y = horizon - 1 - ((seed >> 8) % 11).to_i64()
+        for j in 0..8 + i % 13 {
+            if x + j >= 0 && x + j < c.w { c.put(x + j, y, mix(c.at(x + j, y), low, 52)) }
+        }
+    }
     c.rect(0, horizon, c.w, c.h - horizon, ground)
+    for i in 0..c.w / CELL + 1 {
+        c.piece(if crypt { CAVE_TILE } else if town { PATH_TILE } else { GRASS_TILE }, i * CELL, horizon, grain(i, 2), 0, Show { tint: ground, tint_by: 155 })
+    }
     for i in 0i64..7 { c.rect(0, horizon + i * i + 1, c.w, 1, shade(ground, 215)) }
+}
+
+priv fn breath(t: i64, tick: i64) -> i64 { if t < 0 { tick / 13 % 2 } else { 0 } }
+
+/// Two ticks to gather, extend just before impact, then recoil to guard.
+/// A hit stop holds the chosen pose because the timer in Blow stops too.
+priv fn combat_pose(t: i64) -> u64 {
+    if t < 0 || t >= 8 { return 0 }
+    if t < 2 || t >= 6 { 1 } else { 2 }
+}
+
+priv fn foe_tint(m: Mob, b: Blow, weak: bool, tick: i64) -> (u32, u32) {
+    if b.fall > 0 { return (0xD02030, std.num.min(b.fall * 16, 200).to_u32()) }
+    if b.drink > 0 { return (0xD8D0E0, std.num.min(b.drink * 7, 200).to_u32()) }
+    if b.foe >= 5 && b.foe <= LANDS { return (0xFFFFFF, 170) }
+    // Stagger pulses over the old lord's fading grey.
+    if weak { return (0xFF5078, (40 + SWAY[(tick / 4 % 4).to_u64()] * 40).to_u32()) }
+    let tint = if m.kind == .Sire { SICKLY } else { 0xFF5078 }
+    (tint, (m.rust * 16).to_u32())
 }
 
 pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: bool) {
     // The largest drawing that fits, how many times to magnify it, and its size in tenths.
     let (size, z, tenths): (u64, i64, i64) = if c.h >= 200 && c.w >= 320 { (0, 2, 16) } else if c.h >= 144 && c.w >= 230 { (1, 1, 12) } else { (0, 1, 8) }
     let feet = c.h - 24 - c.h / 40
+    let room = (c.w * 43 / 100, feet - 12)
     draw_place(mut c, s, feet - c.h / 7, tick)
     // Attacks throw the body forward, then back.
     let hit = if b.foe > 0 { 10 - b.foe } else { -1 }
     let hurt = if b.you > 0 && b.you <= 10 { 10 - b.you } else { -1 }
-    let you_x = c.w * 28 / 100 + lunge(hit) * tenths / 8 + rattle(hurt)
-    let foe_x = c.w * 74 / 100 - lunge(hurt) * tenths / 8 + rattle(hit)
+    let you_x = c.w * 28 / 100 + (lunge(hit) - kickback(hurt)) * tenths / 8 + rattle(hurt)
+    let foe_x = c.w * 74 / 100 - (lunge(hurt) - kickback(hit)) * tenths / 8 + rattle(hit)
     let mid = feet - 34 * tenths / 10
     // To be drunk dry, they're dragged into your arms.
     if b.drink > 0 { foe_x -= (foe_x - you_x - 24 * tenths / 10) * std.num.min(b.drink, 8) / 8 }
@@ -228,16 +271,16 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     draw_pool(mut c, foe_x, feet, 24 * tenths / 10, 150)
     let gone = if b.drink > 0 { std.num.max((b.drink - 28) * 3 / 4, 0) } else { b.fall }
     if gone < 16 {
+        let (tint, tint_by) = foe_tint(m, b, weak, tick)
         let d = Show {
-            scale: z, gone,
-            tint: if b.fall > 0 { 0xD02030 } else if b.drink > 0 { 0xD8D0E0 } else if b.foe > 6 { 0xFFFFFF } else if m.kind == .Sire && !weak { SICKLY } else { 0xFF5078 },
-            // A staggered foe pulses until you take it. The old lord starts out grey, and gets better.
-            tint_by: if b.fall > 0 { std.num.min(b.fall * 16, 200).to_u32() } else if b.drink > 0 { std.num.min(b.drink * 7, 200).to_u32() } else if b.foe > 6 { 170 } else if weak { (40 + SWAY[(tick / 4 % 4).to_u64()] * 40).to_u32() } else { (m.rust * 16).to_u32() },
+            scale: z, gone, fit: room, lock_scale: true,
+            lean: (kickback(hit) - thrust(hurt) - std.num.min(b.drink, 5)) * tenths / 10,
+            tint, tint_by,
         }
-        // Two pictures of it breathing, and one of it striking.
-        let pose: u64 = if hurt >= 0 && hurt < 8 { 2 } else { (tick / 11 % 2).to_u64() }
-        let (n, by) = closest(foe_at(m.kind), 3, size, z)
-        c.form(n + pose, foe_x, feet, Show { scale: by, ..d })
+        // Keep the windup out of the idle cycle.
+        let pose = combat_pose(hurt)
+        let (n, by) = closest(quarry_at(m), 3, size, z)
+        c.form(n + pose, foe_x, feet - std.num.min(b.drink / 3, 5) + b.fall / 3 - breath(hurt, tick + 8), Show { scale: by, ..d })
     }
     // Ash on the wind.
     if b.fall > 0 {
@@ -249,22 +292,23 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     }
 
     let d = Show {
-        scale: z, eye: human_eye(s),
+        scale: z, eye: human_eye(s), fit: room, lock_scale: true,
+        lean: (thrust(hit) - kickback(hurt) + std.num.min(b.drink, 5)) * tenths / 10,
         gone: if s.veiled { 6 + tick / 4 % 3 } else { 0 },
         tint: if s.veiled { 0xC8B8F0 } else if hurt >= 0 && hurt < 4 { 0xE02040 } else { SICKLY },
         tint_by: if s.veiled { 110 } else if hurt >= 0 && hurt < 4 { 150 } else { sickness(s) },
     }
-    let pose: u64 = if hit >= 0 && hit < 8 { 2 } else { (tick / 13 % 2).to_u64() }
+    let pose = combat_pose(hit)
     let stand: i64 = if tenths == 16 { 6 } else if tenths == 12 { 4 } else { 3 }
     if fanged {
         let r = rank(s)
         draw_pool(mut c, you_x, feet, 26 * tenths / 10, 140)
         draw_aura(mut c, auras(s), you_x, feet, (30 + r.to_i64() * 14) * tenths / 10, 80 * tenths / 10, tick)
-        draw_true(mut c, s, size, you_x, feet, tick, stand, d, hit >= 0 && hit < 8)
+        draw_true(mut c, s, size, you_x, feet - breath(hit, tick), tick, stand, d, pose)
     } else if human_fighter(s) is .Some(at) {
         let (n, by) = closest(at, HUMANS, size, z)
         draw_pool(mut c, you_x, feet, 18 * tenths / 10, 140)
-        c.form(n + pose, you_x, feet, Show { scale: by, ..d })
+        c.form(n + pose, you_x, feet - breath(hit, tick), Show { scale: by, ..d })
     } else {
         draw_pool(mut c, you_x, feet, 12 * tenths / 10, 140)
         c.form(person(human_at(s), 1, 0, if hit >= 0 && hit < 6 { 1 } else { 0 }), you_x, feet, Show { scale: stand, ..d })
@@ -287,7 +331,19 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
         }
         draw_aura(mut c, [0xE01838], you_x, feet, 60 * tenths / 10, 80 * tenths / 10, tick)
     }
-    if hit >= 0 { draw_strike(mut c, s.class, fanged, foe_x, mid, 34 * tenths / 10, hit) }
+    if hit >= 2 {
+        draw_strike(mut c, s.class, fanged, foe_x, mid, 34 * tenths / 10, hit - 2)
+        if hit <= 5 {
+            // Contact sparks point in the direction of the attack.
+            for i in 0i64..18 {
+                let seed = grain(i, 8)
+                let t = (hit - 1) * tenths
+                let x = foe_x + (seed % 15).to_i64() * t / 24
+                let y = mid + (((seed >> 5) % 21).to_i64() - 10) * t / 20
+                c.rect(x, y, 1 + i % 3, 1, if i % 3 == 0 { 0xFFE5A0 } else { aura(s.class) })
+            }
+        }
+    }
     if hurt >= 0 && hurt < 5 {
         for i in 0i64..14 {
             let g = grain(i, 31)
@@ -307,57 +363,64 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
 priv fn leap(y: i64, t: i64) -> i64 { (y - (if t < 8 { t * 2 } else { 16 + (t - 8) / 3 })) / 2 * 2 }
 
 /// How far a body is thrown forward on tick `t` of its attack; none when `t` is negative.
-priv fn lunge(t: i64) -> i64 { if t < 0 { 0 } else if t < 4 { t * 6 } else { (10 - t) * 3 } }
+// Wind up for two ticks, plant the foot as the hit lands, then recover.
+priv fn lunge(t: i64) -> i64 {
+    if t < 0 { return 0 }
+    let positions = [-3i64, -5, 8, 21, 20, 16, 12, 8, 4, 1]
+    positions[std.num.min(t, 9).to_u64()]
+}
+
+priv fn thrust(t: i64) -> i64 { if t < 0 { 0 } else if t < 2 { -5 } else { lunge(t) / 2 } }
+priv fn kickback(t: i64) -> i64 { if t < 3 { 0 } else { (10 - t) * 2 / 3 } }
 
 priv fn rattle(t: i64) -> i64 { if t < 0 { 0 } else if t / 2 % 2 == 0 { 3 } else { -3 } }
 
 // ---- The sheet and the choice of bloodline ----
 
 priv fn draw_backdrop(mut c: Canvas) {
-    c.fade(c.h, 24, 0x100C1C, 0x3A1430, 9)
+    c.fade(c.h, 24, 0x0E0A17, 0x58162B, 10)
 }
 
 pub const FLARE: i64 = 26
 
-/// Your true form, with the human you pretend to be beside it, in the strip `from`..`from + w`.
-/// `flare` counts down after you learn something.
-pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64, flare: i64 = 0) {
-    draw_backdrop(mut c)
-    let x = from + w / 2
-    let feet = c.h * 80 / 100
-    let big = w >= 96 && c.h >= 120
-    c.disc(x, feet - (if big { 44 } else { 30 }), if big { 34 } else { 24 }, 0x4A1838)
-    draw_pool(mut c, x, feet, if big { 30 } else { 20 }, 110)
-    draw_aura(mut c, auras(s), x, feet, if big { 80 } else { 44 }, if big { 76 } else { 50 }, tick)
-    let d = Show { tint: if flare > 0 { 0xFFF4D0 } else { SICKLY }, tint_by: if flare > 0 { std.num.min(flare * 9, 220).to_u32() } else if form_of(s) == .Marked { 46 } else { 0 } }
-    if big || rank(s) == 0 { draw_true(mut c, s, 0, x, feet, tick, if big { 4 } else { 3 }, d) } else { c.form(world_form(s.class, rank(s), form_of(s) == .Horror, 1, 0, 0, tick).0, x, feet, d) }
-    if flare > 8 {
-        let r = (FLARE - flare + 1) * (if big { 4 } else { 3 })
-        for (a, b) in RING {
-            for sign in [-1i64, 1] { c.disc(std.num.clamp(x + a * sign * r / 16, from, from + w), feet - (if big { 40 } else { 26 }) + b * sign * r / 16, 2, if flare % 2 == 0 { 0xFFFFFF } else { aura(s.class) }) }
-        }
+/// Frame a single battle sprite. The selected portrait carries its class aura.
+priv fn draw_portrait(mut c: Canvas, class: Class, line: u64, rank: u64, x: i64, top: i64, bottom: i64, half: i64, selected: bool, tick: i64) {
+    let room = bottom - top
+    let feet = bottom - std.num.max(room / 12, 3)
+    let r = std.num.min(half - 2, room * 4 / 10)
+    let y = std.num.max(top + room / 2, feet - half * 3 / 2)
+    let glow = aura(class)
+    let ink = mix(0x1D1020, glow, if selected { 92 } else { 40 })
+    c.disc(x, y, r, if selected { 0xFFCF75 } else { mix(ink, glow, 65) })
+    c.disc(x, y, r - 1, ink)
+    if selected { draw_aura(mut c, [glow], x, feet, half * 2, room, tick) }
+    draw_pool(mut c, x, feet, half * 2 / 3, 92)
+    if hero_at(class, rank, false, line) is .Some(at) {
+        let pose = at + (if room >= 110 { 9 } else { 0 }) + hero_pose(at, tick)
+        c.form(pose, x, feet, Show { fit: (half * 2 - 2, feet - top - 2), tint: 0x190D21, tint_by: if selected { 0 } else { 36 } })
     }
-    if w >= 80 { c.form(person(human_at(s), 0, 1, 0), from + 14, feet + c.h / 14, Show { scale: if big { 2 } else { 1 }, eye: human_eye(s) }) }
 }
 
 /// A bloodline's human face and its three true forms, side by side.
-pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64) {
+pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64, line: u64 = 0) {
     draw_backdrop(mut c)
     // As large as fits: the size they walk at, or either size they fight at.
-    let k: u64 = if c.w >= 430 && room >= 140 { 2 } else if c.w >= 280 && room >= 84 { 1 } else { 0 }
-    let tenths: i64 = match k { 0 => 5, 1 => 8, _ => 12 }
-    let feet = top + room - 6 - (if k > 0 { std.num.max(room - 90 * tenths / 10, 0) / 3 } else { 0 })
+    let k: u64 = if c.w >= 280 && room >= 84 { 2 } else if room >= 48 { 1 } else { 0 }
+    let tenths = std.num.min(room / 9, c.w / 24)
+    let feet = top + room - std.num.max(3, room / 12)
     let last = c.w * 76 / 100
-    c.disc(last, feet - 57 * tenths / 10, 50 * tenths / 10, 0x5A1838)
+    c.disc(last, feet - 48 * tenths / 10, 38 * tenths / 10, mix(0x221428, aura(class), 72))
     draw_aura(mut c, [aura(class)], last, feet, 120 * tenths / 10, 90 * tenths / 10, tick)
     // The final form first, so its wings are behind the others.
     for (rank, at) in [(3u64, 76i64), (1, 27), (2, 47)] {
         let x = c.w * at / 100
         draw_pool(mut c, x, feet, (16 + rank.to_i64() * 4) * tenths / 10, 110)
-        c.form(if k > 0 && hero_at(class, rank, false) is .Some(at) { at + (k - 1) * 9 + hero_pose(at, tick) } else { world_form(class, rank, false, 1, 0, 0, tick).0 }, x, feet, Show {})
+        let width = c.w * (if rank == 3 { 32 } else if rank == 2 { 24 } else { 16 }) / 100
+        let height = std.num.min(feet - top, c.w * (16 + rank.to_i64() * 5) / 100)
+        c.form(if k > 0 && hero_at(class, rank, false, line) is .Some(at) { at + (k - 1) * 9 + hero_pose(at, tick) } else { world_form(class, rank, false, 1, 0, 0, tick, line).0 }, x, feet, Show { fit: (width, height) })
     }
     draw_pool(mut c, c.w * 10 / 100, feet, 14 * tenths / 10, 110)
-    c.form(person(human_look(class, .Clean), 0, 1, 0), c.w * 10 / 100, feet, Show { scale: k.to_i64() + 1, eye: 0x201828 })
+    c.form(person(human_look(class, .Clean), 0, 1, 0), c.w * 10 / 100, feet, Show { fit: (c.w * 14 / 100, room * 3 / 5), eye: 0x201828 })
 }
 
 // ---- Rising to a new form ----
@@ -397,8 +460,9 @@ pub fn draw_rise(mut c: Canvas, s: State, t: i64, tick: i64, gained: Power = Pow
     let (size, z): (u64, i64) = if c.h >= 200 && c.w >= 200 { (0, 2) } else if c.h >= 140 && c.w >= 200 { (1, 1) } else { (0, 1) }
     draw_aura(mut c, auras(s), x, feet, c.w / 2, c.h * 80 / 100, tick)
     let dark = std.num.clamp((44 - t) * 18, 0, 256).to_u32()
-    draw_true(mut c, s, size, x, feet, tick, 5, Show { scale: z, tint: 0x0C0610, tint_by: dark })
-    if dark > 0 { draw_true(mut c, s, size, x, feet, tick, 5, Show { scale: z, shine: true }) }
+    let pose = Show { scale: z, fit: (c.w, feet - 2) }
+    draw_true(mut c, s, size, x, feet, tick, 5, Show { tint: 0x0C0610, tint_by: dark, ..pose })
+    if dark > 0 { draw_true(mut c, s, size, x, feet, tick, 5, Show { shine: true, ..pose }) }
     for i in 0i64..12 {
         // Bats burst out of you.
         let g = grain(i, 41)

@@ -1,0 +1,37 @@
+/// Navigation overlay drawn after lighting. Corner brackets leave the
+/// character and terrain visible. The diamond marks the landing tile.
+namespace thirst
+
+priv fn mist_brackets(mut c: Canvas, x: i64, y: i64, ink: u32) {
+    for pad in [1i64, 0] {
+        let color = if pad == 1 { 0x100D1C } else { ink }
+        for a in [0i64, 1] {
+            for b in [0i64, 1] {
+                c.rect(x + a * (CELL - 5) - pad, y + b * (CELL - 2) - pad, 5 + pad * 2, 2 + pad * 2, color)
+                c.rect(x + a * (CELL - 2) - pad, y + b * (CELL - 5) - pad, 2 + pad * 2, 5 + pad * 2, color)
+            }
+        }
+    }
+}
+
+priv fn draw_mist_route(mut c: Canvas, s: State, cam_x: i64, cam_y: i64, tick: i64) {
+    let .Some(p) = mist_route(s) else { return }
+    let x = p.x * CELL - cam_x
+    let y = p.y * CELL - cam_y
+    let end = y + p.dy * p.far * CELL
+    mist_brackets(mut c, x, y, 0xFFD36B)
+    mist_brackets(mut c, x, end, 0x78EBEF)
+    for d in -2i64..3 {
+        let w = 2 - d.abs()
+        c.rect(x + CELL / 2 - w - 1, end + CELL / 2 + d, w * 2 + 2, 1, 0xB4FFFF)
+    }
+    for i in 1i64..p.far {
+        let cy = y + CELL / 2 + p.dy * (i * CELL + (tick / 4) % 5 - 2)
+        let ink: u32 = if (tick / 8) % (p.far - 1) == i - 1 { 0xFFF2C0 } else { 0x71D7DD }
+        for pad in [1i64, 0] {
+            for d in -3i64..4 {
+                c.rect(x + CELL / 2 + d - pad, cy + p.dy * (1 - d.abs()) - pad, 1 + pad * 2, 2 + pad * 2, if pad == 1 { 0x100D1C } else { ink })
+            }
+        }
+    }
+}

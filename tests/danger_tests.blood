@@ -1,0 +1,97 @@
+namespace thirst
+
+test "danger uses hunting tiers and the same non-color signs at both zooms and in a fight" {
+    let u = a_ui()
+    u.s = facing(.Hunter)
+    let hunter = u.s.mobs[0]
+    let colors: Vec<u32> = []
+    for (level, tag, word) in [(4i64, "Lv5!", "Stronger"), (5, "Lv5=", "Even"), (6, "Lv5-", "Weaker")] {
+        u.s.level = level
+        let color = threat_color(u.s, hunter.kind)
+        assert !colors.contains(color)
+        colors.push(color)
+        u.mode = .World
+        let marks = [(hunter, 52i64, 28i64)]
+        for zoom in [1i64, 2] {
+            let g = terminal.new_grid(90, 36)
+            draw_threats(mut g, u, (0, 0), zoom, marks)
+            let x = (60 / zoom - 2).to_u64()
+            let y = ((28 + CELL - 1 - monster_height(hunter)) / (2 * zoom) - 1).to_u64()
+            for i in 0..tag.len() {
+                let at = y * g.cols + x + i
+                assert terminal.unpack_glyph(g.next_a.get(at)) == tag.byte(i).to_u32()
+                assert rgb_of(terminal.unpack_fg_raw(g.next_b.get(at))) == color
+            }
+        }
+        u.mode = .Fight
+        u.foe = .Some(hunter)
+        let active = screen(u, 70, 22)
+        assert active.contains("VAMPIRE HUNTER") && active.contains("$tag $word")
+        u.foe = .Some(Mob { hp: 1, ..hunter })
+        let hurt = screen(u, 70, 22)
+        assert hurt.contains("VAMPIRE HUNTER") && hurt.contains(tag) && hurt.contains("STAGGERED")
+    }
+}
+
+test "danger tags follow the visible enemy and never reveal civilians or hidden foes" {
+    let u = a_ui()
+    u.mode = .World
+    u.s.x = 40
+    u.s.y = 8
+    u.s.level = 6
+    u.s.mobs = [new_mob(.Wight, 40, 10), new_mob(.Sire, 46, 6), new_mob(.Peddler, 41, 8)]
+    let seen = screen(u, 144, 52)
+    assert seen.contains("Lv6=") && !seen.contains("Lv8!") && !seen.contains("Lv0-")
+    u.s.mobs[0].hp = 0
+    assert !screen(u, 144, 52).contains("Lv6=")
+}
+
+test "danger reaches the narrow field HUD before the monster is on screen" {
+    let u = a_ui()
+    u.mode = .World
+    u.s.x = 8
+    u.s.y = 12
+    u.s.dx = 0
+    u.s.dy = 1
+    u.s.mobs = [new_mob(.Bear, 6, 18)]
+    let seen = screen(u, 70, 22)
+    assert seen.contains("DANGER") && seen.contains("Lv4!") && seen.contains("You Lv1")
+    u.s.level = 4
+    assert !screen(u, 70, 22).contains("DANGER")
+}
+
+test "danger looks ahead into the woods and gives priority to nearby pursuers" {
+    let s = State { rng: 3, x: 8, y: 12, mobs: [new_mob(.Bear, 6, 18)], log: [] }
+    let .Some((cue, color)) = danger_cue(s) else { assert false; return }
+    assert cue.contains("Lv4!") && cue.contains("SW") && cue.contains("Bear") && color == threat_color(s, .Bear)
+    s.dy = -1
+    assert danger_cue(s) is .None
+    s.dy = 1
+    s.mobs.push(new_mob(.Wolf, 8, 15))
+    assert danger_ahead(s) is .Some((m, false)) && m.kind == .Wolf
+    s.level = 2
+    assert danger_ahead(s) is .Some((m, false)) && m.kind == .Bear
+    s.level = 4
+    assert danger_cue(s) is .None
+}
+
+test "danger warns before a ladder or crypt door but not through roofs or a sealed grave" {
+    let s = State { rng: 3, x: 51, y: 20, mobs: [new_mob(.Ghoul, 45, 38)], log: [] }
+    let .Some((cue, _)) = danger_cue(s) else { assert false; return }
+    assert cue.contains("Catacombs ahead") && cue.contains("Lv3!")
+    s.dy = -1
+    assert danger_cue(s) is .None
+    s.x = 48
+    s.y = 15
+    s.mobs = [new_mob(.Sire, 48, 6)]
+    let .Some((crypt, _)) = danger_cue(s) else { assert false; return }
+    assert crypt.contains("Crypt ahead") && crypt.contains("Lv8!") && !crypt.contains("lord")
+    s.x = 47
+    assert danger_cue(s) is .None
+    s.x = 48
+    s.lesson = .Ring
+    assert danger_cue(s) is .None
+    s.lesson = .Done
+    s.mobs[0].hp = 0
+    assert danger_cue(s) is .None
+}

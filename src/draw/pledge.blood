@@ -1,0 +1,41 @@
+/// A short round trip to the family's door. Only the camera moves.
+namespace thirst
+
+const UNROLL: i64 = 27
+const PLEDGE_TICKS: i64 = 106
+
+/// Smoothstep over the first and last 27 ticks, in 256ths.
+priv fn pledge_pan(t: i64) -> i64 {
+    let k = std.num.clamp(std.num.min(t, PLEDGE_TICKS - t), 0, UNROLL)
+    k * k * (3 * UNROLL - 2 * k) * 256 / (UNROLL * UNROLL * UNROLL)
+}
+
+/// The same cloth flown over the crypt after the coronation. Keep its top pinned
+/// above the door while the lower edge drops, then let the hem stir in the wind.
+priv fn house_banner(mut c: Canvas, rule: Rule, x: i64, y: i64, bend: i64, elapsed: i64) {
+    let f = TILES[FLAG_TILE.first + sort_of(rule)]
+    let rows = std.num.clamp((elapsed - UNROLL) * f.h / 22, 0, f.h)
+    if rows == 0 { return }
+    let left = x - f.w / 2
+    let top = y - f.h - 2
+    let sway = if rows < f.h { 0 } else { bend }
+    c.piece(FLAG_TILE, left - f.ox - sway, top - f.oy, sort_of(rule), 0, Show { tint: 0x160D21, tint_by: 52, lean: sway, reveal: rows })
+    if rows < f.h { c.rect(left, top + rows - 1, f.w, 1, 0xDCAD6B) }
+}
+
+priv fn draw_pledge(mut c: Canvas, s: State, home: u64, elapsed: i64, tick: i64, side: i64) {
+    let pan = pledge_pan(elapsed)
+    // Open the view at close zoom, keeping the whole building in frame on small terminals.
+    let scale = std.num.max(256, std.num.max(154 * 256 / c.w, 112 * 256 / c.h))
+    let z = 256 + (scale - 256) * pan / 256
+    let now = Motion { focus: home, elapsed, side }
+    if z == 256 {
+        let _ = draw_world(mut c, s, tick, now, [])
+        return
+    }
+    let scene = Canvas.new(c.w * z / 256, c.h * z / 256)
+    let _ = draw_world(mut scene, s, tick, now, [])
+    for y in 0..c.h { for x in 0..c.w {
+        c.put(x, y, scene.at(x * scene.w / c.w, y * scene.h / c.h))
+    } }
+}

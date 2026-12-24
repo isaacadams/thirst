@@ -5,6 +5,7 @@ namespace thirst
 const SLACK_NS: u64 = 1_000_000
 
 /// When the next frame and the next tick are due.
+@derive(Copy)
 pub struct Pace {
     pub due: u64
     pub tick_due: u64

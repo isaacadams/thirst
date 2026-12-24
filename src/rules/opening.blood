@@ -10,7 +10,13 @@ pub enum Lesson {
     Rat
     /// Find the ladder.
     Climb
+    SeekBram
+    Dare
+    Prove
+    Seen
+    Counsel
     Done
+    Favour
 }
 
 /// The stone that shuts your grave, under the cell where the ring hangs.
@@ -48,9 +54,35 @@ priv fn is_bold(s: State, m: Mob) -> bool { s.lesson == .Rat && m.kind == .Rat &
 priv fn learn_opening(mut s: State) {
     if s.lesson == .Rat && (s.beasts > 0 || s.y < BELOW) { s.lesson = .Climb }
     if s.lesson == .Climb && s.y < BELOW {
-        s.lesson = .Done
-        announce(mut s, "Night, and open air. Hunt rats and deer in the woods, and be under a roof before the sun comes up.")
+        meet_bram(mut s)
+        approach_bram(mut s)
     }
+    if s.lesson == .SeekBram && elder(s) is .None { approach_bram(mut s) }
+}
+
+/// The passage below the grave is clear all the way to both ladders.
+/// The nearer eastern one comes up beside Bram. Going west still works.
+priv fn ladder_way(s: State) -> str {
+    let east = s.x >= 13
+    let goal = if east { LADDERS[1].to_x } else { LADDERS[0].to_x }
+    if s.x == goal && s.y == 28 { return "Walk UP onto the ladder. I hear voices." }
+    if s.x == goal && s.y == 26 { return "Walk DOWN onto the ladder. I hear voices." }
+    if s.x == goal && s.y == 27 { return "Step off the ladder and back on to climb." }
+    if s.y != 28 {
+        let dy: i64 = if s.y < 28 { 1 } else { -1 }
+        let way = if dy > 0 { "DOWN" } else { "UP" }
+        if !free(s, s.x, s.y + dy) {
+            for side in [1i64, -1] {
+                if free(s, s.x + side, s.y) && free(s, s.x + side, s.y + dy) {
+                    let turn = if side > 0 { "RIGHT" } else { "LEFT" }
+                    return "$turn, then $way to the ladder passage."
+                }
+            }
+        }
+        return "$way to the passage leading to the ladder."
+    }
+    let way = if s.x < goal { "RIGHT" } else { "LEFT" }
+    if east { "$way to the square ladder. Voices above." } else { "$way past the peddler to the hut ladder." }
 }
 
 /// What to do next out in the world, or nothing.
@@ -58,8 +90,10 @@ pub fn guide(s: State) -> str {
     match s.lesson {
         .Ring => if s.x == SLAB_X { "Walk DOWN, into the iron ring" } else { "Walk to the iron ring in the wall: arrow keys or WASD" },
         .Rat => "Something is coming! Walk into it, or let it come to you",
-        .Climb => "Go down and left to the ladder, and walk into it",
-        .Done => "",
+        .Climb => ladder_way(s),
+        .SeekBram => bram_way(s),
+        .Done => opening_tip(s),
+        _ => "Bram waits for your answer.",
     }
 }
 
@@ -75,7 +109,7 @@ pub fn is_green(s: State) -> bool { s.beasts + s.ghouls + s.rivals + s.hunters <
 
 /// What a move in a fight is called.
 pub fn move_name(s: State, cmd: Cmd) -> str {
-    match cmd { .Claw => strike(s), .Feed => "Drain", .Mist => "Mist", .Flee => "Flee", .Shift => if s.fanged { "Look human" } else { "True form!" }, _ => "" }
+    match cmd { .Claw => strike(s), .Feed => "Drain", .Mist => "Mist", .Flee => "Flee", .Shift => if !form_ready(s) { "Locked" } else if s.fanged { "Look human" } else { "True form!" }, _ => "" }
 }
 
 /// And what it does.
@@ -86,7 +120,12 @@ pub fn move_help(s: State, cmd: Cmd) -> str {
         .Feed => "Drain: drink it once it staggers. Blood, health and XP.",
         .Mist => if can_mist(s) { "Mist: its next blow misses, and your next one hits twice as hard." } else { "Mist: you learn this at level $MIST_LEVEL." },
         .Flee => "Flee: get away. Small animals never stop you.",
-        .Shift => if s.fanged { "Look human: weaker, but it stops burning blood." } else { "True form: hit harder and take the mask off. It burns blood." },
+        .Shift => {
+            if !form_ready(s) { return "True form is locked. Meet Bram in the village square." }
+            let (a, b) = claw_power(s, !s.fanged)
+            if s.fanged { "Human: $a-$b damage. Conserve blood and avoid witnesses." }
+            else { "True form: $a-$b damage. Needs $SHIFT_BLOOD blood and burns more per blow." }
+        },
         _ => "",
     }
 }

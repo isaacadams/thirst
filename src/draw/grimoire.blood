@@ -1,0 +1,50 @@
+/// Cover, pages, binding and illustrations of the Chronicle.
+namespace thirst
+
+priv fn grimoire(mut c: Canvas,u: Ui) {
+    let w = c.w/2
+    let h = c.h/4
+    let l = inset(w)*2
+    let edge = binding(w)*2
+    let top = (pair_row(h)+1)*4
+    let tall = c.h-top
+    c.fade(c.h,20,0x210F18,0x4B2420,7)
+    for i in 0i64..5 {
+        let color = [0xD0975Au32,0x592B21,0x6B3224,0xB88551,VELLUM][i.to_u64()]
+        c.rect(l+i,top+i,c.w-2*(l+i),tall-2*i,color)
+    }
+    for i in 0i64..6 {
+        let color = mix(0x724021,VELLUM,(i*50).to_u32())
+        c.rect(edge-i,top+4,1,tall-8,color)
+        c.rect(edge+i,top+4,1,tall-8,color)
+    }
+    for x in [l+5,c.w-l-6] {
+        c.rect(x,top+5,1,tall-10,0xB48853)
+        for y in [top+6,c.h-7] { c.disc(x,y,1,RUBRIC) }
+    }
+    let y = sheet_top(h)
+    if y>=7 && edge-l>=70 && u.sharp {
+        sheet_title(mut c,if u.sheet==PAST { "Past" } else { "Journal" },l+9,y*4-7,edge-l-14,RUBRIC)
+        c.rect(l+9,y*4+9,edge-l-18,1,0xAC7346)
+        c.rect(edge+8,y*4+9,c.w-l-edge-18,1,0xAC7346)
+    }
+    let homes = quest_list(u.s)
+    let mid = binding(w)+w-inset(w)
+    if u.quests && u.pick < homes.len() {
+        let work = favour(u.s, homes[u.pick])
+        c.disc(mid, (y+7)*4, 11, 0xDFB884)
+        let show = Show { fit: (43, 20) }
+        let feet = (y + 10) * 4 - 2
+        match work {
+            .Grain | .BurialCloth => c.form(RAT_AT, mid, feet, show),
+            .Graves => c.form(GHOUL_AT, mid, feet, show),
+            .Rival => c.form(RIVAL_AT, mid, feet, show),
+            .Locket => c.piece(CHEST_TILE, mid-CELL/2, (y+7)*4-CELL/2),
+        }
+    }
+    if edge-l>=64 && u.sheet!=PAST {
+        let cx = (l+edge)/2
+        let base = (y+18)*4
+        c.piece(LAMP_TILE,cx-8,base-16)
+    }
+}

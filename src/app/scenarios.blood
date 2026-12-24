@@ -1,0 +1,219 @@
+/// Only the terminal and browser bridge need numeric IDs. Keep this list in
+/// order so existing practice links and callers continue to select the same scene.
+namespace thirst
+
+@derive(Copy, Eq)
+priv enum Scenario {
+    Village, Classes, Vesper, Motion, Market, Houses, Bram, Crypt,
+    Lord, Mist, NightOne, NightTwo, NightThree, Steps, Favour, Tithe
+}
+
+const SCENARIOS: [(str, str, Scenario); 16] = [
+    ("village", "Explore Karsby as a fledgling", .Village),
+    ("classes", "Choose a class and bloodline", .Classes),
+    ("vesper", "Cross the water", .Vesper),
+    ("motion", "Inspect movement and attack frames", .Motion),
+    ("market", "Shop at the night market", .Market),
+    ("houses", "Try a pledge with the Millers", .Houses),
+    ("bram", "Show Bram your true form", .Bram),
+    ("crypt", "Read the oldest grave for the key", .Crypt),
+    ("lord", "Drain Ambrus and see his memories", .Lord),
+    ("mist", "Press X to enter the western vault", .Mist),
+    ("night1", "Wake under stone and find Bram", .NightOne),
+    ("night2", "Meet the peddler and find shelter", .NightTwo),
+    ("night3", "Decide how to rule the Millers", .NightThree),
+    ("steps", "Leave the catacombs and walk to Bram", .Steps),
+    ("favour", "Report three rats to Bram", .Favour),
+    ("tithe", "Open the southwest ledger chest", .Tithe),
+]
+
+priv fn scenario_id(name: str) -> Option<u32> {
+    for i in 0..SCENARIOS.len() {
+        if SCENARIOS[i].0 == name { return .Some((i + 1).to_u32()) }
+    }
+    .None
+}
+
+priv fn sample(mut u: Ui, which: u32) {
+    u.practice = which
+    let scene = SCENARIOS[which.to_u64() - 1].2
+    if scene == .Motion {
+        u.mode = .MotionRoom
+        u.motion = MotionRoom {}
+        return
+    }
+    u.s = practice_start(scene)
+    u.safe = .Some(u.s.clone())
+    enter(mut u, scene == .NightOne)
+    match scene {
+        .Houses => open_house(mut u),
+        .Classes => begin_choice(mut u),
+        .Vesper => cross_to_vesper(mut u),
+        .Market => open_shop(mut u),
+        _ => (),
+    }
+}
+
+priv fn practice_start(scene: Scenario) -> State {
+    let class: Class = match scene {
+        .Vesper => .Shade,
+        .Market | .Houses | .Crypt | .Lord => .Noble,
+        _ => .Unsworn,
+    }
+    let s = begin(27, class, .Easy)
+    if scene == .NightOne {
+        // Only this start keeps the first memory pending.
+        seal_in(mut s)
+        return s
+    }
+    s.lesson = .Done
+    s.x = 22
+    s.y = 9
+    s.dreams = 0
+    s.memories = match scene {
+        .Bram => (1u64 << WAKING) | (1u64 << FIRST_ANIMAL),
+        .Crypt | .Lord => 1u64 << WAKING,
+        .Mist | .NightTwo | .NightThree | .Steps | .Tithe => (1u64 << WAKING) | (1u64 << FIRST_ANIMAL) | (1u64 << FROM_INSIDE),
+        _ => (1u64 << MEMORIES.len()) - 1,
+    }
+    if class != .Unsworn || scene == .Classes {
+        s.age = 8
+        s.level = 12
+        s.max_hp = 65
+        s.hp = s.max_hp
+        s.coins = 36
+        s.max_blood = 100
+        s.blood = s.max_blood
+    }
+
+    match scene {
+        .Village | .Classes | .NightOne | .Motion => (),
+        .Vesper => {
+            s.sire_dead = true
+            for m in mut s.mobs { if m.kind == .Sire { m.hp = 0 } }
+        },
+        .Market => market_start(mut s),
+        .Houses => {
+            face_miller(mut s)
+            s.humanity = 80
+        },
+        .Bram => {
+            s.y = 11
+            meet_bram(mut s)
+            approach_bram(mut s)
+        },
+        .Crypt | .Lord => crypt_start(mut s, scene),
+        .Mist => {
+            s.bram_trust = true
+            s.x = 15
+            s.y = 29
+            s.dx = 0
+            s.dy = 1
+            s.level = MIST_LEVEL
+        },
+        .NightTwo => {
+            s.bram_trust = true
+            s.found_bed = true
+            s.x = 6
+            s.y = 27
+            s.dx = 1
+            s.dy = 0
+            s.level = 2
+            s.turn = DAY_LENGTH
+            begin_bram_favour(mut s)
+            s.coins = 15
+        },
+        .NightThree => {
+            face_miller(mut s)
+            s.bram_trust = true
+            s.found_bed = true
+            s.level = 3
+            s.claws = 1
+            s.turn = DAY_LENGTH * 2
+            s.homes[0].last_patrol = 3
+            s.humanity = 65
+            s.coins = 40
+        },
+        .Steps => {
+            s.lesson = .Climb
+            s.beasts = 1
+            s.x = SLAB_X
+            s.y = SLAB_Y - 1
+        },
+        .Tithe => {
+            s.x = LEDGER_X + 1
+            s.y = LEDGER_Y
+            s.dx = -1
+            s.dy = 0
+            s.mobs.retain { m => dist(m.x, m.y, s.x, s.y) > 5 }
+        },
+        .Favour => favour_start(mut s),
+    }
+    s
+}
+
+priv fn face_miller(mut s: State) {
+    s.x = 26
+    s.y = 11
+    s.dx = -1
+    s.dy = 0
+    s.homes[0].bond = .Trusted
+    s.homes[0].patrols = 2
+}
+
+priv fn market_start(mut s: State) {
+    s.y = 11
+    s.dx = 0
+    s.dy = -1
+    s.turn = SET_OUT
+    s.coins = 90
+    s.hp = 43
+    s.blood = 48
+    s.humanity = 70
+    for i in 0u64..2 {
+        s.homes[i].bond = .Trusted
+        s.homes[i].rule = .Loyal
+        s.homes[i].patrols = 2
+        s.homes[i].unrest = 30
+    }
+}
+
+priv fn crypt_start(mut s: State, scene: Scenario) {
+    s.clues = (1u64 << GOAT) | (1u64 << LEDGER)
+    s.dx = 0
+    s.dy = -1
+    if scene == .Crypt {
+        s.x = 53
+        s.y = 3
+        return
+    }
+    s.crypt_key = true
+    s.clues = s.clues | (1u64 << OLD_GRAVE)
+    s.x = CRYPT_X
+    s.y = 7
+    for i in 0..s.mobs.len() {
+        if s.mobs[i].kind != .Sire { continue }
+        s.mobs[i].hp = 1
+        start_fight(mut s, i, "")
+        break
+    }
+}
+
+priv fn favour_start(mut s: State) {
+    s.y = 11
+    s.dx = 1
+    s.dy = 0
+    meet_bram(mut s)
+    s.lesson = .Done
+    s.first_witness = 0
+    s.bram_trust = true
+    begin_bram_favour(mut s)
+    for i in 0..s.mobs.len() {
+        if s.mobs[i].kind != .Rat { continue }
+        let rat = s.mobs[i]
+        s.mobs[i].hp = 0
+        count_death(mut s, rat)
+        if s.homes[DIGGERS - 1].bond == .Done { break }
+    }
+    s.level = 2
+}

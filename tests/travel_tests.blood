@@ -1,0 +1,173 @@
+namespace thirst
+
+test "night one follows the rat through the ladder, map and a deliberate greeting" {
+    let u = a_ui()
+    u.sharp = true
+    sample(mut u,14)
+    assert showing_steps(u)
+    let t = u.s.turn
+    for _ in 0..90 { advance(mut u) }
+    assert u.s.turn == t && screen(u,70,22).contains("FIRST STEPS")
+    let _ = press(mut u,terminal.KEY_ENTER)
+    for _ in 0..2 { tap(mut u,'s') }
+    for _ in 0..11 { tap(mut u,'a') }
+    tap(mut u,'w')
+    assert u.s.lesson == .SeekBram && u.s.y < BELOW
+    let _ = press(mut u,'m')
+    let .Some(b) = elder(u.s) else { assert false; return }
+    for (w,h) in [(70i64,22i64),(120,39)] {
+        let (x,y) = pin_pos(w,h,u.s,u.s.mobs[b])
+        assert menu_point(mut u,w,h,x,y) == terminal.KEY_ENTER
+        let .Some((bx,by)) = bram_label(u.s,w,h) else { assert false; return }
+        assert menu_point(mut u,w,h,bx,by) == terminal.KEY_ENTER
+    }
+    let key = menu_point(mut u,120,39,107,4)
+    let _ = press(mut u,key)
+    assert u.mode == .World && u.walk_to > 0
+    for _ in 0..500 {
+        let x = u.s.x
+        let y = u.s.y
+        advance(mut u)
+        assert dist(x,y,u.s.x,u.s.y) <= 1 && u.s.y < BELOW
+        if u.walk_to == 0 && u.left == 0 { break }
+    }
+    assert u.s.lesson == .SeekBram && u.walk_to == 0
+    assert faced(u.s) is .Some(i) && is_bram(u.s,u.s.mobs[i])
+    assert screen(u,120,39).contains("Talk to Bram")
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert u.s.lesson == .Dare
+    let _ = press(mut u,terminal.KEY_ENTER)
+    let _ = press(mut u,'t')
+    for _ in 0..SQUARE_END { advance(mut u) }
+    let _ = press(mut u,'t')
+    for _ in 0..SQUARE_END { advance(mut u) }
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert u.s.lesson == .Favour
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert owes_bram(u.s) && first_contact(u.s) is .None
+    for _ in 0..3 { count_death(mut u.s,new_mob(.Rat,12,9)) }
+    assert map_bram(u.s)
+    let _ = press(mut u,terminal.KEY_ENTER)
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert !u.s.bram_debt && u.s.homes[2].bond == .Trusted
+    let _ = press(mut u,terminal.KEY_ESCAPE)
+    let .Some(k) = first_contact(u.s) else { assert false; return }
+    let _ = press(mut u,'m')
+    let _ = press(mut u,terminal.KEY_ENTER)
+    for _ in 0..500 {
+        advance(mut u)
+        assert home_at(u.s.x,u.s.y) == 0 && !u.s.homes[0].cross
+        if u.walk_to == 0 && u.left == 0 { break }
+    }
+    assert faced(u.s) is .Some(j) && j == k && u.s.mobs[k].tale == 0
+}
+
+test "walking to a stranger stops outside their home" {
+    let u = a_ui()
+    sample(mut u,1)
+    for m in u.s.mobs {
+        if m.kind != .Villager || home_at(m.x,m.y) != 1 { continue }
+        u.walk_to = travel_id(m)
+        u.walk_left = 96
+        for _ in 0..500 {
+            advance(mut u)
+            assert home_at(u.s.x,u.s.y) == 0
+            if u.walk_to == 0 { break }
+        }
+        let (x,y) = hearth(1)
+        assert u.walk_to == 0 && dist(u.s.x,u.s.y,x,y+1) == 1
+        return
+    }
+    assert false
+}
+
+test "map travel stops on input, lost focus, missing contacts or a sealed room" {
+    let u = a_ui()
+    sample(mut u,1)
+    u.s.x = 4
+    u.s.y = 6
+    for key in [terminal.KEY_ESCAPE,'d','m'] {
+        let _ = press(mut u,'m')
+        let _ = press(mut u,terminal.KEY_ENTER)
+        assert u.walk_to != 0
+        let _ = press(mut u,key)
+        assert u.walk_to == 0
+        if u.mode == .Atlas { let _ = press(mut u,'m') }
+    }
+    let _ = press(mut u,'m')
+    let _ = press(mut u,terminal.KEY_ENTER)
+    let _ = on_event(mut u,terminal.Event.Focus { gained: false })
+    assert u.walk_to == 0
+    u.mode = .World
+    u.walk_to = 999999
+    travel_tick(mut u)
+    assert u.walk_to == 0
+    sample(mut u,11)
+    assert contacts(u.s).is_empty()
+}
+
+test "all five HUD layouts and classic map clicks to the visible actions" {
+    let u = a_ui()
+    sample(mut u,1)
+    for w in [70i64,120] {
+        for j in 0..LAYOUTS.len() {
+            u.layout = j
+            let _ = screen(u,w.to_u64(),22)
+            for action in field_actions(u,w) {
+                assert action.at >= 0 && action.at + (action.cap.len()+action.label.len()).to_i64() < w
+                assert menu_point(mut u,w,22,action.at,if j==2 { 20 } else { 21 }) == action.code
+            }
+            let _ = press(mut u,terminal.KEY_ESCAPE)
+            let _ = screen(u,w.to_u64(),22)
+            for i in 0..PAUSE_ITEMS {
+                let (x,y,_) = pause_place(w,22,j,i)
+                assert menu_point(mut u,w,22,x+2,y) == terminal.KEY_ENTER && u.pick == i
+            }
+            u.pick = LAYOUT_ROW
+            let _ = press(mut u,terminal.KEY_RIGHT)
+            assert u.layout == (j+1)%LAYOUTS.len()
+            let _ = press(mut u,terminal.KEY_ESCAPE)
+        }
+    }
+}
+
+test "Nocturne opens the Night Guide from First Steps and identifies the Town key" {
+    let u = Ui.new(15)
+    sample(mut u,14)
+    assert LAYOUTS[u.layout] == "Nocturne"
+    assert screen(u,70,22).contains("Night Guide")
+    let key = menu_point(mut u,70,22,46,16)
+    assert key == terminal.KEY_TAB
+    let _ = press(mut u,key)
+    assert u.mode == .Paused && u.directory
+    let _ = press(mut u,'n')
+    assert screen(u,70,22).contains("Press O for Town")
+    u.binding = 18
+    bind_key(mut u,'y')
+    assert screen(u,70,22).contains("Press Y for Town")
+}
+
+test "the atlas labels and routes match the selected person in each view" {
+    let u = a_ui()
+    sample(mut u,1)
+    let _ = press(mut u,'m')
+    for sharp in [true,false] {
+        u.sharp = sharp
+        for (w,h) in [(70i64,22i64),(103,45),(120,39)] {
+            let words = screen(u,w.to_u64(),h.to_u64())
+            for name in ["KARSBY","Miller","Weaver","Smith","Digger","WALK TO"] { assert words.contains(name) }
+            let list = contacts(u.s)
+            let m = u.s.mobs[list[0]]
+            let (x,y) = pin_pos(w,h,u.s,m)
+            assert menu_point(mut u,w,h,x,y) == terminal.KEY_ENTER && u.contact == 0
+            let goal = walk_goal(u.s,m)
+            let path = road_route(u.s,goal)
+            let prev = (goal.x,goal.y)
+            for (a,b) in path {
+                assert dist(prev.0,prev.1,a,b) == 1 && home_at(a,b) == 0
+                prev = (a,b)
+            }
+            assert dist(prev.0,prev.1,u.s.x,u.s.y) == 1
+        }
+    }
+}

@@ -1,64 +1,113 @@
 /// The words over the world: your health, the news, what you can do, and what was just said.
 namespace thirst
 
+/// Keep the three gauges aligned even as health, blood and XP grow to three digits.
+priv fn meter(mut g: terminal.Grid, x: i64, end: i64, label: str, amount: str, value: i64, limit: i64, color: u32, gauge: Gauge) {
+    let from = write(mut g, x, 0, "$label ", ink_on(color, PAPER, true))
+    let to = end - amount.len().to_i64()
+    if to > from + 1 { let _ = bar(mut g, from, 0, to - from - 1, value, limit, color, gauge, label == "BLOOD") }
+    let _ = write(mut g, to, 0, amount, ink_on(BONE, PAPER))
+}
+
+/// The crescent or sun travels from left to right along a thin horizon.
+/// The final sixth of the night shines gold as dawn approaches.
+priv fn sky_clock(mut g: terminal.Grid, x: i64, cells: i64, hour: u64) -> i64 {
+    let night = hour < DAWN
+    let elapsed = if night { hour } else { hour - DAWN }
+    let length = if night { DAWN } else { DAY_LENGTH - DAWN }
+    let at = (elapsed * cells.to_u64() / length).to_i64()
+    let color: u32 = if hour >= DAWN - PALING { GOLD } else { 0xCBC5FF }
+    for i in 0..cells {
+        if i == at {
+            let _ = write(mut g, x + i, 1, if night { "(" } else { "*" }, ink_on(color, VELVET, true))
+        } else {
+            let glow = if i < at { color } else if night && i * DAWN.to_i64() >= cells * (DAWN - PALING).to_i64() { BRASS } else { 0x745066 }
+            terminal.put_char(mut g, (x + i).to_u64(), 1, std.text.Char(0x2500), ink_on(glow, VELVET))
+        }
+    }
+    x + cells
+}
+
 /// Two rows: how you are, then where you stand. Returns the first row with nothing on it.
 priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     let s = u.s
-    let plain = ink_on(BONE, PAPER)
-    let faint = ink_on(FAINT, PAPER)
     let w = g.cols.to_i64()
-    clear_rows(mut g, 0, 2)
-    let x = write(mut g, 1, 0, "HP ", faint)
-    x = bar(mut g, x, 0, 8, s.hp, s.max_hp, health_color(s.hp, s.max_hp), u.hp_bar)
-    x = write(mut g, x, 0, " ${s.hp}/${s.max_hp}  ", plain)
-    x = write(mut g, x, 0, "BLOOD ", faint)
-    x = bar(mut g, x, 0, 8, s.blood, s.max_blood, 0xC01830, u.blood_bar)
-    x = write(mut g, x, 0, " ${s.blood}/${s.max_blood}  ", plain)
-    x = write(mut g, x, 0, "LV${s.level} ", ink_on(GOLD, PAPER, true))
-    x = bar(mut g, x, 0, 8, s.vitae, next_level(s), GOLD, u.xp_bar)
-    let _ = write(mut g, x, 0, if waits_for_years(s) { " needs a year" } else { " ${s.vitae}/${next_level(s)} XP" }, if waits_for_years(s) { ink_on(GOLD, PAPER) } else { plain })
-
-    let hour = s.turn % DAY_LENGTH
-    let night = hour < DAWN
-    let hot = hour >= DAWN - PALING
-    x = write(mut g, 1, 1, if night { "NIGHT " } else { "DAY " }, ink_on(if hot { GOLD } else { 0x9098E0 }, PAPER, true))
-    x = write(mut g, x, 1, if night { clock_text(DAWN - hour) } else { clock_text(DAY_LENGTH - hour) }, ink_on(if hot { GOLD } else { BONE }, PAPER))
-    x = write(mut g, x + 2, 1, "${s.coins} coins", ink_on(GOLD, PAPER))
-    let mood: u32 = if s.humanity >= TRUSTED { 0x80B8F0 } else if s.humanity <= DREADED { RED } else { BONE }
-    x = write(mut g, x + 2, 1, "Humanity ${s.humanity}", ink_on(mood, PAPER))
-    if s.crown {
-        x = write(mut g, x + 2, 1, "THE TOWN IS YOURS", ink_on(0xE0A0FF, PAPER, true))
-    } else {
-        let heat = alert_color(s)
-        x = write(mut g, x + 2, 1, "Suspicion ", faint)
-        x = bar(mut g, x, 1, 6, s.suspicion, 100, heat)
-        x = write(mut g, x, 1, " ${alert_name(s)}", ink_on(heat, PAPER, alert(s) >= 2))
-    }
-
-    // Things that need you now, under the bars.
     let y: i64 = 2
-    if s.fanged {
-        let _ = write(mut g, 1, y, " TRUE FORM burns blood. t: look human ", lit_up())
+    if u.layout > 0 && u.mode == .World && !in_lesson(s) {
+        y = quiet_hud(mut g,u)
+    } else {
+        let edge = std.num.max((w - 136) / 2, 1)
+        let third = (w - 2 * edge) / 3
+        let middle = edge + third
+        let last = middle + third
+        clear_rows(mut g, 0, 1)
+        meter(mut g, edge, middle - 2, "HP", "${s.hp}/${s.max_hp}", s.hp, s.max_hp, health_color(s.hp, s.max_hp), u.hp_bar)
+        let low = s.blood * 100 <= s.max_blood * 15
+        let blood: u32 = if low && u.tick / 12 % 2 == 0 { 0xFFADB2 } else { 0xFA4264 }
+        meter(mut g, middle, last - 2, "BLOOD", "${s.blood}/${s.max_blood}", s.blood, s.max_blood, blood, u.blood_bar)
+        let xp = if waits_for_years(s) { "needs a year" } else { "${s.vitae}/${next_level(s)} XP" }
+        meter(mut g, last, w - edge, "LV${s.level}", xp, s.vitae, next_level(s), GOLD, u.xp_bar)
+
+        let hour = s.turn % DAY_LENGTH
+        let night = hour < DAWN
+        let hot = hour >= DAWN - PALING
+        strip(mut g, 0, 1, w, VELVET)
+        let phase = if night { "NIGHT" } else { "DAY" }
+        let time = clock_text(if night { DAWN - hour } else { DAY_LENGTH - hour })
+        let date = if w >= 92 { "YEAR ${s.year}   $phase ${night_of(s)}" } else { "Y${s.year} $phase ${night_of(s)}" }
+        let x = write(mut g, edge, 1, date, ink_on(if hot { GOLD } else { 0xBEB9FF }, VELVET, true))
+        if w >= 112 { x = sky_clock(mut g, x + 1, 10, hour) }
+        let until = if night { "dawn" } else { "dusk" }
+        let _ = write(mut g, x + 2, 1, if w >= 90 { "$time to $until" } else { "$time $until" }, ink_on(if hot { GOLD } else { BONE }, VELVET))
+        let form = if s.fanged { "TRUE FORM" } else { "HUMAN" }
+        let home = nearby_house(s)
+        if home != 0 && !s.fanged { form = "${CORNERS[home]} ${SURNAMES[home]} House" }
+        centered(mut g, 1, form, ink_on(if s.fanged { ROSE } else { BONE }, VELVET, true))
+        let state = if s.crown { "Crowned" } else if w >= 108 { "Suspicion ${s.suspicion}/100  ${alert_name(s)}" } else if alert(s) > 0 { "${alert_name(s)} ${s.suspicion}" } else { "Suspicion ${s.suspicion}" }
+        let changed = u.suspicion_for > 0 && !s.crown
+        if changed {
+            let delta = if u.suspicion_delta > 0 { "+${u.suspicion_delta}" } else { "${u.suspicion_delta}" }
+            state = if w >= 92 { "Suspicion $delta   ${s.suspicion}/100  ${alert_name(s)}" } else { "Suspicion $delta   ${s.suspicion}" }
+        }
+        let status = "${s.coins} coins   $state"
+        let at = write(mut g, w - edge - status.len().to_i64(), 1, "${s.coins} coins", ink_on(GOLD, VELVET))
+        let _ = write(mut g, at + 3, 1, state, if changed { ink_on(PAPER, if u.suspicion_delta > 0 { ROSE } else { GOLD }, true) } else { ink_on(if alert(s) > 0 && !s.crown { alert_color(s) } else { BONE }, VELVET) })
+    }
+    // Things that need you now, under the bars.
+    if s.fanged && !in_lesson(s) {
+        let _ = write(mut g, 1, y, if in_town(s.x, s.y) { " Witnesses can report you. ${cap_for(u, 't')} to look human " } else { " Burning blood   ${cap_for(u, 't')} to look human " }, lit_up())
         y += 1
-    } else if starving(s) {
+    } else if starving(s) && !in_lesson(s) {
         let _ = write(mut g, 1, y, if s.crown { " YOU'RE STARVING. Feed soon " } else { " YOUR EYES GLOW. Feed before people notice " }, ink_on(0xFFFFFF, 0xB01020, true))
         y += 1
     }
 
+    if !in_lesson(s) && (on_ladder(s) || landing_safe(s)) {
+        let text = if on_ladder(s) { " Ladder safe   3s of cover within two steps " } else { " Landing cover   ${clock_text(s.landing)}   Stay near the ladder " }
+        let _ = write(mut g, 1, y, text, ink_on(0xA0F0D0, PAPER, true))
+        y += 1
+    }
     if s.stiff > 0 {
         let _ = write(mut g, 1, y, " STIFF FROM YEARS WITHOUT BLOOD. -${s.stiff * 10}% damage until you feed ", ink_on(PAPER, 0xC8C0D8, true))
         y += 1
     }
 
     if s.alarm > 0 {
-        let to = write(mut g, 1, y, " NOTICED ", ink_on(0xFFFFFF, 0xB01020, true))
+        let to = write(mut g, 1, y, " BEING WATCHED ", ink_on(0xFFFFFF, 0xB01020, true))
         let _ = bar(mut g, to, y, 9, s.alarm, CAUGHT, RED)
         y += 1
     }
     let soon: i64 = 0
-    for m in s.mobs { if m.tale > 0 && m.hp > 0 && (soon == 0 || m.tell < soon) { soon = m.tell } }
+    let who = ""
+    let n: i64 = 0
+    for m in s.mobs {
+        if m.tale <= 0 || m.hp <= 0 { continue }
+        n += 1
+        if soon == 0 || m.tell < soon { soon = m.tell; who = witness_name(s, m) }
+    }
     if soon > 0 {
-        let _ = write(mut g, 1, y, " WITNESS tells the town in ${clock_text(soon.to_u64())} ", ink_on(0xFFFFFF, 0xB01020, true))
+        let more = if n > 1 { " +${n - 1}" } else { "" }
+        let _ = write(mut g, 1, y, " FLEEING FROM YOU   $who$more   Reports in ${clock_text(soon.to_u64())} ", ink_on(0xFFFFFF, 0xB01020, true))
         y += 1
     }
     y
@@ -81,45 +130,95 @@ priv fn draw_banner(mut g: terminal.Grid, u: Ui, y: i64) {
     if rows.is_empty() { return }
     let x = (g.cols.to_i64() - w) / 2
     let h = rows.len().to_i64() + 2
-    panel(mut g, x, y, w, h)
+    panel(mut g, x, y, w, h, "TOWN NEWS    ${cap_for(u, 'j')}  JOURNAL")
     for i in 0..rows.len() { let _ = write(mut g, x + 2, y + 1 + i.to_i64(), rows[i].0, ink_on(if rows[i].1 { GOLD } else { BONE }, PAPER, rows[i].1)) }
-    if more > 0 { let _ = write(mut g, x + w - 24, y + h - 1, " $more more. J: journal ", ink_on(FAINT, PAPER)) }
+    if more > 0 { let _ = write(mut g, x + w - 26, y + h - 1, prompt(u, " $more more. J: journal "), ink_on(FAINT, PAPER)) }
 }
 
-/// What you can do anywhere, along the bottom. Narrow screens leave out what Tab also reaches.
-priv fn draw_actions(mut g: terminal.Grid, u: Ui) {
+/// Keep the next action visible. The guide holds the rest of the shortcuts.
+struct FieldAction { at: i64, cap: str, label: str, ready: bool, active: bool, code: u32 }
+
+priv fn field_cap(u: Ui, cols: i64, code: u32) -> str {
+    if code == 'x' && u.sharp && cols >= 106 { return "${cap_for(u,'x')} or ${cap_for(u,CTRL_TAP)}" }
+    cap_for(u,code)
+}
+
+priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
     let s = u.s
-    let cols = g.cols.to_i64()
-    let row = g.rows.to_i64() - 1
-    clear_rows(mut g, row, 1)
+    let actions: Vec<FieldAction> = []
+    let (show_quests,new_job) = quest_status(s)
+    let quests = if new_job { "Quests !" } else { "Quests" }
+    if u.layout != 0 {
+        let compact = cols < 86 && show_quests
+        let items = [(terminal.KEY_TAB,if compact { "Guide" } else { "Night Guide" }), ('m',"Map"), ('g',quests), ('c',"Character"), ('j',"Journal"), (terminal.KEY_ESCAPE,"Menu")]
+        let x: i64 = 1
+        for (code,label) in items {
+            if code == 'g' && !show_quests { continue }
+            if u.layout == 4 && code != 'm' && code != 'g' && code != terminal.KEY_ESCAPE { continue }
+            if compact && code == 'c' { continue }
+            let key = " ${cap_for(u,code)} "
+            let width = (key.len()+label.len()).to_i64()+1
+            if code != terminal.KEY_ESCAPE && x+width+cap_for(u,terminal.KEY_ESCAPE).len().to_i64()+9 > cols { continue }
+            actions.push(FieldAction { at: x, cap: key.clone(), label: label.clone(), ready: true, active: (code == terminal.KEY_TAB && s.lesson == .Ring) || (code == 'j' && unread(u)>0) || (code == 'g' && new_job), code })
+            x += width+2
+        }
+        for action in mut actions {
+            action.at += if u.layout == 3 { 0 } else if u.layout == 4 { cols-x } else { (cols-x)/2 }
+        }
+        return actions
+    }
     let spend = if s.class != .Unsworn { points(s) } else { 0 }
     let fresh = unread(u)
-    // The key, what it does, whether you can, whether it wants you, and how soon it's
-    // left out: 0 is never, 1 first.
-    let items: [(str, str, bool, bool, i64); 9] = [
-        ("T", if s.fanged { "Look human" } else { "True form" }, s.fanged || s.blood >= SHIFT_BLOOD, false, 0),
-        ("M", "Mist", can_mist(s) && s.blood >= mist_cost(s), false, 0),
-        ("C", "You", true, false, 1),
-        ("K", if spend > 0 { "Skills: $spend" } else { "Skills" }, true, spend > 0, 0),
-        ("O", "Town", true, false, 2),
-        ("L", "Folk", true, false, 1),
-        ("J", if fresh > 0 { "Journal: $fresh" } else { "Journal" }, true, fresh > 0, 0),
-        ("P", "Past", true, false, 1),
-        ("Esc", "Menu", true, false, 0),
+    let shift = if !form_ready(s) { "Locked" } else if s.fanged { "Look human" } else { "True form" }
+    let items: [(u32, str, bool, bool); 8] = [
+        (terminal.KEY_TAB, if cols < 90 && s.lesson != .Ring { "Guide" } else { "Night Guide" }, true, s.lesson == .Ring),
+        ('m', "Map", true, false),
+        ('g', quests, show_quests, new_job),
+        ('t', shift, true, false),
+        ('x', if can_mist(s) { "Mist" } else { "Mist L$MIST_LEVEL" }, cols >= 96 || !show_quests && (spend == 0 || fresh == 0), false),
+        ('k', "Skills: $spend", spend > 0, true),
+        ('j', if fresh > 0 { "Journal: $fresh" } else { "Journal" }, true, fresh > 0),
+        (terminal.KEY_ESCAPE, "Menu", true, false),
     ]
-    // Leave out no more than it takes to fit.
-    let gone: i64 = 0
-    while gone < 2 {
-        let total: i64 = 0
-        for (key, what, _, _, spare) in items { if spare == 0 || spare > gone { total += (key.len() + what.len()).to_i64() + 4 } }
-        if total <= cols { break }
-        gone += 1
+    let gap: i64 = if cols >= 92 { 3 } else { 1 }
+    let total = -gap
+    for (code, what, show, _) in items {
+        let key = field_cap(u,cols,code)
+        if show { total += (key.len() + what.len()).to_i64() + 3 + gap }
     }
-    let x: i64 = 1
-    for (key, what, ready, wanted, spare) in items {
-        if spare > 0 && spare <= gone { continue }
-        x = write(mut g, x, row, " $key ", if wanted { ink_on(PAPER, GOLD, true) } else if ready { lit_up() } else { ink_on(FAINT, 0x2A2238) })
-        x = write(mut g, x + 1, row, what, ink_on(if wanted { GOLD } else if ready { BONE } else { 0x5C5470 }, PAPER)) + 1
+    // On narrow screens preserve navigation before secondary actions.
+    let tight = total > cols
+    if tight {
+        for (code, _, show, _) in items { if show && code != terminal.KEY_ESCAPE { total -= 2 } }
+        let secondary: [u32; 4] = ['x', 'k', 't', 'j']
+        for hide in secondary {
+            if total <= cols { break }
+            for item in mut items {
+                if item.2 && item.0 == hide {
+                    total -= (field_cap(u, cols, hide).len() + item.1.len()).to_i64() + 1 + gap
+                    item.2 = false
+                }
+            }
+        }
+    }
+    let x = (cols - total) / 2
+    for (code, what, show, active) in items {
+        let key = field_cap(u,cols,code)
+        if !show { continue }
+        let ready = (code != 't' || s.fanged || (form_ready(s) && s.blood >= SHIFT_BLOOD)) && (code != 'x' || vault(s.x,s.y) != 0 || (can_mist(s) && s.blood >= mist_cost(s)))
+        let cap = if tight && code != terminal.KEY_ESCAPE { key.clone() } else { " $key " }
+        actions.push(FieldAction { at: x, cap: cap.clone(), label: what.clone(), ready, active, code })
+        x += (cap.len() + what.len()).to_i64() + 1 + gap
+    }
+    actions
+}
+
+priv fn draw_actions(mut g: terminal.Grid, u: Ui) {
+    let row = g.rows.to_i64() - (if u.layout == 2 { 2 } else { 1 })
+    if u.layout == 0 || u.layout == 5 { clear_rows(mut g, row, 1) }
+    for action in field_actions(u, g.cols.to_i64()) {
+        let x = write(mut g, action.at, row, action.cap, if action.active { ink_on(PAPER, GOLD, true) } else { ink_on(if action.ready { GOLD } else { FAINT }, VELVET, true) })
+        let _ = write(mut g, x + 1, row, action.label, ink_on(if action.active { GOLD } else if action.ready { BONE } else { FAINT }, PAPER))
     }
 }
 
@@ -127,9 +226,28 @@ priv fn alert_color(s: State) -> u32 {
     match alert(s) { 0 => 0x80A890, 1 => 0xE8D060, 2 => 0xF0A040, _ => RED }
 }
 
-/// What Enter would do to what you're facing, or nothing.
+/// First guide the player to the launch tile, then explain the cast.
+priv fn crossing_hint(s: State, p: MistRoute) -> str {
+    let way = if p.dy > 0 { "south" } else { "north" }
+    let goal = if p.id == OFFERING { "across water" } else { "through stone" }
+    if s.x != p.x || s.y != p.y { return "Mist $goal   Stand on gold, face $way   X to reach the diamond" }
+    if s.blood < mist_cost(s) { return "Mist $goal   Need ${mist_cost(s)} blood" }
+    if s.dy != p.dy { return "Face $way   X  Mist $goal to the diamond   ${mist_cost(s)} blood" }
+    return "X  Mist $way $goal to the diamond   ${mist_cost(s)} blood"
+}
+
+/// What to do with a nearby object or character.
 priv fn hint(s: State) -> str {
+    if vault(s.x, s.y) != 0 {
+        if s.relics & vault(s.x, s.y) != 0 { return "X  Mist back for free" }
+        if faces_chest(s) { return "Enter  Take relic      X  Mist back for free" }
+        return "Face the chest and press Enter    X  Mist back for free"
+    }
+    let mouth = vault_mouth(s.x, s.y)
+    if mouth != 0 && s.relics & mouth == 0 && !can_mist(s) { return "Sealed vault   Return with Mist at level $MIST_LEVEL" }
+    if mist_route(s) is .Some(p) && s.x == p.x && s.y == p.y && faced(s) is .None { return crossing_hint(s, p) }
     if faced(s) is .Some(i) {
+        if s.mobs[i].tale > 0 { return "${witness_name(s, s.mobs[i])} is fleeing you. Changing back won't stop this report." }
         let kind = s.mobs[i].kind
         if person_of(s, s.mobs[i]) is .Some(p) {
             let what = if !is_grown(s, p) { "talk to" } else if has_scene(s, s.mobs[i]) { "hear" } else { "approach" }
@@ -138,9 +256,15 @@ priv fn hint(s: State) -> str {
         }
         if kind == .Villager { return "Enter: approach" }
         if kind == .Peddler { return "Enter: see what the peddler sells" }
-        if kind.hostile() { return "" }
+        let m = s.mobs[i]
+        let name = quarry_name(m)
+        if kind.hostile() {
+            let threat = if drainable(s, m) { "${threat_tag(s, kind)} Staggered" } else { threat_label(s, kind) }
+            return "Enter: fight $name   ${m.hp}/${m.max_hp} HP   $threat"
+        }
         let p = kind.prey()
-        return "Enter: hunt the ${kind.name()} (+${p.blood} blood, +${worth(s, kind)} XP)"
+        let xp = worth(s, kind) + (if has(s, .Beast, 2) { 2 } else { 0 })
+        return "Enter: hunt $name   ${m.hp}/${m.max_hp} HP   +${p.blood} blood, +$xp XP"
     }
     if faces_slab(s) { return "Enter: pull the iron ring" }
     if faces_stall(s) { return "Enter: see what the market sells" }
@@ -153,22 +277,37 @@ priv fn hint(s: State) -> str {
         if home > 0 {
             let family = FAMILIES[home]
             if s.homes[home - 1].silent { return "The $family' house. Nobody lives here now." }
-            if ruled(s, home) { return "The $family' home. They're yours (${rule_of(s, home).name().lower()})." }
+            if ruled(s, home) { return "${SURNAMES[home]} House    ${rule_of(s, home).name()}    O  Manage" }
             if trusts(s, home) { return "The $family' home. You're welcome here." }
             return if warded(s, s.x + s.dx, s.y + s.dy) { "The $family' home. Garlic keeps you out." } else { "The $family' home. Go in uninvited and you may be seen." }
         }
     }
+    if ahead(s) == '<' && s.fanged { return "T  Look human before climbing. Villagers may see you." }
     if ahead(s) == 'N' { return "Enter: read the oldest grave" }
-    if ahead(s) == '+' && sealed(s, s.x + s.dx, s.y + s.dy) { return "The crypt waits for a name. ${clues_found(s)} of $ENOUGH clues found (p)." }
+    if ahead(s) == '+' && sealed(s, s.x + s.dx, s.y + s.dy) { return lock_hint(s) }
     if ahead(s) == 'n' { return epitaph(s, grave_at(s.x + s.dx, s.y + s.dy)) }
+    if bram_bed(s) { return "Enter  Check the note under the pillow" }
     if faces_bed(s) { return if is_bedtime(s) { "Enter: sleep until nightfall" } else { "You can sleep here once dawn is near" } }
+    if mist_route(s) is .Some(p) { return crossing_hint(s, p) }
     ""
 }
 
 /// The lines said since your last action, as rows of at most `w` letters.
 priv fn fresh_rows(u: Ui, w: i64) -> Vec<str> {
     let out: Vec<str> = []
-    for i in std.num.min(u.heard, u.s.log.len())..u.s.log.len() { for row in wrap(u.s.log[i], w.to_u64()) { out.push(row.clone()) } }
+    let gaps: Vec<u64> = []
+    for i in std.num.min(u.heard, u.s.log.len())..u.s.log.len() {
+        if !out.is_empty() { gaps.push(out.len()) }
+        for row in wrap(u.s.log[i], w.to_u64()) { out.push(row.clone()) }
+    }
+    if !gaps.is_empty() && out.len()+gaps.len()<=8 {
+        let spaced: Vec<str> = []
+        for i in 0..out.len() {
+            for gap in gaps { if i==gap { spaced.push("") } }
+            spaced.push(out[i].clone())
+        }
+        return spaced
+    }
     out
 }
 
@@ -189,21 +328,41 @@ priv fn draw_lines(mut g: terminal.Grid, u: Ui, x: i64, y: i64, w: i64, most: u6
     }
 }
 
+priv fn villager_items(u: Ui) -> Vec<str> {
+    let items: Vec<str> = [c.label() for c in choices(u.s)]
+    if !lethal_lock(u.s).is_empty() { items[2] = if u.s.lesson != .Done { "Drain   Meet Bram" } else { "Drain   Locked Lv $LETHAL_LEVEL" } }
+    if u.heard < u.s.log.len() { items[0] = if more_to_say(u.s) { "Continue" } else { "Talk again" } }
+    if faced(u.s) is .Some(i) && u.s.mobs[i].home > 0 && u.s.mobs[i].home <= 4 {
+        let home = u.s.mobs[i].home
+        items[3] = if exposed(u.s, home) { "Settle plot" } else if ruled(u.s, home) { "Manage ${SURNAMES[home]} House" } else { "Rule ${SURNAMES[home]} House" }
+    }
+    items
+}
+
 priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
+    if showing_steps(u) { draw_steps(mut g,u); return }
+    if u.mode == .World && in_lesson(u.s) { draw_lesson(mut g, u); return }
     let free = draw_hud(mut g, u)
     let w = std.num.min(cols - 4, 76)
     let x = (cols - w) / 2
     if u.mode == .Villager {
-        panel(mut g, x, rows - 5, w, 5)
-        let items: Vec<str> = [c.label() for c in choices(u.s)]
-        draw_menu(mut g, x + 3, rows - 4, 24, items, u.pick)
-        if w >= 70 { let _ = write(mut g, x + w - 13, rows - 2, "Esc: leave", ink_on(FAINT, PAPER)) }
-        let shown = std.num.min(fresh_rows(u, w - 4).len(), 6).to_i64()
+        let replied = u.heard < u.s.log.len()
+        let more = replied && more_to_say(u.s)
+        let head = if !replied { if u.binds.is_empty() { "Arrows + Enter or 1-${choices(u.s).len()}" } else { prompt(u,"Arrows + Enter") } }
+            else if reply_typing(u) { prompt(u,"Enter to show full reply") }
+            else if more { "More to say    ${cap_for(u,'1')} to continue" }
+            else if u.pick + 1 == choices(u.s).len() { prompt(u,"End of conversation    Enter to leave") }
+            else { "End of conversation    Choose an action" }
+        panel(mut g, x, rows - 5, w, 5, head)
+        draw_menu(mut g, u, x + 3, rows - 4, 24, villager_items(u), u.pick)
+        let _ = write(mut g, x + w - 16, rows - 5, prompt(u, " Esc: leave "), ink_on(GOLD, PAPER))
+        let shown = std.num.min(fresh_rows(u, w - 4).len(), 8).to_i64()
         if shown > 0 {
-            panel(mut g, x, rows - 7 - shown, w, shown + 2)
-            draw_lines(mut g, u, x + 2, rows - 6 - shown, w - 4, 6)
+            let speaker = if faced(u.s) is .Some(i) { villager_name(u.s,u.s.mobs[i]) } else { "" }
+            panel(mut g, x, rows - 7 - shown, w, shown + 2, speaker)
+            draw_lines(mut g, u, x + 2, rows - 6 - shown, w - 4, 8)
         }
         return
     }
@@ -217,13 +376,30 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     }
     draw_banner(mut g, u, free)
     draw_actions(mut g, u)
-    let line = hint(u.s)
-    if u.left == 0 && !line.is_empty() {
-        centered(mut g, rows - 2, " $line ", lit_up())
+    let line = prompt(u, hint(u.s))
+    let next = next_step(u)
+    if !next.is_empty() && (mist_route(u.s) is .None || u.s.lesson != .Done) { line = next.clone() }
+    let warning = first_warning(u.s)
+    if !warning.is_empty() { line = warning.clone() }
+    let end = rows - (if u.layout == 2 { 3 } else { 2 })
+    if (u.left == 0 || !next.is_empty()) && !line.is_empty() {
+        let hints = wrap(line, (cols - 2).to_u64())
+        end -= hints.len().to_i64() - 1
+        let color = if faced(u.s) is .Some(i) && u.s.mobs[i].kind.hostile() { ink_on(threat_color(u.s, u.s.mobs[i].kind), PAPER, true) } else { lit_up() }
+        for i in 0..hints.len() { centered(mut g, end + i.to_i64(), " ${hints[i]} ", color) }
     } else if !guide(u.s).is_empty() {
-        centered(mut g, rows - 2, " ${guide(u.s)} ", ink_on(PAPER, GOLD, true))
+        centered(mut g, end, " ${prompt(u, guide(u.s))} ", ink_on(PAPER, GOLD, true))
     }
-    draw_said(mut g, u, x, rows - 2, w)
+    let fighting = u.left == 0 && faced(u.s) is .Some(i) && u.s.mobs[i].kind.hostile()
+    if !fighting && danger_cue(u.s) is .Some((warning, color)) {
+        end -= 1
+        centered(mut g, end, "  $warning  ", ink_on(color, PAPER, true))
+    }
+    if u.s.lesson == .Ring && u.said.is_empty() {
+        centered(mut g,end-2,prompt(u," Press Tab for the Night Guide and your next goal. "),ink_on(MINT,CHART,true))
+    }
+    draw_said(mut g, u, x, end, w)
+    draw_quest_notice(mut g,u)
 }
 
 /// What was said lately, in a box that ends above row `to`. The latest lines win if there's no room.

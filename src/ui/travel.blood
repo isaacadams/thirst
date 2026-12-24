@@ -1,0 +1,154 @@
+/// A map selection is a person, never a position or an index into a changing crowd.
+namespace thirst
+
+const MERCHANT_ID: u64 = 0xFFFFFFFF
+
+priv fn travel_id(m: Mob) -> u64 { if m.kind == .Peddler { MERCHANT_ID } else { m.who } }
+
+priv fn destination(s: State, id: u64) -> Option<u64> {
+    if id != 0 {
+        for i in 0..s.mobs.len() {
+            let m = s.mobs[i]
+            if m.hp > 0 && m.kind is .Villager | .Peddler && same_layer(s.y,m.y) && travel_id(m) == id { return .Some(i) }
+        }
+    }
+    .None
+}
+
+priv fn villager_name(s: State, m: Mob) -> str {
+    if m.kind == .Peddler { "Peddler" } else { witness_name(s,m) }
+}
+
+priv fn first_contact(s: State) -> Option<u64> {
+    if s.sire_dead || s.fanged || before_favours(s) || !s.bram_trust || s.homes.is_empty() || s.homes[0].cross { return .None }
+    for j in 0..s.homes.len() {
+        let h = s.homes[j]
+        if j+1 == DIGGERS && h.bond == .Trusted { continue }
+        if h.bond != .Stranger || h.rule != .Free { return .None }
+    }
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if m.home == 1 && m.hp > 0 && m.kind == .Villager && !is_child(s,m) && m.tale == 0 && m.y < BELOW && home_at(m.x,m.y) == 0 { return .Some(i) }
+    }
+    .None
+}
+
+priv fn map_bram(s: State) -> bool {
+    s.lesson == .SeekBram || (owes_bram(s) && s.homes[DIGGERS-1].bond == .Done)
+}
+
+priv fn contacts(s: State) -> Vec<u64> {
+    let list: Vec<u64> = []
+    if s.lesson == .Ring { return list }
+    let lead = if map_bram(s) { elder(s) } else { first_contact(s) }
+    if lead is .Some(i) && same_layer(s.y,s.mobs[i].y) { list.push(i) }
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if lead is .Some(j) && j == i { continue }
+        if m.hp > 0 && m.kind is .Villager | .Peddler && same_layer(s.y,m.y) && travel_id(m) != 0 { list.push(i) }
+    }
+    list
+}
+
+/// Only route to an uninvited household's doorstep.
+priv fn walk_goal(s: State, m: Mob) -> Mob {
+    let home = home_at(m.x,m.y)
+    if home == 0 || home == home_at(s.x,s.y) || s.crown || trusts(s,home) { return m }
+    let (x,y) = hearth(home)
+    Mob { x, y: y+1, ..m }
+}
+
+/// Return a path from the stopping point back toward the player so the
+/// map and the walk show the same route. Re-plan each stride. A moving villager can turn a corner or block a
+/// doorway while the player walks. Never cross a ladder or spend Mist.
+priv fn road_route(s: State, goal: Mob) -> Vec<(i64,i64)> {
+    let seen: Vec<bool> = []
+    for _ in 0..(MAP_W * MAP_H).to_u64() { seen.push(false) }
+    for m in s.mobs {
+        if m.hp <= 0 || !same_layer(m.y,s.y) { continue }
+        seen[(m.y * MAP_W + m.x).to_u64()] = true
+    }
+    // Prefer a side view of the first transformation when the path is free.
+    if s.lesson == .SeekBram && goal.y > 0 && is_bram(s,goal) && dist(s.x,s.y,goal.x,goal.y)>1 && free(s,goal.x-1,goal.y) {
+        seen[((goal.y-1)*MAP_W+goal.x).to_u64()] = true
+    }
+    let queue: Vec<(i64,i64,u64)> = [(s.x,s.y,0)]
+    seen[(s.y * MAP_W + s.x).to_u64()] = true
+    let head: u64 = 0
+    while head < queue.len() {
+        let (x,y,_) = queue[head]
+        head += 1
+        if dist(x,y,goal.x,goal.y) == 1 {
+            let path: Vec<(i64,i64)> = []
+            let k = head-1
+            while k > 0 {
+                let (a,b,back) = queue[k]
+                path.push((a,b))
+                k = back
+            }
+            return path
+        }
+        for (dx,dy) in [(1i64,0i64),(-1,0),(0,1),(0,-1)] {
+            let a = x + dx
+            let b = y + dy
+            if !walkable(a,b) || !same_layer(s.y,b) { continue }
+            let idx = (b * MAP_W + a).to_u64()
+            if seen[idx] { continue }
+            if first_boundary(s,x,y,a,b) { continue }
+            seen[idx] = true
+            if is_ladder(tile(a,b)) || blocked(s,a,b) || sealed(s,a,b) || warded(s,a,b) { continue }
+            if is_day(s) && !sheltered(a,b) { continue }
+            let home = home_at(a,b)
+            if home > 0 && home != home_at(s.x,s.y) && !s.crown && !trusts(s,home) { continue }
+            queue.push((a,b,head-1))
+        }
+    }
+    []
+}
+
+priv fn finish_walk(mut u: Ui, m: Mob) {
+    u.s.dx = m.x - u.s.x
+    u.s.dy = m.y - u.s.y
+    u.walk_to = 0
+    u.save_due = true
+}
+
+priv fn travel_tick(mut u: Ui) {
+    let .Some(i) = destination(u.s,u.walk_to) else { u.walk_to = 0; u.tell("They've left the area."); return }
+    let m = u.s.mobs[i]
+    if dist(u.s.x,u.s.y,m.x,m.y) == 1 { finish_walk(mut u,m); return }
+    if u.walk_left == 0 || m.tale > 0 { u.walk_to = 0; u.tell("They've moved away."); return }
+    let goal = walk_goal(u.s,m)
+    if dist(u.s.x,u.s.y,goal.x,goal.y) == 1 {
+        u.walk_to = 0
+        u.tell("${villager_name(u.s,m)} is inside. Entering uninvited risks a report.")
+        return
+    }
+    let route = road_route(u.s,goal)
+    if route.is_empty() {
+        u.walk_to = 0
+        u.tell(if is_day(u.s) { "No covered path. Wait until night." } else { "The way is blocked. Try a different approach." })
+        return
+    }
+    u.walk_left -= 1
+    let (x,y) = route[route.len()-1]
+    stride(mut u,.Move { dx: x-u.s.x, dy: y-u.s.y },false)
+    if dist(u.s.x,u.s.y,m.x,m.y) == 1 { finish_walk(mut u,m) }
+}
+
+priv fn atlas_key(mut u: Ui, code: u32) {
+    if code == terminal.KEY_ESCAPE || code == 'm' { u.mode = .World; return }
+    let list = contacts(u.s)
+    if list.is_empty() { if is_confirm(code) { u.mode = .World }; return }
+    if direction(code) is .Some(.Move { dx, dy }) {
+        u.contact = (u.contact + (if dx+dy > 0 { 1 } else { list.len()-1 })) % list.len()
+    } else if is_confirm(code) && u.contact < list.len() {
+        let m = u.s.mobs[list[u.contact]]
+        halt(mut u)
+        u.passing = false
+        u.met = .None
+        u.mode = .World
+        u.walk_to = travel_id(m)
+        u.walk_left = 96
+    }
+}

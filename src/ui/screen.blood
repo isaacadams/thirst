@@ -15,20 +15,25 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         return
     }
     let mode = if u.mode == .Paused { u.back } else { u.mode }
-    let small = u.far && mode.outside()
+    let small = (u.far || in_lesson(u.s)) && mode.outside()
     // The big scenes always get the finer picture.
-    let fine = small || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || (mode == .Setup && u.page == 1)
-    let z: i64 = if fine { 2 } else { 1 }
+    let portrait_menu = u.mode == .Paused && u.layout == 1 && !u.help && !u.directory && !u.controls
+    let fine = portrait_menu || small || mode is .Vesper | .Book | .Atlas | .MotionRoom || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || mode == .Setup || mode == .Title
+    let z: i64 = if mode == .Atlas && u.sharp { 4 } else if fine { 2 } else { 1 }
     if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
     let cam: (i64, i64) = (0, 0)
+    let marks: Vec<(Mob, i64, i64)> = []
+    let call: Option<(i64, i64)> = .None
     match mode {
+        .MotionRoom => draw_motion_room(mut c, u.motion, u.tick),
+        .Vesper => draw_vesper(mut c, u.s, u.tick, glide(u.left, u.half, u.pace)),
+        .Book => book_portrait(mut c, u),
+        .Atlas => draw_atlas(mut c, u, z),
         .Title => draw_title(mut c, u.tick),
-        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { draw_forms(mut c, CLASSES[u.class], 8, c.h - 40, u.tick) },
-        .Sheet => {
-            let (x, left) = sheet_split(w)
-            draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick, u.lit_for)
-        },
+        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { choice_picture(mut c, u) },
+        .Sheet => sheet_picture(mut c,u),
         .Pyre => draw_pyre(mut c, u.s, u.tick),
+        .Pledge => draw_pledge(mut c, u.s, u.pledge, u.rise, u.tick, u.side),
         .Rise => draw_rise(mut c, u.s, u.rise, u.tick, u.gained),
         .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick, seen_fanged(u)) },
         _ => {
@@ -38,7 +43,14 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
                 left: glide(u.left, half, u.pace), mobs_left: glide(u.mobs_left, half, BEAT), side: u.side, lunge: u.lunge,
                 burst: u.burst, shift: if u.shifting { u.burst } else { 0 }, even: small && !u.sharp,
             }
-            cam = draw_world(mut c, u.s, u.tick, now, u.effects)
+            if mode == .World && u.waking > 0 {
+                draw_waking(mut c, u.s, WAKING_TICKS - u.waking, u.tick, now.even)
+            } else if mode == .World && u.unseal > 0 {
+                draw_unseal(mut c, u.s, UNSEAL_TICKS - u.unseal, u.tick, now.even)
+            } else if mode == .World && in_lesson(u.s) {
+                call = draw_square(mut c, u.s, u.tick, u.lesson_tick, now)
+            } else { cam = draw_marked_world(mut c, u.s, u.tick, now, u.effects, mut marks) }
+            if mode is .Villager | .Story | .Shop { draw_speaker(mut c, u, z) }
             if mode == .Level { draw_ascent(mut c, aura(u.s.class), u.s.x * CELL + CELL / 2 - cam.0, u.s.y * CELL + CELL - 1 - cam.1, u.rise) }
         },
     }
@@ -49,40 +61,58 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
             c.rect(if band % 2 == 0 { 0 } else { c.w - cover }, band * 6, cover, 6, 0x100818)
         }
     }
-    if u.mode == .Paused {
-        c.wash(0x100818, 150)
+    if u.mode == .Paused || (mode == .Setup && u.page == 0) {
+        c.wash(0x100818, 174)
     }
-    if mode == .Memory { c.wash(0x0C0614, 150) }
+    if portrait_menu {
+        let start = std.num.max(2,w/2-38)+34
+        draw_backdrop(mut c)
+        let center = w+start
+        let feet = c.h/2+18
+        let radius = std.num.min((w-start)-4,c.h/3)
+        c.disc(center,c.h/2-9,radius,0x26303A)
+        draw_pool(mut c,center,feet,22,140)
+        draw_true(mut c,u.s,0,center,feet,u.tick,3,Show { fit: ((w-start)*2-6,feet-6) })
+    }
+    if mode == .Memory && dreaming(u.s) != .Some(WAKING) { c.wash(0x0C0614, 150) }
     if mode == .Over {
         let tone: u32 = if u.s.phase == .Won { 0x201808 } else { 0x300008 }
         c.wash(tone, 170)
     }
     if u.sharp { leave_open(mut g) } else if fine { c.show_small(mut g) } else { c.show(mut g) }
+    if u.mode == .World && (u.unseal > 0 || u.waking > 0) && u.chooser is .None { return }
+    if u.mode == .World && u.curtain == 0 {
+        draw_threats(mut g, u, cam, z, marks)
+        if call is .Some(at) {
+            let cry = u.s.lesson == .Seen
+            let line = if cry { " AAAH! " } else { " All clear! " }
+            let x = std.num.clamp(at.0 / 2 - line.len().to_i64() / 2, 0, w - line.len().to_i64())
+            let _ = write(mut g, x, std.num.max(at.1 / 4 - 1, 2), line, ink_on(PAPER, if cry { ROSE } else { GOLD }, true))
+        }
+    }
     let rows = g.rows.to_i64()
+    if u.chooser is .Some(at) { draw_scenarios(mut g, u, at); return }
     match u.mode {
+        .MotionRoom => motion_text(mut g, u),
+        .Vesper => draw_vesper_text(mut g, u),
+        .Book => book_text(mut g, u),
+        .Atlas => atlas_text(mut g, u),
         .Paused => draw_pause(mut g, u),
-        .Title => {
-            if u.saved {
-                for i in 0..TITLE_MENU.len() {
-                    let st = if i == u.pick { lit_up() } else { ink_on(BONE, PAPER) }
-                    centered(mut g, rows - 5 + i.to_i64(), "${if i == u.pick { ">" } else { " " }} ${TITLE_MENU[i]} ", st)
-                }
-            } else if u.tick / 16 % 3 != 2 {
-                centered(mut g, rows - 4, " Press Enter ", lit_up())
-            }
-            centered(mut g, rows - 2, " Esc: menu and help    q: quit ", ink_on(BONE, PAPER))
-        },
+        .Title => draw_title_menu(mut g, u),
         .Fight => if u.curtain == 0 { draw_fight_text(mut g, u) },
         .Setup => draw_setup(mut g, u),
+        .Pledge => pledge_caption(mut g, u),
         .Sheet => draw_sheet_text(mut g, u),
         .Rise => if u.rise > 36 {
             if u.gained == .Nothing {
-                centered(mut g, rows - 3, " YOU ARE THE ${title(u.s)} ", lit_up())
+                centered(mut g, rows - 3, if rank(u.s) == 1 { " ${u.s.class.name().upper()}    ${u.s.class.line_name(u.s.line).upper()} " } else { " YOU ARE THE ${title(u.s)} " }, lit_up())
             } else {
                 centered(mut g, rows - 4, " ${u.gained.name().upper()} ${numeral(gift(u.s, u.gained))} WAKES IN YOU ", lit_up())
                 centered(mut g, rows - 3, " ${u.gained.what(gift(u.s, u.gained))} ", ink_on(BONE, PAPER))
             }
-            if u.rise >= RISEN { centered(mut g, rows - 1, " any key ", ink_on(FAINT, PAPER)) }
+            if u.rise >= RISEN {
+                shortcuts(mut g, u, rows - 1, [("Enter", rise_action(u))])
+            }
         },
         .News => draw_news(mut g, u),
         .Level => draw_level(mut g, u),
@@ -90,19 +120,22 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Story => draw_story(mut g, u),
         .Pyre => if u.curtain == 0 { draw_pyre_text(mut g, u) },
         .Over => {
-            let y = rows / 2 - 4
-            panel(mut g, w / 2 - 28, y, 56, 9)
-            if u.s.phase == .Won {
+            let won = u.s.phase == .Won
+            let y = rows / 2 - (if won { 6 } else { 4 })
+            if won {
+                panel(mut g, w / 2 - 32, y, 64, 13)
                 centered(mut g, y + 1, "AMBRUS KARS IS DEAD", ink_on(GOLD, PAPER, true))
                 let lines = ending(u.s).lines()
                 for i in 0..lines.len() { centered(mut g, y + 3 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
-                centered(mut g, y + 5, "He never knew who you were. But he knew your mark.", ink_on(0xE0A0FF, PAPER))
+                centered(mut g, y + 6, succession(u.s), ink_on(GOLD, PAPER, true))
+                centered(mut g, y + 8, "His memories are yours now.", ink_on(0xE0A0FF, PAPER))
+                centered(mut g, y + 9, prompt(u, "Press J for your journal or P to replay memories."), ink_on(BONE, PAPER))
             } else {
+                panel(mut g, w / 2 - 28, y, 56, 9)
                 centered(mut g, y + 1, "YOU DIED", ink_on(RED, PAPER, true))
                 centered(mut g, y + 3, if u.s.grade == .Nightmare { "One life, and it is spent." } else { "The thirst outlives you." }, ink_on(BONE, PAPER))
             }
-            let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    q: quit" } else if u.s.phase == .Won { "Enter: the night goes on    q: save and quit" } else { "Enter: play again    q: quit" }
-            centered(mut g, y + 7, again, ink_on(FAINT, PAPER))
+            shortcuts(mut g, u, y + (if won { 11 } else { 7 }), ending_keys(u))
         },
         _ => {
             if u.mode == .World || u.mode == .Villager { draw_words(mut g, u, cam, c.w / w) }
@@ -125,30 +158,73 @@ priv fn draw_words(mut g: terminal.Grid, u: Ui, cam: (i64, i64), z: i64) {
     }
 }
 
-/// Something that has come back to you, a line at a time.
+priv fn rise_action(u: Ui) -> str {
+    if u.gained != .Nothing { "Continue" } else if rank(u.s) == 1 { "Choose skills" } else { "Skill tree" }
+}
+
+priv fn ending_keys(u: Ui) -> Vec<(str,str)> {
+    if u.s.phase == .Won {
+        if u.practice != 0 { return [("Enter", "The night goes on")] }
+        return [("Enter", "The night goes on"), ("Q", "Save and quit")]
+    }
+    [("Enter", if u.s.grade == .Nightmare { "Play again" } else { "Wake at your last shelter" }), ("Q", "Quit")]
+}
+
+/// After a reveal, let the complete scene settle before a second tap can close it.
+priv fn memory_ready(u: Ui) -> bool {
+    let full = memory_ticks(u.s)
+    u.rise >= GROWN_FOR && (u.rise < full || u.rise >= full + 14)
+}
+
+priv fn memory_action(u: Ui) -> str {
+    if u.rise >= memory_ticks(u.s) { "Continue" } else { "Reveal" }
+}
+
+priv fn memory_row(i: u64, h: i64) -> i64 {
+    if i == WAKING { h - 2 } else { h / 2 + 6 }
+}
+
+/// Keep instruction outside the memory. All the player has to do here is read.
 priv fn draw_memory(mut g: terminal.Grid, u: Ui) {
     let .Some(i) = dreaming(u.s) else { return }
     let m = MEMORIES[i]
     let x = g.cols.to_i64() / 2 - 35
-    let y = g.rows.to_i64() / 2 - 5
-    panel(mut g, x, y, 70, 11)
-    centered(mut g, y + 1, m.title, ink_on(0xE0A0FF, PAPER, true))
+    let row = memory_row(i, g.rows.to_i64())
+    let y = row - 9
+    if i == WAKING {
+        panel(mut g, x, y + 2, 70, 9, m.title)
+    } else {
+        panel(mut g, x, y-3, 70, 14)
+        centered(mut g,y-2,"  MEMORY UNLOCKED  ",ink_on(PAPER,GOLD,true))
+        centered(mut g,y,m.title,ink_on(0xE0A0FF,PAPER,true))
+        centered(mut g,y+8,"${memory_count(u.s)} of ${TOLD.len()} recovered     Chronicle   ${cap_for(u,'p')}  Past",ink_on(GOLD,PAPER))
+    }
     let typed = u.rise * TYPED
     for k in 0..m.lines.len() {
-        type_row(mut g, x + 4, y + 3 + k.to_i64(), m.lines[k], typed)
+        type_row(mut g, x + 4, y + (if i==WAKING { 3 } else { 2 }) + k.to_i64(), m.lines[k], typed)
         typed -= m.lines[k].len().to_i64()
     }
-    if u.rise >= GROWN_FOR { centered(mut g, y + 9, "any key", ink_on(FAINT, PAPER)) }
+    if memory_ready(u) { shortcuts(mut g, u, row, [("Enter", memory_action(u))]) }
 }
 
 /// Letters of a memory that appear each tick.
 const TYPED: i64 = 4
 
-/// How many letters the memory on screen has.
-priv fn memory_length(s: State) -> i64 {
-    let n: i64 = 0
-    if dreaming(s) is .Some(i) { for l in MEMORIES[i].lines { n += l.len().to_i64() } }
-    n
+/// The button and its input handler must agree on when the last letter appears.
+priv fn memory_ticks(s: State) -> i64 {
+    let .Some(i) = dreaming(s) else { return 0 }
+    let letters: i64 = 0
+    for line in MEMORIES[i].lines { letters += line.len().to_i64() }
+    (letters + TYPED - 1) / TYPED
+}
+
+priv fn level_reward(u: Ui) -> str {
+    let s = u.s
+    let n = points(s)
+    if s.class != .Unsworn && n > 0 { return " ${cap_for(u, 'k')}  Spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " }
+    if s.level < MIST_LEVEL { return " Lv 4  Mist     Lv 5  Class & skills " }
+    if s.level < AWAKENING { return " ${cap_for(u, 'x')}  Mist through thin walls or across the town pool " }
+    " Your blood runs deeper "
 }
 
 /// What a new level gave you.
@@ -158,16 +234,28 @@ priv fn draw_level(mut g: terminal.Grid, u: Ui) {
     let _ = draw_hud(mut g, u)
     if u.rise < 6 { return }
     let mist = s.level - u.grown < MIST_LEVEL && can_mist(s)
-    let y = rows - (if mist { 9 } else { 8 })
-    let x = g.cols.to_i64() / 2 - 25
-    panel(mut g, x, y, 50, rows - y - 1)
+    let y = rows/2 - 5
+    let x = g.cols.to_i64()/2 - 29
+    panel(mut g, x, y, 58, 11)
     centered(mut g, y + 1, "LEVEL ${s.level}", ink_on(if u.rise % 6 < 3 && u.rise < 24 { 0xFFFFFF } else { GOLD }, PAPER, true))
-    if u.rise > 10 { centered(mut g, y + 2, "+${LEVEL_HP * u.grown} health   +${LEVEL_BLOOD * u.grown} most blood   +${u.grown} damage", ink_on(BONE, PAPER, true)) }
-    if mist && u.rise > 13 { centered(mut g, y + 3, "You can turn to mist now. M: through walls", ink_on(0xE0A0FF, PAPER)) }
+    if u.rise > 10 { centered(mut g, y + 2, "+${LEVEL_HP * u.grown} health   +${LEVEL_BLOOD * u.grown} max blood   +${u.grown} damage", ink_on(BONE, PAPER, true)) }
+    if u.rise > 13 {
+        let next = if mist { "${cap_for(u, 'x')}   turn to mist, cross walls, lose pursuit" }
+            else if s.level == 3 { "Unlocked   Rule by Fear or Mind Control" }
+            else if s.level < 3 { "Next   Lv 3  Rule by Fear or Mind Control" }
+            else if awakening(s) { "Unlocked   Choose your class and bloodline" }
+            else { prompt(u, "K   Review your skills") }
+        centered(mut g, y + 4, next, ink_on(0xE0A0FF, PAPER))
+        if s.level==LETHAL_LEVEL {
+            centered(mut g,y+5,"Lethal feeding unlocked. Draining a villager kills.",ink_on(ROSE,PAPER))
+            if s.homes.len()>=DIGGERS && s.homes[DIGGERS-1].bram==.Invited {
+                centered(mut g,y+6,"Bram has work for you in the catacombs.",ink_on(BONE,PAPER))
+            }
+        }
+    }
     if u.rise >= GROWN_FOR {
-        let n = points(s)
-        centered(mut g, rows - 4, if s.class != .Unsworn && n > 0 { " K: spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " } else { " Your blood runs deeper " }, ink_on(PAPER, GOLD, true))
-        centered(mut g, rows - 3, "any other key: carry on", ink_on(FAINT, PAPER))
+        centered(mut g, y+8, level_reward(u), ink_on(PAPER, GOLD, true))
+        shortcuts(mut g, u, y+9, [("Enter", "Continue")])
     }
 }
 
@@ -185,4 +273,26 @@ pub fn draw_notes(mut g: terminal.Grid, u: Ui) {
         let line = if u.note.len() > room { u.note[0..u.note.floor_char_boundary(room)] } else { u.note[0..] }
         centered(mut g, 3, " $line ", ink_on(PAPER, GOLD, true))
     }
+}
+
+/// Leave the controls and the person on the map visible. Narrow screens keep the map alone.
+priv fn draw_speaker(mut c: Canvas, u: Ui, z: i64) {
+    let room = (c.w - 76 * z) / 2
+    if room < 24 * z { return }
+    let .Some(i) = faced(u.s) else { return }
+    let m = u.s.mobs[i]
+    let which = FOUNDERS
+    let tint: u32 = 0
+    if u.mode == .Shop {
+        if m.kind != .Peddler || faces_stall(u.s) { return }
+    } else {
+        let .Some(p) = person_of(u.s, m) else { return }
+        if p.tale == 0 || p.tale > FOUNDERS { return }
+        which = p.tale - 1
+        tint = silvering(u.s, p)
+    }
+    let at = PORTRAIT_AT + which * 6
+    if !painted(at) { return }
+    c.wash(0x100818, 148)
+    c.form(if z == 2 { at + 3 } else { at }, room / 2, c.h - 5 * z, Show { tint: SILVER_HAIR, tint_by: tint, fit: (room - 3, c.h - 12 * z) })
 }

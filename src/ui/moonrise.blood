@@ -1,0 +1,222 @@
+/// The same top strip stays in place as you move between the six views.
+/// Tab visits the pages in reading order. Each page still has a direct key.
+namespace thirst
+
+const SECTIONS: [str; 3] = ["Character", "Village", "Chronicle"]
+const NIGHT_INK: u32 = 0x110F20
+const LILAC: u32 = 0xC6BCD6
+const AMBER: u32 = 0xFFDB93
+
+priv fn first_row(h: i64) -> i64 { if h >= 26 { 1 } else { 0 } }
+priv fn pair_row(h: i64) -> i64 { if h >= 26 { 3 } else { 1 } }
+priv fn sheet_top(h: i64) -> i64 { (h - 22) / 2 }
+priv fn right_page(w: i64) -> i64 { std.num.min(w / 2 + 3, w - 35) }
+priv fn inset(w: i64) -> i64 { std.num.max(0, w / 2 - 57) }
+
+priv fn sheet_header(mut g: terminal.Grid, u: Ui) {
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64()
+    let row = first_row(h)
+    let pair = pair_row(h)
+    let s = u.s
+    let section = u.sheet / 2
+    let book = section == 2
+    let base = if book { 0x2E171D } else { NIGHT_INK }
+    strip(mut g,0,row,w,base)
+    if w >= 80 {
+        let _ = write(mut g, inset(w)+2, row, "Night ${night_of(s)}", ink_on(AMBER,base))
+    }
+    for i in 0u64..3 {
+        let x = w/2 - 24 + i.to_i64()*16
+        let selected = section == i
+        let bg = if selected { if book { 0x8B2C30 } else { 0x472338 } } else { base }
+        strip(mut g,x,row,15,bg)
+        at_center(mut g,x+7,row,SECTIONS[i],ink_on(if selected { AMBER } else { LILAC },bg,true))
+    }
+    let back = if u.mechanics || u.details { "Back" } else { "Close" }
+    let esc = "${cap_for(u,terminal.KEY_ESCAPE)} $back"
+    let _ = write(mut g,w-esc.len().to_i64()-inset(w)-1,row,esc,ink_on(BONE,base))
+    for i in 0u64..2 {
+        let k = section*2+i
+        let x = w/2-16+i.to_i64()*16
+        let on = u.sheet == k
+        let bg = if book { if on { 0x942F2A } else { 0x573030 } } else if on { AMBER } else { NIGHT_INK }
+        let fg = if book { BONE } else if on { NIGHT_INK } else { LILAC }
+        strip(mut g,x,pair,16,bg)
+        let cap = cap_for(u,PAGES[k].0.to_u32())
+        let first = x+8-(cap.len()+PAGES[k].1.len()+3).to_i64()/2
+        let end = write(mut g,first,pair," $cap ",ink_on(if book { RUBRIC } else { AMBER },if book { VELLUM } else { VELVET },true))
+        let _ = write(mut g,end+1,pair,PAGES[k].1,ink_on(fg,bg,on))
+    }
+    if w >= 80 && !book {
+        let _ = write(mut g,inset(w)+2,pair,"${s.coins} coins",ink_on(AMBER,NIGHT_INK))
+    }
+    let next = "${cap_for(u,terminal.KEY_TAB)} Next"
+    let _ = write(mut g,w-next.len().to_i64()-inset(w)-1,pair,next,ink_on(LILAC,base))
+}
+
+priv fn sheet_header_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    if y == first_row(h) {
+        let back = if u.mechanics || u.details { 5 } else { 6 }
+        let end = w-inset(w)-1
+        if x >= end-back-cap_for(u,terminal.KEY_ESCAPE).len().to_i64() && x < end { return terminal.KEY_ESCAPE }
+        let dx = x - w/2 + 24
+        if dx >= 0 && dx < 48 && dx%16 < 15 {
+            let page = (dx/16).to_u64()*2
+            if page != u.sheet || u.quests || u.mechanics || u.details { return PAGES[page].0.to_u32() }
+        }
+    }
+    if y == pair_row(h) {
+        let end = w-inset(w)-1
+        if x >= end-5-cap_for(u,terminal.KEY_TAB).len().to_i64() && x < end { return terminal.KEY_TAB }
+        let dx = x - w/2 + 16
+        if dx >= 0 && dx < 32 {
+            let page = u.sheet/2*2+(dx/16).to_u64()
+            if page != u.sheet || u.quests || u.mechanics || u.details { return PAGES[page].0.to_u32() }
+        }
+    }
+    0
+}
+
+priv fn moon_text(mut g: terminal.Grid, x: i64, y: i64, words: str, color: u32 = BONE) {
+    let _ = write(mut g,x,y,words,ink_on(color,NIGHT_INK))
+}
+
+priv fn sheet_vital(mut g: terminal.Grid, x: i64, y: i64, n: i64, label: str, value: i64, limit: i64, color: u32) {
+    let count = "$value of $limit"
+    moon_text(mut g,x,y,label,color)
+    moon_text(mut g,x+n-count.len().to_i64(),y,count)
+    let _ = bar(mut g,x,y+1,n,value,limit,color)
+}
+
+priv fn you_width(w: i64) -> i64 { std.num.min(42,w-right_page(w)-2) }
+priv fn you_left(w: i64) -> i64 { right_page(w) + std.num.min(5,(w-right_page(w)-you_width(w))/3) }
+priv fn profile_text(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let w = g.cols.to_i64()
+    let x = you_left(w)
+    let width = you_width(w)
+    let y = sheet_top(g.rows.to_i64())
+    let soft = ink_on(LILAC,NIGHT_INK)
+    let mid = x+width/2
+    if !u.sharp { moon_text(mut g,x,y+4,title(s).upper(),AMBER) }
+    let level = "LV ${s.level}"
+    moon_text(mut g,x,y+6,level,AMBER)
+    let xp = if waits_for_years(s) { "Next year" } else { "${s.vitae} of ${next_level(s)} XP" }
+    let _ = bar(mut g,x+7,y+6,width-xp.len().to_i64()-9,s.vitae,next_level(s),AMBER)
+    moon_text(mut g,x+width-xp.len().to_i64(),y+6,xp,LILAC)
+    if u.details {
+        let powers: Vec<str> = []
+        for power in POWERS {
+            if gift(s,power)>0 { powers.push("${power.name()} ${numeral(gift(s,power))}") }
+        }
+        for i in 0..powers.len() {
+            let cx = right_page(w)/2 + (if i%2==0 { -8 } else { 8 })
+            at_center(mut g,cx,y+18+(i/2).to_i64(),powers[i],ink_on(AMBER,NIGHT_INK))
+        }
+        let elapsed = if s.date > 0 { std.num.clamp(u.wall-s.date,0,YEAR) } else { 0 }
+        let line = if s.class == .Unsworn { "Choose at Lv $AWAKENING" } else { s.class.line_name(s.line) }
+        let facts = [
+            ("Bloodline",line),("Humanity","${s.humanity}  ${path_name(s)}"),("Suspicion","${s.suspicion}  ${alert_name(s)}"),
+            ("Armour","${armor(s,false)} human   ${armor(s,true)} true"),
+            ("Coins","${s.coins}"),("Difficulty",s.grade.name()),("Age","${s.age} yrs   Cap ${level_cap(s)}"),
+            ("Year ${s.year}","${elapsed/3600}h ${elapsed/60%60}m of 8h"),
+            ("People slain","${s.killed}"),("Beasts","${s.beasts}"),("Foes","${s.ghouls+s.hunters+s.rivals}"),
+        ]
+        for i in 0..facts.len() {
+            moon_text(mut g,x,y+8+i.to_i64(),facts[i].0,LILAC)
+            moon_text(mut g,x+14,y+8+i.to_i64(),facts[i].1)
+        }
+        at_center(mut g,mid,y+20," ${cap_for(u,'h')}  Back to You ",ink_on(AMBER,VELVET,true))
+        return
+    }
+    sheet_vital(mut g,x,y+8,width,"Health",s.hp,s.max_hp,MINT)
+    sheet_vital(mut g,x,y+11,width,"Blood",s.blood,s.max_blood,RED)
+    for i in 0i64..2 {
+        let on = u.compare_true == (i==1)
+        let px = x+i*(width/2)
+        let bg = if on { 0x512637 } else { 0x241D31 }
+        strip(mut g,px,y+14,width/2,bg)
+        at_center(mut g,px+width/4,y+14,if i==0 { "Human" } else { "True form" },ink_on(if on { AMBER } else { LILAC },bg,true))
+    }
+    let (lo,hi) = claw_power(s,u.compare_true)
+    let note = if !u.compare_true { "Blend in" } else if !form_ready(s) { "Meet Bram" } else { "Drains blood" }
+    at_center(mut g,mid,y+15,"$lo-$hi damage    $note",soft)
+    at_center(mut g,mid,y+16,"${cap_for(u,'t')}  Preview other form",soft)
+    let mist = if can_mist(s) { "Mist    ${mist_cost(s)} blood" } else { "Mist    Unlocks at Lv $MIST_LEVEL" }
+    at_center(mut g,mid,y+18,mist,ink_on(AMBER,NIGHT_INK))
+    let _ = write(mut g,x,y+20," ${cap_for(u,terminal.KEY_ENTER)}  MECHANICS ",ink_on(NIGHT_INK,AMBER,true))
+    let info = " ${cap_for(u,'h')}  Details "
+    let _ = write(mut g,x+width-info.len().to_i64(),y+20,info,ink_on(AMBER,VELVET,true))
+}
+
+/// All pointer coordinates are in the same cells as the captions.
+priv fn page_point(mut u: Ui,w:i64,h:i64,x:i64,y:i64) -> u32 {
+    if y == first_row(h) || y == pair_row(h) { return sheet_header_point(u,w,h,x,y) }
+    if u.sheet>=JOURNAL { return chronicle_point(mut u,w,h,x,y) }
+    let row = y-sheet_top(h)
+    let (start,left) = sheet_split(w)
+    let col = x-start
+    if u.sheet == YOU_PAGE {
+        if u.mechanics {
+            if x>=start-left && x<start && row>=3 && row<=18 { return terminal.KEY_ENTER }
+            return mechanic_point(u,col,row)
+        }
+        let dx = x-you_left(w)
+        let width = you_width(w)
+        if dx<0 || dx>=width { return 0 }
+        if u.details {
+            if row==20 && (dx-width/2).abs()<=9 { return 'h' }
+            return 0
+        }
+        if row==14 && (dx>=width/2)!=u.compare_true { return 't' }
+        if row==16 && (dx-width/2).abs()<12 { return 't' }
+        if row==18 && (dx-width/2).abs()<13 { return '5' }
+        if row==20 {
+            if dx<cap_for(u,terminal.KEY_ENTER).len().to_i64()+13 { return terminal.KEY_ENTER }
+            if dx>=width-cap_for(u,'h').len().to_i64()-11 { return 'h' }
+        }
+        return 0
+    }
+    let mid = (w+right_page(w))/2
+    let lx = right_page(w)/2
+    if u.sheet==TREE_PAGE {
+        if u.s.class==.Unsworn {
+            if row>=5 && row<=13 && row%2==1 && x>=lx-15 && x<lx+15 { return '1'+((row-5)/2).to_u32() }
+            if row==20 && (x-mid).abs()<=10 { return terminal.KEY_ENTER }
+            return 0
+        }
+        for i in 0..SKILLS {
+            let (cx,cy)=skill_place(i)
+            if row>=cy-2 && row<=cy && col>=cx-7 && col<=cx+7 { return '1'+i.to_u32() }
+        }
+        if row==20 {
+            if col>=18 && col<33 && can_learn(u.s,u.pick) { return terminal.KEY_ENTER }
+            if col>=35 && col<48 { return terminal.KEY_ESCAPE }
+        }
+        return 0
+    }
+    for i in 0u64..4 {
+        let (px,py)=plot(w,h,i)
+        if x>=px-lx/2 && x<px+lx/2 && y>=py-5 && y<=py {
+            u.pick=i
+            u.member=0
+            return '0'
+        }
+    }
+    if row==20 && (x-lx).abs()<=10 { return if u.sheet==TOWN_PAGE { 'l' } else { 'o' } }
+    if u.sheet==FOLK_PAGE {
+        if row==12 && (x-mid).abs()<16 { return if x<mid { terminal.KEY_LEFT } else { terminal.KEY_RIGHT } }
+        if row==20 && (x-mid).abs()<=10 { return 'b' }
+    } else if u.pick<u.s.homes.len() {
+        let a=u.s.homes[u.pick]
+        if row==6 && ruled(u.s,u.pick+1) && a.rule!=.Blood && a.rest==0 && !exposed(u.s,u.pick+1) && (x-mid).abs()<=a.job.name().len().to_i64()/2+3 {
+            return if x<mid { terminal.KEY_LEFT } else { terminal.KEY_RIGHT }
+        }
+        if row==20 && (x-mid).abs()<10 {
+            if can_change_rule(u.s,u.pick+1) { return '4' }
+            if active_quest(a) && !ruled(u.s,u.pick+1) { return 'g' }
+        }
+    }
+    0
+}

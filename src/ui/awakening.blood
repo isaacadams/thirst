@@ -1,0 +1,225 @@
+/// A class first, then one of its bloodlines. Only the last screen changes the save.
+namespace thirst
+
+const PICK_CLASS: u64 = 1
+const PICK_LINE: u64 = 2
+const REVIEW_LINE: u64 = 3
+const VIEW_SKILLS: u64 = 4
+
+priv fn begin_choice(mut u: Ui) {
+    u.mode = .Setup
+    u.page = PICK_CLASS
+    u.pick = 0
+    u.class = 0
+    u.lines = [0, 0, 0]
+    u.orbit = [0, 0, 0]
+    halt(mut u)
+}
+
+priv fn choice_key(mut u: Ui, code: u32) {
+    if u.page == PICK_CLASS && code >= ORBIT_CLICK && code < ORBIT_CLICK + 12 {
+        let at = (code - ORBIT_CLICK).to_u64()
+        u.class = at / LINES
+        preview_line(mut u, at % LINES)
+        return
+    }
+    if code == terminal.KEY_ESCAPE {
+        u.page = if u.page == REVIEW_LINE || u.page == VIEW_SKILLS { PICK_LINE } else { PICK_CLASS }
+        return
+    }
+    if code == terminal.KEY_TAB || code == '\t' {
+        if u.page == PICK_LINE { u.page = VIEW_SKILLS }
+        else if u.page == VIEW_SKILLS { u.page = PICK_LINE }
+        return
+    }
+    if u.page != REVIEW_LINE {
+        let n = if u.page == PICK_CLASS { CLASSES.len() } else { LINES }
+        let current = if u.page == PICK_CLASS { u.class } else { u.lines[u.class] }
+        let next = current
+        if direction(code) is .Some(.Move { dx, dy }) {
+            if u.page == PICK_CLASS && dy != 0 {
+                preview_line(mut u, (u.lines[u.class] + (if dy > 0 { 1 } else { LINES - 1 })) % LINES)
+                return
+            }
+            next = (current + (if dx + dy > 0 { 1 } else { n - 1 })) % n
+        } else if code >= '1' && code < '1' + n.to_u32() {
+            next = (code - '1').to_u64()
+            if u.page == PICK_CLASS { u.page = PICK_LINE; u.class = next; return }
+        } else if is_confirm(code) {
+            u.page = if u.page == PICK_CLASS { PICK_LINE } else if u.page == VIEW_SKILLS { PICK_LINE } else { REVIEW_LINE }
+            return
+        }
+        if u.page == PICK_CLASS { u.class = next } else { u.lines[u.class] = next; u.orbit[u.class] = 0 }
+        return
+    }
+    if !is_confirm(code) { return }
+    u.s.class = CLASSES[u.class]
+    u.s.line = u.lines[u.class]
+    u.pick = 0
+    u.save_due = true
+    note(mut u.s, "You choose ${u.s.class.name()}, of the ${u.s.class.line_name(u.s.line)} line. Your true form will change twice more.")
+    u.mode = .Rise
+    u.rise = 0
+    u.gained = .Nothing
+    halt(mut u)
+}
+
+/// Keep the portraits, labels and pointer targets aligned even on a tall phone.
+priv fn choice_area(w: i64, h: i64) -> (i64, i64, i64) {
+    let span = std.num.min(w / 3, 44)
+    let height = std.num.min(38, w / 4 + 12)
+    let top = std.num.max((h - height) / 2, 0)
+    ((w - span * 3) / 2, top, span)
+}
+
+priv fn line_span(w: i64) -> i64 { std.num.min(w / 4, 25) }
+
+/// Centres relative to the middle of the screen. Keep Confirm away from Review
+/// so a double click can't lock in a bloodline.
+priv fn choice_actions(page: u64) -> Vec<(i64, str, u32)> {
+    if page == PICK_CLASS { return [(-20, " < Left ", terminal.KEY_LEFT), (0, "  Enter   See bloodlines  ", terminal.KEY_ENTER), (20, " Right > ", terminal.KEY_RIGHT)] }
+    if page == PICK_LINE { return [(-22, "  Esc   Classes  ", terminal.KEY_ESCAPE), (0, "  Tab   Skills  ", terminal.KEY_TAB), (22, "  Enter   Review  ", terminal.KEY_ENTER)] }
+    if page == VIEW_SKILLS { return [(0, "  Tab   Back to forms  ", terminal.KEY_TAB)] }
+    [(-23, "  Esc   Back  ", terminal.KEY_ESCAPE), (0, "  Enter   Confirm  ", terminal.KEY_ENTER)]
+}
+
+priv fn choice_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    let (left, top, span) = choice_area(w, h)
+    let bottom = h - top
+    if y == bottom - 4 && u.page == PICK_CLASS {
+        let start = (w-prompt(u," Up   Down ").len().to_i64()-" Change bloodline    1 of 4 ".len().to_i64())/2
+        if x >= start && x < start+prompt(u," Up   Down ").len().to_i64() {
+            return if x < start+prompt(u," Up  ").len().to_i64() { terminal.KEY_UP } else { terminal.KEY_DOWN }
+        }
+    }
+    if y == bottom - 2 {
+        for (mid, hint, key) in choice_actions(u.page) {
+            let label = prompt(u,hint)
+            let start = w / 2 + mid - label.len().to_i64() / 2
+            if x >= start && x < start + label.len().to_i64() { return key }
+        }
+    }
+    if u.page == PICK_CLASS && y >= top + 4 && y < bottom - 4 && x >= left && x < left + 3 * span {
+        let i = ((x - left) / span).to_u64()
+        let mid = left + i.to_i64() * span + span / 2
+        for slot in 1..LINES {
+            let (cx, cy, half, size) = orbit_box(slot, u.orbit[i], mid * 2, (top + 4) * 4, (bottom - 8) * 4, span)
+            if x * 2 + 1 >= cx - half && x * 2 <= cx + half && y * 4 + 3 >= cy - size / 2 && y * 4 < cy + size / 2 {
+                return ORBIT_CLICK + (i * LINES + (u.lines[i] + slot) % LINES).to_u32()
+            }
+        }
+        return '1' + i.to_u32()
+    }
+    if (u.page == PICK_LINE || u.page == VIEW_SKILLS) && y >= top + 4 && y <= top + 6 {
+        let size = line_span(w)
+        let start = w / 2 - size * 2
+        if x >= start && x < start + 4 * size { return '1' + ((x - start) / size).to_u32() }
+    }
+    0
+}
+
+priv fn choice_picture(mut c: Canvas, u: Ui) {
+    let (left, top, span) = choice_area(c.w / 2, c.h / 4)
+    let bottom = c.h / 4 - top
+    let class = CLASSES[u.class]
+    let line = u.lines[u.class]
+    if u.page == PICK_LINE {
+        draw_forms(mut c, class, (top + 7) * 4, (bottom - top - 14) * 4, u.tick, line)
+        return
+    }
+    draw_backdrop(mut c)
+    if u.page == PICK_CLASS {
+        for i in 0..CLASSES.len() {
+            let x = left + i.to_i64() * span + span / 2
+            draw_orbit(mut c, u, i, x * 2, (top + 4) * 4, (bottom - 8) * 4, span)
+        }
+    } else if u.page == REVIEW_LINE {
+        draw_portrait(mut c, class, line, 1, c.w / 2, (top + 4) * 4, (bottom - 8) * 4, span, true, u.tick)
+    }
+}
+
+priv fn at_center(mut g: terminal.Grid, mid: i64, y: i64, label: str, style: terminal.Style) {
+    let _ = write(mut g, mid - label.len().to_i64() / 2, y, label, style)
+}
+
+priv fn draw_choice(mut g: terminal.Grid, u: Ui) {
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64()
+    let (left, top, span) = choice_area(w, h)
+    let bottom = h - top
+    let class = CLASSES[u.class]
+    let line = u.lines[u.class]
+    let name = class.line_name(line)
+    let stage = if u.page == VIEW_SKILLS { PICK_LINE } else { u.page }
+    let steps = [" 1  CLASS ", " 2  BLOODLINE ", " 3  CONFIRM "]
+    clear_rows(mut g, 0, top + 4)
+    for i in 0..steps.len() {
+        at_center(mut g, w / 2 + (i.to_i64() - 1) * 18, top, steps[i], if stage == i + 1 { ink_on(GOLD, VELVET, true) } else { ink_on(FAINT, PAPER) })
+    }
+    let heading = if u.page == PICK_CLASS { "Left and Right   Choose a class" }
+        else if u.page == REVIEW_LINE { "${class.name()}    $name" }
+        else if u.page == VIEW_SKILLS { "$name skills        Preview only" }
+        else { "Choose a ${class.name()} bloodline" }
+    centered(mut g, top + 2, prompt(u,heading), ink_on(BONE, PAPER, true))
+    clear_rows(mut g, bottom - 3, h - bottom + 3)
+    for (mid, label, key) in choice_actions(u.page) {
+        let primary = key == terminal.KEY_ENTER || u.page == VIEW_SKILLS
+        at_center(mut g, w / 2 + mid, bottom - 2, prompt(u,label), if primary { ink_on(PAPER, GOLD, true) } else { ink_on(BONE, VELVET, true) })
+    }
+    if u.page == PICK_CLASS {
+        let arrows = prompt(u," Up   Down ")
+        let cue = " Change bloodline    ${line+1} of $LINES "
+        let start = (w-arrows.len().to_i64()-cue.len().to_i64())/2
+        let end = write(mut g,start,bottom-4,arrows,ink_on(PAPER,GOLD,true))
+        let _ = write(mut g,end,bottom-4,cue,ink_on(GOLD,VELVET,true))
+        let styles = [("Move unseen", "Strike first"), ("Hit hard", "Heal by feeding"), ("Charm the town", "Wield blood magic")]
+        clear_rows(mut g, bottom - 8, 4)
+        for i in 0..CLASSES.len() {
+            let mid = left + i.to_i64() * span + span / 2
+            let on = i == u.class
+            let bg = if on { GOLD } else { VELVET }
+            let label = CLASSES[i].name().upper()
+            strip(mut g, mid - span / 2 + 1, bottom - 8, span - 2, bg)
+            at_center(mut g, mid, bottom - 8, if on { ">  $label  <" } else { label }, ink_on(if on { PAPER } else { BONE }, bg, true))
+            at_center(mut g, mid, bottom - 7, CLASSES[i].line_name(u.lines[i]), ink_on(if on { GOLD } else { FAINT }, PAPER))
+            at_center(mut g, mid, bottom - 6, styles[i].0, ink_on(BONE, PAPER))
+            at_center(mut g, mid, bottom - 5, styles[i].1, ink_on(BONE, PAPER))
+        }
+        return
+    }
+    if u.page == REVIEW_LINE {
+        clear_rows(mut g, bottom - 8, 5)
+        centered(mut g, bottom - 8, class.line_style(line), ink_on(BONE, PAPER))
+        centered(mut g, bottom - 6, "Your class and bloodline will be permanent.", ink_on(GOLD, PAPER, true))
+        centered(mut g, bottom - 5, "You choose your skills next.", ink_on(FAINT, PAPER))
+        return
+    }
+    clear_rows(mut g, top + 4, 3)
+    let size = line_span(w)
+    for i in 0..LINES {
+        let mid = w / 2 - 2 * size + i.to_i64() * size + size / 2
+        let on = i == line
+        let bg = if on { GOLD } else { VELVET }
+        strip(mut g, mid - size / 2 + 1, top + 5, size - 2, bg)
+        at_center(mut g, mid, top + 5, if on { "> $name <" } else { class.line_name(i) }, ink_on(if on { PAPER } else { BONE }, bg, true))
+    }
+    if u.page == VIEW_SKILLS {
+        let room = bottom - top - 10
+        let gap = std.num.min(room / 8, 2)
+        let start = top + 7 + (room - gap * 7) / 2
+        clear_rows(mut g, top + 7, room)
+        for i in 0..SKILLS {
+            let skill = class.skill(i, line)
+            let at = start + i.to_i64() * gap
+            let rank = i == RANK_TWO || i == RANK_THREE
+            let _ = write(mut g, w / 2 - 32, at, skill.name, ink_on(if rank { GOLD } else { ROSE }, PAPER, true))
+            let _ = write(mut g, w / 2 - 16, at, skill.what, ink_on(BONE, PAPER))
+        }
+        return
+    }
+    clear_rows(mut g, bottom - 7, 4)
+    for (at, label) in [(10i64, "Human"), (27, "Rank I"), (47, "Rank II"), (76, "Rank III")] {
+        at_center(mut g, w * at / 100, bottom - 7, label, ink_on(FAINT, PAPER))
+    }
+    centered(mut g, bottom - 5, class.line_style(line), ink_on(BONE, PAPER, true))
+}

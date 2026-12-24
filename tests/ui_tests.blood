@@ -276,7 +276,7 @@ test "backing out of a new game keeps the old one" {
     begin_game(mut u)
     u.s.coins = 77
     let _ = press(mut u, terminal.KEY_ESCAPE)
-    u.pick = 5
+    u.pick = 7
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .Setup
     let _ = press(mut u, terminal.KEY_ESCAPE)
@@ -294,8 +294,11 @@ test "an old save picks a bloodline and keeps everything" {
         for _ in 0..GROWN_FOR + 1 { advance(mut u) }
         if u.mode == .Memory { let _ = press(mut u, terminal.KEY_ENTER) }
     }
-    assert u.mode == .Setup && u.page == 1
+    assert u.mode == .Setup && u.page == PICK_CLASS
     let _ = press(mut u, terminal.KEY_RIGHT)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.page == REVIEW_LINE && u.s.class == .Unsworn
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .Rise && u.s.class == .Beast && u.s.coins == 50 && points(u.s) == 3
 }
@@ -318,7 +321,7 @@ test "skills are learned from the sheet" {
         u.mode = .Pyre
         draw(mut g, mut c, u)
         u.mode = .Setup
-        u.page = 1
+        u.page = PICK_CLASS
         draw(mut g, mut c, u)
         for t in [0i64, 20, 28, 40, 60] {
             u.mode = .Rise
@@ -351,7 +354,7 @@ test "ruling from the screen, and the town's page" {
     let _ = press(mut u, terminal.KEY_DOWN)
     let _ = press(mut u, 't')
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert u.mode == .World && rule_of(u.s, 1) == .Fear
+    assert u.mode == .Pledge && rule_of(u.s, 1) == .Fear
     let _ = press(mut u, 'o')
     assert u.mode == .Sheet && u.sheet == 2
     let _ = press(mut u, terminal.KEY_RIGHT)
@@ -384,10 +387,13 @@ test "a new rank plays its scene, then shows the tree" {
     assert u.mode == .Sheet && u.sheet == 1
 }
 
-test "a family bowing to you doesn't move the view" {
+test "a pledge can be skipped without moving the player or spending a turn" {
     let u = Ui { s: ruler(.Noble), mode: .Claim, pick: 2 }
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert ruled(u.s, 1) && u.burst > 0 && !u.shifting
+    assert ruled(u.s, 1) && u.mode == .Pledge && !u.shifting
+    let turn = u.s.turn
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode == .World && u.s.x == 5 && u.s.y == 5 && u.s.turn == turn
     act(mut u, .Shift)
     assert u.shifting
 }
@@ -565,16 +571,60 @@ test "the journal is saved, scrolls, and may be missing from an older save" {
     assert decode_save(old) is .Found { .. }
 }
 
-test "the keys for what you can do are always on screen" {
+test "the classic field shows the next actions and moves reference pages to the guide" {
     let u = chat()
+    u.layout = 0
     u.s.class = .Noble
     u.s.level = AWAKENING
     u.s.turn = 5000
     for (w, h) in [(70u64, 22u64), (120, 36)] {
         let seen = screen(u, w, h)
-        for what in ["True form", "Mist", "Skills: 3", "Town", "Journal", "Menu"] { assert seen.contains(what) }
-        assert seen.contains("Past") == (w > 100)
+        for what in ["True form", "Mist", "Skills: 3", "Guide", "Map", "Menu"] { assert seen.contains(what) }
+        assert !seen.contains("Past")
+        let _ = press(mut u, terminal.KEY_TAB)
+        let menu = screen(u, w, h)
+        assert menu.contains("Past") && menu.contains("Town") && menu.contains("Journal")
+        let _ = press(mut u, terminal.KEY_ESCAPE)
     }
+}
+
+test "the title keeps the start key visible and warns before a fresh game" {
+    let u = a_ui()
+    u.tick = 37
+    for (w, h) in [(70u64, 22u64), (148, 47)] {
+        u.saved = false
+        let fresh = screen(u, w, h)
+        assert fresh.contains("Enter") && fresh.contains("Begin a new game") && fresh.contains("Menu & help")
+        u.saved = true
+        let saved = screen(u, w, h)
+        assert saved.contains("Continue") && saved.contains("erases your save") && saved.contains("Enter")
+    }
+}
+
+test "the narrow classic HUD fits a full purse and the battle menu shows direct keys" {
+    let u = chat()
+    u.layout = 0
+    u.s.coins = 1_000_000
+    u.s.humanity = 100
+    u.s.suspicion = 100
+    u.s.blood = 112
+    u.s.max_blood = 130
+    let seen = screen(u, 70, 22)
+    for word in ["112/130", "1000000 coins", "HUMAN", "Reckoning"] { assert seen.contains(word) }
+    let _ = press(mut u, 'c')
+    assert screen(u,70,22).contains("Details")
+    let _ = press(mut u,'h')
+    let stats = screen(u, 70, 22)
+    assert stats.contains("Humanity") && stats.contains("Suspicion")
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode==.Sheet && !u.details
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    u.s = facing(.Hunter)
+    u.s.phase = .Playing
+    act(mut u, .Feed)
+    for _ in 0..20 { advance(mut u) }
+    let fight = screen(u, 70, 22)
+    for word in ["VAMPIRE HUNTER", "Arrows + Enter", "2  Drain", "4  Flee", "5  True form!"] { assert fight.contains(word) }
 }
 
 test "letting go of one of two keys carries on with the other" {
@@ -741,8 +791,9 @@ test "what is said where nothing shows it waits for the world" {
     assert !u.said.is_empty()
 }
 
-test "the menu key is always on screen, however much wants you" {
+test "the classic menu key is always on screen, however much wants you" {
     let u = a_ui()
+    u.layout = 0
     u.mode = .World
     u.s.class = .Beast
     u.s.level = AWAKENING + 1

@@ -1,0 +1,185 @@
+/// Freeze the clock, not the transformation. Each step waits for a deliberate input.
+namespace thirst
+
+priv fn lesson_button(s: State) -> (str, str) {
+    match s.lesson {
+        .Prove => ("T", "Show your true form"),
+        .Seen => ("T", "Return to human form"),
+        .Counsel => ("Enter", "Hear Bram out"),
+        .Favour => ("Enter", "I'll do it"),
+        _ => ("Enter", "Face Bram"),
+    }
+}
+
+priv fn crossing_square(u: Ui) -> bool {
+    u.s.lesson is .Seen | .Counsel && u.lesson_tick < SQUARE_END && !u.s.square.is_empty()
+}
+
+/// Give each step a full beat. A blocked door or missing resident in an
+/// older save can never hold the player here past the last beat.
+priv fn advance_lesson(mut u: Ui) {
+    if u.mobs_left > 0 { u.mobs_left -= 1 }
+    if !crossing_square(u) { return }
+    u.lesson_tick += 1
+    if u.lesson_tick < SQUARE_START || u.lesson_tick >= SQUARE_END { return }
+    if (u.lesson_tick - SQUARE_START) % BEAT != 0 { return }
+    if square_step(mut u.s) { u.mobs_left = BEAT }
+    else if u.lesson_tick >= SQUARE_CLOSE { u.lesson_tick = SQUARE_END }
+}
+
+priv fn lesson_key(mut u: Ui, code: u32) {
+    // Wait for a fresh choice once the action is visible.
+    if crossing_square(u) { return }
+    let lesson = u.s.lesson
+    if lesson == .Prove || lesson == .Seen {
+        if code != 't' { return }
+        if lesson == .Prove && u.s.blood < SHIFT_BLOOD { u.s.blood = SHIFT_BLOOD }
+        if u.s.fanged == (lesson == .Seen) { act(mut u, .Shift) }
+        u.lesson_tick = 0
+        u.mobs_left = 0
+        if lesson == .Prove && u.s.fanged {
+            first_sighting(mut u.s)
+            u.s.lesson = .Seen
+        } else if lesson == .Seen && !u.s.fanged {
+            u.s.lesson = .Counsel
+        }
+    } else if is_confirm(code) {
+        if lesson == .Dare { u.s.lesson = .Prove }
+        else if lesson == .Counsel && elder(u.s) is .Some(_) { u.s.lesson = .Favour }
+        else {
+            // Older saves gave Bram's scripted witness a fresh report.
+            if u.s.square.is_empty() && u.s.first_witness > 0 {
+                for m in mut u.s.mobs {
+                    if m.who == u.s.first_witness && m.tell == TELL && m.tale == 12 { hush(mut m) }
+                }
+            }
+            u.s.lesson = .Done
+            u.s.first_witness = 0
+            u.s.square.clear()
+            // The scene has already shown the sighting. Keep the journal copy.
+            u.told = u.s.journal.len()
+            u.told_for = 0
+            note(mut u.s, "Bram kept your secret. Other witnesses can report your true form. At 50 suspicion, hunters come.")
+            if lesson == .Favour { begin_bram_favour(mut u.s) }
+            u.said.clear()
+            u.seen = u.s.log.len()
+        }
+    }
+    u.save_due = true
+}
+
+/// Frame the action under the player's feet once the streets have cleared.
+priv fn form_prompt(u: Ui) -> bool {
+    u.s.lesson == .Prove || (u.s.lesson == .Seen && !crossing_square(u))
+}
+
+priv fn form_box(w: i64, h: i64) -> (i64, i64, i64) {
+    let width: i64 = 34
+    ((w - width) / 2, h / 2 - 1, width)
+}
+
+priv fn lesson_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    if crossing_square(u) { return 0 }
+    if form_prompt(u) {
+        let (left, top, width) = form_box(w, h)
+        return if x >= left && x < left + width && y >= top && y < top + 3 { 't' } else { 0 }
+    }
+    if y == h - 2 && shortcut_at(u, x, w, [lesson_button(u.s)]) is .Some(_) { terminal.KEY_ENTER } else { 0 }
+}
+
+priv fn draw_form_prompt(mut g: terminal.Grid, u: Ui, label: str) {
+    let (left, top, width) = form_box(g.cols.to_i64(), g.rows.to_i64())
+    let cap = cap_for(u, 't')
+    let key = " $cap "
+    let warm = if u.s.lesson == .Prove { ROSE } else { GOLD }
+    let glow = mix(warm, BONE, ((u.tick % 48 - 24).abs() * 7).to_u32())
+    let area = ui.tokens.Area.new(left.to_u16(), top.to_u16(), width.to_u16(), 3)
+    terminal.fill_rect(mut g, area, std.text.Char(' '), ink_on(BONE, WINE))
+    terminal.draw_box(mut g, area, .Rounded, ink_on(glow, WINE))
+    let x = left + (width - key.len().to_i64() - label.len().to_i64() - 2) / 2
+    let end = write(mut g, x, top + 1, key, ink_on(PAPER, glow, true))
+    let _ = write(mut g, end + 2, top + 1, label, ink_on(BONE, WINE, true))
+}
+
+/// Use a single nameplate for a speech. Label both voices when the
+/// vampire and Bram trade lines in the same panel.
+priv fn lesson_line(mut g: terminal.Grid, y: i64, who: str, line: str, color: u32) {
+    let x = g.cols.to_i64()/2-28
+    let _ = write(mut g, x, y, " $who ", ink_on(color, VELVET, true))
+    let _ = write(mut g, x + 8, y, line, ink_on(BONE, PAPER))
+}
+
+priv fn draw_lesson(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let w = std.num.min(g.cols.to_i64() - 4, 68)
+    let x = (g.cols.to_i64() - w) / 2
+    let y = g.rows.to_i64() - 8
+    let voice = ink_on(BONE, PAPER)
+    let action = ink_on(FAINT, PAPER)
+    let hint = ink_on(GOLD, PAPER)
+    let moving = crossing_square(u)
+    if form_prompt(u) {
+        let top = g.rows.to_i64()/2-7
+        let proving = s.lesson==.Prove
+        panel(mut g,x,top,w,13,if proving { "TRUE FORM UNLOCKED" } else { "THE SQUARE" })
+        if proving {
+            centered(mut g,top+2,"Bram chuckles. You feel your fangs slide into place.",voice)
+            centered(mut g,top+4,"You move faster and hit harder, but burn blood.",hint)
+            centered(mut g,top+10,"Show Bram what you are.",action)
+        } else {
+            lesson_line(mut g,top+2,"YOU",if s.square.is_empty() { "Tell a soul and I'll drain you." } else { "Call them back, old man, or I'll drain you." },ROSE)
+            lesson_line(mut g,top+4,"BRAM",if s.square.is_empty() { "My lips are sealed. Now look human again." } else { "I will. But you'll have to look human first." },GOLD)
+            centered(mut g,top+10,"Witnesses can spread fear and raise suspicion.",hint)
+        }
+        draw_form_prompt(mut g,u,lesson_button(s).1)
+        if u.sharp { centered(mut g,top+11,"Click the button or press ${cap_for(u,'t')}",hint) }
+        return
+    }
+    let crowd = !s.square.is_empty()
+    match s.lesson {
+        .Dare => {
+            panel(mut g, x, y, w, 8, "BRAM DIGGER")
+            centered(mut g, y + 1, "The old gravedigger rests his chin on his spade.", action)
+            centered(mut g, y + 3, "Cold hands. No breath. I know a corpse when I see one.", voice)
+            centered(mut g, y + 4, "But a vampire? I've seen sharper teeth on a lamb.", voice)
+        },
+        .Prove => (),
+        .Seen => if moving && u.lesson_tick < SQUARE_CLOSE - 2 * UNROLL {
+            let name = first_name(s)
+            let child = find(s, s.first_witness) is .Some(i) && !is_grown(s, s.people[i])
+            panel(mut g, x, y, w, 8, if name.is_empty() { "THE SQUARE" } else { name.upper() })
+            centered(mut g, y + 1, if child { "A child points at your fangs and screams." }
+                else { "A scream cuts through the square." }, action)
+            centered(mut g, y + 3, if child { "Mama! A monster! Run!" } else { "Run! A monster!" }, ink_on(ROSE, PAPER, true))
+            if u.lesson_tick >= SQUARE_START {
+                centered(mut g, y + 5, "Boots pound the cobbles. One by one, the doors slam shut.", action)
+            }
+        } else {
+            panel(mut g, x, y, w, 8, "THE SQUARE")
+            centered(mut g, y + 1, "You catch Bram by the collar. He doesn't flinch.", action)
+            lesson_line(mut g, y + 3, "YOU", if crowd { "Call them back, old man, or I'll drain you." }
+                else { "Tell a soul and I'll drain you." }, ROSE)
+            lesson_line(mut g, y + 5, "BRAM", if crowd { "I will. But you'll have to look human first." }
+                else { "My lips are sealed. Now look human again." }, GOLD)
+        },
+        .Favour => {
+            panel(mut g, x, y, w, 8, "BRAM DIGGER")
+            centered(mut g, y + 1, if crowd { "I called them back. Now I need a favour." }
+                else { "I kept your secret. Now I need a favour." }, voice)
+            centered(mut g, y + 2, "Rats are chewing through my burial cloth.", voice)
+            centered(mut g, y + 4, "Kill three rats near the west hut, then come back to me.", voice)
+            centered(mut g, y + 5, "Take these $BRAM_ADVANCE coins. My note's by the bed in the west hut.", hint)
+        },
+        _ => {
+            panel(mut g, x, y, w, 8, "BRAM DIGGER")
+            centered(mut g, y + 1, if crowd { "Bram waves to the faces behind the shutters." }
+                else { "Bram leans close." }, action)
+            centered(mut g, y + 3, if crowd { "Come on out! It's safe. Just a shadow in the moonlight." }
+                else { "I'll keep your secret. The next one who sees you might not." }, voice)
+            if !moving { centered(mut g, y + 5, prompt(u, "Press J to review past events in your journal."), hint) }
+        },
+    }
+    if moving { return }
+    let (key, label) = lesson_button(s)
+    shortcuts(mut g, u, y + 6, [(key,label)])
+}

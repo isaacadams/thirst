@@ -4,16 +4,8 @@ namespace thirst
 
 /// The household of each building; the hut and the crypt have none.
 pub const FAMILIES: [str; 5] = ["", "Millers", "Weavers", "Diggers", "Smiths"]
-pub const FAVOURS: [str; 5] = [
-    "",
-    "Drain the rats in their grain",
-    "Find a locket in the far east chest below",
-    "Put down ghouls in the catacombs",
-    "Kill a rival vampire",
-]
-/// The same, short enough for the character sheet.
-pub const DEEDS: [str; 5] = ["", "Drain rats", "Locket: far east chest below", "Kill ghouls", "Kill a rival vampire"]
-const NEEDED: [i64; 5] = [0, 3, 1, 4, 1]
+/// The four corners of the square, in the same order as HOUSES.
+pub const CORNERS: [str; 5] = ["", "NW", "NE", "SW", "SE"]
 const LOCKET_X: i64 = 53
 const LOCKET_Y: i64 = 26
 
@@ -25,9 +17,15 @@ pub const CAUGHT: i64 = 18
 @derive(Copy, Eq, std.Json)
 pub enum Bond { Stranger, Asked, Done, Trusted, Enemy }
 
+/// Old saves leave this at None, including existing four-ghoul contracts.
+@derive(Copy, Eq, std.Json)
+pub enum BramWork { None, Rats, Invited, Ghouls, Finished }
+
 @derive(std.Json)
 pub struct Home {
+    pub bram: BramWork = BramWork.None
     pub bond: Bond = Bond.Stranger
+    pub new_quest: bool = false
     pub count: i64 = 0
     /// They caught you today, and won't talk until tomorrow.
     pub cross: bool = false
@@ -51,6 +49,10 @@ pub struct Home {
     pub rest: i64 = 0
     /// How you held them, while someone fights to keep them from you.
     pub was: Rule = Rule.Free
+    /// After trust, protect the family on two later nights. Older trusted
+    /// families can begin tonight. Families already sworn keep their pledge.
+    pub patrols: u64 = 0
+    pub last_patrol: u64 = 0
 }
 
 priv fn new_homes() -> Vec<Home> {
@@ -66,8 +68,6 @@ pub fn home_at(x: i64, y: i64) -> u64 {
 
 /// Whether a home is open to you, because they love you or because they're yours.
 pub fn trusts(s: State, home: u64) -> bool { home >= 1 && home <= s.homes.len() && (s.homes[home - 1].bond == .Trusted || ruled(s, home)) }
-
-pub fn need(home: u64) -> i64 { NEEDED[home] }
 
 /// The streets, which the priest can make holy.
 pub fn in_town(x: i64, y: i64) -> bool { x >= 19 && x <= 38 && y >= 1 && y <= 22 && house_at(x, y) is .None }
@@ -86,7 +86,7 @@ pub fn asleep(s: State, m: Mob) -> bool {
 pub fn alert(s: State) -> i64 { std.num.min(s.suspicion / 25, 4) }
 
 pub fn alert_name(s: State) -> str {
-    match alert(s) { 0 => "Unaware", 1 => "Whispers", 2 => "Warded", 3 => "Hunted", _ => "Reckoning" }
+    match alert(s) { 0 => if s.suspicion == 0 { "Unaware" } else { "Uneasy" }, 1 => "Whispers", 2 => "Warded", 3 => "Hunted", _ => "Reckoning" }
 }
 
 priv fn suspect(mut s: State, by: i64) {
@@ -112,6 +112,12 @@ priv fn calm(mut s: State, by: i64) {
         s.holy = false
         announce(mut s, "Rain washes the salt from the streets. The town lets you back in.")
     }
+}
+
+pub fn witness_name(s: State, m: Mob) -> str {
+    if person_of(s, m) is .Some(p) { return p.full() }
+    if m.home >= 1 && m.home <= 4 { return "A ${SURNAMES[m.home]}" }
+    "A villager"
 }
 
 /// Gives someone a story to tell. Until they've told it, it can still be stopped. Returns whether
@@ -147,12 +153,19 @@ priv fn murder_seen(mut s: State, x: i64, y: i64) {
     if seen > 0 { note(mut s, "$seen saw you do it! Silence them before they tell the town.") }
 }
 
+/// Familiar faces keep the secret. Violence is still a separate crime.
+priv fn keeps_secret(s: State, m: Mob) -> bool {
+    if m.sipped || m.home == 0 || m.home > s.homes.len() { return false }
+    if trusts(s, m.home) { return true }
+    if is_bram(s, m) { return s.bram_trust && s.homes[m.home - 1].bond != .Enemy }
+    person_of(s, m) is .Some(p) && p.chapter >= CHAPTERS && s.homes[m.home - 1].bond != .Enemy
+}
+
 /// One beat of being watched: strangers in your home, and tales on their way.
 priv fn watch(mut s: State) {
     let home = home_at(s.x, s.y)
     let notice: i64 = 0
     let by: Option<u64> = .None
-    let seen: i64 = 0
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
         if m.kind != .Villager || m.hp <= 0 || is_child(s, m) { continue }
@@ -160,8 +173,9 @@ priv fn watch(mut s: State) {
             s.mobs[i].tell -= 1
             if s.mobs[i].tell <= 0 {
                 hush(mut s.mobs[i])
-                announce(mut s, "Word spreads through the town: \"I saw it with my own eyes!\"")
+                let before = s.suspicion
                 suspect(mut s, m.tale)
+                announce(mut s, "${witness_name(s, m)} warned the town. Suspicion +${s.suspicion - before}   ${s.suspicion}/100")
             }
             continue
         }
@@ -171,10 +185,12 @@ priv fn watch(mut s: State) {
         if s.fanged && awake && near <= 7 {
             if rule_of(s, m.home) == .Fear && !s.homes[m.home - 1].awed {
                 s.homes[m.home - 1].awed = true
-                s.homes[m.home - 1].unrest = std.num.max(s.homes[m.home - 1].unrest - 20, 0)
-                note(mut s, "The ${FAMILIES[m.home]} see what you are, and remember to be afraid. (-20 unrest)")
-            } else if witness(mut s, i, 12) {
-                seen += 1
+                let was = s.homes[m.home - 1].unrest
+                let now = std.num.max(was - 20, 0)
+                s.homes[m.home - 1].unrest = now
+                announce(mut s, "${witness_name(s, m)} recoils. Fear quells unrest by ${was - now}   $now/100")
+            } else if !keeps_secret(s, m) && witness(mut s, i, 12) {
+                announce(mut s, "${witness_name(s, m)} saw your true form and fled to warn the town.")
             }
             continue
         }
@@ -193,7 +209,6 @@ priv fn watch(mut s: State) {
             by = .Some(i)
         }
     }
-    if seen > 0 { note(mut s, "$seen saw your true form! They're running to tell the town.") }
     if notice == 0 {
         s.alarm = std.num.max(s.alarm - 1, 0)
         return
@@ -217,30 +232,83 @@ priv fn watch(mut s: State) {
 
 // ---- Favours ----
 
+/// Each house asks for two different hunts. Every quarry returns naturally.
+priv fn patrol_quarry(home: u64, second: bool) -> Kind {
+    match home {
+        1 => if second { .Wolf } else { .Rat },
+        2 => if second { .Rat } else { .Ghoul },
+        3 => if second { .Wolf } else { .Ghoul },
+        _ => if second { .Ghoul } else { .Wolf },
+    }
+}
+
+pub fn patrol_hint(s: State, home: u64) -> str {
+    let h = s.homes[home - 1]
+    if h.patrols >= 2 { return if h.rule == .Free { "2/2 hunts. Choose Rule." } else { "2/2 hunts. Change rule." } }
+    let quarry = patrol_quarry(home, h.patrols == 1)
+    if quarry == .Wolf {
+        if h.last_patrol >= night_of(s) || is_day(s) { return "${h.patrols}/2  Next night, wolf in SW woods" }
+        return "${h.patrols}/2  Tonight, wolf in SW woods"
+    }
+    let when = if h.last_patrol >= night_of(s) || is_day(s) { "Next night" } else { "Tonight" }
+    "${h.patrols}/2  $when hunt a ${quarry.name()}"
+}
+
+priv fn protect_homes(mut s: State, kind: Kind) {
+    if is_day(s) || !(kind is .Rat | .Wolf | .Ghoul) { return }
+    for home in 1u64..5 {
+        if home > s.homes.len() { break }
+        let h = s.homes[home - 1]
+        if h.bond != .Trusted || h.silent || h.rule == .Loyal || h.rule == .Blood || h.patrols >= 2 || h.last_patrol >= night_of(s) { continue }
+        if kind != patrol_quarry(home, h.patrols == 1) { continue }
+        s.homes[home - 1].patrols += 1
+        s.homes[home - 1].last_patrol = night_of(s)
+        announce(mut s, "You protected the ${FAMILIES[home]}. ${patrol_hint(s, home)}")
+    }
+}
+
+priv fn ask_favour(mut s: State, home: u64) {
+    s.homes[home-1].bond = .Asked
+    s.homes[home-1].new_quest = true
+}
+
 /// Counts a deed toward whichever household asked for it.
 priv fn credit(mut s: State, home: u64) {
     if s.homes[home - 1].bond != .Asked { return }
     s.homes[home - 1].count += 1
     let n = s.homes[home - 1].count
-    if n >= NEEDED[home] {
+    let goal = favour(s, home).goal()
+    if n >= goal {
         s.homes[home - 1].bond = .Done
-        announce(mut s, "The ${FAMILIES[home]}' favour is done. Go and tell them.")
+        if home == DIGGERS && owes_bram(s) {
+            announce(mut s, if rat_errand(s) { "Three rats down. Return to Bram in the square for shelter." }
+                else { "Four ghouls laid to rest. Return to Bram in the square to collect your pay." })
+        } else { announce(mut s, "The ${FAMILIES[home]}' favour is done. Go and tell them.") }
     } else {
-        note(mut s, "For the ${FAMILIES[home]}: $n of ${NEEDED[home]}.")
+        note(mut s, "For the ${FAMILIES[home]}: $n of $goal.")
     }
 }
 
 /// What a death means to the town: a favour done, or someone else to blame.
 priv fn count_death(mut s: State, m: Mob) {
+    protect_homes(mut s, m.kind)
     match m.kind {
         .Rat => {
             s.beasts += 1
+            // A lost patron can leave Bram's hunt on the books when the Millers ask.
+            // Each household only takes credit for an outstanding request.
+            if rat_errand(s) { credit(mut s, DIGGERS) }
             credit(mut s, 1)
         },
         .Deer => s.beasts += 1,
         .Ghoul => {
             s.ghouls += 1
-            credit(mut s, 3)
+            if grave_watch(s) {
+                if s.homes[DIGGERS-1].count < favour(s, DIGGERS).goal() {
+                    s.homes[DIGGERS-1].count += 1
+                    if watch_done(s) { announce(mut s,"Four ghouls laid to rest. Report to the Diggers.") }
+                }
+            } else if !rat_errand(s) { credit(mut s,DIGGERS) }
         },
         .Hunter => s.hunters += 1,
         .Priest => {
@@ -276,6 +344,35 @@ priv fn accept(mut s: State, i: u64) {
     note(mut s, "\"You protect us. Take a little of mine, and this.\" (+12 blood, +10 coins)")
 }
 
+/// Rule by fear or mind does not close the path to an earned pledge.
+priv fn seeking_trust(s: State, home: u64) -> bool {
+    let r = rule_of(s, home)
+    if r != .Fear && r != .Mind { return false }
+    let bond = s.homes[home - 1].bond
+    !s.fanged && (bond == .Stranger || bond == .Asked)
+}
+
+/// Is another one-time exchange available right now, beyond idle chatter?
+pub fn more_to_say(s: State) -> bool {
+    let .Some(i) = faced(s) else { return false }
+    let m = s.mobs[i]
+    if before_favours(s) { return false }
+    if has_scene(s, m) { return true }
+    if m.kind != .Villager || m.home == 0 || m.home > s.homes.len() || m.tale > 0 || is_child(s, m) { return false }
+    let h = s.homes[m.home - 1]
+    if h.cross || h.plot > 0 || (s.fanged && h.rule == .Free) { return false }
+    if h.rule == .Loyal && offers(s, m) { return true }
+    if s.humanity <= DREADED { return false }
+    if h.bond == .Done { return true }
+    if h.rule != .Free && !seeking_trust(s, m.home) { return false }
+    match h.bond {
+        .Asked => !has_clue(s, GOAT),
+        .Trusted => offers(s, m) || !has_clue(s, GOAT),
+        .Stranger => alert(s) < 3,
+        _ => false,
+    }
+}
+
 priv fn talk(mut s: State) {
     let .Some(i) = faced(s) else { return }
     let m = s.mobs[i]
@@ -298,6 +395,11 @@ priv fn talk(mut s: State) {
         say(mut s, "They're screaming too loudly to talk.")
         return
     }
+    if s.lesson != .Done {
+        small_talk(mut s, "\"You look as if you've seen a ghost. Find old Bram by the ladder in the square.\"")
+        return
+    }
+    if bram_conversation(mut s, m) { return }
     if plotting(s, m.home) {
         // The turned can't lie to whoever made them.
         if rule_of(s, m.home) == .Blood { expose(mut s, m.home, "\"Master, I... don't make me say it.\"") }
@@ -309,7 +411,7 @@ priv fn talk(mut s: State) {
         return
     }
     let owed = m.home >= 1 && m.home <= 4 && s.homes[m.home - 1].bond == .Done && s.humanity > DREADED
-    if ruled(s, m.home) && !owed {
+    if ruled(s, m.home) && !owed && !seeking_trust(s, m.home) {
         small_talk(mut s, match rule_of(s, m.home) {
             .Loyal => "\"Good evening, my lord. All is well in your town.\"",
             .Fear => "\"P-please. We did everything you asked. Everything!\"",
@@ -338,7 +440,7 @@ priv fn talk(mut s: State) {
                     small_talk(mut s, "\"I can't be seen talking to you. Not now.\"")
                     return
                 }
-                s.homes[m.home - 1].bond = .Asked
+                ask_favour(mut s, m.home)
                 if m.home == 2 { s.opened.retain { at => at != LOCKET_Y * MAP_W + LOCKET_X } }
                 // There must be someone left to kill.
                 if m.home == 4 { ensure_rival(mut s) }
@@ -348,7 +450,7 @@ priv fn talk(mut s: State) {
                     3 => "\"We Diggers bury them and they get up again! Put down 4 ghouls?\"",
                     _ => "\"A vampire in the graveyard follows our girl home. Kill it for us Smiths.\"",
                 })
-                note(mut s, "Do this for the $family and their home is open to you.")
+                note(mut s, if ruled(s, m.home) { "Keep your word to the $family to earn their trust." } else { "Do this for the $family and their home is open to you." })
                 return
             },
             .Asked => {
@@ -356,19 +458,12 @@ priv fn talk(mut s: State) {
                     tell_of_goat(mut s)
                     return
                 }
-                small_talk(mut s, "\"Any luck? ${FAVOURS[m.home]}.\" (${s.homes[m.home - 1].count}/${NEEDED[m.home]})")
+                let work = favour(s, m.home)
+                small_talk(mut s, "Any luck? ${work.reminder()} (${s.homes[m.home - 1].count}/${work.goal()})")
                 return
             },
             .Done => {
-                s.homes[m.home - 1].bond = .Trusted
-                let coins: i64 = if has(s, .Noble, 0) { 38 } else { 25 }
-                s.coins += coins
-                let thanks = if ruled(s, m.home) { "You kept your word, my lord." } else { "You're one of us now. Our door is always open." }
-                note(mut s, "\"$thanks\" (+$coins coins, +8 XP)")
-                change_humanity(mut s, 5)
-                calm(mut s, 15)
-                gain(mut s, 8)
-                if count_ruled(s) == 0 { note(mut s, "They'd do more than open a door for you. Approach them and choose Rule.") }
+                finish_favour(mut s, m)
                 return
             },
             .Trusted => (),
@@ -482,9 +577,11 @@ pub fn anyone_left(s: State) -> bool {
 /// Hunters answer the town's call at nightfall.
 priv fn town_dusk(mut s: State) {
     wander_in(mut s)
+    chapter_at_dusk(mut s)
     keep_vigil(mut s)
     champions_win(mut s)
     collect(mut s)
+    vesper_dusk(mut s)
     feel_mood(mut s)
     rivals_come(mut s)
     if s.crown {

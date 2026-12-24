@@ -1,0 +1,106 @@
+/// A rehearsal or a campaign can do these in any order. Show live progress
+/// on the same sheet as the goals, without revealing the lord's story.
+namespace thirst
+
+priv fn shelter_task(s: State) -> str {
+    if !owes_bram(s) { return "Earn shelter. Check favours in Town." }
+    let h = s.homes[DIGGERS - 1]
+    if h.bond == .Done { return "Report to Bram in the square to earn shelter." }
+    let goal = favour(s, DIGGERS).goal()
+    if rat_errand(s) { "Help Bram   Rats ${h.count} of $goal near the west hut." }
+    else { "Help Bram   Ghouls ${h.count} of $goal below town." }
+}
+
+priv fn draw_nights(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let x = g.cols.to_i64() / 2 - 32
+    let y = g.rows.to_i64() / 2 - 10
+    let night = night_of(s)
+    panel(mut g, x, y, 64, 20, "FIRST THREE NIGHTS    NIGHT $night")
+    let willing = has_shelter(s)
+    let ruled_one = count_ruled(s) > 0
+    let gear = s.claws + s.leather > 0
+    let tasks = [
+        (s.lesson != .Ring, "Pull the iron ring in the grave."),
+        (remembers(s, FIRST_ANIMAL), "Claw the rat, then drain it when it staggers."),
+        (form_ready(s), "Climb up and find Bram by the square. T changes form."),
+        (s.found_bed || willing, if s.bram_trust { "Check the bed in the west hut. Sleep near dawn." } else { "Find a bed or coffin. Sleep near dawn." }),
+        (gear, if bram_discount(s) { "Peddler below west hut. Bram pays 10 toward gear." } else { "Buy claws or leather below the west hut." }),
+        (willing, shelter_task(s)),
+        (ruled_one, "Ask a villager to Rule their house. Compare terms."),
+        (s.gave_order, "Press O for Town. Give orders with Left and Right."),
+    ]
+    for i in 0..3u64 {
+        let label = ["1   IDENTITY", "2   SURVIVAL", "3   AMBITION"][i]
+        let on = if !form_ready(s) { i==0 } else if owes_bram(s) { i==1 } else { night == i+1 }
+        let _ = write(mut g, x + 3, y + 1 + i.to_i64() * 5, if on { ">  $label" } else { "   $label" }, ink_on(if on { GOLD } else { BRASS }, PAPER, true))
+    }
+    for i in 0..tasks.len() {
+        let (done, label) = tasks[i]
+        let row = y + 2 + i.to_i64() + 2 * (i / 3).to_i64()
+        let _ = write(mut g, x + 3, row, if done { "[x]" } else { "[ ]" }, ink_on(if done { 0x8EE0A4 } else { FAINT }, PAPER))
+        let _ = write(mut g, x + 7, row, prompt(u,label), ink_on(if done { FAINT } else { BONE }, PAPER))
+    }
+    centered(mut g, y + 15, "Loyalty   Trust + 2 nightly hunts, 60 humanity, 30 coins", ink_on(BONE, PAPER))
+    centered(mut g, y + 16, "Lv 3   Fear (true form) -10 humanity    Mind -15 blood", ink_on(BONE, PAPER))
+    shortcuts(mut g, u, y + 18, [("Esc", "Night guide")])
+}
+
+priv fn showing_steps(u: Ui) -> bool {
+    u.mode == .World && u.s.lesson == .Climb && !u.s.steps_read && dreaming(u.s) is .None && u.grown == 0
+}
+
+priv fn step_keys() -> Vec<(str,str)> { [("Enter","Continue"), ("Tab","Night Guide")] }
+
+priv fn draw_steps(mut g: terminal.Grid, u: Ui) {
+    let x = g.cols.to_i64()/2-28
+    let y = g.rows.to_i64()/2-7
+    panel(mut g,x,y,56,14,"FIRST STEPS")
+    let _ = write(mut g,x+4,y+2,"You hear voices from a village overhead.",ink_on(FAINT,PAPER))
+    let _ = write(mut g,x+4,y+3,"Someone up there might know what happened.",ink_on(FAINT,PAPER))
+    let lines = [
+        "Leave the catacombs by the ladder.",
+        "Open the village map.",
+        "Find and talk to Bram Digger.",
+    ]
+    for i in 0..lines.len() {
+        let row = y+5+2*i.to_i64()
+        if i == 0 { strip(mut g,x+2,row,52,VELVET) }
+        let _ = write(mut g,x+4,row,"${i+1}   ${prompt(u,lines[i])}",ink_on(if i == 0 { GOLD } else { BONE },if i == 0 { VELVET } else { PAPER },i==0))
+    }
+    shortcuts(mut g,u,y+12,step_keys())
+}
+
+priv fn can_greet_bram(s: State) -> bool {
+    s.lesson == .SeekBram && elder(s) is .Some(i) && dist(s.x,s.y,s.mobs[i].x,s.mobs[i].y) == 1 &&
+        (faced(s) is .None || faced(s) is .Some(k) && k == i)
+}
+
+priv fn next_step(u: Ui) -> str {
+    let s = u.s
+    if destination(s,u.walk_to) is .Some(i) { return "Walking to ${villager_name(s,s.mobs[i])}    ${cap_for(u,terminal.KEY_ESCAPE)}  Stop" }
+    if s.lesson == .SeekBram && s.y < BELOW && elder(s) is .Some(i) {
+        if can_greet_bram(s) { return "${cap_for(u,terminal.KEY_ENTER)}   Talk to Bram Digger" }
+        if !hint(s).is_empty() { return "" }
+        return "${cap_for(u,'m')}   Find Bram Digger on the village map"
+    }
+    if s.lesson == .Climb && hint(s).is_empty() { return guide(s) }
+    if starving(s) || is_bedtime(s) { return "" }
+    let target = faced(s)
+    let facing_bram = target is .Some(i) && is_bram(s, s.mobs[i])
+    if owes_bram(s) {
+        let done = s.homes[DIGGERS - 1].bond == .Done
+        if done && facing_bram && !s.fanged { return "${cap_for(u,terminal.KEY_ENTER)}   Report to Bram" }
+        if facing_bram || (done && target is .None) { return prompt(u, bram_goal(s)) }
+    }
+    if faces_bed(s) { return "" }
+    let gear = gear_tip(s)
+    if !gear.is_empty() {
+        if !s.fanged && hint(s).is_empty() { return gear }
+        return ""
+    }
+    if s.y < BELOW && (target is .None || facing_bram) && first_contact(s) is .Some(i) {
+        return "Ask ${villager_name(s,s.mobs[i])} for work. Press ${cap_for(u,'m')} for the map."
+    }
+    ""
+}

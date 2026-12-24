@@ -1,0 +1,92 @@
+/// The You sheet can teach powers the player does not yet possess.
+namespace thirst
+
+test "mechanics lets a fledgling inspect locked abilities by pointer or keyboard" {
+    for (w, h) in [(70i64, 22i64), (120, 38)] {
+        let u = a_ui()
+        u.mode = .World
+        u.s.lesson = .Ring
+        let _ = press(mut u, 'c')
+        assert u.mode == .Sheet && u.sheet == YOU_PAGE && !u.mechanics
+        let page = screen(u, w.to_u64(), h.to_u64())
+        assert page.contains("MECHANICS") && page.contains("Unlocks at Lv 4")
+        let (x, _) = sheet_split(w)
+        let y = (h - 22) / 2
+        let open = menu_point(mut u, w, h, you_left(w)+3, y+20)
+        let _ = press(mut u, open)
+        assert u.mechanics && u.pick == 0
+        let index = screen(u, w.to_u64(), h.to_u64())
+        assert index.contains("Meet Bram") && index.contains("Unlocks at Lv 3") && index.contains("Unlocks at Lv 5")
+        for i in 0..MECHANICS.len() {
+            let tap = menu_point(mut u, w, h, x + 25, y + 4 + i.to_i64())
+            let _ = press(mut u, tap)
+            assert u.pick == i && u.mechanics
+            assert screen(u,w.to_u64(),h.to_u64()).contains(MECHANICS[i].upper())
+            assert wrap(mechanic_text(u,i),46).len() <= 5
+        }
+        let _ = press(mut u, terminal.KEY_DOWN)
+        assert u.pick == 0
+        let _ = press(mut u, terminal.KEY_UP)
+        assert u.pick == 7
+        let back = menu_point(mut u, w, h, x + 38, y + 20)
+        let _ = press(mut u, back)
+        assert !u.mechanics && u.sheet == YOU_PAGE && u.pick == 0
+        let mist = menu_point(mut u, w, h, you_left(w)+you_width(w)/2,y+18)
+        let _ = press(mut u, mist)
+        assert u.mechanics && u.pick == 4
+        let _ = press(mut u, terminal.KEY_TAB)
+        assert u.sheet == TREE_PAGE && !u.mechanics && u.pick == 0
+    }
+}
+
+test "mechanics follows the actual story, claim, mist and awakening gates" {
+    let s = new_game(1)
+    s.lesson = .SeekBram
+    s.level = price_of(.Fear).level
+    assert mechanic_lock(s,0) == "Meet Bram" && mechanic_lock(s,2) == "Meet Bram"
+    s.lesson = .Done
+    assert mechanic_lock(s,0).is_empty() && mechanic_lock(s,2).is_empty() && mechanic_lock(s,3).is_empty()
+    assert !mechanic_lock(s,4).is_empty() && !mechanic_lock(s,5).is_empty()
+    s.level = MIST_LEVEL
+    assert mechanic_lock(s,4).is_empty() && mechanic_lock(s,5).is_empty()
+    assert !mechanic_lock(s,6).is_empty() && !mechanic_lock(s,7).is_empty()
+    s.level = AWAKENING
+    assert mechanic_lock(s,6).is_empty() && !mechanic_lock(s,7).is_empty()
+    s.class = .Noble
+    assert mechanic_lock(s,7).is_empty()
+}
+
+test "mechanics demos animate, loop and replay without spending, moving or changing form" {
+    let u = a_ui()
+    u.mode = .World
+    let _ = press(mut u, 'c')
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mechanics
+    let (blood, coins, turn, pos) = (u.s.blood, u.s.coins, u.s.turn, u.s.x)
+    for i in 0..MECHANICS.len() {
+        let _ = press(mut u, '1' + i.to_u32())
+        let c = Canvas.new(140,88)
+        let g = terminal.new_grid(70,22)
+        draw(mut g,mut c,u)
+        let before = c.px.clone()
+        for _ in 0..64 { advance(mut u) }
+        draw(mut g,mut c,u)
+        let changed = false
+        // Only the stage, away from the progress bar and explanation.
+        for y in 25i64..68 {
+            for x in 0i64..40 {
+                if before[(y * c.w + x).to_u64()] != c.at(x,y) { changed = true; break }
+            }
+            if changed { break }
+        }
+        assert changed && demo_tick(u) == 64
+        for _ in 0..56 { advance(mut u) }
+        assert demo_tick(u) == 0
+        advance(mut u)
+        let replay = if i % 2 == 0 { menu_point(mut u,70,22,43,20) } else { menu_point(mut u,70,22,10,11) }
+        let _ = press(mut u,replay)
+        assert demo_tick(u) == 0 && u.pick == i
+    }
+    assert u.s.blood == blood && u.s.coins == coins && u.s.turn == turn && u.s.x == pos
+    assert !u.s.fanged && u.s.class == .Unsworn && !u.save_due
+}

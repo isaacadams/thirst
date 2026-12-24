@@ -1,0 +1,83 @@
+namespace thirst
+
+test "Moonrise compares forms without transforming and keeps the selected house across village tabs" {
+    for (w,h) in [(70i64,22i64),(75,25),(94,27),(120,39),(180,60)] {
+        let u = a_ui()
+        sample(mut u,1)
+        let before = encode_save(.Some(u.s.clone()),.None)
+        let _ = press(mut u,'c')
+        let profile = screen(u,w.to_u64(),h.to_u64())
+        for label in ["Character","Village","Chronicle","Health","Blood","Details"] { assert profile.contains(label) }
+        assert !profile.contains("Humanity") && !profile.contains("Millers")
+        let was = u.compare_true
+        let _ = press(mut u,'t')
+        assert was != u.compare_true
+        let swap = menu_point(mut u,w,h,you_left(w)+you_width(w)/2,sheet_top(h)+16)
+        assert swap == 't'
+        let _ = press(mut u,swap)
+        assert u.compare_true==was
+        let section = menu_point(mut u,w,h,w/2,first_row(h))
+        assert section=='o'
+        let _ = press(mut u,section)
+        let (x,y) = plot(w,h,DIGGERS-1)
+        let select = menu_point(mut u,w,h,x,y-2)
+        let _ = press(mut u,select)
+        assert u.pick+1==DIGGERS
+        let people = menu_point(mut u,w,h,w/2+5,pair_row(h))
+        let _ = press(mut u,people)
+        assert u.sheet==FOLK_PAGE && u.pick+1==DIGGERS
+        assert screen(u,w.to_u64(),h.to_u64()).contains("Digger")
+        let _ = press(mut u,'o')
+        assert u.pick+1==DIGGERS
+        assert before==encode_save(.Some(u.s.clone()),.None)
+    }
+}
+
+test "Grimoire shares the quest record and preserves every scrollable line at minimum size" {
+    let u = a_ui()
+    sample(mut u,1)
+    ask_favour(mut u.s,3)
+    let _ = press(mut u,'j')
+    assert u.sheet==JOURNAL && !u.quests && quest_status(u.s).1
+    let k = menu_point(mut u,70,22,6,5)
+    let _ = press(mut u,k)
+    assert u.quests && !quest_status(u.s).1
+    assert screen(u,70,22).contains("Defeat 4 ghouls")
+    let _ = press(mut u,terminal.KEY_TAB)
+    assert u.sheet==PAST && !u.quests
+    let text = screen(u,70,22)
+    for i in 0..LEAF { assert text.contains(u.leaves[i].0) }
+    let chapter = menu_point(mut u,70,22,5,6)
+    let _ = press(mut u,chapter)
+    assert u.pick>0 && u.pick<=u.leaves.len()-LEAF
+    let _ = press(mut u,terminal.KEY_TAB)
+    assert u.sheet==YOU_PAGE && u.pick==0
+}
+
+test "Fledgling skill previews spend nothing and lead to the right demonstration" {
+    let u=a_ui()
+    sample(mut u,1)
+    let _=press(mut u,'k')
+    let _=press(mut u,terminal.KEY_DOWN)
+    assert screen(u,70,22).contains("Slip through")
+    let _=press(mut u,terminal.KEY_ENTER)
+    assert u.mechanics && u.pick==4 && u.sheet==YOU_PAGE && !can_mist(u.s)
+    assert !u.save_due && u.s.skills==0
+}
+
+test "a house opens its own quest without clearing unread news or other favours" {
+    let u = a_ui()
+    u.mode = .World
+    for home in 1u64..5 { ask_favour(mut u.s,home) }
+    let read = u.read
+    let _ = press(mut u,'o')
+    let (x,y) = plot(70,22,1)
+    let k = menu_point(mut u,70,22,x,y)
+    let _ = press(mut u,k)
+    let _ = press(mut u,'g')
+    assert u.quests && u.sheet == JOURNAL && u.pick == 1
+    assert u.read == read && u.s.homes[3].new_quest && !u.s.homes[1].new_quest
+    assert screen(u,70,22).contains("stolen locket")
+    let _ = press(mut u,'j')
+    assert !u.quests && u.read == u.s.journal.len()
+}

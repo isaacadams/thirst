@@ -275,6 +275,7 @@ priv fn grown_here(s: State, home: u64) -> i64 {
 
 /// Why you can't answer a plot this way now, or nothing if you can.
 pub fn answer_bar(s: State, home: u64, a: Answer) -> str {
+    if a == .Kill && !lethal_lock(s).is_empty() { return lethal_lock(s) }
     if !exposed(s, home) { return "You know of no plot here." }
     match a {
         .Hear => {
@@ -294,12 +295,12 @@ pub fn answer_bar(s: State, home: u64, a: Answer) -> str {
     }
 }
 
-/// An empty cell a few steps from you, under the same roof or sky.
+/// Champions wait outside, even if challenged from inside a house.
 priv fn near_you(s: State) -> Option<(i64, i64)> {
-    for far in 1i64..5 {
+    for far in 1i64..9 {
         for y in s.y - far..s.y + far + 1 {
             for x in s.x - far..s.x + far + 1 {
-                if dist(x, y, s.x, s.y) == far && free(s, x, y) && house_at(x, y) == house_at(s.x, s.y) && !is_ladder(tile(x, y)) { return .Some((x, y)) }
+                if dist(x, y, s.x, s.y) == far && free(s, x, y) && house_at(x, y) is .None && !is_ladder(tile(x, y)) { return .Some((x, y)) }
             }
         }
     }

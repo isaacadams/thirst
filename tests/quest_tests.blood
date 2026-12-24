@@ -1,0 +1,79 @@
+namespace thirst
+
+test "a new quest flies into a visible HUD control and the card tracks actual kills" {
+    let u = chat()
+    let _ = press(mut u,terminal.KEY_ENTER)
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert u.quest_home == 1 && quest_status(u.s).1
+    assert !screen(u,70,22).contains("NEW QUEST")
+    let _ = press(mut u,terminal.KEY_ESCAPE)
+    assert screen(u,70,22).contains("Defeat 3 rats")
+    assert u.mode == .World
+    for _ in 0..QUEST_END {
+        let _ = screen(u,70,22)
+        advance(mut u)
+    }
+    assert u.quest_home == 0 && screen(u,70,22).contains("Quests !")
+    let .Found(file) = decode_save(encode_save(.Some(u.s.clone()),.None)) else { assert false; return }
+    let .Some(saved) = file.now else { assert false; return }
+    assert quest_status(saved).1
+    count_death(mut u.s,new_mob(.Rat,1,1))
+    for a in field_actions(u,70) {
+        if a.code != 'g' { continue }
+        let key = menu_point(mut u,70,22,a.at,21)
+        assert key == 'g'
+        let _ = press(mut u,key)
+    }
+    assert u.mode == .Sheet && u.quests && !quest_status(u.s).1
+    let page = screen(u,70,22)
+    assert page.contains("1 of 3") && page.contains("lower tunnels")
+    assert menu_point(mut u,70,22,0,0) == 0
+    let leave = menu_point(mut u,70,22,65,0)
+    assert leave == terminal.KEY_ESCAPE
+    let _ = press(mut u,leave)
+    for _ in 0..2 { count_death(mut u.s,new_mob(.Rat,1,1)) }
+    let _ = press(mut u,'g')
+    assert screen(u,70,22).contains("READY TO REPORT")
+    let _ = press(mut u,'g')
+    step(mut u.s,.Talk)
+    assert quest_list(u.s).is_empty()
+}
+
+test "each active quest has its own destination and unread marker" {
+    let u = a_ui()
+    u.mode = .World
+    for home in 1u64..5 { ask_favour(mut u.s,home) }
+    let _ = press(mut u,'g')
+    for i in 0u64..4 {
+        let k = menu_point(mut u,70,22,6,5+i.to_i64())
+        let _ = press(mut u,k)
+        let text = screen(u,70,22)
+        assert text.contains(["woods","chest","square ladder","Graveyard"][i])
+        assert u.pick == i && !u.s.homes[i].new_quest
+    }
+    assert !quest_status(u.s).1
+    let _ = press(mut u,'j')
+    assert !u.quests && u.mode == .Sheet && u.sheet == JOURNAL
+}
+
+test "quest key migration preserves a custom G binding and shows the new key across layouts" {
+    let u = chat()
+    let keys: Vec<u32> = []
+    for (name,code) in BINDINGS {
+        if name != "Quests" { keys.push(if code == 'm' { 'g' } else { code }) }
+    }
+    load_bindings(mut u,std.json.encode(keys))
+    assert logical(u,'g') == 'm' && logical(u,'u') == 'g'
+    ask_favour(mut u.s,1)
+    for layout in 0..LAYOUTS.len() {
+        u.layout = layout
+        for w in [70i64,84,96,106,120] {
+            let found = false
+            for a in field_actions(u,w) {
+                if a.code == 'g' { found = true; assert a.cap.contains("U") }
+                assert a.at >= 0 && a.at+(a.cap.len()+a.label.len()).to_i64() < w
+            }
+            assert found
+        }
+    }
+}

@@ -130,6 +130,7 @@ test "a power taken too early is lost, unless a relative has it too" {
     s.people[i].wakes = 2
     step(mut s, .Sip)
     assert s.people[i].tasted && s.people[i].lives()
+    s.level = LETHAL_LEVEL
     let kin = s.clone()
     step(mut s, .Feed)
     assert s.people[i].end == .Killed && gift(s, .Sunblood) == 0 && carrier(s, .Sunblood, 8) is .None
@@ -159,6 +160,7 @@ test "a power that has woken is yours, and stronger if it's given" {
             assert gift(s, .RedTide) == 3 && s.depravity == 0 && s.humanity == 50 && s.missing == 0 && s.homes[3].bond == .Trusted && s.homes[3].unrest == 0
             assert s.people[i].end == .Given && s.given == 1 && s.max_blood == most + 24 + 5 + (s.level - 1) * 5
         } else {
+            s.level = LETHAL_LEVEL
             step(mut s, .Feed)
             assert gift(s, .RedTide) == 2 && s.depravity == 12 && s.humanity < 50 && s.missing == 1 && s.homes[3].bond == .Enemy
         }
@@ -209,8 +211,9 @@ test "each power does what it says" {
     assert forgot > 40 && forgot < 80
 }
 
-test "the unwilling cost you your face, and some of it never comes back" {
+test "feeding on the unwilling still leaves a scar while physical decay sleeps" {
     let s = meeting(1)
+    s.level = LETHAL_LEVEL
     s.max_blood = 500
     step(mut s, .Sip)
     assert s.depravity == 1 && s.humanity == 47 - (if s.mobs[0].tale > 0 { 4 } else { 0 })
@@ -221,34 +224,41 @@ test "the unwilling cost you your face, and some of it never comes back" {
     l.homes[0].rule = .Loyal
     step(mut l, .Sip)
     assert l.depravity == 0 && l.humanity == 50 && l.mobs[0].tale == 0
+    let lines = s.log.len()
+    let power = claw_power(s, true)
+    let loyal = claim_bar(s, 2, .Loyal)
     for _ in 0..4 { sully(mut s, MURDER) }
-    assert s.depravity == 61 && form_of(s) == .Horror && !claim_bar(s, 2, .Loyal).is_empty()
-    let (strong, _) = claw_power(s, true)
-    s.depravity = 0
-    let (weak, _) = claw_power(s, true)
-    assert strong == weak + 3
-    s.depravity = 61
+    assert s.depravity == 61 && form_of(s) == .Clean
+    assert s.log.len() == lines && claim_bar(s, 2, .Loyal) == loyal
+    assert claw_power(s, true) == power
     live_year(mut s)
     assert s.depravity == 61
     live_year(mut s)
-    assert s.depravity == 59 && form_of(s) == .Marked
+    assert s.depravity == 59 && form_of(s) == .Clean
     for _ in 0..60 { live_year(mut s) }
     assert s.depravity == 30 && scar(s) == 30
 }
 
-test "a ruined face is noticed even when you're fed" {
-    let told = false
-    let s = new_game(1)
-    s.x = 28
-    s.y = 9
-    s.depravity = 70
-    s.worst = 70
+test "an old save keeps its depravity without giving the player away" {
+    let old = new_game(1)
+    old.x = 28
+    old.y = 9
+    old.depravity = 70
+    old.worst = 70
+    let .Found(save) = decode_save(encode_save(.Some(old), .None)) else { assert false; return }
+    let .Some(saved) = save.now else { assert false; return }
+    let s = saved.clone()
+    assert s.depravity == 70 && scar(s) == 35 && form_of(s) == .Clean
     for _ in 0..60 {
         s.mobs = [Mob { home: 1, dx: -1, dy: 0, ..new_mob(.Villager, 30, 9) }]
         step(mut s, .Beat)
-        if s.mobs[0].tale > 0 { told = true }
+        assert s.mobs[0].tale == 0
     }
-    assert told
+    s.depravity = HORROR
+    let count = s.news.len()
+    s.year += 1
+    heal_self(mut s)
+    assert s.depravity == HORROR - 2 && s.news.len() == count
 }
 
 test "a whole story, a death you're waited for, and an heir who heard about you" {
@@ -323,6 +333,7 @@ test "nobody's words run off the screen" {
 
 test "graves remember, and grudges don't" {
     let s = meeting(1)
+    s.level = LETHAL_LEVEL
     step(mut s, .Feed)
     assert s.homes[0].bond == .Enemy
     let grave = s.people[0].grave
@@ -384,6 +395,7 @@ test "the years on screen: news, a story, the families and a grave" {
         assert u.mode == .Villager && u.s.people[0].chapter == 1
         // A power waking gets its own scene, then the world again.
         u.s.people[0].power = .Nightcall
+        u.s.level = LETHAL_LEVEL
         u.s.people[0].waited = 3
         act(mut u, .Feed)
         assert u.mode == .Rise && u.gained == .Nightcall && gift(u.s, .Nightcall) == 3
@@ -417,7 +429,7 @@ test "an old save gets its people" {
     s.mobs.retain { m => m.who != 3 }
     for m in mut s.mobs { m.who = 0 }
     s.mobs.retain { m => m.home != 3 }
-    let .Found(save) = decode_save(encode_save(.Some(s), .None).replace("\"version\":6", "\"version\":4")) else { assert false; return }
+    let .Found(save) = decode_save(encode_save(.Some(s), .None).replace("\"version\":7", "\"version\":4")) else { assert false; return }
     let .Some(t) = save.now else { assert false; return }
     assert t.people.len() == 7 && t.homes[1].bond == .Trusted && sound(t)
     for m in t.mobs { if m.kind == .Villager && m.hp > 0 { assert person_of(t, m) is .Some(_) } }
