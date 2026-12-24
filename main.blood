@@ -21,6 +21,9 @@ priv fn Mode.outside(m: Mode) -> bool {
     m == .World || m == .Villager || m == .Shop || m == .Over || m == .Claim || m == .Story || m == .News || m == .Level
 }
 
+/// Whether nothing here shows what is said, so it has to wait for the world.
+priv fn Mode.mute(m: Mode) -> bool { m == .World || m == .Rise || m == .Claim || m == .Story }
+
 /// What you got out of something.
 @derive(Copy)
 pub struct Haul { pub blood: i64 = 0, pub hp: i64 = 0, pub xp: i64 = 0, pub coins: i64 = 0 }
@@ -298,6 +301,9 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     if fighting is .Some(i) {
         if u.foe is .Some(before) && i < u.s.mobs.len() {
             let now = u.s.mobs[i]
+            // Numbers still up from the last blow make way for this one's.
+            u.blow.dealt_for = 0
+            u.blow.taken_for = 0
             u.blow.dealt = u.s.dealt
             u.blow.taken = u.s.taken
             u.blow.heavy = u.s.doubled
@@ -338,7 +344,7 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.mode = .World
         u.curtain = 14
     }
-    if u.mode != .World { u.seen = u.s.log.len() }
+    if !u.mode.mute() { u.seen = u.s.log.len() }
     if u.s.dx != 0 { u.side = u.s.dx }
     if prey is .Some(m) && (cmd == .Feed || cmd == .Sip) && got.xp > 0 {
         // You throw yourself at them, and have to finish before you can walk on.
@@ -494,6 +500,8 @@ priv fn enter(mut u: Ui) {
 /// Lets the town live through the time that has passed on the real calendar.
 priv fn live_on(mut u: Ui) {
     if u.mode != .World { return }
+    // What you left unread on that page is in the journal already.
+    let old = u.s.news.len()
     let years = catch_up(mut u.s, u.wall)
     if years == 0 { return }
     u.save_due = true
@@ -501,13 +509,13 @@ priv fn live_on(mut u: Ui) {
     if years == 1 && u.playing && u.s.news.len() <= 3 {
         // A single quiet year is told as it goes by.
         announce(mut u.s, "Another year goes by in the town.")
-        for n in u.s.news.clone() { announce(mut u.s, n.what) }
+        for n in u.s.news[old..].to_vec() { announce(mut u.s, n.what) }
         u.s.news.clear()
         return
     }
     u.away = years
     u.mode = .News
-    for n in u.s.news.clone() { u.s.journal.push(Entry { turn: u.s.turn, what: n.what.clone(), news: n.big }) }
+    for n in u.s.news[old..].to_vec() { u.s.journal.push(Entry { turn: u.s.turn, what: n.what.clone(), news: n.big }) }
     // That page tells it, so the banner needn't.
     u.told = u.s.journal.len()
     u.told_for = 0
@@ -932,8 +940,13 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 let pick = if code == '1' { 0 } else if code == '2' { 1 } else { u.pick }
                 u.mode = .Villager
                 u.pick = 0
+                let lines = u.s.log.len()
                 act(mut u, .Answer { pick })
-                if u.mode == .Villager && !(faced(u.s) is .Some(k) && u.s.mobs[k].hp > 0) { u.mode = .World }
+                if u.mode == .Villager && !(faced(u.s) is .Some(k) && u.s.mobs[k].hp > 0) {
+                    // Nobody is left to talk to, so the world tells the rest.
+                    u.mode = .World
+                    u.seen = lines
+                }
             }
         },
         .Pyre => {
@@ -1222,22 +1235,29 @@ priv fn draw_actions(mut g: terminal.Grid, u: Ui) {
     clear_rows(mut g, row, 1)
     let spend = if s.class != .Unsworn { points(s) } else { 0 }
     let fresh = unread(u)
-    // The key, what it does, whether you can, whether it wants you, and whether it can be left out.
-    let items: [(str, str, bool, bool, bool); 8] = [
-        ("T", if s.fanged { "Look human" } else { "True form" }, s.fanged || s.blood >= SHIFT_BLOOD, false, false),
-        ("M", "Mist", can_mist(s) && s.blood >= mist_cost(s), false, false),
-        ("C", "You", true, false, true),
-        ("K", if spend > 0 { "Skills: $spend" } else { "Skills" }, true, spend > 0, false),
-        ("O", "Town", true, false, false),
-        ("L", "Families", true, false, true),
-        ("J", if fresh > 0 { "Journal: $fresh" } else { "Journal" }, true, fresh > 0, false),
-        ("Esc", "Menu", true, false, false),
+    // The key, what it does, whether you can, whether it wants you, and how soon it's
+    // left out: 0 is never, 1 first.
+    let items: [(str, str, bool, bool, i64); 8] = [
+        ("T", if s.fanged { "Look human" } else { "True form" }, s.fanged || s.blood >= SHIFT_BLOOD, false, 0),
+        ("M", "Mist", can_mist(s) && s.blood >= mist_cost(s), false, 0),
+        ("C", "You", true, false, 1),
+        ("K", if spend > 0 { "Skills: $spend" } else { "Skills" }, true, spend > 0, 0),
+        ("O", "Town", true, false, 2),
+        ("L", "Families", true, false, 1),
+        ("J", if fresh > 0 { "Journal: $fresh" } else { "Journal" }, true, fresh > 0, 0),
+        ("Esc", "Menu", true, false, 0),
     ]
-    let total: i64 = 0
-    for (key, what, _, _, _) in items { total += (key.len() + what.len()).to_i64() + 5 }
+    // Leave out no more than it takes to fit.
+    let gone: i64 = 0
+    while gone < 2 {
+        let total: i64 = 0
+        for (key, what, _, _, spare) in items { if spare == 0 || spare > gone { total += (key.len() + what.len()).to_i64() + 4 } }
+        if total <= cols { break }
+        gone += 1
+    }
     let x: i64 = 1
     for (key, what, ready, wanted, spare) in items {
-        if spare && total > cols { continue }
+        if spare > 0 && spare <= gone { continue }
         x = write(mut g, x, row, " $key ", if wanted { ink_on(PAPER, GOLD, true) } else if ready { ink_on(0xFFFFFF, 0x8A1830, true) } else { ink_on(FAINT, 0x2A2238) })
         x = write(mut g, x + 1, row, what, ink_on(if wanted { GOLD } else if ready { BONE } else { 0x5C5470 }, PAPER)) + 1
     }

@@ -510,6 +510,9 @@ pub fn step(mut s: State, cmd: Cmd) {
     if s.pyre > 0 {
         burn(mut s, cmd)
     } else if s.foe is .Some(i) {
+        s.dealt = 0
+        s.doubled = false
+        s.taken = 0
         if cmd == .Shift { shift_form(mut s) } else { fight(mut s, i, cmd) }
         // Nobody saw a thing: if you were hiding before the fight, you are again after it.
         if s.foe is .None && s.masked { s.fanged = false }
@@ -551,7 +554,10 @@ pub fn step(mut s: State, cmd: Cmd) {
     if s.hp <= 0 && gift(s, .Deathless) > 0 && s.saved != night {
         s.saved = night
         s.hp = std.num.max(s.max_hp * gift(s, .Deathless) * 15 / 100, 1)
-        announce(mut s, "You die. Then you don't. Your heart beats, once, out of spite.")
+        let line = "You die. Then you don't. Your heart beats, once, out of spite."
+        announce(mut s, line)
+        // News waits until you're out in the world, and this can't.
+        if s.foe is .Some(_) || s.pyre > 0 { say(mut s, line) }
     }
     if s.hp <= 0 {
         s.hp = 0
@@ -839,9 +845,6 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
 priv fn fight(mut s: State, i: u64, cmd: Cmd) {
     let m = s.mobs[i]
     let name = m.kind.name()
-    s.dealt = 0
-    s.doubled = false
-    s.taken = 0
     match cmd {
         .Claw => {
             let (low, high) = claw_power(s, s.fanged)
@@ -1165,9 +1168,9 @@ priv fn move_mobs(mut s: State) {
             continue
         }
         if asleep(s, m) || (person_of(s, m) is .Some(p) && p.vigil > 0) { continue }
-        if m.kind == .Villager && regards(s, m) && !shuns(s, m) {
-            // They wait to hear what you want. A stranger in the house gets no such courtesy.
-            if home_at(s.x, s.y) == 0 || trusts(s, home_at(s.x, s.y)) { face_you(mut s, i) }
+        // They wait to hear what you want. A stranger in the house gets no such courtesy.
+        if m.kind == .Villager && regards(s, m) && !shuns(s, m) && (home_at(s.x, s.y) == 0 || trusts(s, home_at(s.x, s.y))) {
+            face_you(mut s, i)
             continue
         }
         if m.kind.hostile() && d == 1 && sight > 0 {
@@ -1188,10 +1191,11 @@ priv fn move_mobs(mut s: State) {
                 _ => (0, -1),
             }
             if m.kind == .Villager {
-                // They look around even with no room to walk, and keep to their side of the door.
+                // They look around even with no room to walk. The only door they use is
+                // their own, to go home.
                 s.mobs[i].dx = dx
                 s.mobs[i].dy = dy
-                if tile(m.x + dx, m.y + dy) == '+' { continue }
+                if tile(m.x + dx, m.y + dy) == '+' && (home_at(m.x, m.y) > 0 || home_at(m.x + dx, m.y + dy) != m.home) { continue }
             }
             let _ = shift(mut s, i, dx, dy)
         }

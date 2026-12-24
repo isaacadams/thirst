@@ -1602,3 +1602,123 @@ test "bars catch up with the truth" {
     for _ in 0..60 { a.follow(0) }
     assert a.shown == 0
 }
+
+test "changing form in a fight isn't a blow, and old numbers don't change" {
+    let u = Ui.new(3)
+    u.s = facing(.Vampire)
+    u.s.class = .Beast
+    u.s.hp = 40
+    u.s.max_hp = 40
+    u.s.mobs[0].hp = 90
+    u.s.mobs[0].max_hp = 90
+    u.mode = .World
+    act(mut u, .Feed)
+    act(mut u, .Claw)
+    assert u.s.taken > 0
+    while u.blow.taken_for == 0 || u.blow.you > 0 { advance(mut u) }
+    assert u.blow.taken_for > 0
+    let hp = u.s.hp
+    act(mut u, .Shift)
+    assert u.s.hp == hp && u.s.taken == 0 && u.blow.you == 0 && u.blow.taken_for == 0 && u.blow.dealt_for == 0
+}
+
+test "what is said where nothing shows it waits for the world" {
+    let u = chat()
+    u.seen = u.s.log.len()
+    u.s.blood = 0
+    u.mode = .Claim
+    act(mut u, .Shift)
+    assert u.mode == .Claim && u.seen < u.s.log.len()
+    u.mode = .World
+    advance(mut u)
+    assert !u.said.is_empty()
+}
+
+test "a stranger in the house can't freeze its people by looking" {
+    let turned: i64 = 0
+    for seed in 1u64..9 {
+        let s = new_game(seed)
+        s.mobs.clear()
+        s.turn = 5
+        let h = HOUSES[1]
+        s.x = h.x0 + 1
+        s.y = h.y0 + 2
+        s.dx = 1
+        s.dy = 0
+        let m = new_mob(.Villager, s.x + 1, s.y)
+        m.home = home_at(s.x, s.y)
+        m.dx = 1
+        m.dy = 0
+        s.mobs.push(m)
+        assert m.home > 0
+        for _ in 0..40 {
+            move_mobs(mut s)
+            if s.mobs[0].dx != 1 || s.mobs[0].x != s.x + 1 {
+                turned += 1
+                break
+            }
+        }
+    }
+    assert turned >= 6
+}
+
+test "someone locked out of their house finds the way back in" {
+    let back: i64 = 0
+    for seed in 1u64..9 {
+        let s = new_game(seed)
+        s.mobs.clear()
+        s.turn = 5
+        s.x = 2
+        s.y = 2
+        for x in 0..MAP_W { for y in 0..BELOW { if tile(x, y) == '+' && home_at(x, y) == 1 && s.mobs.is_empty() {
+            let m = new_mob(.Villager, x, y + 1)
+            m.home = 1
+            s.mobs.push(m)
+        } } }
+        for _ in 0..3000 {
+            move_mobs(mut s)
+            if home_at(s.mobs[0].x, s.mobs[0].y) == 1 {
+                back += 1
+                break
+            }
+        }
+    }
+    assert back >= 4
+}
+
+test "Deathless is told in the fight it saves you from" {
+    let s = facing(.Vampire)
+    s.gifts = [0, 3, 0, 0, 0, 0]
+    step(mut s, .Feed)
+    s.hp = 1
+    step(mut s, .Claw)
+    let told = false
+    for l in s.log { if l.contains("Then you don't") { told = true } }
+    assert told && s.phase == .Playing && s.hp > 0
+}
+
+test "the menu key is always on screen, however much wants you" {
+    let u = Ui.new(3)
+    u.mode = .World
+    u.s.class = .Beast
+    u.s.level = 2
+    announce(mut u.s, "News.")
+    let seen = screen(u, 70, 22)
+    assert seen.contains("Skills: 2") && seen.contains("Journal: 1") && seen.contains(" Esc  Menu")
+}
+
+test "years told once aren't written down again" {
+    let u = Ui.new(3)
+    u.wall = 1_700_000_000
+    for _ in 0..3 { let _ = press(mut u, terminal.KEY_ENTER) }
+    u.wall += YEAR * 5
+    for _ in 0..12 { advance(mut u) }
+    assert u.mode == .News && !u.s.news.is_empty()
+    // Quit without closing the page, and come back years later.
+    let first = u.s.news[0].what.clone()
+    u.s.journal.clear()
+    u.mode = .World
+    u.wall += YEAR * 5
+    for _ in 0..12 { advance(mut u) }
+    for e in u.s.journal { assert e.what != first }
+}
