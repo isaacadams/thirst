@@ -1,0 +1,30 @@
+/// When the next frame and the next tick are due.
+namespace thirst
+
+/// Frame gaps are rounded to whole nanoseconds, so a tick due this soon counts as due now.
+const SLACK_NS: u64 = 1_000_000
+
+/// When the next frame and the next tick are due.
+pub struct Pace {
+    pub due: u64
+    pub tick_due: u64
+}
+
+/// Starts the frame that is due: returns the ticks to play first, and whether the frame falls in
+/// the second half of a tick. Then sets when the next frame is due.
+pub fn Pace.frame(mut p: Pace, now: u64, fps: u64) -> (u64, bool) {
+    // After a long stall, carry on from now instead of racing to catch up.
+    if now > p.due + TICK_NS * 8 {
+        p.due = now
+        p.tick_due = now
+    }
+    let ticks: u64 = 0
+    while p.tick_due <= p.due + SLACK_NS {
+        ticks += 1
+        p.tick_due += TICK_NS
+    }
+    let half = p.tick_due - p.due <= TICK_NS / 2 + SLACK_NS
+    // Skip frames there was no time for.
+    p.due = std.num.max(p.due + 1_000_000_000 / fps, now)
+    (ticks, half)
+}

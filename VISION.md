@@ -18,7 +18,18 @@ You start weaker than a deer deserves. Strength comes from two things, and you n
 - **Blood.** Every foe has a tier: rats and deer, wolves, ghouls, a bear, vampires and hunters, the old lord's dead guards, the priest, and the lord himself. Prey you've outgrown gives nothing, so you always have to look up.
 - **Years.** Your level can't pass 6 plus one for each year you've been awake. Years add health and slowly lengthen your claws. A year without blood leaves you stiff until you've fed a few times.
 
-Everyone starts as the same fledgling. You choose a bloodline at level 3, get mist at 4, and the later forms from 5 and 8. Woods you've emptied stay thin: a few animals wander in each night, and only a year fills them again.
+Everyone starts as the same fledgling. You get mist at level 4 and choose a bloodline at 5, with three skill points saved up to spend. Its true form evolves again from levels 6 and 8. Woods you've emptied stay thin: a few animals wander in each night, and only a year fills them again.
+
+## The opening
+
+The first minutes teach one thing at a time, and never with a page of text.
+
+1. **You wake sealed in stone.** You can only see your own grave. A line at the bottom leads you to an iron ring in the wall, which teaches walking and Enter.
+2. **You pull the ring, and the wall grinds open.** There's no ring on the outside. *"So it could only ever be opened from in here? Was I trapped in here? Or was something being kept out?"*
+3. **A rat comes for you.** The fight tells you what to do next: claw it until it staggers, then drain it. It can't be clawed to death, so nobody misses what draining is for.
+4. **You climb out.** A line leads you to the ladder, then tells you to hunt in the woods and be under a roof by dawn.
+
+Your first six fights also explain whichever move you're pointing at.
 
 ## The story
 
@@ -30,7 +41,9 @@ Everyone starts as the same fledgling. You choose a bloodline at level 3, get mi
 
 **The real clue.** You woke wearing a clasp with a mark on it. He saw that mark once: his own maker, Sabine Orlo, knelt to it. And he left you on the road, so **who buried you?**
 
-**How it's told.** Memories come back at first times: waking, your first animal, your first person, your blood waking, the crypt. Five clues lead to his name (the goat, the oldest grave, the peddler, a ledger, a guard's last words), and any three open his door. He starts stiff and gets faster each time he bites you.
+**The stone.** Your grave only opened from the inside. Whoever buried you didn't lock you in. They gave you the only key.
+
+**How it's told.** Memories come back at first times: waking, the ring, your first animal, your first person, your blood waking, the crypt. Five clues lead to his name (the goat, the oldest grave, the peddler, a ledger, a guard's last words), and any three open his door. He starts stiff and gets faster each time he bites you.
 
 ## Two forms
 
@@ -129,8 +142,9 @@ In order. If owning one town isn't fun, more towns won't fix it, so the first to
 
 ### Next: finish the first town
 
-- [ ] **Painted art.** The game now takes all its terrain, and any person or monster, from sheets in `art/`. The stand-ins there have the old look until the real ones arrive.
-- [ ] **Play it through** and fix what isn't fun.
+- [ ] **Painted art.** Everything is ready for it. [art/README.md](art/README.md) lists what to make. Nothing new gets drawn in code, and whatever has no picture uses a placeholder.
+- [ ] **Play it through** and fix what isn't fun. One question to watch: choosing a bloodline takes about 45 kills, around 20 minutes. Is that too long?
+- [ ] **A new video for the README.** It still shows the old opening.
 
 ### Later
 
@@ -142,18 +156,33 @@ In order. If owning one town isn't fun, more towns won't fix it, so the first to
 
 ### Done
 
-- [x] **The town changes with how you rule.** Described below.
-- [x] **Families that revolt for a reason,** plots you can find and settle, and open risings. Described below.
-- [x] **Rival vampires come for your families.** Kill one within a day or he keeps the family. The turned sometimes drive him off.
-- [x] **Turned families fight beside you** in town, harder the stronger you are, and every one of them can join in.
+**The start**
+- [x] **An opening that teaches:** the sealed grave, the ring, the rat and the way out. Described above.
 - [x] **The climb:** foes in tiers, a level cap that rises with your years, woods that stay hunted out, and stiffness from years without blood.
-- [x] **The old lord's story:** the grave, memories, clues, the crypt door, his fight, and the old map.
-- [x] **Feel:** people who wait and make way, news and a journal, keys always on screen, smoother walking, and kills and levels that land.
-- [x] **Years:** people with names who age, wed, have children and die, and stories with them.
+
+**You**
+- [x] **One fledgling for everyone,** then a bloodline at level 5. Your human face changes once. Your true form evolves three times.
+- [x] **Two forms from the first night,** with transformations and full-body fights.
+- [x] **Three skill trees,** one for each bloodline.
 - [x] **Bloodline powers** that wake over generations.
 - [x] **Depravity,** its two decayed looks, and lives freely offered.
-- [x] **Two forms:** human and true form, transformations and full-body fights.
-- [x] **Taking the first town:** four ways to rule, jobs, income, unrest, hunter raids and the priest's last stand, apart from the gaps above.
+
+**The story**
+- [x] **The old lord:** memories, five clues, the crypt door, his fight, and the old map.
+- [x] **Years:** people with names who age, wed, have children and die, and stories with them.
+
+**The town**
+- [x] **Taking it:** four ways to rule, jobs, income, unrest, hunter raids and the priest's last stand.
+- [x] **Revolts for a reason:** plots you can find and settle, and open risings. Described below.
+- [x] **Rival vampires** come for your families. Kill one within a day or he keeps the family. The turned sometimes drive him off.
+- [x] **Turned families fight beside you** in town, harder the stronger you are.
+- [x] **The town changes with how you rule.** Described below.
+
+**Under the hood**
+- [x] **Feel:** people who wait and make way, news and a journal, keys always on screen, smoother walking, and kills and levels that land.
+- [x] **Ready for painted art:** all terrain comes from sheets, the map is in layers, and every person, monster and shape of yours has a slot.
+- [x] **Runs in a browser and a terminal** from the same code, with automatic saves that survive updates.
+- [x] **Whole games played by the tests:** simple players win with every bloodline, and random keys are mashed through every screen looking for crashes.
 
 ## Open questions
 
@@ -186,11 +215,10 @@ Tidying that code reviews suggested and nobody has done yet.
 
 ### Playtest fixes
 
-- **Fights keep the last blow twice** (`Blow` in `stage.blood`, `State.dealt` in `game.blood`). Left because the drawing would have to read the rules' state in every step of a blow.
+- **Fights keep the last blow twice** (`Blow` in `stage.blood`, `State.dealt` in `state.blood`). Left because the drawing would have to read the rules' state in every step of a blow.
 - **Light and blood drops don't follow a lunge** (`draw_world` in `scene.blood`). They stay where you stood for a third of a second. Left because it changes how it looks.
 
 ### All of the first town
 
-- **Menus match their actions by position** (`TALK_MENU`, `NOBLE_MENU` and the pyre in `main.blood`). Moving an entry means changing the labels, the count and the actions. Left because every menu key would need checking again.
 - **Each family is spread over five lists** (`FAMILIES`, `FAVOURS`, `DEEDS` and `NEEDED` in `town.blood`, `SURNAMES` in `lineage.blood`). One list of households would do. Left until a second town needs it.
-- **`given` is saved but never read** (`game.blood`). Kept because the planned endings may want it.
+- **`given` is saved but never read** (`state.blood`). Kept because the planned endings may want it.

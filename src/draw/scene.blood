@@ -298,10 +298,12 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
     let first: i64 = if s.y >= BELOW { BELOW } else { 0 }
     let last: i64 = if s.y >= BELOW { MAP_H } else { BELOW }
     // The camera follows you and stops at the edges of the map. A map smaller than the screen is centred.
-    let cam_x = camera(you_x + CELL / 2 - c.w / 2, 0, MAP_W * CELL, c.w)
+    // Shut in your grave, there's nothing else to see, so it's in the middle.
+    let shut = s.lesson == .Ring
+    let cam_x = if shut { SLAB_X * CELL + CELL / 2 - c.w / 2 } else { camera(you_x + CELL / 2 - c.w / 2, 0, MAP_W * CELL, c.w) }
     // Your true form is tall, so the view rises with it as you change.
     let tall = (4 + rank(s).to_i64() * 6) * (if s.fanged { 12 - shift } else { shift }) / 12
-    let cam_y = camera(you_y + CELL / 2 - tall - c.h / 2, first * CELL, last * CELL, c.h) / snap * snap
+    let cam_y = (if shut { SLAB_Y * CELL - CELL / 2 - c.h / 2 } else { camera(you_y + CELL / 2 - tall - c.h / 2, first * CELL, last * CELL, c.h) }) / snap * snap
     let x0 = std.num.max(cam_x, 0) / CELL
     let y0 = std.num.max(std.num.max(cam_y, 0) / CELL, first)
     let x1 = std.num.min((cam_x + c.w) / CELL, MAP_W - 1)

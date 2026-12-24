@@ -1,0 +1,847 @@
+/// Tests for the rules.
+namespace thirst
+
+test "the map is a full rectangle and buildings match it" {
+    for rows in [GROUND, THINGS, FOLK] { for row in rows { assert row.len() == MAP_W.to_u64() } }
+    for h in HOUSES {
+        for x in h.x0..h.x1 + 1 {
+            assert tile(x, h.y0) == '#'
+            assert tile(x, h.y1) == '#' || tile(x, h.y1) == '+'
+        }
+    }
+}
+
+test "no part of the woods is walled in, so nothing you hunt can hide there for good" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.x = 24
+    s.y = 10
+    for y in 0i64..BELOW { for x in 0i64..19 {
+        if walkable(x, y) && !is_ladder(tile(x, y)) { assert route(s, x, y, 0) is .Some(_) }
+    } }
+}
+
+test "every building and the Sire can be reached on foot" {
+    let s = new_game(1)
+    s.mobs.clear()
+    // Out of the grave, then up through the hatch.
+    assert route(s, LADDERS[0].to_x, LADDERS[0].to_y, 1) is .Some(_)
+    s.x = 5
+    s.y = 5
+    assert route(s, 48, 6, 0) is .Some(_) && route(s, 53, 2, 1) is .Some(_)
+    for (x, y) in [(23i64, 5i64), (34, 5), (23, 16), (34, 16)] { assert route(s, x, y, 0) is .Some(_) }
+}
+
+test "walking moves you and furniture stops you" {
+    let s = new_game(1)
+    s.x = 5
+    s.y = 5
+    let y = s.y
+    step(mut s, .Move { dx: 0, dy: 1 })
+    assert s.y == y + 1
+    s.x = 4
+    s.y = 5
+    step(mut s, .Move { dx: 0, dy: -1 })
+    assert s.y == 5
+}
+
+/// You in the hut, facing right at one mob.
+priv fn facing(kind: Kind) -> State {
+    let s = new_game(1)
+    s.x = 5
+    s.y = 5
+    s.dx = 1
+    s.dy = 0
+    s.class = .Beast
+    // Nothing left to remember, so no memory interrupts.
+    s.memories = 0xFFFF
+    s.dreams = 0
+    s.mobs = [new_mob(kind, s.x + 1, s.y)]
+    s
+}
+
+test "draining a villager costs more humanity than a sip, and a deer costs none" {
+    let a = facing(.Villager)
+    step(mut a, .Feed)
+    assert a.humanity == 35 && a.vitae == 8 && a.mobs.is_empty()
+    let b = facing(.Villager)
+    step(mut b, .Sip)
+    assert b.humanity >= 43 && b.humanity < 50 && b.mobs.len() == 1
+    let c = facing(.Deer)
+    c.mobs[0].hp = 6
+    c.level = 8
+    step(mut c, .Feed)
+    assert c.humanity == 51
+}
+
+test "a villager can only be sipped once" {
+    let s = facing(.Villager)
+    step(mut s, .Sip)
+    let vitae = s.vitae
+    s.mobs = [Mob { sipped: true, ..new_mob(.Villager, s.x + s.dx, s.y + s.dy) }]
+    step(mut s, .Sip)
+    assert s.vitae == vitae
+}
+
+test "a healthy vampire can't be drained but a staggered one can" {
+    let s = facing(.Vampire)
+    step(mut s, .Feed)
+    assert s.foe is .Some(_)
+    step(mut s, .Feed)
+    assert s.foe is .Some(_) && s.hp < s.max_hp
+    s.mobs[0].hp = 6
+    step(mut s, .Feed)
+    assert s.foe is .None && s.humanity == 58
+}
+
+test "mist makes the next blow miss" {
+    let s = facing(.Hunter)
+    s.level = MIST_LEVEL
+    step(mut s, .Feed)
+    step(mut s, .Mist)
+    assert s.hp == s.max_hp && s.veiled && s.blood == 30 - mist_cost(s)
+}
+
+test "the sun burns outdoors and not under a roof" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.turn = DAWN
+    for _ in 0..16 { step(mut s, .Beat) }
+    assert s.hp == s.max_hp
+    s.x = 28
+    s.y = 9
+    let burnt = s.clone()
+    for _ in 0..16 { step(mut burnt, .Beat) }
+    assert burnt.hp == s.max_hp - 8
+    s.parasol = 2
+    for _ in 0..16 { step(mut s, .Beat) }
+    assert s.hp == s.max_hp - 2
+}
+
+test "random play keeps the world valid" (seed: u64) {
+    let s = new_game(seed)
+    let r = seed * 31 + 17
+    for _ in 0..800 {
+        r = (r * 1103 + 12345) % 1000003
+        let c: Cmd = match r % 11 {
+            0 | 1 => .Move { dx: 1, dy: 0 },
+            2 => .Move { dx: -1, dy: 0 },
+            3 => .Move { dx: 0, dy: 1 },
+            4 => .Move { dx: 0, dy: -1 },
+            5 => .Feed,
+            6 => .Mist,
+            7 => .Claw,
+            8 => .Flee,
+            9 => .Sip,
+            _ => .Sleep,
+        }
+        if s.turn > 200 { s.class = .Beast }
+        play(mut s, c)
+        assert walkable(s.x, s.y)
+        assert s.blood >= 0 && s.blood <= s.max_blood && s.hp <= s.max_hp
+        assert mob_at(s, s.x, s.y) is .None
+        if s.foe is .Some(i) { assert s.mobs[i].kind.fights() && s.mobs[i].hp > 0 }
+    }
+}
+
+test "a saved game comes back the same" (seed: u64) {
+    let s = new_game(seed)
+    for _ in 0..200 {
+        let after = s.clone()
+        play(mut after, bot(s, seed % 2 == 0))
+        if after.phase != .Playing { break }
+        s = move after
+    }
+    let text = encode_save(.Some(s.clone()), .None)
+    let .Found(save) = decode_save(text) else { assert false; return }
+    let .Some(back) = save.now else { assert false; return }
+    assert encode_save(.Some(back.clone()), .None) == text
+    // And it plays on exactly as it would have.
+    step(mut s, .Beat)
+    step(mut back, .Beat)
+    assert back.rng == s.rng && back.hp == s.hp && back.blood == s.blood && back.mobs.len() == s.mobs.len()
+}
+
+test "a save that makes no sense is refused" {
+    assert decode_save("") is .Broken && decode_save("{}") is .Broken && decode_save("[1") is .Broken
+    let s = new_game(3)
+    s.x = 0
+    s.y = 0
+    assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
+    s = new_game(3)
+    s.foe = .Some(9999)
+    assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
+    let good = encode_save(.Some(new_game(3)), .None)
+    assert decode_save(good) is .Found { .. }
+    assert decode_save(good.replace("\"version\":6", "\"version\":7")) is .Broken
+    assert decode_save(encode_save(.None, .None)) is .Nothing
+}
+
+test "a video keeps real time at any frame rate and leaves out pauses" {
+    for fps in [15u64, 30, 45, 60, 120] {
+        let r = Reel.new("x", 2, 2, 60, 0)
+        let made: u64 = 0
+        for i in 0..fps * 5 + 1 { made += r.owed(i * 1_000_000_000 / fps, false) }
+        assert made >= 300 && made <= 302
+        assert r.owed(90_000_000_000, true) == 0
+        assert r.owed(90_020_000_000, false) <= 2
+    }
+}
+
+test "every way down comes out in the catacombs and back" {
+    for l in LADDERS {
+        assert tile(l.x, l.y) == '>' && tile(l.to_x, l.to_y) == '<'
+        let s = new_game(1)
+        s.mobs.clear()
+        // Come at it from any open side.
+        let done = false
+        for (dx, dy) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1)] {
+            if done || !walkable(l.x - dx, l.y - dy) { continue }
+            s.x = l.x - dx
+            s.y = l.y - dy
+            step(mut s, .Move { dx, dy })
+            done = true
+        }
+        assert done && s.x == l.to_x && s.y == l.to_y && sheltered(s.x, s.y)
+        // From there you can walk to the peddler and to every chest.
+        for y in BELOW..MAP_H { for x in 0..MAP_W { if tile(x, y) == '*' { assert route(s, x, y, 1) is .Some(_) } } }
+        assert route(s, 7, 27, 1) is .Some(_)
+    }
+}
+
+test "the clock runs without you, and thirst can't kill you under a roof" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.blood = 0
+    for _ in 0..DAY_LENGTH * 5 { step(mut s, .Beat) }
+    assert s.turn == DAY_LENGTH * 5 && s.phase == .Playing && s.hp == 1
+}
+
+test "you can sleep through the day but not at night" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.x = 4
+    s.y = 5
+    s.dy = -1
+    s.hp = 5
+    assert faces_bed(s)
+    step(mut s, .Sleep)
+    assert s.turn == 0 && s.hp == 5
+    s.turn = DAWN + 3
+    step(mut s, .Sleep)
+    assert s.turn == DAY_LENGTH && !is_day(s) && s.hp == 17 && s.blood == 24
+}
+
+test "a chest opens once, and fills again every few nights" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.x = 39
+    s.y = 27
+    s.dy = -1
+    step(mut s, .Open)
+    let coins = s.coins
+    assert coins >= 10
+    step(mut s, .Open)
+    assert s.coins == coins
+    s.turn = DAWN - 1
+    step(mut s, .Beat)
+    step(mut s, .Open)
+    assert s.coins == coins
+    s.turn = DAY_LENGTH * (REFILL - 1) + DAWN - 1
+    step(mut s, .Beat)
+    step(mut s, .Open)
+    assert s.coins > coins
+}
+
+test "the peddler sells each upgrade up to its limit" {
+    let s = new_game(1)
+    step(mut s, .Buy { item: 0 })
+    assert s.claws == 0 && s.coins == 0
+    s.coins = 10_000
+    for i in 0..WARES.len() { for _ in 0..5 { step(mut s, .Buy { item: i }) } }
+    assert s.claws == 3 && s.leather == 3 && s.veins == 3 && s.parasol == 2 && s.mist == 2
+    assert s.max_blood == 85 && mist_cost(s) == 2 && s.blood == 85
+    assert sound(s)
+}
+
+test "a save from before the catacombs still works" {
+    let old = "{\"version\":1,\"now\":{\"rng\":99,\"x\":7,\"y\":6,\"px\":7,\"py\":6,\"dx\":0,\"dy\":1,\"hp\":20,\"max_hp\":30,\"blood\":30,\"max_blood\":45,\"level\":2,\"vitae\":4,\"humanity\":50,\"turn\":410,\"killed\":0,\"phase\":\"Playing\",\"foe\":null,\"veiled\":false,\"mobs\":[{\"kind\":\"Deer\",\"x\":11,\"y\":4,\"px\":11,\"py\":4,\"dx\":-1,\"dy\":0,\"hp\":6,\"max_hp\":6,\"look\":0,\"gave\":false,\"sipped\":false,\"dazed\":0}],\"log\":[]},\"safe\":null}"
+    let .Found(save) = decode_save(old) else { assert false; return }
+    let .Some(s) = save.now else { assert false; return }
+    assert s.level == 2 && s.vitae == 4 && s.x == 7 && s.turn == DAWN && s.coins == 0 && sound(s)
+    let peddlers: u64 = 0
+    for m in s.mobs { if m.kind == .Peddler { peddlers += 1 } }
+    assert peddlers == 1 && s.mobs[0].kind == .Deer && s.mobs[0].hp == 12 && s.homes.len() == 4 && s.class == .Unsworn && points(s) == 0
+}
+
+/// Inside the Millers' home by day, with one Miller three steps away looking at you.
+priv fn trespass() -> State {
+    let s = new_game(1)
+    s.turn = DAWN + 10
+    s.x = 22
+    s.y = 6
+    s.mobs = [Mob { home: 1, dx: -1, dy: 0, dazed: 0, ..new_mob(.Villager, 25, 6) }, Mob { home: 1, ..new_mob(.Villager, 25, 11) }]
+    s
+}
+
+test "being seen in a home makes a witness, who tells the town" {
+    let s = trespass()
+    for _ in 0..CAUGHT { step(mut s, .Beat) }
+    assert s.homes[0].cross && s.mobs[0].tale > 0 && s.suspicion == 0
+    // Out of reach, they get to tell it.
+    s.x = 5
+    s.y = 5
+    for _ in 0..40 { step(mut s, .Beat) }
+    assert s.suspicion > 0 && s.mobs[0].tale == 0
+}
+
+test "a silenced witness tells nobody, but the town counts its dead at dawn" {
+    let s = trespass()
+    s.turn = DAWN - 20
+    for _ in 0..CAUGHT { step(mut s, .Beat) }
+    assert s.mobs[0].tale > 0
+    s.x = s.mobs[0].x - 1
+    s.y = s.mobs[0].y
+    s.dx = 1
+    s.dy = 0
+    step(mut s, .Feed)
+    assert s.missing == 1 && s.homes[0].bond == .Enemy && s.suspicion == 0
+    for _ in 0..30 { step(mut s, .Beat) }
+    assert s.suspicion > 0 && s.missing == 0
+}
+
+test "a favour done opens a home, and sleeping there is best" {
+    let s = facing(.Villager)
+    s.mobs[0].home = 1
+    step(mut s, .Talk)
+    assert s.homes[0].bond == .Asked
+    for _ in 0..3 { credit(mut s, 1) }
+    assert s.homes[0].bond == .Done
+    step(mut s, .Talk)
+    assert trusts(s, 1) && s.coins == 25
+    // The bed in the Millers' corner, watched and in full daylight.
+    s.mobs = [Mob { home: 1, ..new_mob(.Villager, 25, 6) }]
+    s.x = 21
+    s.y = 5
+    s.dx = 0
+    s.dy = -1
+    s.hp = 3
+    s.turn = DAWN + 5
+    s.suspicion = 100
+    for _ in 0..30 { step(mut s, .Beat) }
+    assert s.alarm == 0
+    step(mut s, .Sleep)
+    assert s.pyre == 0 && s.turn == DAY_LENGTH && s.hp == s.max_hp
+}
+
+test "garlic stops you at the door but not as mist" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.x = 23
+    s.y = 8
+    s.suspicion = 50
+    s.level = MIST_LEVEL
+    step(mut s, .Move { dx: 0, dy: -1 })
+    assert s.y == 8
+    step(mut s, .Mist)
+    assert home_at(s.x, s.y) == 1
+    // And it never keeps you in.
+    s.y = 6
+    step(mut s, .Move { dx: 0, dy: 1 })
+    step(mut s, .Move { dx: 0, dy: 1 })
+    assert s.y == 8
+}
+
+test "a town that knows takes you in your sleep, and each way off the stake works" {
+    let s = new_game(1)
+    s.x = 4
+    s.y = 5
+    s.dy = -1
+    s.turn = DAWN + 3
+    s.suspicion = 100
+    step(mut s, .Sleep)
+    assert s.pyre == 1 && s.y == 12 && is_day(s) && sound(s)
+    let mist = s.clone()
+    mist.level = MIST_LEVEL
+    step(mut mist, .Mist)
+    assert mist.pyre == 0 && mist.holy && mist.suspicion == 70
+    let friend = s.clone()
+    friend.homes[2].bond = .Trusted
+    step(mut friend, .Talk)
+    assert friend.pyre == 0
+    // Struggling is a gamble that always ends, one way or the other.
+    for _ in 0..40 { if s.pyre > 0 { step(mut s, .Claw) } }
+    assert s.pyre == 0 || s.phase == .Dead
+}
+
+test "holy ground burns until the town calms down" {
+    let s = new_game(1)
+    s.mobs = [Mob { home: 1, ..new_mob(.Villager, 25, 5) }]
+    s.x = 28
+    s.y = 9
+    s.suspicion = 60
+    s.holy = true
+    for _ in 0..12 { step(mut s, .Beat) }
+    assert s.hp == s.max_hp - 2
+    s.coins = 30
+    step(mut s, .Buy { item: 6 })
+    assert !s.holy && s.suspicion == 40
+}
+
+test "every tree can be filled, in order, and changes your rank twice" {
+    for class in CLASSES {
+        let s = begin(1, class, .Hard)
+        assert points(s) == 0
+        s.level = AWAKENING
+        assert points(s) == 3
+        step(mut s, .Learn { skill: 7 })
+        step(mut s, .Learn { skill: 3 })
+        step(mut s, .Learn { skill: 4 })
+        assert s.skills == 0
+        // Two roots aren't enough to skip the first evolution.
+        for i in [0u64, 1, 3] { step(mut s, .Learn { skill: i }) }
+        assert rank(s) == 1 && points(s) == 1
+        s.level = 10
+        for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
+        assert s.skills == 255 && points(s) == 0 && rank(s) == 3
+        step(mut s, .Learn { skill: 0 })
+        assert points(s) == 0
+        for i in 0..SKILLS { assert class.skill(i).name.len() <= 13 && class.skill(i).what.len() <= 47 }
+    }
+}
+
+test "harder nights have tougher foes" {
+    let easy = begin(1, .Beast, .Easy)
+    let cruel = begin(1, .Beast, .Nightmare)
+    for i in 0..easy.mobs.len() {
+        if easy.mobs[i].kind.hostile() { assert cruel.mobs[i].max_hp > easy.mobs[i].max_hp } else { assert cruel.mobs[i].max_hp == easy.mobs[i].max_hp }
+    }
+    assert sun_bite(cruel) < sun_bite(easy)
+}
+
+/// Strong enough to try every way of ruling, facing one of the Millers.
+priv fn ruler(class: Class) -> State {
+    let s = facing(.Villager)
+    s.class = class
+    s.level = 5
+    s.max_blood = 100
+    s.blood = 100
+    s.coins = 100
+    s.mobs[0].home = 1
+    for home in 2u64..5 { s.mobs.push(Mob { home, ..new_mob(.Villager, 20 + home.to_i64(), 21) }) }
+    s
+}
+
+test "your true form burns blood, and being human costs power" {
+    for class in CLASSES {
+        let s = new_game(1)
+        s.class = class
+        s.skills = 255
+        s.mobs.clear()
+        let (weak, _) = claw_power(s, s.fanged)
+        let mild = armor(s, s.fanged)
+        step(mut s, .Shift)
+        let (strong, _) = claw_power(s, s.fanged)
+        assert s.fanged && strong > weak && armor(s, s.fanged) >= mild
+        s.blood = 3
+        for _ in 0..24 { step(mut s, .Beat) }
+        assert s.blood == 0 && !s.fanged
+        step(mut s, .Shift)
+        assert !s.fanged
+    }
+}
+
+test "a fight you started as a human ends as one" {
+    let s = facing(.Vampire)
+    step(mut s, .Feed)
+    step(mut s, .Shift)
+    assert s.fanged && s.hp == s.max_hp && s.foe is .Some(_)
+    s.mobs[0].hp = 1
+    step(mut s, .Claw)
+    assert s.foe is .None && !s.fanged
+    let t = facing(.Vampire)
+    step(mut t, .Shift)
+    step(mut t, .Feed)
+    t.mobs[0].hp = 1
+    step(mut t, .Claw)
+    assert t.foe is .None && t.fanged
+}
+
+test "people who see your true form tell, and hungry eyes give you away" {
+    let s = new_game(1)
+    s.class = .Beast
+    s.x = 28
+    s.y = 9
+    s.mobs = [Mob { home: 1, ..new_mob(.Villager, 30, 9) }]
+    step(mut s, .Beat)
+    assert s.mobs[0].tale == 0
+    step(mut s, .Shift)
+    step(mut s, .Beat)
+    assert s.mobs[0].tale > 0
+    // The same, but only hungry, and with nobody able to walk off.
+    let t = new_game(1)
+    t.x = 28
+    t.y = 9
+    t.blood = 4
+    assert starving(t)
+    let told = false
+    for _ in 0..60 {
+        t.mobs = [Mob { home: 1, dx: -1, dy: 0, ..new_mob(.Villager, 30, 9) }]
+        step(mut t, .Beat)
+        if t.mobs[0].tale > 0 { told = true }
+    }
+    assert told
+}
+
+test "each way to take a family has its price" {
+    let s = ruler(.Beast)
+    step(mut s, .Claim { rule: .Loyal })
+    assert !ruled(s, 1)
+    s.homes[0].bond = .Trusted
+    step(mut s, .Claim { rule: .Loyal })
+    assert rule_of(s, 1) == .Loyal && s.coins == 70 && s.homes[0].unrest == 0
+    let f = ruler(.Noble)
+    step(mut f, .Claim { rule: .Fear })
+    assert !ruled(f, 1)
+    step(mut f, .Shift)
+    step(mut f, .Claim { rule: .Fear })
+    assert rule_of(f, 1) == .Fear && f.humanity == 40 && f.suspicion > 0 && f.homes[0].unrest == 40 && trusts(f, 1)
+    let m = ruler(.Shade)
+    step(mut m, .Claim { rule: .Mind })
+    assert rule_of(m, 1) == .Mind && m.blood == 85 && !claim_bar(m, 2, .Mind).is_empty()
+    let b = ruler(.Shade)
+    step(mut b, .Claim { rule: .Blood })
+    assert rule_of(b, 1) == .Blood && b.suspicion == 0 && guards(b) == 1
+    // The turned have no blood to give, and no way back.
+    let blood = b.blood
+    step(mut b, .Feed)
+    step(mut b, .Sip)
+    step(mut b, .Claim { rule: .Fear })
+    assert b.blood == blood && rule_of(b, 1) == .Blood && b.mobs[0].hp > 0
+}
+
+test "families pay at dusk, and jobs do what they say" {
+    let s = ruler(.Noble)
+    for i in 0u64..4 {
+        s.homes[i].rule = .Loyal
+        s.homes[i].job = JOBS[i + 1]
+    }
+    s.blood = 50
+    s.suspicion = 40
+    assert price(s, 0) == 15 && guards(s) == 1
+    let (coins, blood, cost) = forecast(s)
+    assert coins == 25 && blood == 10 && cost == 0
+    town_dusk(mut s)
+    assert s.coins == 125 && s.blood == 60 && s.suspicion == 40
+    step(mut s, .Assign { home: 1, by: -1 })
+    assert s.homes[0].job == .Spy
+    town_dusk(mut s)
+    assert s.suspicion == 28
+    step(mut s, .Assign { home: 1, by: 1 })
+    assert s.homes[0].job == .Tithe
+}
+
+test "fear ends in a plot and then a revolt, unless they're reminded" {
+    let s = ruler(.Noble)
+    s.homes[0].rule = .Fear
+    s.homes[0].unrest = 90
+    let kind = s.clone()
+    town_dusk(mut s)
+    assert ruled(s, 1) && plotting(s, 1) && !exposed(s, 1)
+    for _ in 0..PATIENCE { town_dusk(mut s) }
+    assert !ruled(s, 1) && s.homes[0].bond == .Enemy && s.suspicion > 0
+    // And they can be taken again.
+    s.fanged = true
+    step(mut s, .Claim { rule: .Fear })
+    assert ruled(s, 1)
+    kind.fanged = true
+    step(mut kind, .Beat)
+    assert kind.homes[0].unrest == 70 && kind.homes[0].awed
+    town_dusk(mut kind)
+    assert ruled(kind, 1)
+    // On Nightmare they leave for good.
+    let cruel = ruler(.Noble)
+    cruel.grade = .Nightmare
+    cruel.homes[0].rule = .Fear
+    cruel.homes[0].unrest = 90
+    for _ in 0..PATIENCE + 1 { town_dusk(mut cruel) }
+    step(mut cruel, .Beat)
+    assert cruel.homes[0].silent
+    for m in cruel.mobs { assert m.home != 1 }
+}
+
+test "a mind you can't pay for wakes up" {
+    let s = ruler(.Shade)
+    s.homes[0].rule = .Mind
+    s.homes[0].job = .Mine
+    s.blood = 3
+    town_dusk(mut s)
+    assert !ruled(s, 1) && s.homes[0].bond == .Enemy
+}
+
+test "the last family brings the priest, and beating him wins the town" {
+    let s = ruler(.Beast)
+    for i in 1u64..4 { s.homes[i].rule = .Loyal }
+    s.homes[2].rule = .Free
+    s.homes[2].silent = true
+    s.homes[0].bond = .Trusted
+    s.suspicion = 60
+    s.holy = true
+    step(mut s, .Claim { rule: .Loyal })
+    assert conquered(s) && !s.crown
+    let at: Option<u64> = .None
+    for i in 0..s.mobs.len() { if s.mobs[i].kind == .Priest { at = .Some(i) } }
+    let .Some(i) = at else { assert false; return }
+    s.x = s.mobs[i].x
+    s.y = s.mobs[i].y + 1
+    s.dx = 0
+    s.dy = -1
+    step(mut s, .Feed)
+    assert s.foe is .Some(_)
+    s.mobs[i].hp = 5
+    step(mut s, .Feed)
+    // The old lord still owns the place.
+    assert !s.crown && s.priest_dead
+    win(mut s)
+    reign_on(mut s)
+    assert s.crown && s.suspicion == 0 && !s.holy && s.phase == .Playing
+    // Now nobody runs from your true form, and murder isn't a crime.
+    s.fanged = true
+    s.blood = 50
+    for _ in 0..10 { step(mut s, .Beat) }
+    for m in s.mobs { assert m.tale == 0 }
+    suspect(mut s, 50)
+    assert s.suspicion == 0
+    // Losing one family loses the town, until it's taken back.
+    s.homes[1].rule = .Fear
+    s.homes[1].unrest = 99
+    s.homes[1].job = .Mine
+    s.homes[0].job = .Mine
+    s.homes[3].job = .Mine
+    begin_plot(mut s, 2)
+    s.level = 20
+    for _ in 0..PATIENCE { town_dusk(mut s) }
+    assert !s.crown && !conquered(s)
+}
+
+test "guards stop raids" {
+    let through: u64 = 0
+    let held: u64 = 0
+    for seed in 1u64..60 {
+        let s = ruler(.Beast)
+        s.rng = seed * 7919
+        s.crown = true
+        for i in 0u64..4 {
+            s.homes[i].rule = .Loyal
+            s.homes[i].job = .Mine
+        }
+        let g = s.clone()
+        g.homes[0].job = .Guard
+        g.homes[1].job = .Guard
+        town_dusk(mut s)
+        town_dusk(mut g)
+        for m in s.mobs { if m.kind == .Hunter { through += 1 } }
+        for m in g.mobs { if m.kind == .Hunter { held += 1 } }
+    }
+    assert through > 10 && held == 0
+}
+
+test "a save from before you could rule still works" {
+    let s = new_game(5)
+    s.class = .Noble
+    // There were no children then.
+    s.mobs.retain { m => m.who != 3 }
+    s.homes[1].bond = .Trusted
+    let text = encode_save(.Some(s), .None).replace("\"version\":6", "\"version\":3")
+    for gone in ["\"fanged\":false,", "\"masked\":false,", "\"crown\":false,", "\"sire_dead\":false,", ",\"rule\":\"Free\",\"job\":\"Idle\",\"unrest\":0,\"awed\":false"] {
+        assert text.contains(gone)
+        text = text.replace(gone, "")
+    }
+    let .Found(save) = decode_save(text) else { assert false; return }
+    let .Some(t) = save.now else { assert false; return }
+    assert t.homes[1].bond == .Trusted && !t.fanged && count_ruled(t) == 0 && save.version == 6 && t.people.len() == 9
+}
+
+test "every figure is well formed" {
+    for i in 0..FORMS.len() {
+        let rows: i64 = 1
+        let col: i64 = 0
+        let n: i64 = 0
+        for k in 0..FORMS[i].runs.len() {
+            let b = FORMS[i].runs.byte(k)
+            if b >= '0' && b <= '9' {
+                n = n * 10 + (b - '0').to_i64()
+            } else if b == '/' {
+                rows += 1
+                col = 0
+            } else {
+                col += std.num.max(n, 1)
+                n = 0
+                assert col <= FORMS[i].w
+            }
+        }
+        assert rows == FORMS[i].h
+    }
+}
+
+test "a favour done before you take a family can still be collected" {
+    let s = ruler(.Noble)
+    s.homes[0].bond = .Asked
+    s.homes[0].rule = .Fear
+    for _ in 0..NEEDED[1] { credit(mut s, 1) }
+    assert s.homes[0].bond == .Done
+    step(mut s, .Talk)
+    assert s.homes[0].bond == .Trusted && s.coins == 125
+}
+
+test "loyal settlers share their blood, and ask for nothing" {
+    let s = ruler(.Noble)
+    s.humanity = 90
+    s.blood = 50
+    s.homes[0].rule = .Loyal
+    step(mut s, .Talk)
+    assert s.homes[0].bond == .Stranger && s.mobs[0].gave && s.coins == 110
+    step(mut s, .Talk)
+    assert s.homes[0].bond == .Stranger && s.coins == 110
+}
+
+test "a family you wipe out pays nothing and can't revolt" {
+    let s = ruler(.Beast)
+    s.homes[0].rule = .Fear
+    s.homes[0].job = .Mine
+    s.homes[0].unrest = 90
+    step(mut s, .Feed)
+    assert !ruled(s, 1)
+    let lines = s.journal.len()
+    let coins = s.coins
+    town_dusk(mut s)
+    assert s.coins == coins
+    for i in lines..s.journal.len() { assert !s.journal[i].what.starts_with("REVOLT") }
+}
+
+test "fear pays only the first time" {
+    let s = ruler(.Noble)
+    s.fanged = true
+    step(mut s, .Claim { rule: .Fear })
+    let coins = s.coins
+    s.homes[0].unrest = 80
+    step(mut s, .Claim { rule: .Mind })
+    step(mut s, .Claim { rule: .Fear })
+    assert rule_of(s, 1) == .Fear && s.coins == coins
+}
+
+test "nobody can hold a doorway against you, but garlic can" {
+    // The Millers' door, from the street.
+    let s = new_game(5)
+    s.mobs.clear()
+    s.x = 23
+    s.y = 8
+    s.dx = 0
+    s.dy = -1
+    s.mobs.push(new_mob(.Villager, 23, 7))
+    s.mobs[0].home = 1
+    let t = s.clone()
+    step(mut s, .Pass)
+    assert s.y == 7 && s.mobs[0].x == 23 && s.mobs[0].y == 8
+    t.suspicion = 60
+    step(mut t, .Pass)
+    assert t.y == 8 && t.mobs[0].y == 7
+    // Left alone, they go back in.
+    t.x = 5
+    t.y = 5
+    step(mut t, .Beat)
+    assert t.mobs[0].y == 6
+}
+
+priv fn wrote(s: State, what: str) -> bool {
+    for e in s.journal { if e.what.contains(what) { return true } }
+    false
+}
+
+test "lines wrap between words" {
+    assert wrap("the quick brown fox", 9) == ["the quick", "brown fox"]
+    assert wrap("", 9) == [""] && wrap("abcdefghijkl", 5) == ["abcde", "fghij", "kl"]
+}
+
+test "every deed is written down, but the same small talk only once" {
+    let s = new_game(3)
+    s.journal = []
+    for _ in 0..3 { note(mut s, "You drain the rat.") }
+    for _ in 0..3 { small_talk(mut s, "Good evening.") }
+    assert s.journal.len() == 4
+}
+
+test "bars catch up with the truth" {
+    let a = Gauge {}
+    a.follow(20)
+    assert a.shown == 320 && a.lit == 0
+    a.follow(30)
+    assert a.shown > 320 && a.shown < 480 && a.lit > 0
+    for _ in 0..60 { a.follow(30) }
+    assert a.shown == 480 && a.lit == 0
+    for _ in 0..60 { a.follow(0) }
+    assert a.shown == 0
+}
+
+test "a stranger in the house can't freeze its people by looking" {
+    let turned: i64 = 0
+    for seed in 1u64..9 {
+        let s = new_game(seed)
+        s.mobs.clear()
+        s.turn = 5
+        let h = HOUSES[1]
+        s.x = h.x0 + 1
+        s.y = h.y0 + 2
+        s.dx = 1
+        s.dy = 0
+        let m = new_mob(.Villager, s.x + 1, s.y)
+        m.home = home_at(s.x, s.y)
+        m.dx = 1
+        m.dy = 0
+        s.mobs.push(m)
+        assert m.home > 0
+        for _ in 0..40 {
+            move_mobs(mut s)
+            if s.mobs[0].dx != 1 || s.mobs[0].x != s.x + 1 {
+                turned += 1
+                break
+            }
+        }
+    }
+    assert turned >= 6
+}
+
+test "someone locked out of their house finds the way back in" {
+    let back: i64 = 0
+    for seed in 1u64..9 {
+        let s = new_game(seed)
+        s.mobs.clear()
+        s.turn = 5
+        s.x = 2
+        s.y = 2
+        for x in 0..MAP_W { for y in 0..BELOW { if tile(x, y) == '+' && home_at(x, y) == 1 && s.mobs.is_empty() {
+            let m = new_mob(.Villager, x, y + 1)
+            m.home = 1
+            s.mobs.push(m)
+        } } }
+        for _ in 0..3000 {
+            move_mobs(mut s)
+            if home_at(s.mobs[0].x, s.mobs[0].y) == 1 {
+                back += 1
+                break
+            }
+        }
+    }
+    assert back >= 4
+}
+
+test "Deathless is told in the fight it saves you from" {
+    let s = facing(.Vampire)
+    s.gifts = [0, 3, 0, 0, 0, 0]
+    step(mut s, .Feed)
+    s.hp = 1
+    step(mut s, .Claw)
+    let told = false
+    for l in s.log { if l.contains("Then you don't") { told = true } }
+    assert told && s.phase == .Playing && s.hp > 0
+}

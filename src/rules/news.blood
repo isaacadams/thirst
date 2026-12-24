@@ -1,0 +1,30 @@
+/// Telling you things: for now, for the journal, or as news.
+namespace thirst
+
+/// Tells you something that only matters now.
+pub fn say(mut s: State, line: str) {
+    s.log.push(line.clone())
+}
+
+/// Tells you something worth writing down.
+pub fn note(mut s: State, line: str) {
+    say(mut s, line)
+    s.journal.push(Entry { turn: s.turn, what: line.clone() })
+}
+
+/// Tells you what someone says when they have nothing new to say. It's only written down if it
+/// hasn't been lately.
+pub fn small_talk(mut s: State, line: str) {
+    for i in 0..std.num.min(s.journal.len(), 6) {
+        if s.journal[s.journal.len() - 1 - i].what == line {
+            say(mut s, line)
+            return
+        }
+    }
+    note(mut s, line)
+}
+
+/// Breaks news.
+pub fn announce(mut s: State, line: str) {
+    s.journal.push(Entry { turn: s.turn, what: line.clone(), news: true })
+}

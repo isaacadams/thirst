@@ -1,0 +1,160 @@
+/// The game in a terminal: its options, settings, save and recordings.
+namespace thirst
+
+/// Reads a frame rate, or nothing if it isn't a sensible number.
+pub fn parse_fps(text: str) -> Option<u64> {
+    let n = std.num.parse_u64(text.trim()) ?? 0
+    if n >= MIN_FPS && n <= MAX_FPS { .Some(n) } else { .None }
+}
+
+priv fn settings_dir() -> Option<str> needs { std.sys.Env } { user_dir("XDG_CONFIG_HOME", ".config") }
+
+/// The saved frame rate; without one, 60, or 30 over SSH where frames cost bandwidth.
+priv fn saved_fps() -> u64 needs { std.sys.Env, std.sys.Fs } {
+    if settings_dir() is .Some(dir) {
+        let text = std.sys.Fs.read_text("$dir/fps") ?? ""
+        if parse_fps(text) is .Some(fps) { return fps }
+    }
+    if std.sys.Env.var("SSH_CONNECTION") is .Some(_) { 30 } else { 60 }
+}
+
+/// Whether the world was last seen from far away. It is unless you zoomed in.
+priv fn saved_far() -> bool needs { std.sys.Env, std.sys.Fs } {
+    if settings_dir() is .Some(dir) { (std.sys.Fs.read_text("$dir/view") ?? "").trim() != "close" } else { true }
+}
+
+priv fn save_setting(name: str, value: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let .Some(dir) = settings_dir() else { return }
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text("$dir/$name", "$value\n")?
+    } catch {
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("Thirst couldn't save its settings in $dir."),
+    }
+}
+
+/// Finishes a video. Returns what to tell the player.
+priv fn wrap_up(move pipe: std.sys.PipeChild, reel: Reel) -> str needs { std.sys.Process } {
+    let ok = try { pipe.close()?.status is .Code { code: 0 } } catch { std.sys.IoError { .. } => false }
+    if ok { "Saved ${reel.path}" } else { "ffmpeg couldn't finish ${reel.path}" }
+}
+
+const NO_FFMPEG: str = "Recording needs ffmpeg. On Ubuntu: sudo apt install ffmpeg"
+const USAGE: str = "usage: thirst [--record] [--fps N]\n\n  --record  start recording a video right away. Press r in the game to stop.\n  --fps N   frames drawn per second, 10 to 120. You can also set it in the Esc menu,\n            which remembers it. 60 is as smooth as it gets; 15 or 30 suit slow links."
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
+        let args = std.os.args()
+        let fps = saved_fps()
+        let record = false
+        let at: u64 = 0
+        while at < args.len() {
+            if args[at] == "--record" {
+                record = true
+            } else if args[at] == "--fps" && at + 1 < args.len() && parse_fps(args[at + 1]) is .Some(n) {
+                fps = n
+                at += 1
+            } else {
+                std.sys.Stdio.eprintln(USAGE)
+                return if args[at] == "--help" || args[at] == "-h" { 0 } else { 2 }
+            }
+            at += 1
+        }
+        let h = terminal.Host.open_options(terminal.HostOptions { mouse: false })
+        if !h.is_tty() {
+            let _ = terminal.Host.close(move h)
+            std.sys.Stdio.eprintln("Thirst needs a terminal.")
+            return 1
+        }
+        let ws = h.size()
+        let scr = terminal.Screen.from_caps(terminal.caps_from_env(), .Dark, ws.ws_col, ws.ws_row)
+        scr.modes.mouse = false
+        let u = Ui.new(std.sys.Clock.now())
+        u.fps = fps
+        u.far = saved_far()
+        u.record = record
+        match load_game() {
+            .Found(save) => u.offer(save.clone()),
+            .Broken => u.tell("Your save couldn't be read. It was kept as save-unreadable.json."),
+            .Nothing => (),
+        }
+        // Without this, ffmpeg dying would take the game with it.
+        std.sys.Process.ignore_sigpipe()
+        let reels: Vec<Reel> = []
+        let pipes = Vec.new_linear<std.sys.PipeChild>()
+        let parting = ""
+        let c = Canvas.new(1, 1)
+        let input: [u8; 4096] = [0; 4096]
+        let start = h.now()
+        let pace = Pace { due: start, tick_due: start }
+        let frame: u64 = 0
+        let quit = false
+        while !quit && h.is_tty() {
+            let now = h.now()
+            if now >= pace.due {
+                let (ticks, half) = pace.frame(now, u.fps)
+                u.wall = std.time.wall_ns() / 1_000_000_000
+                for _ in 0..ticks { advance(mut u) }
+                u.half = if half { 1 } else { 0 }
+                draw(mut scr.grid, mut c, u)
+                if u.record && reels.is_empty() {
+                    let reel = Reel.new(video_path(), scr.grid.cols, scr.grid.rows, if u.fps >= 60 { 60 } else { 30 }, now)
+                    match (try std.sys.spawn_stdin(reel.command())) {
+                        .Ok(pipe) => {
+                            pipes.push_linear(move pipe)
+                            reels.push(move reel)
+                        },
+                        .Err(_) => {
+                            u.record = false
+                            u.tell(NO_FFMPEG)
+                        },
+                    }
+                }
+                if !reels.is_empty() {
+                    let owed = reels[0].owed(now, u.mode == .Paused)
+                    if owed > 0 && u.record {
+                        reels[0].shoot(scr.grid)
+                        for _ in 0..owed {
+                            if (try pipes[0].write_all(reels[0].picture)) is .Err(_) { u.record = false }
+                        }
+                    }
+                    u.filmed = .Some(reels[0].elapsed / 1_000_000_000)
+                    if !u.record {
+                        while (try pipes.pop_linear()).ok() is .Some(pipe) { parting = wrap_up(move pipe, reels[0]) }
+                        reels.clear()
+                        u.filmed = .None
+                        u.tell(parting)
+                    }
+                }
+                draw_notes(mut scr.grid, u)
+                if u.erase_due {
+                    erase_game()
+                } else if u.save_due && !store_game(if u.s.phase == .Playing { .Some(u.s.clone()) } else { .None }, u.safe) {
+                    u.tell("The game couldn't be saved. Is the disk full?")
+                }
+                u.erase_due = false
+                u.save_due = false
+                frame += 1
+            }
+            let bytes = scr.present(frame)
+            if !h.show(mut scr, bytes) { break }
+            let n = h.read(scr.wait_deadline(pace.due), mut input)
+            scr.keys_from_host(h)
+            let got: u64 = if n > 0 { n.to_u64() } else { 0 }
+            while true {
+                let ev = scr.read_event(input[0..got])
+                if ev is terminal.Event.None { break }
+                if on_event(mut u, ev) { quit = true }
+            }
+        }
+        let _ = terminal.Host.close(move h)
+        for pipe in move pipes { parting = wrap_up(move pipe, reels[0]) }
+        if u.fps_changed { save_setting("fps", "${u.fps}") }
+        if u.far_changed { save_setting("view", if u.far { "far" } else { "close" }) }
+        if u.playing && u.s.phase == .Playing && !store_game(.Some(u.s.clone()), u.safe) {
+            std.sys.Stdio.eprintln("Thirst couldn't save your game.")
+        }
+        if !parting.is_empty() { std.sys.Stdio.eprintln(parting) }
+        0
+    }
+}

@@ -1,0 +1,65 @@
+/// What the peddler and the night market sell.
+namespace thirst
+
+pub struct Ware { pub name: str, pub what: str, pub price: i64, pub most: i64 }
+
+/// What the peddler sells. Each upgrade costs its price again on top for every one you have.
+pub const WARES: [Ware; 7] = [
+    Ware { name: "Sharper claws", what: "+2 claw damage", price: 20, most: 3 },
+    Ware { name: "Grave leather", what: "-1 damage from every blow", price: 25, most: 3 },
+    Ware { name: "Deeper veins", what: "+15 most blood", price: 15, most: 3 },
+    Ware { name: "Black parasol", what: "the sun burns half as fast", price: 20, most: 2 },
+    Ware { name: "Finer mist", what: "mist costs 2 less, goes further", price: 20, most: 2 },
+    Ware { name: "Vial of blood", what: "+20 blood, +5 HP, drunk at once", price: 8, most: 0 },
+    Ware { name: "False alibi", what: "-20 suspicion", price: 30, most: 0 },
+]
+
+/// How many of an upgrade you have.
+pub fn owned(s: State, item: u64) -> i64 {
+    match item {
+        0 => s.claws,
+        1 => s.leather,
+        2 => s.veins,
+        3 => s.parasol,
+        4 => s.mist,
+        _ => 0,
+    }
+}
+
+/// What the next one costs.
+pub fn price(s: State, item: u64) -> i64 {
+    let full = WARES[item].price * (owned(s, item) + 1)
+    if count_job(s, .Smith) > 0 { full * 3 / 4 } else { full }
+}
+
+pub fn sold_out(s: State, item: u64) -> bool { WARES[item].most > 0 && owned(s, item) >= WARES[item].most }
+
+priv fn buy(mut s: State, item: u64) {
+    if item >= WARES.len() || sold_out(s, item) { return }
+    let cost = price(s, item)
+    if s.coins < cost {
+        say(mut s, "\"Come back with more coin, child.\"")
+        return
+    }
+    s.coins -= cost
+    match item {
+        0 => s.claws += 1,
+        1 => s.leather += 1,
+        2 => {
+            s.veins += 1
+            s.max_blood += 15
+        },
+        3 => s.parasol += 1,
+        4 => s.mist += 1,
+        6 => calm(mut s, 20),
+        _ => {
+            drink(mut s, 20)
+            mend(mut s, 5)
+        },
+    }
+    note(mut s, "\"${WARES[item].name}. A fine choice.\"")
+    if !has_clue(s, SILVER) {
+        note(mut s, "She turns over an old silver coin. \"The first lord here paid me with these. AMBRUS, it says.\"")
+        find_clue(mut s, SILVER)
+    }
+}

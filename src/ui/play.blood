@@ -1,0 +1,470 @@
+/// Plays the game in time: sends commands to the rules, and moves every animation on.
+namespace thirst
+
+/// Ticks of pushing against someone before they make way.
+const PUSH: i64 = 5
+
+/// Takes a step, or leans on whatever is in the way. Walking up to someone only faces them, so you
+/// can talk or feed. Another `tap`, or holding the key, gets you past.
+priv fn stride(mut u: Ui, cmd: Cmd, tap: bool) {
+    let .Move { dx, dy } = cmd else { act(mut u, cmd); return }
+    let x = u.s.x + dx
+    let y = u.s.y + dy
+    if !(u.met is .Some((mx, my)) && mx == x && my == y) {
+        u.met = .None
+        u.push = 0
+        u.passing = false
+        let from_x = u.s.x
+        let from_y = u.s.y
+        act(mut u, cmd)
+        if u.mode == .World && u.s.x == from_x && u.s.y == from_y { u.met = .Some((x, y)) }
+        return
+    }
+    if let_by(u, x, y) {
+        u.met = .None
+        act(mut u, cmd)
+        return
+    }
+    u.push += 1
+    if tap || u.push >= PUSH { u.passing = true }
+}
+
+priv fn let_go(mut u: Ui, cmd: Cmd) { u.held.retain { c => c != cmd } }
+
+/// The way to walk with the keys that are held: the latest, or an earlier one while a wall is in
+/// the way, so you can feel along it for a door.
+priv fn heading(u: Ui) -> Option<Cmd> {
+    if u.held.is_empty() { return .None }
+    for i in 0..u.held.len() {
+        let c = u.held[u.held.len() - 1 - i]
+        if c is .Move { dx, dy } && walkable(u.s.x + dx, u.s.y + dy) { return .Some(c) }
+    }
+    .Some(u.held[u.held.len() - 1])
+}
+
+/// Whether the way that was blocked is open now.
+priv fn let_by(u: Ui, x: i64, y: i64) -> bool { free(u.s, x, y) && !warded(u.s, x, y) }
+
+/// Sends a command to the rules, then starts whatever the screen should show for it.
+pub fn act(mut u: Ui, cmd: Cmd) {
+    let hp = u.s.hp
+    let fighting = u.s.foe
+    let x = u.s.x
+    let y = u.s.y
+    let turn = u.s.turn
+    let lines = u.s.log.len()
+    let fanged = u.s.fanged
+    let form = rank(u.s)
+    let was_in = sheltered(x, y)
+    let had = Haul { blood: u.s.blood, hp, xp: total_vitae(u.s), coins: u.s.coins }
+    let level = u.s.level
+    let skills = u.s.skills
+    let prey: Option<Mob> = if faced(u.s) is .Some(i) { .Some(u.s.mobs[i]) } else { .None }
+    let traits = if cmd is .Learn { .. } { traits_of(u.s) } else { [] }
+    let open = openings(u.s)
+    step(mut u.s, cmd)
+    let got = Haul { blood: u.s.blood - had.blood, hp: u.s.hp - hp, xp: total_vitae(u.s) - had.xp, coins: u.s.coins - had.coins }
+    u.grown += u.s.level - level
+    if cmd is .Learn { skill } && u.s.skills != skills {
+        u.lit = skill
+        u.lit_for = FLARE
+        u.opened = openings(u.s) & (0xFF ^ open)
+        u.change = changes(traits, traits_of(u.s))
+    }
+    if u.s.fanged != fanged {
+        u.burst = 12
+        u.shifting = true
+    }
+    remember(mut u, was_in, fighting is .Some(_), turn)
+    if cmd == .Sleep && u.s.turn != turn && u.s.pyre > 0 {
+        // The town has you. Too late for a safe moment.
+        u.save_due = true
+        u.curtain = 14
+    } else if cmd == .Sleep && u.s.turn != turn {
+        u.safe = .Some(u.s.clone())
+        u.save_due = true
+        u.curtain = 14
+    }
+    if cmd is .Buy { .. } | .Open | .Learn { .. } | .Claim { .. } | .Settle { .. } | .Assign { .. } | .Answer { .. } { u.save_due = true }
+    if rank(u.s) > form {
+        u.mode = .Rise
+        u.rise = 0
+        u.gained = .Nothing
+    }
+    if u.s.risen != .Nothing {
+        u.gained = u.s.risen
+        u.s.risen = .Nothing
+        u.mode = .Rise
+        u.rise = 0
+        halt(mut u)
+        u.save_due = true
+    }
+    if u.s.log.len() != lines {
+        u.heard = lines
+        u.heard_at = u.tick
+    }
+    if fighting is .Some(i) {
+        if u.foe is .Some(before) && i < u.s.mobs.len() {
+            let now = u.s.mobs[i]
+            // Numbers still up from the last blow make way for this one's.
+            u.blow.dealt_for = 0
+            u.blow.taken_for = 0
+            u.blow.dealt = u.s.dealt
+            u.blow.taken = u.s.taken
+            u.blow.heavy = u.s.doubled
+            if cmd == .Claw && u.s.dealt > 0 { u.blow.foe = 10 }
+            u.foe = .Some(now)
+            if now.hp <= 0 {
+                if cmd == .Feed { u.blow.drink = 1 } else { u.blow.fall = 1 }
+                u.haul = got
+                u.proud = fanged
+            } else if drainable(u.s, now) {
+                // The moment you've been working for.
+                if !drainable(u.s, before) { u.pick = DRAIN_MOVE }
+            } else if u.pick == DRAIN_MOVE && cmd != .Feed {
+                u.pick = 0
+            }
+        }
+        // They strike back once your own blow has landed.
+        if u.s.taken > 0 { u.blow.you = if u.blow.foe == 10 { 18 } else { 10 } }
+        // The fight showed these, except for how you got away.
+        if u.s.foe is .None && !u.blow.ending() { leave_fight(mut u) } else { u.seen = u.s.log.len() }
+        return
+    }
+    if u.s.foe is .Some(i) {
+        u.foe = .Some(u.s.mobs[i])
+        u.foe_bar = Gauge {}
+        u.mode = .Fight
+        u.pick = 0
+        u.blow = Blow {}
+        u.curtain = 14
+        halt(mut u)
+    } else if u.s.phase != .Playing {
+        u.mode = .Over
+    } else if u.s.pyre > 0 {
+        if u.mode != .Pyre { u.pick = 0 }
+        u.mode = .Pyre
+        halt(mut u)
+    } else if u.mode == .Pyre {
+        u.mode = .World
+        u.curtain = 14
+    }
+    if !u.mode.mute() { u.seen = u.s.log.len() }
+    if u.s.dx != 0 { u.side = u.s.dx }
+    if prey is .Some(m) && (cmd == .Feed || cmd == .Sip) && got.xp > 0 {
+        // You throw yourself at them, and have to finish before you can walk on.
+        u.lunge = LUNGE
+        u.pace = LUNGE
+        u.left = LUNGE
+        let px = m.x * CELL
+        let py = m.y * CELL
+        if cmd == .Feed { u.effects.push(Effect { look: .Husk { mob: m }, x: px, y: py }) }
+        u.effects.push(Effect { look: .Drops { count: if cmd == .Sip { 6 } else if m.kind == .Rat { 8 } else { 18 } }, x: px + CELL / 2, y: py + 2 })
+    }
+    if cmd != .Beat && cmd != .Sleep { float(mut u, got) }
+    if cmd == .Beat {
+        // Their steps fill the whole beat, so whoever keeps walking never stops in between.
+        u.mobs_left = BEAT
+    } else if x != u.s.x || y != u.s.y {
+        // Your true form covers ground.
+        u.pace = if u.s.fanged { WALK / 3 } else { WALK / 2 }
+        u.left = u.pace
+        if u.s.fanged && dist(x, y, u.s.x, u.s.y) == 1 {
+            let at_x = x * CELL + CELL / 2
+            let at_y = y * CELL + CELL - 1
+            if (u.s.x + u.s.y) % 2 == 0 { u.effects.push(Effect { look: .Dust, x: at_x, y: at_y }) }
+            let (form, flip) = your_world_form(u.s, 1, u.tick, u.side)
+            u.effects.push(Effect { look: .Trail { form, flip }, x: at_x, y: at_y })
+        }
+    }
+    // Changing layer jumps, so hide it.
+    if (y >= BELOW) != (u.s.y >= BELOW) {
+        u.curtain = 14
+        halt(mut u)
+    }
+}
+
+/// Shows what you gained as words floating up from your head.
+priv fn float(mut u: Ui, got: Haul) {
+    let head = if u.s.fanged { 26 + rank(u.s).to_i64() * 8 } else { 14 }
+    let row: i64 = 0
+    for (text, color) in tally(got) {
+        u.effects.push(Effect { look: .Words { text: text.clone(), color, row }, x: u.s.x * CELL + CELL / 2, y: u.s.y * CELL - head })
+        row += 1
+    }
+}
+
+/// What you gained, in words.
+priv fn tally(got: Haul) -> Vec<(str, u32)> {
+    let out: Vec<(str, u32)> = []
+    if got.blood > 0 { out.push(("+${got.blood} blood", 0xFF7088)) }
+    if got.xp > 0 { out.push(("+${got.xp} XP", GOLD)) }
+    if got.hp > 0 { out.push(("+${got.hp} HP", 0x70D880)) }
+    if got.coins > 0 { out.push(("+${got.coins} coins", 0xF0D890)) }
+    out
+}
+
+/// What you can do, in numbers, to tell what a skill changed.
+priv fn traits_of(s: State) -> Vec<(str, str)> {
+    let (low, high) = claw_power(s, true)
+    [
+        ("damage", "$low-$high"), ("armor", "${armor(s, true)}"), ("health", "${s.max_hp}"), ("most blood", "${s.max_blood}"),
+        ("mist cost", if can_mist(s) { "${mist_cost(s)}" } else { "none" }), ("mist reach", "${mist_reach(s)}"),
+    ]
+}
+
+/// The first two of those that differ.
+priv fn changes(old: [(str, str)], new: [(str, str)]) -> str {
+    let out: Vec<str> = []
+    for i in 0..std.num.min(old.len(), new.len()) { if old[i].1 != new[i].1 && out.len() < 2 { out.push("${new[i].0} ${old[i].1} to ${new[i].1}") } }
+    std.text.join(out, ", ")
+}
+
+/// Which skills have nothing but a point between you and them, one bit each.
+priv fn openings(s: State) -> u64 {
+    let out: u64 = 0
+    for i in 0..SKILLS { if within_reach(s, i) { out = out | (1u64 << i) } }
+    out
+}
+
+/// Decides whether what just happened is worth saving.
+priv fn remember(mut u: Ui, was_in: bool, fought: bool, turn: u64) {
+    match u.s.phase {
+        .Won => {
+            // Whatever happens next, the old lord stays dead.
+            let after = u.s.clone()
+            reign_on(mut after)
+            u.safe = .Some(move after)
+            u.saved = true
+            u.save_due = true
+        },
+        .Dead => if u.s.grade == .Nightmare {
+            // One life.
+            u.safe = .None
+            u.saved = false
+            u.erase_due = true
+        } else {
+            u.save_due = true
+        },
+        .Playing => {
+            if u.s.foe is .Some(_) || u.s.pyre > 0 { return }
+            // Never keep a moment you'd only wake up in to die.
+            if !was_in && sheltered(u.s.x, u.s.y) && u.s.hp * 3 >= u.s.max_hp {
+                u.safe = .Some(u.s.clone())
+                u.save_due = true
+            }
+            if fought || (u.s.turn != turn && u.s.turn % SAVE_EVERY == 0) { u.save_due = true }
+        },
+    }
+}
+
+/// Picks up the game in `u.s`, in the middle of a fight if it was saved in one.
+priv fn enter(mut u: Ui) {
+    u.s.px = u.s.x
+    u.s.py = u.s.y
+    for m in mut u.s.mobs {
+        m.px = m.x
+        m.py = m.y
+    }
+    u.playing = true
+    u.saved = true
+    u.left = 0
+    u.mobs_left = 0
+    u.idle = 0
+    u.pick = 0
+    halt(mut u)
+    u.blow = Blow {}
+    u.heard = u.s.log.len()
+    u.heard_at = u.tick
+    u.said.clear()
+    u.effects.clear()
+    u.lunge = 0
+    u.grown = 0
+    u.hp_bar = Gauge {}
+    u.blood_bar = Gauge {}
+    u.xp_bar = Gauge {}
+    u.foe_bar = Gauge {}
+    u.seen = u.s.log.len()
+    u.told = u.s.journal.len()
+    u.told_for = 0
+    u.read = u.s.journal.len()
+    u.foe = .None
+    u.mode = .World
+    if u.s.foe is .Some(i) {
+        u.foe = .Some(u.s.mobs[i])
+        u.mode = .Fight
+        u.curtain = 14
+    }
+    if u.s.pyre > 0 { u.mode = .Pyre }
+    live_on(mut u)
+}
+
+/// Lets the town live through the time that has passed on the real calendar.
+priv fn live_on(mut u: Ui) {
+    if u.mode != .World { return }
+    // What you left unread on that page is in the journal already.
+    let old = u.s.news.len()
+    let level = u.s.level
+    let years = catch_up(mut u.s, u.wall)
+    u.grown += u.s.level - level
+    if years == 0 { return }
+    u.save_due = true
+    halt(mut u)
+    if years == 1 && u.playing && u.s.news.len() <= 3 {
+        // A single quiet year is told as it goes by.
+        announce(mut u.s, "Another year goes by in the town.")
+        for n in u.s.news[old..].to_vec() { announce(mut u.s, n.what) }
+        u.s.news.clear()
+        return
+    }
+    u.away = years
+    u.mode = .News
+    for n in u.s.news[old..].to_vec() { u.s.journal.push(Entry { turn: u.s.turn, what: n.what.clone(), news: n.big }) }
+    // That page tells it, so the banner needn't.
+    u.told = u.s.journal.len()
+    u.told_for = 0
+}
+
+/// Back to the last safe moment, or a new game if there was none.
+priv fn wake(mut u: Ui, line: str) {
+    let from = u.safe.clone()
+    match move from {
+        .Some(s) => {
+            u.s = move s
+            u.safe = .Some(u.s.clone())
+            enter(mut u)
+            u.save_due = true
+            say(mut u.s, line)
+        },
+        .None => setup(mut u),
+    }
+}
+
+/// After the old lord: back to the night, with a town to rule.
+priv fn carry_on(mut u: Ui) {
+    wake(mut u, if u.s.crown { "Ambrus Kars is ash, and his town is yours. Press p to see what he knew." } else { "Ambrus Kars is ash. His town has no lord now. Why not you?" })
+}
+
+priv fn leave_fight(mut u: Ui) {
+    // A drained foe's tally was part of the scene. Anything else you got shows out here.
+    if u.blow.drink == 0 && u.blow.fall > 0 { float(mut u, u.haul) }
+    u.foe = .None
+    u.blow = Blow {}
+    u.haul = Haul {}
+    u.left = 0
+    u.mode = if u.s.phase == .Playing { .World } else { .Over }
+}
+
+/// Moves every animation on by one tick. Nothing moves while the game is paused.
+pub fn advance(mut u: Ui) {
+    if u.note_left > 0 { u.note_left -= 1 }
+    if u.record_wait > 0 { u.record_wait -= 1 }
+    if u.mode == .Paused { return }
+    u.tick += 1
+    if u.curtain > 0 { u.curtain -= 1 }
+    if u.burst > 0 { u.burst -= 1 }
+    age_effects(mut u.effects)
+    if u.mode == .Rise || u.mode == .Level || u.mode == .Memory { u.rise += 1 }
+    if u.lunge > 0 { u.lunge -= 1 }
+    if u.lit_for > 0 { u.lit_for -= 1 }
+    u.hp_bar.follow(u.s.hp)
+    u.blood_bar.follow(u.s.blood)
+    u.xp_bar.follow(u.s.vitae)
+    if u.foe is .Some(m) { u.foe_bar.follow(m.hp) }
+    if u.mode == .Fight {
+        u.blow.advance()
+        if u.blow.fall > FALL || u.blow.drink > DRINK { leave_fight(mut u) }
+    }
+    if u.left > 0 { u.left -= 1 }
+    if u.grown > 0 && u.mode == .World && u.left == 0 && u.curtain == 0 {
+        // Once your prey has fallen, everything stops for you.
+        u.mode = .Level
+        u.rise = 0
+        halt(mut u)
+    } else if u.mode == .World && u.left == 0 && u.curtain == 0 && u.lunge == 0 {
+        if dreaming(u.s) is .Some(_) {
+            u.mode = .Memory
+            u.rise = 0
+            halt(mut u)
+        } else if awakening(u.s) {
+            u.mode = .Setup
+            u.page = 1
+            u.pick = 0
+            halt(mut u)
+        }
+    }
+    if u.left == 0 && u.mode == .World {
+        let go = if u.next is .Some(_) { u.next } else { heading(u) }
+        u.next = .None
+        if go is .Some(c) { stride(mut u, c, false) }
+    }
+    if u.mobs_left > 0 { u.mobs_left -= 1 }
+    if u.mode != .World { return }
+    listen(mut u)
+    u.idle = if !u.held.is_empty() { 0 } else { u.idle + 1 }
+    u.beat += 1
+    if u.beat >= BEAT {
+        u.beat = 0
+        act(mut u, .Beat)
+        // On the beat, so whoever makes way slides along with everyone else.
+        if u.passing && u.mode == .World && u.left == 0 {
+            if faced(u.s) is .Some(i) && yields(u.s.mobs[i]) { act(mut u, .Pass) }
+            u.met = .None
+            u.push = 0
+        }
+        u.passing = false
+        live_on(mut u)
+        if u.mode == .World { trim_lines(mut u) }
+    }
+    if u.idle > IDLE && u.mode == .World { pause(mut u, 0) }
+}
+
+/// Ticks it takes to read a line without hurrying.
+pub fn reading(line: str) -> i64 { std.num.max(60 + line.len().to_i64() * 3 / 2, 120) }
+
+/// Puts what was just said on screen, and takes away what you've had time to read. This only runs
+/// out in the world, so a fight or a menu never costs you a line.
+priv fn listen(mut u: Ui) {
+    if u.curtain > 0 { return }
+    for i in std.num.min(u.seen, u.s.log.len())..u.s.log.len() {
+        // The sun burning you again and again takes one line, not all of them.
+        let line = u.s.log[i].clone()
+        let age: i64 = 0
+        for old in u.said { if old.0 == line { age = line.len().to_i64() / 3 + 1 } }
+        u.said.retain { old => old.0 != line }
+        u.said.push((move line, age))
+    }
+    u.seen = u.s.log.len()
+    for i in 0..u.said.len() { u.said[i].1 += 1 }
+    u.said.retain { old => old.1 < reading(old.0) }
+    while u.told < u.s.journal.len() && !u.s.journal[u.told].news { u.told += 1 }
+    if u.told >= u.s.journal.len() { return }
+    u.told_for += 1
+    if u.told_for < reading(u.s.journal[u.told].what) { return }
+    u.told += 1
+    u.told_for = 0
+    // Whatever was waiting under it has been on screen for a while already.
+    while u.told < u.s.journal.len() && !u.s.journal[u.told].news { u.told += 1 }
+    if u.told < u.s.journal.len() { u.told_for = reading(u.s.journal[u.told].what) / 2 }
+}
+
+/// The most lines of the log and the journal kept while you play. Every save copies them.
+const KEPT: u64 = 2 * REMEMBERED
+
+/// Forgets the oldest lines, once they've been on screen, so a long night doesn't slow the game down.
+priv fn trim_lines(mut u: Ui) {
+    let n = u.s.log.len()
+    if n > KEPT {
+        let gone = std.num.min(n - REMEMBERED, u.seen)
+        u.s.log = u.s.log.slice(gone, n)
+        u.seen -= gone
+        u.heard = if u.heard > gone { u.heard - gone } else { 0 }
+    }
+    let m = u.s.journal.len()
+    if m > KEPT {
+        let gone = std.num.min(m - REMEMBERED, u.told)
+        u.s.journal = u.s.journal.slice(gone, m)
+        u.told -= gone
+        u.read = if u.read > gone { u.read - gone } else { 0 }
+    }
+}

@@ -6,7 +6,7 @@ Every picture of the world comes from the sheets in this folder. `sheets.txt` sa
 blood run --release tools/sheets.blood
 ```
 
-It writes `sheets.blood`. Don't edit that by hand. The sheet here now, `terrain.png`, is a stand-in with the game's old look, drawn by `tools/starter.blood`. Delete that tool once painted art replaces it.
+It writes `src/draw/sheets.blood`. Don't edit that by hand. The sheet here now, `terrain.png`, is a stand-in with the game's old look, drawn by `tools/starter.blood`. Delete that tool once painted art replaces it.
 
 ## Swapping in painted terrain
 
@@ -32,7 +32,7 @@ One thing to a line. Anything after `#` is a note. Columns and rows count from 0
 | `water 0 1 ~6` | Six frames of movement, side by side |
 | `path_edge 0 3 patch` | A patch, explained below |
 
-Kinds are picked by place, so the same square always looks the same. Every name in the list is used by `scene.blood`, so keep them all. A new name becomes a piece the code can draw, such as `WELL_TILE` for `well`.
+Kinds are picked by place, so the same square always looks the same. Every name in the list is used by `src/draw/scene.blood`, so keep them all. A new name becomes a piece the code can draw, such as `WELL_TILE` for `well`.
 
 ### Patches
 
@@ -88,7 +88,7 @@ Anyone without a picture keeps their old one, so they can arrive in any order.
 
 ### The main character
 
-You have two sides, and `looks.blood` decides which picture shows each.
+You have two sides, and `src/draw/looks.blood` decides which picture shows each.
 
 | | Before a bloodline | After choosing one |
 |---|---|---|
@@ -102,6 +102,15 @@ The basic true form has no picture at all yet. Its placeholder is the human figu
 A true form on the map should be taller than a person, so give it a height, such as `walk umbra_walk.png SHADE_WALK +18 48`.
 
 For the human looks, attach the first one when asking for the other three, and ask for the same person with small changes only.
+
+## Placeholders
+
+These use a picture made for something else, until they get their own:
+
+| What | Shows now |
+|---|---|
+| The fledgling's true form | The human figure with burning eyes |
+| The stone that seals your grave | The crypt's door (`crypt_front`, the fourth kind) |
 
 ## Asking for the art
 
@@ -119,4 +128,4 @@ For someone on the map:
 
 ## Building maps
 
-Maps are layers of letters in `map.blood`, all the same size: `GROUND` is what you walk on, `THINGS` stand on it, `FOLK` is who starts there, and `PROPS` are what changes with how you rule. The edges of paths, water and caves are worked out by the game, so a map only says where the path is.
+Maps are layers of letters in `src/rules/map.blood`, all the same size: `GROUND` is what you walk on, `THINGS` stand on it, `FOLK` is who starts there, and `PROPS` are what changes with how you rule. The edges of paths, water and caves are worked out by the game, so a map only says where the path is.

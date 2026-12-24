@@ -7,11 +7,11 @@ namespace thirst_forms
 
 pub fn main() -> u8 needs { std.sys.Host } {
     let sheet = bake()
-    if (try std.sys.write_text("forms.blood", sheet.write())) is .Err(_) {
-        std.sys.Stdio.eprintln("Couldn't write forms.blood.")
+    if (try std.sys.write_text("src/draw/forms.blood", sheet.write())) is .Err(_) {
+        std.sys.Stdio.eprintln("Couldn't write src/draw/forms.blood.")
         return 1
     }
-    std.sys.Stdio.eprintln("Drew ${sheet.forms.len()} figures into forms.blood.")
+    std.sys.Stdio.eprintln("Drew ${sheet.forms.len()} figures into src/draw/forms.blood.")
     0
 }
 

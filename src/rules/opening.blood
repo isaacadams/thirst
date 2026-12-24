@@ -73,14 +73,20 @@ pub fn fight_guide(s: State, m: Mob) -> str {
 const GREEN: i64 = 6
 pub fn is_green(s: State) -> bool { s.beasts + s.ghouls + s.rivals + s.hunters < GREEN }
 
-/// What a choice in a fight does, in the order of its menu.
-pub fn move_help(s: State, pick: u64) -> str {
+/// What a move in a fight is called.
+pub fn move_name(s: State, cmd: Cmd) -> str {
+    match cmd { .Claw => strike(s), .Feed => "Drain", .Mist => "Mist", .Flee => "Flee", .Shift => if s.fanged { "Look human" } else { "True form!" }, _ => "" }
+}
+
+/// And what it does.
+pub fn move_help(s: State, cmd: Cmd) -> str {
     let (low, high) = claw_power(s, s.fanged)
-    match pick {
-        0 => "${strike(s)}: $low to $high damage. Blood is wasted if you claw it to death.",
-        1 => "Drain: drink it once it staggers. Blood, health and XP.",
-        2 => if can_mist(s) { "Mist: its next blow misses, and your next one hits twice as hard." } else { "Mist: you learn this at level $MIST_LEVEL." },
-        3 => "Flee: get away. Small animals never stop you.",
-        _ => if s.fanged { "Look human: weaker, but it stops burning blood." } else { "True form: hit harder and take the mask off. It burns blood." },
+    match cmd {
+        .Claw => "${strike(s)}: $low to $high damage. Blood is wasted if you claw it to death.",
+        .Feed => "Drain: drink it once it staggers. Blood, health and XP.",
+        .Mist => if can_mist(s) { "Mist: its next blow misses, and your next one hits twice as hard." } else { "Mist: you learn this at level $MIST_LEVEL." },
+        .Flee => "Flee: get away. Small animals never stop you.",
+        .Shift => if s.fanged { "Look human: weaker, but it stops burning blood." } else { "True form: hit harder and take the mask off. It burns blood." },
+        _ => "",
     }
 }

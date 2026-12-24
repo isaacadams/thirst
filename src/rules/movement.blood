@@ -1,0 +1,239 @@
+/// Getting around: you on foot and as mist, and everyone else.
+namespace thirst
+
+pub fn mist_cost(s: State) -> i64 { std.num.max(6 - s.mist * 2 - (if has(s, .Shade, 1) { 2 } else { 0 }), 1) }
+
+/// The level at which anyone can turn to mist.
+pub const MIST_LEVEL: i64 = 4
+
+pub fn can_mist(s: State) -> bool { s.level >= MIST_LEVEL }
+
+/// How far mist carries you, in cells.
+pub fn mist_reach(s: State) -> i64 { 3 + s.mist + (if has(s, .Shade, RANK_TWO) { 1 } else { 0 }) }
+
+priv fn walk(mut s: State, dx: i64, dy: i64) {
+    s.dx = dx
+    s.dy = dy
+    let x = s.x + dx
+    let y = s.y + dy
+    if mob_at(s, x, y) is .Some(i) {
+        if s.mobs[i].kind.hostile() { start_fight(mut s, i, "You leap at") }
+        return
+    }
+    if !walkable(x, y) || blocked(s, x, y) { return }
+    if sealed(s, x, y) {
+        recall(mut s, THE_CRYPT)
+        say(mut s, "The door waits for a name. You don't have it. (${clues_found(s)} of $ENOUGH clues)")
+        return
+    }
+    if warded(s, x, y) {
+        say(mut s, "Garlic and salt on the doorstep. You can't cross it uninvited.")
+        return
+    }
+    s.x = x
+    s.y = y
+    if !is_ladder(tile(x, y)) { return }
+    for l in LADDERS {
+        if l.x == x && l.y == y {
+            s.x = l.to_x
+            s.y = l.to_y
+            say(mut s, "You climb down into the catacombs. No sun has ever shone here.")
+        } else if l.to_x == x && l.to_y == y {
+            s.x = l.x
+            s.y = l.y
+            say(mut s, if is_day(s) && !sheltered(l.x, l.y) { "You climb up into the burning day!" } else { "You climb back up." })
+        }
+    }
+    s.px = s.x
+    s.py = s.y
+}
+
+/// Whether someone makes way when you walk into them.
+pub fn yields(m: Mob) -> bool { m.kind is .Villager | .Rat | .Deer }
+
+priv fn pass(mut s: State) {
+    let .Some(i) = faced(s) else { return }
+    if !yields(s.mobs[i]) { return }
+    let x = s.x + s.dx
+    let y = s.y + s.dy
+    if warded(s, x, y) {
+        say(mut s, "Garlic and salt on the doorstep. You can't cross it uninvited.")
+        return
+    }
+    let (to_x, to_y) = (s.x, s.y)
+    for side in [1i64, -1] {
+        let ax = x + s.dy * side
+        let ay = y + s.dx * side
+        if free(s, ax, ay) && tile(ax, ay) != '+' && !is_ladder(tile(ax, ay)) {
+            to_x = ax
+            to_y = ay
+            break
+        }
+    }
+    s.mobs[i].px = x
+    s.mobs[i].py = y
+    s.mobs[i].x = to_x
+    s.mobs[i].y = to_y
+    s.x = x
+    s.y = y
+}
+
+/// Whether a villager would rather run from you than be near you.
+priv fn shuns(s: State, m: Mob) -> bool { s.humanity <= DREADED && (!ruled(s, m.home) || rule_of(s, m.home) == .Fear) }
+
+/// Whether you're looking at someone one or two steps away.
+priv fn regards(s: State, m: Mob) -> bool {
+    (m.x == s.x + s.dx && m.y == s.y + s.dy) || (m.x == s.x + s.dx * 2 && m.y == s.y + s.dy * 2 && walkable(s.x + s.dx, s.y + s.dy))
+}
+
+/// Whether a home's threshold keeps you out. Mist finds other ways in.
+pub fn warded(s: State, x: i64, y: i64) -> bool {
+    let home = home_at(x, y)
+    home > 0 && home_at(s.x, s.y) == 0 && alert(s) >= 2 && !trusts(s, home) && !s.homes[home - 1].silent
+}
+
+/// Turns to mist and drifts a few cells, through walls and people.
+priv fn drift(mut s: State) {
+    if !can_mist(s) {
+        say(mut s, "You can't become mist until level $MIST_LEVEL.")
+        return
+    }
+    if s.blood < mist_cost(s) {
+        say(mut s, "You need ${mist_cost(s)} blood to become mist.")
+        return
+    }
+    let most = mist_reach(s)
+    for back in 0..most {
+        let far = most - back
+        let x = s.x + s.dx * far
+        let y = s.y + s.dy * far
+        if free(s, x, y) && same_layer(y, s.y) && !is_ladder(tile(x, y)) && !sealed(s, x, y) {
+            s.x = x
+            s.y = y
+            s.blood -= mist_cost(s)
+            return
+        }
+    }
+    say(mut s, "There is nowhere to drift to.")
+}
+
+priv fn move_mobs(mut s: State) {
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if m.dazed > 0 {
+            s.mobs[i].dazed -= 1
+            continue
+        }
+        let d = dist(m.x, m.y, s.x, s.y)
+        let sight: i64 = if !same_layer(m.y, s.y) { 0 } else { match m.kind {
+            .Hunter => 80,
+            .Sire => 2,
+            .Vampire => 5,
+            .Ghoul => 5,
+            // The woods belong to them after dark.
+            .Wolf => if is_day(s) { 0 } else { 2 },
+            .Bear => 2,
+            .Wight => 3,
+            .Priest => 6,
+            _ => 0,
+        } }
+        if m.kind == .Villager && m.tale > 0 && same_layer(m.y, s.y) && d <= 12 {
+            approach(mut s, i, -1)
+            continue
+        }
+        // Your families have places to be, but they'll stop for you.
+        if errand(s, m) is .Some(to) && (!regards(s, m) || tile(m.x, m.y) == '+') {
+            send(mut s, i, to)
+            continue
+        }
+        if m.kind == .Villager && tile(m.x, m.y) == '+' {
+            // Nobody stands in a doorway. Every door is at the bottom of its house.
+            let way: i64 = if m.home == home_at(m.x, m.y) { -1 } else { 1 }
+            if !shift(mut s, i, 0, way) { let _ = shift(mut s, i, 0, 0 - way) }
+            continue
+        }
+        if asleep(s, m) || (person_of(s, m) is .Some(p) && p.vigil > 0) { continue }
+        // They wait to hear what you want. A stranger in the house gets no such courtesy.
+        if m.kind == .Villager && regards(s, m) && !shuns(s, m) && (home_at(s.x, s.y) == 0 || trusts(s, home_at(s.x, s.y))) {
+            face_you(mut s, i)
+            continue
+        }
+        if stare(mut s, i) { continue }
+        if is_bold(s, m) {
+            if d == 1 {
+                start_fight(mut s, i, "Teeth in the dark! You turn on")
+                return
+            }
+            approach(mut s, i, 1)
+            continue
+        }
+        if m.kind.hostile() && d == 1 && sight > 0 {
+            start_fight(mut s, i, "")
+            return
+        }
+        if d <= sight {
+            approach(mut s, i, 1)
+        } else if m.kind == .Deer && d <= 5 && same_layer(m.y, s.y) {
+            // It bolts, but it can't keep that up.
+            approach(mut s, i, -1)
+            if roll(mut s, 2) == 0 { approach(mut s, i, -1) }
+        } else if m.kind == .Villager && shuns(s, m) && d <= 4 && roll(mut s, 3) != 0 {
+            approach(mut s, i, -1)
+        } else if m.kind != .Sire && m.kind != .Peddler && m.kind != .Priest && m.kind != .Wight && roll(mut s, 5) == 0 {
+            let (dx, dy): (i64, i64) = match roll(mut s, 4) {
+                0 => (1, 0),
+                1 => (-1, 0),
+                2 => (0, 1),
+                _ => (0, -1),
+            }
+            if m.kind == .Villager {
+                // They look around even with no room to walk. The only door they use is
+                // their own, to go home.
+                s.mobs[i].dx = dx
+                s.mobs[i].dy = dy
+                if tile(m.x + dx, m.y + dy) == '+' && (home_at(m.x, m.y) > 0 || home_at(m.x + dx, m.y + dy) != m.home) { continue }
+            }
+            let _ = shift(mut s, i, dx, dy)
+        }
+    }
+}
+
+/// Steps mob `i` toward you, or away when `sign` is -1, along the longer axis if it can.
+priv fn approach(mut s: State, i: u64, sign: i64) {
+    let m = s.mobs[i]
+    let gx = s.x - m.x
+    let gy = s.y - m.y
+    let sx: i64 = if gx > 0 { sign } else if gx < 0 { 0 - sign } else { 0 }
+    let sy: i64 = if gy > 0 { sign } else if gy < 0 { 0 - sign } else { 0 }
+    if gx * gx >= gy * gy {
+        if !shift(mut s, i, sx, 0) { let _ = shift(mut s, i, 0, sy) }
+    } else if !shift(mut s, i, 0, sy) {
+        let _ = shift(mut s, i, sx, 0)
+    }
+}
+
+/// Rows from here down are the deep woods.
+const DEEP: i64 = 13
+
+/// The bear's den, in the far corner of the woods, and how far it strays from it.
+pub const DEN_X: i64 = 5
+
+pub const DEN_Y: i64 = 21
+const STRAYS: i64 = 4
+
+/// The peddler's chamber and the grave beside it, where nothing dead dares to follow you.
+priv fn haven(x: i64, y: i64) -> bool { x <= 18 && y >= BELOW && y <= 31 }
+
+priv fn shift(mut s: State, i: u64, dx: i64, dy: i64) -> bool {
+    let m = s.mobs[i]
+    if m.kind == .Ghoul && haven(m.x + dx, m.y + dy) { return false }
+    // The big ones keep to the deep woods, so the trees by your hut are safe.
+    if m.kind is .Wolf | .Bear && (m.y + dy < DEEP || m.x + dx > 18) { return false }
+    if m.kind == .Bear && dist(m.x + dx, m.y + dy, DEN_X, DEN_Y) > STRAYS { return false }
+    if (dx == 0 && dy == 0) || !free(s, m.x + dx, m.y + dy) || is_ladder(tile(m.x + dx, m.y + dy)) { return false }
+    s.mobs[i].dx = dx
+    s.mobs[i].dy = dy
+    s.mobs[i].x += dx
+    s.mobs[i].y += dy
+    true
+}

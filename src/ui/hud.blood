@@ -1,0 +1,248 @@
+/// The words over the world: your health, the news, what you can do, and what was just said.
+namespace thirst
+
+/// Two rows: how you are, then where you stand. Returns the first row with nothing on it.
+priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
+    let s = u.s
+    let plain = ink_on(BONE, PAPER)
+    let faint = ink_on(FAINT, PAPER)
+    let w = g.cols.to_i64()
+    clear_rows(mut g, 0, 2)
+    let x = write(mut g, 1, 0, "HP ", faint)
+    x = bar(mut g, x, 0, 8, s.hp, s.max_hp, health_color(s.hp, s.max_hp), u.hp_bar)
+    x = write(mut g, x, 0, " ${s.hp}/${s.max_hp}  ", plain)
+    x = write(mut g, x, 0, "BLOOD ", faint)
+    x = bar(mut g, x, 0, 8, s.blood, s.max_blood, 0xC01830, u.blood_bar)
+    x = write(mut g, x, 0, " ${s.blood}/${s.max_blood}  ", plain)
+    x = write(mut g, x, 0, "LV${s.level} ", ink_on(GOLD, PAPER, true))
+    x = bar(mut g, x, 0, 8, s.vitae, next_level(s), GOLD, u.xp_bar)
+    let _ = write(mut g, x, 0, if waits_for_years(s) { " needs a year" } else { " ${s.vitae}/${next_level(s)} XP" }, if waits_for_years(s) { ink_on(GOLD, PAPER) } else { plain })
+
+    let hour = s.turn % DAY_LENGTH
+    let night = hour < DAWN
+    let hot = hour >= DAWN - PALING
+    x = write(mut g, 1, 1, if night { "NIGHT " } else { "DAY " }, ink_on(if hot { GOLD } else { 0x9098E0 }, PAPER, true))
+    x = write(mut g, x, 1, if night { clock_text(DAWN - hour) } else { clock_text(DAY_LENGTH - hour) }, ink_on(if hot { GOLD } else { BONE }, PAPER))
+    x = write(mut g, x + 2, 1, "${s.coins} coins", ink_on(GOLD, PAPER))
+    let mood: u32 = if s.humanity >= TRUSTED { 0x80B8F0 } else if s.humanity <= DREADED { RED } else { BONE }
+    x = write(mut g, x + 2, 1, "Humanity ${s.humanity}", ink_on(mood, PAPER))
+    if s.crown {
+        x = write(mut g, x + 2, 1, "THE TOWN IS YOURS", ink_on(0xE0A0FF, PAPER, true))
+    } else {
+        let heat = alert_color(s)
+        x = write(mut g, x + 2, 1, "Suspicion ", faint)
+        x = bar(mut g, x, 1, 6, s.suspicion, 100, heat)
+        x = write(mut g, x, 1, " ${alert_name(s)}", ink_on(heat, PAPER, alert(s) >= 2))
+    }
+
+    // Things that need you now, under the bars.
+    let y: i64 = 2
+    if s.fanged {
+        let _ = write(mut g, 1, y, " TRUE FORM burns blood. t: look human ", lit_up())
+        y += 1
+    } else if starving(s) {
+        let _ = write(mut g, 1, y, if s.crown { " YOU'RE STARVING. Feed soon " } else { " YOUR EYES GLOW. Feed before people notice " }, ink_on(0xFFFFFF, 0xB01020, true))
+        y += 1
+    }
+
+    if s.stiff > 0 {
+        let _ = write(mut g, 1, y, " STIFF FROM YEARS WITHOUT BLOOD. -${s.stiff * 10}% damage until you feed ", ink_on(PAPER, 0xC8C0D8, true))
+        y += 1
+    }
+
+    if s.alarm > 0 {
+        let to = write(mut g, 1, y, " NOTICED ", ink_on(0xFFFFFF, 0xB01020, true))
+        let _ = bar(mut g, to, y, 9, s.alarm, CAUGHT, RED)
+        y += 1
+    }
+    let soon: i64 = 0
+    for m in s.mobs { if m.tale > 0 && m.hp > 0 && (soon == 0 || m.tell < soon) { soon = m.tell } }
+    if soon > 0 {
+        let _ = write(mut g, 1, y, " WITNESS tells the town in ${clock_text(soon.to_u64())} ", ink_on(0xFFFFFF, 0xB01020, true))
+        y += 1
+    }
+    y
+}
+
+/// The news you haven't had time to read, oldest first, from row `y`.
+priv fn draw_banner(mut g: terminal.Grid, u: Ui, y: i64) {
+    let w = std.num.min(g.cols.to_i64() - 4, 72)
+    let rows: Vec<(str, bool)> = []
+    let more: i64 = 0
+    for i in std.num.min(u.told, u.s.journal.len())..u.s.journal.len() {
+        if !u.s.journal[i].news { continue }
+        let part = wrap(u.s.journal[i].what, (w - 6).to_u64())
+        if rows.len() + part.len() > 4 || more > 0 {
+            more += 1
+            continue
+        }
+        for k in 0..part.len() { rows.push(("${if k == 0 { "* " } else { "  " }}${part[k]}", i == u.told)) }
+    }
+    if rows.is_empty() { return }
+    let x = (g.cols.to_i64() - w) / 2
+    let h = rows.len().to_i64() + 2
+    panel(mut g, x, y, w, h)
+    for i in 0..rows.len() { let _ = write(mut g, x + 2, y + 1 + i.to_i64(), rows[i].0, ink_on(if rows[i].1 { GOLD } else { BONE }, PAPER, rows[i].1)) }
+    if more > 0 { let _ = write(mut g, x + w - 24, y + h - 1, " $more more. J: journal ", ink_on(FAINT, PAPER)) }
+}
+
+/// What you can do anywhere, along the bottom. Narrow screens leave out what Tab also reaches.
+priv fn draw_actions(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let cols = g.cols.to_i64()
+    let row = g.rows.to_i64() - 1
+    clear_rows(mut g, row, 1)
+    let spend = if s.class != .Unsworn { points(s) } else { 0 }
+    let fresh = unread(u)
+    // The key, what it does, whether you can, whether it wants you, and how soon it's
+    // left out: 0 is never, 1 first.
+    let items: [(str, str, bool, bool, i64); 9] = [
+        ("T", if s.fanged { "Look human" } else { "True form" }, s.fanged || s.blood >= SHIFT_BLOOD, false, 0),
+        ("M", "Mist", can_mist(s) && s.blood >= mist_cost(s), false, 0),
+        ("C", "You", true, false, 1),
+        ("K", if spend > 0 { "Skills: $spend" } else { "Skills" }, true, spend > 0, 0),
+        ("O", "Town", true, false, 2),
+        ("L", "Folk", true, false, 1),
+        ("J", if fresh > 0 { "Journal: $fresh" } else { "Journal" }, true, fresh > 0, 0),
+        ("P", "Past", true, false, 1),
+        ("Esc", "Menu", true, false, 0),
+    ]
+    // Leave out no more than it takes to fit.
+    let gone: i64 = 0
+    while gone < 2 {
+        let total: i64 = 0
+        for (key, what, _, _, spare) in items { if spare == 0 || spare > gone { total += (key.len() + what.len()).to_i64() + 4 } }
+        if total <= cols { break }
+        gone += 1
+    }
+    let x: i64 = 1
+    for (key, what, ready, wanted, spare) in items {
+        if spare > 0 && spare <= gone { continue }
+        x = write(mut g, x, row, " $key ", if wanted { ink_on(PAPER, GOLD, true) } else if ready { lit_up() } else { ink_on(FAINT, 0x2A2238) })
+        x = write(mut g, x + 1, row, what, ink_on(if wanted { GOLD } else if ready { BONE } else { 0x5C5470 }, PAPER)) + 1
+    }
+}
+
+priv fn alert_color(s: State) -> u32 {
+    match alert(s) { 0 => 0x80A890, 1 => 0xE8D060, 2 => 0xF0A040, _ => RED }
+}
+
+/// What Enter would do to what you're facing, or nothing.
+priv fn hint(s: State) -> str {
+    if faced(s) is .Some(i) {
+        let kind = s.mobs[i].kind
+        if person_of(s, s.mobs[i]) is .Some(p) {
+            let what = if !is_grown(s, p) { "talk to" } else if has_scene(s, s.mobs[i]) { "hear" } else { "approach" }
+            let taste = if !p.tasted { "" } else if p.awake() { " ${p.power.name().upper()} IS AWAKE IN THEM." } else { " Something sleeps in their blood." }
+            return "Enter: $what ${p.full()}, ${age_of(s, p)}.$taste"
+        }
+        if kind == .Villager { return "Enter: approach" }
+        if kind == .Peddler { return "Enter: see what the peddler sells" }
+        if kind.hostile() { return "" }
+        let p = kind.prey()
+        return "Enter: hunt the ${kind.name()} (+${p.blood} blood, +${worth(s, kind)} XP)"
+    }
+    if faces_slab(s) { return "Enter: pull the iron ring" }
+    if faces_stall(s) { return "Enter: see what the market sells" }
+    if faces_chest(s) {
+        let home = home_at(s.x + s.dx, s.y + s.dy)
+        return if home == 0 { "Enter: open the chest" } else if trusts(s, home) { "Enter: see what they left you" } else { "Enter: steal their savings" }
+    }
+    if ahead(s) == '+' && home_at(s.x, s.y) == 0 {
+        let home = home_at(s.x + s.dx, s.y + s.dy)
+        if home > 0 {
+            let family = FAMILIES[home]
+            if s.homes[home - 1].silent { return "The $family' house. Nobody lives here now." }
+            if ruled(s, home) { return "The $family' home. They're yours (${rule_of(s, home).name().lower()})." }
+            if trusts(s, home) { return "The $family' home. You're welcome here." }
+            return if warded(s, s.x + s.dx, s.y + s.dy) { "The $family' home. Garlic keeps you out." } else { "The $family' home. Go in uninvited and you may be seen." }
+        }
+    }
+    if ahead(s) == 'N' { return "Enter: read the oldest grave" }
+    if ahead(s) == '+' && sealed(s, s.x + s.dx, s.y + s.dy) { return "The crypt waits for a name. ${clues_found(s)} of $ENOUGH clues found (p)." }
+    if ahead(s) == 'n' { return epitaph(s, grave_at(s.x + s.dx, s.y + s.dy)) }
+    if faces_bed(s) { return if is_bedtime(s) { "Enter: sleep until nightfall" } else { "You can sleep here once dawn is near" } }
+    ""
+}
+
+/// The lines said since your last action, as rows of at most `w` letters.
+priv fn fresh_rows(u: Ui, w: i64) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in std.num.min(u.heard, u.s.log.len())..u.s.log.len() { for row in wrap(u.s.log[i], w.to_u64()) { out.push(row.clone()) } }
+    out
+}
+
+/// Writes the first `typed` letters of a row.
+priv fn type_row(mut g: terminal.Grid, x: i64, y: i64, row: str, typed: i64) {
+    let n = std.num.clamp(typed, 0, row.len().to_i64()).to_u64()
+    if n > 0 { let _ = write(mut g, x, y, row[0..row.floor_char_boundary(n)], ink_on(BONE, PAPER)) }
+}
+
+/// Those lines typed out letter by letter: the last `most` rows, if there are more.
+priv fn draw_lines(mut g: terminal.Grid, u: Ui, x: i64, y: i64, w: i64, most: u64) {
+    let rows = fresh_rows(u, w)
+    let typed = std.num.max(u.tick - u.heard_at, 0) * 3
+    let from = if rows.len() > most { rows.len() - most } else { 0 }
+    for i in from..rows.len() {
+        type_row(mut g, x, y + (i - from).to_i64(), rows[i], typed)
+        typed -= rows[i].len().to_i64()
+    }
+}
+
+priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
+    let cols = g.cols.to_i64()
+    let rows = g.rows.to_i64()
+    let free = draw_hud(mut g, u)
+    let w = std.num.min(cols - 4, 76)
+    let x = (cols - w) / 2
+    if u.mode == .Villager {
+        panel(mut g, x, rows - 5, w, 5)
+        let items: Vec<str> = [c.label() for c in choices(u.s)]
+        draw_menu(mut g, x + 3, rows - 4, 24, items, u.pick)
+        if w >= 70 { let _ = write(mut g, x + w - 13, rows - 2, "Esc: leave", ink_on(FAINT, PAPER)) }
+        let shown = std.num.min(fresh_rows(u, w - 4).len(), 6).to_i64()
+        if shown > 0 {
+            panel(mut g, x, rows - 7 - shown, w, shown + 2)
+            draw_lines(mut g, u, x + 2, rows - 6 - shown, w - 4, 6)
+        }
+        return
+    }
+    if u.mode == .Shop {
+        draw_shop(mut g, u)
+        return
+    }
+    if u.mode == .Claim {
+        if faced(u.s) is .Some(i) && exposed(u.s, u.s.mobs[i].home) { draw_plot(mut g, u, u.s.mobs[i].home) } else { draw_claim(mut g, u) }
+        return
+    }
+    draw_banner(mut g, u, free)
+    draw_actions(mut g, u)
+    let line = hint(u.s)
+    if u.left == 0 && !line.is_empty() {
+        centered(mut g, rows - 2, " $line ", lit_up())
+    } else if !guide(u.s).is_empty() {
+        centered(mut g, rows - 2, " ${guide(u.s)} ", ink_on(PAPER, GOLD, true))
+    }
+    draw_said(mut g, u, x, rows - 2, w)
+}
+
+/// What was said lately, in a box that ends above row `to`. The latest lines win if there's no room.
+priv fn draw_said(mut g: terminal.Grid, u: Ui, x: i64, to: i64, w: i64) {
+    let shown: Vec<(str, i64)> = []
+    for i in 0..u.said.len() {
+        let typed = u.said[i].1 * 3
+        for row in wrap(u.said[i].0, (w - 4).to_u64()) {
+            let n = row.len().to_i64()
+            shown.push((row.clone(), typed))
+            typed -= n
+        }
+    }
+    if shown.is_empty() { return }
+    let n = std.num.min(shown.len(), 4)
+    let y = to - n.to_i64() - 2
+    panel(mut g, x, y, w, n.to_i64() + 2)
+    for i in 0..n {
+        let (row, typed) = shown[shown.len() - n + i].clone()
+        type_row(mut g, x + 2, y + 1 + i.to_i64(), row, typed)
+    }
+}

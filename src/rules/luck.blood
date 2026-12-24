@@ -1,0 +1,15 @@
+/// The game's own dice.
+namespace thirst
+
+/// The next number in a chain of luck. Saved games depend on it staying as it is.
+priv fn next_luck(mut x: u64) {
+    x ^= x << 13
+    x ^= x >> 7
+    x ^= x << 17
+}
+
+/// A random number in `0..n`.
+priv fn roll(mut s: State, n: u64) -> u64 {
+    next_luck(mut s.rng)
+    s.rng % n
+}

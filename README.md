@@ -12,11 +12,12 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 
 ## Features
 
-- **A real climb.** Start as a weak human who has to fight for a rat, and work up through wolves, ghouls, a bear, rival vampires and an ancient lord's dead guards. Hunt the woods empty and they stay that way for a while.
+- **An opening that teaches you as you play.** You wake sealed in a grave that only opens from the inside, and something has heard you.
+- **A real climb.** Start as a weak fledgling who has to fight for a rat, and work up through wolves, ghouls, a bear, rival vampires and an ancient lord's dead guards. Hunt the woods empty and they stay that way for a while.
 - **Time makes you stronger.** Each year awake raises the level you can reach. Stay away too long without feeding and you come back stiff.
 - **A past to find.** Memories return as you grow. Clues around town lead to the name that opens the crypt, and to a map of the world beyond.
 - **Two forms.** As a human you blend in, but you're weak. Your true form has full power from the first night, and burns blood the whole time. Anyone who sees it runs to tell.
-- **Three bloodlines.** Everyone starts as the same fledgling, and chooses at level 3. Shade (stealth and mist), Beast (claws and healing) and Noble (charm and blood magic). Each has its own skill tree, and a true form with three evolutions, the last of them a giant. Your human face changes a little, for good.
+- **Three bloodlines.** Everyone starts as the same fledgling, and chooses at level 5. Shade (stealth and mist), Beast (claws and healing) and Noble (charm and blood magic). Each has its own skill tree, and a true form with three evolutions, the last of them a giant. Your human face changes a little, for good.
 - **A town to rule.** Take each family by loyalty, fear, mind control or by turning them. Give them jobs, collect coins and blood every night, and stop the raids. The streets change with how you do it, from a lantern market to boarded windows. Push a family too far and it plots against you: find out in time and you can hear them out, punish them or fight.
 - **A town that notices.** Do a family's favour and their home is yours to sleep in. Get caught trespassing and you have seconds to silence the witness.
 - **You outlive everyone.** The town ages by the real calendar, even while the game is closed: eight hours is a year. People marry, have children, grow old and die, and they remember what you said to them.
@@ -80,11 +81,26 @@ blood check
 blood test
 ```
 
-The rules live in `game.blood`, `town.blood`, `reign.blood`, `skills.blood`, `age.blood` (what years do to a vampire), `lore.blood` (memories, clues and the old map), `lineage.blood` (families and years), `tales.blood` (their stories), `depravity.blood`, `revolt.blood` (plots and rivals) and `mood.blood` (how the town changes with your rule), and do no drawing, so the tests can play whole games. `scene.blood` draws the world, `effects.blood` what flies through it, `stage.blood` the fights and other big scenes, `looks.blood` picks which picture shows you, and `main.blood` has the screens, keys and main loop.
+The code is in `src`, by what it does:
 
-The world is drawn from the pictures in `art`, cut up by `tools/sheets.blood`. [art/README.md](art/README.md) says how to replace them, and what to ask for. The map is layers of letters in `map.blood`.
+| Folder | What's in it |
+|---|---|
+| `src/rules` | The game itself. It does no drawing and no reading or writing, so the tests can play whole games. Start with `state.blood` (what a saved game holds) and `game.blood` (how a command is played) |
+| `src/ui` | Keys, screens and words. `play.blood` runs the game in time, `keys.blood` handles keys, and `screen.blood` draws a frame |
+| `src/draw` | Pictures: the world (`scene.blood`), fights (`stage.blood`), and which picture shows you (`looks.blood`). `forms.blood` and `sheets.blood` are generated |
+| `src/app` | Where it runs: a terminal (`main.blood`) or a web page (`web.blood`), with saves and videos |
+| `tests` | Tests. `playthrough_tests.blood` plays whole games, and `mash_tests.blood` presses random keys |
+| `tools` | Scripts, such as the ones that build the browser demo and cut up the art |
 
-The large figures in `forms.blood` are generated. Change `tools/forms.blood`, then run:
+To hunt for crashes with a thousand random games:
+
+```sh
+blood test --release -k mashing --seeds 1000
+```
+
+The world is drawn from the pictures in `art`, cut up by `tools/sheets.blood`. [art/README.md](art/README.md) says how to replace them, and what to ask for. The map is layers of letters in `src/rules/map.blood`.
+
+The large figures in `src/draw/forms.blood` are generated. Change `tools/forms.blood`, then run:
 
 ```sh
 blood run --release tools/forms.blood
@@ -94,7 +110,7 @@ Where the game is going is in [VISION.md](VISION.md).
 
 ### Browser demo
 
-The demo is the same game built for WebAssembly: `web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `clang` and `lld`, version 19 or newer, and run:
+The demo is the same game built for WebAssembly: `src/app/web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `clang` and `lld`, version 19 or newer, and run:
 
 ```sh
 blood run --release tools/web.blood
@@ -107,4 +123,4 @@ Every change to `main` is tested and published to the [live demo](https://isaaca
 
 ## Credits
 
-Text in recorded videos uses the [Spleen](https://github.com/fcambus/spleen) font by Frederic Cambus, under the BSD 2-Clause license included in `font.blood`.
+Text in recorded videos uses the [Spleen](https://github.com/fcambus/spleen) font by Frederic Cambus, under the BSD 2-Clause license included in `src/draw/font.blood`.

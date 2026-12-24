@@ -105,6 +105,6 @@ test "every line of help fits its box" {
     s.level = 40
     for fanged in [false, true] {
         s.fanged = fanged
-        for i in 0u64..5 { assert move_help(s, i).len() <= 66 }
+        for m in MOVES { assert move_help(s, m).len() <= 66 && !move_name(s, m).is_empty() }
     }
 }

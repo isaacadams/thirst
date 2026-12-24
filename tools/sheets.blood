@@ -1,5 +1,5 @@
 /// Cuts the pictures in `art` into tiles and figures, as `art/sheets.txt` says, and writes them to
-/// sheets.blood. Run it from the project folder after changing anything in `art`:
+/// src/draw/sheets.blood. Run it from the project folder after changing anything in `art`:
 ///     blood run --release tools/sheets.blood
 /// `art/README.md` explains the list and what the pictures need.
 namespace thirst_sheets
@@ -43,11 +43,11 @@ pub fn main() -> u8 needs { std.sys.Host } {
             return 1
         }
     }
-    if (try std.sys.write_text("sheets.blood", b.write())) is .Err(_) {
-        std.sys.Stdio.eprintln("Couldn't write sheets.blood.")
+    if (try std.sys.write_text("src/draw/sheets.blood", b.write())) is .Err(_) {
+        std.sys.Stdio.eprintln("Couldn't write src/draw/sheets.blood.")
         return 1
     }
-    std.sys.Stdio.eprintln("Cut ${b.tiles.len()} pictures and ${b.names.len()} pieces into sheets.blood.")
+    std.sys.Stdio.eprintln("Cut ${b.tiles.len()} pictures and ${b.names.len()} pieces into src/draw/sheets.blood.")
     0
 }
 
