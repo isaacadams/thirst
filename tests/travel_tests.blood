@@ -36,6 +36,40 @@ test "night one follows the rat through the ladder, map and a deliberate greetin
     assert screen(u,120,39).contains("Talk to Bram")
     let _ = press(mut u,terminal.KEY_ENTER)
     assert u.s.lesson == .Dare
+    let _ = press(mut u,terminal.KEY_ENTER)
+    let _ = press(mut u,'t')
+    for _ in 0..SQUARE_END { advance(mut u) }
+    let _ = press(mut u,'t')
+    for _ in 0..SQUARE_END { advance(mut u) }
+    let _ = press(mut u,terminal.KEY_ENTER)
+    let .Some(k) = first_contact(u.s) else { assert false; return }
+    let _ = press(mut u,'m')
+    let _ = press(mut u,terminal.KEY_ENTER)
+    for _ in 0..500 {
+        advance(mut u)
+        assert home_at(u.s.x,u.s.y) == 0 && !u.s.homes[0].cross
+        if u.walk_to == 0 && u.left == 0 { break }
+    }
+    assert faced(u.s) is .Some(j) && j == k && u.s.mobs[k].tale == 0
+}
+
+test "walking to a stranger stops outside their home" {
+    let u = a_ui()
+    sample(mut u,1)
+    for m in u.s.mobs {
+        if m.kind != .Villager || home_at(m.x,m.y) != 1 { continue }
+        u.walk_to = travel_id(m)
+        u.walk_left = 96
+        for _ in 0..500 {
+            advance(mut u)
+            assert home_at(u.s.x,u.s.y) == 0
+            if u.walk_to == 0 { break }
+        }
+        let (x,y) = hearth(1)
+        assert u.walk_to == 0 && dist(u.s.x,u.s.y,x,y+1) == 1
+        return
+    }
+    assert false
 }
 
 test "map travel stops on input, lost focus, missing contacts or a sealed room" {

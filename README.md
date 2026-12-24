@@ -114,7 +114,7 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 | Tab / H in the world | Night guide with your next goal / how to play |
 | Esc | Menu and help |
 
-**Find a villager.** After the first rat, First Steps walks you through the ladder, map and first introductions. Press M and click a marker or a name in Walk To. You can also select a name with the arrows and press Enter. You'll walk there one step at a time. Press a movement key to take over. When you arrive, press Enter to talk.
+**Find a villager.** After the first rat, First Steps walks you through the ladder, map and first introductions. Press M and click a marker or a name in Walk To. You can also select a name with the arrows and press Enter. You'll walk there one step at a time. Press a movement key to take over. When you arrive, press Enter to talk. If someone is inside a private home, the route stops outside to avoid trespassing.
 
 **Preview abilities.** Open C → Mechanics. Click a card or use arrows or 1–8 to see the ability in action, its cost and what unlocks it. Enter replays the example without spending anything.
 

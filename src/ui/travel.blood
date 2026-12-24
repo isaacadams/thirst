@@ -20,11 +20,11 @@ priv fn villager_name(s: State, m: Mob) -> str {
 }
 
 priv fn first_contact(s: State) -> Option<u64> {
-    if s.sire_dead || s.fanged || s.lesson != .Done || !s.bram_trust || night_of(s) > 3 || s.homes.is_empty() { return .None }
+    if s.sire_dead || s.fanged || s.lesson != .Done || !s.bram_trust || night_of(s) > 3 || s.homes.is_empty() || s.homes[0].cross { return .None }
     for h in s.homes { if h.bond != .Stranger || h.rule != .Free { return .None } }
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
-        if m.home == 1 && m.hp > 0 && m.kind == .Villager && !is_child(s,m) && m.tale == 0 { return .Some(i) }
+        if m.home == 1 && m.hp > 0 && m.kind == .Villager && !is_child(s,m) && m.tale == 0 && m.y < BELOW && home_at(m.x,m.y) == 0 { return .Some(i) }
     }
     .None
 }
@@ -73,6 +73,8 @@ priv fn road_step(s: State, goal: Mob) -> Option<Cmd> {
             seen[idx] = true
             if is_ladder(tile(a,b)) || blocked(s,a,b) || sealed(s,a,b) || warded(s,a,b) { continue }
             if is_day(s) && !sheltered(a,b) { continue }
+            let home = home_at(a,b)
+            if home > 0 && home != home_at(s.x,s.y) && !s.crown && !trusts(s,home) { continue }
             if head == 1 { queue.push((a,b,dx,dy)) } else { queue.push((a,b,ax,ay)) }
         }
     }
@@ -91,7 +93,20 @@ priv fn travel_tick(mut u: Ui) {
     let m = u.s.mobs[i]
     if dist(u.s.x,u.s.y,m.x,m.y) == 1 { finish_walk(mut u,m); return }
     if u.walk_left == 0 || m.tale > 0 { u.walk_to = 0; u.tell("They've moved away."); return }
-    let .Some(move_by) = road_step(u.s,m) else {
+    let home = home_at(m.x,m.y)
+    let private_visit = home > 0 && home != home_at(u.s.x,u.s.y) && !u.s.crown && !trusts(u.s,home)
+    let goal = m
+    if private_visit {
+        let (x,y) = hearth(home)
+        goal.x = x
+        goal.y = y+1
+        if dist(u.s.x,u.s.y,goal.x,goal.y) == 1 {
+            u.walk_to = 0
+            u.tell("${villager_name(u.s,m)} is inside. Entering uninvited risks a report.")
+            return
+        }
+    }
+    let .Some(move_by) = road_step(u.s,goal) else {
         u.walk_to = 0
         u.tell(if is_day(u.s) { "No covered path. Wait until night." } else { "The way is blocked. Try a different approach." })
         return

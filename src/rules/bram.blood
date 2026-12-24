@@ -80,15 +80,30 @@ priv fn first_sighting(mut s: State) {
     s.square.clear()
     s.first_witness = 0
     let nearest: i64 = 8
+    let miller_out = false
     for m in s.mobs {
         if m.kind != .Villager || m.who == 0 || m.hp <= 0 || m.home < 1 || m.home > 4 || is_bram(s, m) { continue }
         if m.y >= BELOW || (house_at(m.x, m.y) is .Some(_) && tile(m.x, m.y) != '+') { continue }
+        if m.home == 1 && !is_child(s,m) && home_at(m.x,m.y) == 0 { miller_out = true }
         s.square.push(SquareSpot { who: m.who, x: m.x, y: m.y })
         // In an old village the children may already have grown up.
         let d = dist(s.x, s.y, m.x, m.y)
         if d < 8 && (is_child(s, m) || d < nearest) {
             s.first_witness = m.who
             nearest = if is_child(s, m) { 0 } else { d }
+        }
+    }
+    // If the whole family stayed home, an adult comes out to check on Wren.
+    // The next introduction can then happen without trespassing.
+    if !miller_out && !s.square.is_empty() {
+        for m in s.mobs {
+            if m.kind != .Villager || m.hp <= 0 || m.home != 1 || is_child(s,m) || m.tale > 0 || home_at(m.x,m.y) != 1 || tile(m.x,m.y) == '+' { continue }
+            for x in [22i64,24,21,25] {
+                if free(s,x,9) {
+                    s.square.push(SquareSpot { who: m.who, x, y: 9 })
+                    return
+                }
+            }
         }
     }
 }
