@@ -612,8 +612,12 @@ test "the narrow classic HUD fits a full purse and the battle menu shows direct 
     let seen = screen(u, 70, 22)
     for word in ["112/130", "1000000 coins", "HUMAN", "Reckoning"] { assert seen.contains(word) }
     let _ = press(mut u, 'c')
+    assert screen(u,70,22).contains("Details")
+    let _ = press(mut u,'h')
     let stats = screen(u, 70, 22)
     assert stats.contains("Humanity") && stats.contains("Suspicion")
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.mode==.Sheet && !u.details
     let _ = press(mut u, terminal.KEY_ESCAPE)
     u.s = facing(.Hunter)
     u.s.phase = .Playing

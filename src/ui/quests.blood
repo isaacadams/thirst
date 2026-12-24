@@ -54,8 +54,7 @@ priv fn read_quest(mut u: Ui, homes: [u64], index: u64) {
 
 priv fn open_quests(mut u: Ui) {
     halt(mut u)
-    open_page(mut u,YOU_PAGE)
-    u.quests = true
+    open_page(mut u, JOURNAL, true)
     let homes = quest_list(u.s)
     let index: u64 = 0
     for i in 0..homes.len() {
@@ -84,58 +83,38 @@ priv fn quest_key(mut u: Ui, code: u32) {
     }
 }
 
-priv fn quest_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
-    let row = y - h/2 + 9
-    if row == 16 && shortcut_at(u,x,w,[("Esc","Close")]) is .Some(_) { return terminal.KEY_ESCAPE }
-    if x >= w/2-29 && x < w/2+29 && row >= 3 && row < 3+quest_list(u.s).len().to_i64() { return '1'+(row-3).to_u32() }
-    0
-}
-
-priv fn draw_quests(mut g: terminal.Grid, u: Ui) {
-    let x = g.cols.to_i64()/2-32
-    let y = g.rows.to_i64()/2-9
-    let homes = quest_list(u.s)
-    panel(mut g,x,y,64,18,"QUESTS")
-    shortcuts(mut g,u,y+16,[("Esc","Close")])
-    if homes.is_empty() {
-        centered(mut g,y+7,"No active quests",ink_on(GOLD,PAPER,true))
-        let hint = if !form_ready(u.s) { "Find Bram Digger in the village square." } else { "Speak with the families in the village." }
-        centered(mut g,y+9,hint,ink_on(BONE,PAPER))
+priv fn quest_page(mut g: terminal.Grid,u: Ui,mid: i64,y: i64,homes:[u64]) {
+    let red = ink_on(RUBRIC,VELLUM,true)
+    let plain = ink_on(SEPIA,VELLUM)
+    at_center(mut g,mid,y+20," ${cap_for(u,'j')}  Read events ",ink_on(BONE,RUBRIC,true))
+    if u.pick>=homes.len() {
+        at_center(mut g,mid,y+9,"No active quests",red)
+        at_center(mut g,mid,y+11,if !form_ready(u.s) { "Find Bram Digger in the village square." } else { "Talk to the families in the village." },plain)
         return
     }
-    let _ = write(mut g,x+4,y+1,"KARSBY",ink_on(FAINT,PAPER,true))
-    if homes.len()>1 { let _ = write(mut g,x+39,y+1,prompt(u,"Up or Down to select"),ink_on(FAINT,PAPER)) }
-    for i in 0..homes.len() {
-        let home = homes[i]
-        let h = u.s.homes[home-1]
-        let row = y+3+i.to_i64()
-        let bg = if i == u.pick { GOLD } else { VELVET }
-        let ink = if i == u.pick { PAPER } else if h.new_quest { GOLD } else { BONE }
-        strip(mut g,x+3,row,58,bg)
-        let _ = write(mut g,x+4,row,if h.new_quest { "!" } else if i == u.pick { ">" } else { " " },ink_on(ink,bg,true))
-        let _ = write(mut g,x+7,row,QUEST_NAMES[home],ink_on(ink,bg,true))
-        let _ = write(mut g,x+36,row,FAMILIES[home],ink_on(ink,bg))
-        let status = if h.bond == .Done { "Return" } else { "${h.count} of ${need(home)}" }
-        let _ = write(mut g,x+60-status.len().to_i64(),row,status,ink_on(ink,bg,true))
-    }
     let home = homes[u.pick]
-    let done = u.s.homes[home-1].bond == .Done
+    let a = u.s.homes[home-1]
+    let done = a.bond==.Done
+    at_center(mut g,mid,y+3,QUEST_NAMES[home],red)
+    at_center(mut g,mid,y+10,if done { "READY TO REPORT" } else { "${FAMILIES[home]}    ${a.count} of ${need(home)}" },red)
     let (where,what) = match home {
-        1 => ("West of the square","Look in the western woods or the lower tunnels."),
+        1 => ("West of the square","Try the western woods or lower tunnels."),
         2 => ("Eastern catacombs","Open the chest at the far east end of the tunnels."),
-        3 => ("Catacombs beneath the square",if living(u.s,.Ghoul) == 0 { "More ghouls rise at dawn." } else { "Take the square ladder. Hunt south or east of it." }),
+        3 => ("Catacombs beneath the square",if living(u.s,.Ghoul)==0 { "More ghouls rise at dawn." } else { "Take the square ladder. Hunt south or east." }),
         _ => ("Graveyard east of the village","Hunt the rival vampire among the graves."),
     }
-    let report = if home == DIGGERS && owes_bram(u.s) { "Speak to Bram Digger in the village square." }
-        else { "Talk to the ${FAMILIES[home]} at the ${CORNERS[home]} house in the square." }
-    let _ = write(mut g,x+4,y+8,if done { "READY TO REPORT" } else { "WHERE TO GO" },ink_on(MINT,PAPER,true))
-    let _ = write(mut g,x+4,y+10,if done { report.clone() } else { where.clone() },ink_on(GOLD,PAPER,true))
-    let _ = write(mut g,x+4,y+11,if done { "Return in human form to collect your reward." } else { what.clone() },ink_on(BONE,PAPER))
+    let report = if home==DIGGERS && owes_bram(u.s) { "Speak to Bram Digger in the village square." }
+        else { "Visit the ${FAMILIES[home]} at the ${CORNERS[home]} house." }
+    at_center(mut g,mid,y+12,if done { report.clone() } else { where },red)
+    let text = if done { "Return in human form to collect your reward." } else { what }
+    let lines = wrap(text,43)
+    for i in 0..lines.len() { at_center(mut g,mid,y+13+i.to_i64(),lines[i],plain) }
     if !done {
-        let _ = write(mut g,x+4,y+13,"AFTERWARDS",ink_on(FAINT,PAPER,true))
-        let _ = write(mut g,x+4,y+14,report,ink_on(BONE,PAPER))
+        at_center(mut g,mid,y+16,"Afterwards",red)
+        at_center(mut g,mid,y+17,report,plain)
     }
 }
+
 
 /// Once the conversation ends, fold the card into the actual
 /// button. Layouts, window sizes and rebound keys move its destination.

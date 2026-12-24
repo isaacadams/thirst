@@ -12,7 +12,7 @@ test "mechanics lets a fledgling inspect locked abilities by pointer or keyboard
         assert page.contains("MECHANICS") && page.contains("Unlocks at Lv 4")
         let (x, _) = sheet_split(w)
         let y = (h - 22) / 2
-        let open = menu_point(mut u, w, h, x + 14, y + 2)
+        let open = menu_point(mut u, w, h, you_left(w)+3, y+20)
         let _ = press(mut u, open)
         assert u.mechanics && u.pick == 0
         let index = screen(u, w.to_u64(), h.to_u64())
@@ -31,7 +31,7 @@ test "mechanics lets a fledgling inspect locked abilities by pointer or keyboard
         let back = menu_point(mut u, w, h, x + 38, y + 20)
         let _ = press(mut u, back)
         assert !u.mechanics && u.sheet == YOU_PAGE && u.pick == 0
-        let mist = menu_point(mut u, w, h, x + 14, y + 11)
+        let mist = menu_point(mut u, w, h, you_left(w)+you_width(w)/2,y+18)
         let _ = press(mut u, mist)
         assert u.mechanics && u.pick == 4
         let _ = press(mut u, terminal.KEY_TAB)

@@ -276,7 +276,7 @@ test "every shape of yours has something to show, on the map and up close" {
         }
         for (w, h) in [(80i64, 60i64), (320, 180), (480, 300)] {
             let c = Canvas.new(w, h)
-            draw_sheet(mut c, s, 0, w, 9)
+            moon_hero(mut c, Ui { s: s.clone(), compare_true: fanged, tick: 9 }, w)
             draw_rise(mut c, s, 40, 9)
             draw_fight(mut c, s, new_mob(.Rat, 0, 0), Blow {}, 9, fanged)
         }

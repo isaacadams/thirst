@@ -374,27 +374,6 @@ priv fn draw_backdrop(mut c: Canvas) {
 
 pub const FLARE: i64 = 26
 
-/// Your true form, with the human you pretend to be beside it, in the strip `from`..`from + w`.
-/// `flare` counts down after you learn something.
-pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64, flare: i64 = 0) {
-    draw_backdrop(mut c)
-    let x = from + w / 2
-    let feet = c.h * 80 / 100
-    let big = w >= 96 && c.h >= 120
-    c.disc(x, feet - (if big { 44 } else { 30 }), if big { 34 } else { 24 }, 0x4A1838)
-    draw_pool(mut c, x, feet, if big { 30 } else { 20 }, 110)
-    draw_aura(mut c, auras(s), x, feet, if big { 80 } else { 44 }, if big { 76 } else { 50 }, tick)
-    let d = Show { fit: (w - 2, feet - 2), tint: if flare > 0 { 0xFFF4D0 } else { SICKLY }, tint_by: if flare > 0 { std.num.min(flare * 9, 220).to_u32() } else if form_of(s) == .Marked { 46 } else { 0 } }
-    if big || rank(s) == 0 { draw_true(mut c, s, 0, x, feet, tick, if big { 4 } else { 3 }, d) } else { c.form(world_form(s.class, rank(s), form_of(s) == .Horror, 1, 0, 0, tick, s.line).0, x, feet, d) }
-    if flare > 8 {
-        let r = (FLARE - flare + 1) * (if big { 4 } else { 3 })
-        for (a, b) in RING {
-            for sign in [-1i64, 1] { c.disc(std.num.clamp(x + a * sign * r / 16, from, from + w), feet - (if big { 40 } else { 26 }) + b * sign * r / 16, 2, if flare % 2 == 0 { 0xFFFFFF } else { aura(s.class) }) }
-        }
-    }
-    if w >= 80 { c.form(person(human_at(s), 0, 1, 0), from + 14, feet + c.h / 14, Show { scale: if big { 2 } else { 1 }, eye: human_eye(s) }) }
-}
-
 /// Frame a single battle sprite. The selected portrait carries its class aura.
 priv fn draw_portrait(mut c: Canvas, class: Class, line: u64, rank: u64, x: i64, top: i64, bottom: i64, half: i64, selected: bool, tick: i64) {
     let room = bottom - top

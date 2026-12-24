@@ -108,12 +108,12 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 | `m` | Map of the current depth |
 | `g` | Quests, progress and directions |
 | `v` | After the Sire, travel to Vesper or call the ferry back. Use Enter or E to interact |
-| `c` | Character sheet |
-| `k` | Skill tree |
-| `o` | The town you rule |
-| `j` | Journal |
-| `l` | The families: who lives, who you remember, and the powers you've gained |
-| `p` | Past memories, clues and the old map. Hold Up/Down to scroll or use Left/Right to page through Past and Journal. The gold marker and line count show your position. |
+| `c` | Character → You. Preview your other form with T or open Details with H. |
+| `k` | Character → Skills. Preview abilities before choosing a class, then manage your skill tree. |
+| `o` | Village → Town. Inspect a house or give orders. |
+| `l` | Village → Folk. Browse the selected family and its history. |
+| `j` | Chronicle → Journal. Review events and active quests. |
+| `p` | Chronicle → Past. Revisit memories, clues and the old map. |
 | `z` | Zoom in or out |
 | `r` | Start or stop recording (needs `ffmpeg`) |
 | N | First three nights, with live progress and the costs of ruling |
@@ -124,6 +124,12 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 **Read at your own pace.** Use the labelled Reveal and Continue buttons or press the displayed key. Clicking the scenery or text leaves the screen open. After the first rat, the story leads into three steps. The catacombs are the tunnels below town. The crypt is the old lord’s locked dwelling in the east.
 
 **Find a villager.** After the first rat, First Steps points toward the voices by the square ladder. You can also leave through the west hut. Until you meet Bram, you can explore the village and the upper catacombs. The fledgling balks at stronger enemies' territory and those enemies keep their distance. Gold dots trace the route to the selected person. Your marker is red and the ladders are blue. Press M and click a marker or a name in Walk To. You can also select a name with the arrows and press Enter. You'll walk there one step at a time. Press a movement key to take over. When you arrive, press Enter to talk. If someone is inside a private home, the route stops outside to avoid trespassing.
+
+**Explore the menus.** Click a section at the top or press Tab while a menu is open to cycle through the six views. Esc goes back or closes the menu. The shortcuts above still open each view directly.
+
+- [Character](media/moonlit/character.png) uses the Moonrise layout. Comparing forms on You costs no blood and never transforms you in the world. Open Details for armour, humanity, acquired powers and the clock.
+- [Village](media/moonlit/households.png) keeps the same house selected between Town and Folk. Pick a house with Up and Down or click its roof. Left and Right change jobs in Town and move between relatives in Folk. Press B on a person to open their Book of Blood entry.
+- [Chronicle](media/moonlit/past.png) uses the Grimoire layout. Click a night or memory on the left page to jump there. Hold Up or Down to scroll, or use Left and Right to turn a page. The red marker and line count track your place. G opens [quests](media/moonlit/quests.png) directly without marking the event log as read.
 
 **Preview abilities.** Open C → Mechanics. Click a card or use arrows or 1–8 to see the ability in action, its cost and what unlocks it. Enter replays the example without spending anything.
 
@@ -141,7 +147,7 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 
 **Reports and unrest.** A red exclamation mark means a witness is fleeing you. The timer names the next person to report. Changing back stops new sightings. Existing witnesses can still raise town suspicion. Watch for whispers at 25, wards and hunters at 50, a manhunt at 75 and a reckoning at 100. Fear is a way of ruling a house. Each ruled house tracks its own unrest in O. At 70 the family is near revolt.
 
-**Reading the clock.** C shows how far you are through the current eight-hour year. The night count and time to dawn or dusk track play separately. Open Tab for your current objective and upcoming unlocks.
+**Reading the clock.** Character → You → Details shows how far you are through the current eight-hour year. The night count and time to dawn or dusk track play separately. Open Tab for your current objective and upcoming unlocks.
 
 **Earning loyalty.** Complete a favour and report back for shelter. Hunt the family's requested quarry on two separate later nights. If the southwest woods are out of wolves, an eligible wolf hunt brings one back, including on an existing save. You also need 60 humanity and 30 coins to claim loyalty. Press O to track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
 

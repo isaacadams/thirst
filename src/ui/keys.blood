@@ -137,20 +137,27 @@ priv fn setup_key(mut u: Ui, code: u32) {
     }
 }
 
-priv fn open_page(mut u: Ui, page: u64) {
+priv fn open_page(mut u: Ui, page: u64, quests: bool = false) {
+    let carry = u.mode == .Sheet && (u.sheet==TOWN_PAGE || u.sheet==FOLK_PAGE) && u.pick<u.s.homes.len()
+    let last = u.pick
     u.reading = 0
+    u.member = 0
+    u.details = false
+    u.compare_true = form_ready(u.s)
     u.mechanics = false
-    u.quests = false
+    u.quests = quests
     u.mode = .Sheet
     u.sheet = page
     u.pick = 0
-    if page == TOWN_PAGE {
+    if page == TOWN_PAGE || page==FOLK_PAGE {
         let family = family_faced(u.s)
         let home = if family > 0 { family } else { nearby_house(u.s) }
-        if home > 0 && home <= u.s.homes.len() { u.pick = home - 1 }
+        if carry { u.pick=last }
+        else if home>0 && home<=u.s.homes.len() { u.pick=home-1 }
+        else if owes_bram(u.s) && DIGGERS<=u.s.homes.len() { u.pick=DIGGERS-1 }
     }
     if page == PAST { u.leaves = past_lines(u.s) }
-    if page == JOURNAL {
+    if page == JOURNAL && !quests {
         u.leaves = journal_lines(u.s)
         u.read = u.s.journal.len()
         u.told = u.read
@@ -184,17 +191,36 @@ priv fn page_key(code: u32) -> Option<u64> {
 /// town's page they pick a family and change its job.
 priv fn sheet_key(mut u: Ui, code: u32) {
     u.reading = 0
-    if u.quests { quest_key(mut u,code); return }
-    if code == 'g' { open_quests(mut u); return }
+    if u.quests {
+        if code==terminal.KEY_TAB || code=='\t' { open_page(mut u,PAST) }
+        else { quest_key(mut u,code) }
+        return
+    }
+    if code == 'g' {
+        if u.sheet == TOWN_PAGE && u.pick < u.s.homes.len() && active_quest(u.s.homes[u.pick]) {
+            u.quest_home = u.pick + 1
+        }
+        open_quests(mut u)
+        return
+    }
     let page = u.sheet
-    if page == YOU_PAGE && mechanic_key(mut u, code) { return }
+    if page==YOU_PAGE {
+        if code=='h' || (u.details && (code==terminal.KEY_ESCAPE || is_confirm(code))) {
+            u.details = !u.details && !u.mechanics
+            u.mechanics = false
+            u.pick = 0
+            return
+        }
+        if code=='t' && !u.mechanics && !u.details { u.compare_true = !u.compare_true; return }
+        if !u.details && mechanic_key(mut u,code) { return }
+    }
     if code == terminal.KEY_TAB || code == '\t' {
         open_page(mut u, (page + 1) % PAGES.len())
         return
     }
     if code == terminal.KEY_ESCAPE || page_key(code) is .Some(_) {
         let want = page_key(code) ?? page
-        if want != page {
+        if want != page || u.mechanics || u.details {
             open_page(mut u, want)
         } else {
             u.mode = .World
@@ -204,6 +230,12 @@ priv fn sheet_key(mut u: Ui, code: u32) {
     }
     if page == YOU_PAGE {
         if direction(code) is .Some(.Move { dx, .. }) && dx != 0 { open_page(mut u, if dx > 0 { 1 } else { PAGES.len() - 1 }) }
+        return
+    }
+    if page==JOURNAL && code>='1' && code<='4' {
+        let homes = quest_list(u.s)
+        let i = (code-'1').to_u64()
+        if i<homes.len() { u.quests=true; u.quest_home=0; read_quest(mut u,homes,i) }
         return
     }
     if page == JOURNAL || page == PAST {
@@ -216,7 +248,12 @@ priv fn sheet_key(mut u: Ui, code: u32) {
         return
     }
     if page == FOLK_PAGE {
-        if direction(code) is .Some(.Move { dx, dy }) { move_pick(mut u, dx + dy, 4) }
+        let list = roster(u.s,u.pick+1)
+        if code=='b' && u.member<list.len() { open_book(mut u); u.reader=list[u.member]; return }
+        if direction(code) is .Some(.Move { dx,dy }) {
+            if dy!=0 { move_pick(mut u,dy,4); u.member=0 }
+            else if !list.is_empty() { u.member=(u.member+(if dx>0 { 1 } else { list.len()-1 }))%list.len() }
+        }
         return
     }
     if page == TOWN_PAGE {
@@ -227,6 +264,18 @@ priv fn sheet_key(mut u: Ui, code: u32) {
         } else if is_confirm(code) {
             act(mut u, .Assign { home: u.pick + 1, by: 1 })
         }
+        return
+    }
+    if u.s.class==.Unsworn {
+        if direction(code) is .Some(.Move { dx,dy }) { move_pick(mut u,dx+dy,5) }
+        else if code>='1' && code<='5' { u.pick=(code-'1').to_u64() }
+        else if is_confirm(code) {
+            let topic: u64 = if u.pick==0 { 0 } else if u.pick==1 { 4 } else { 6 }
+            open_page(mut u,YOU_PAGE)
+            u.mechanics=true
+            u.pick=topic
+        }
+        u.demo_start=u.tick
         return
     }
     if code >= '1' && code < '1' + SKILLS.to_u32() {
@@ -590,7 +639,7 @@ pub fn on_event(mut u: Ui, ev: terminal.Event) -> bool {
             // The editor always uses physical keys, even if navigation was rebound.
             if u.controls { controls_key(mut u, raw & 0xFFFFFF); return false }
             if action == 0 { return false }
-            let read = u.releases && u.mode == .Sheet && (u.sheet == PAST || u.sheet == JOURNAL)
+            let read = u.releases && u.mode == .Sheet && !u.quests && (u.sheet == PAST || u.sheet == JOURNAL)
             let quit = press(mut u, action)
             if read && direction(action) is .Some(.Move { dy, .. }) && dy != 0 {
                 u.reading = action

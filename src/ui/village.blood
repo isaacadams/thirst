@@ -1,0 +1,119 @@
+/// One selection serves the map and the household directory.
+namespace thirst
+
+priv fn plot(w: i64,h: i64,i: u64) -> (i64,i64) {
+    let half = right_page(w)/2
+    (half + (if i%2==0 { -half/2 } else { half/2 }),sheet_top(h)+9+(i/2).to_i64()*7)
+}
+
+priv fn roster(s: State, home: u64) -> Vec<u64> {
+    let people: Vec<u64> = []
+    for i in 0..s.people.len() {
+        let p = s.people[i]
+        if p.home==home && p.lives() { people.push(i) }
+    }
+    for i in 0..s.people.len() {
+        let k = s.people.len()-1-i
+        let p = s.people[k]
+        if p.home==home && !p.lives() && p.end != .Gone && (p.chapter>0 || p.tasted || p.end==.Killed) { people.push(k) }
+    }
+    people
+}
+
+priv fn house_task(s: State, home: u64) -> str {
+    let h = s.homes[home-1]
+    if h.silent { return "Nobody lives here." }
+    if h.was != .Free && h.rule == .Free { return "Defeat their champion." }
+    match h.bond {
+        .Stranger => if before_favours(s) { "Help Bram Digger first." } else { "Ask the ${FAMILIES[home]} for work." },
+        .Asked => if need(home)>1 { "${DEEDS[home]}    ${h.count} of ${need(home)}" } else { DEEDS[home].clone() },
+        .Done => if home==DIGGERS && owes_bram(s) { "Return to Bram in the square." } else { "Report to the ${FAMILIES[home]}." },
+        .Trusted => "Shelter earned. ${patrol_hint(s,home)}",
+        .Enemy => "They still hold a grudge.",
+    }
+}
+
+priv fn moon_lines(mut g: terminal.Grid,mid: i64,y: i64,words: str,color: u32 = BONE) {
+    let lines = wrap(words,32)
+    for k in 0..lines.len() {
+        at_center(mut g,mid,y+k.to_i64(),lines[k],ink_on(color,NIGHT_INK))
+    }
+}
+
+priv fn village_text(mut g: terminal.Grid,u: Ui) {
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64()
+    let y = sheet_top(h)
+    let left = right_page(w)/2
+    let mid = (right_page(w)+w)/2
+    let s = u.s
+    let home = u.pick+1
+    if home > s.homes.len() { return }
+    let a = s.homes[u.pick]
+    let gold = ink_on(AMBER,NIGHT_INK,true)
+    let soft = ink_on(LILAC,NIGHT_INK)
+    at_center(mut g,left,y+3,"KARSBY     ${count_ruled(s)} of 4 ruled",gold)
+    for i in 0u64..4 {
+        let (cx,cy) = plot(w,h,i)
+        at_center(mut g,cx,cy," ${SURNAMES[i+1]} ",if i==u.pick { ink_on(NIGHT_INK,AMBER,true) } else { soft })
+        let rule = rule_of(s,i+1)
+        if rule != .Free { at_center(mut g,cx,cy+1,rule.name(),ink_on(rule_color(rule),NIGHT_INK)) }
+    }
+    at_center(mut g,left,y+19,prompt(u,"Up and Down  House"),soft)
+    if u.sheet == FOLK_PAGE {
+        let list = roster(s,home)
+        at_center(mut g,left,y+20," ${cap_for(u,'o')}  Manage house ",ink_on(AMBER,VELVET))
+        if u.member>=list.len() { at_center(mut g,mid,y+12,"Nobody lives here.",soft); return }
+        let person = s.people[list[u.member]]
+        at_center(mut g,mid,y+12,"<  ${person.full()}  >",gold)
+        let note = if person.lives() { "Age ${age_of(s,person)}" } else { "Died aged ${age_of(s,person)}" }
+        at_center(mut g,mid,y+13,"$note     ${u.member+1} of ${list.len()}",soft)
+        let kin = ties(s,person)
+        let bio = if !person.lives() { match person.end { .Killed => "Killed by you.", .Given => "Gave you everything.", _ => "Remembered by the house." } }
+            else if kin.is_empty() { devotion_note(s,person) } else { std.text.join(kin,", ") }
+        moon_lines(mut g,mid,y+15,bio)
+        at_center(mut g,mid,y+19,prompt(u,"Left and Right  Person"),soft)
+        at_center(mut g,mid,y+20," ${cap_for(u,'b')}  Book of Blood ",ink_on(AMBER,VELVET))
+        return
+    }
+    at_center(mut g,left,y+20," ${cap_for(u,'l')}  Meet the family ",ink_on(AMBER,VELVET))
+    at_center(mut g,mid,y+3,"${CORNERS[home]} ${SURNAMES[home]} House",gold)
+    let state = if a.silent { "Empty" } else if a.rule==.Free { if a.was==.Free { "Free" } else { "Contested" } } else { "YOURS   ${a.rule.name()}" }
+    at_center(mut g,mid,y+4,state,soft)
+    if a.rule==.Free || a.silent {
+        moon_lines(mut g,mid,y+6,house_task(s,home),AMBER)
+        if !a.silent {
+            let cost = price_of(.Loyal)
+            at_center(mut g,mid,y+10,"To earn loyalty",soft)
+            let goals = [
+                ("Family trust", a.bond==.Trusted),
+                ("Nightly hunts    ${a.patrols} of 2", a.patrols>=2),
+                ("${cost.humanity} humanity", s.humanity>=cost.humanity),
+                ("${cost.coins} coins", s.coins>=cost.coins),
+            ]
+            for i in 0..goals.len() {
+                let (goal,met) = goals[i]
+                moon_text(mut g,mid-12,y+11+i.to_i64(),if met { "[x] $goal" } else { "[ ] $goal" },if met { MINT } else { BONE })
+            }
+        }
+    } else {
+        let plan = if exposed(s,home) { "Plotting    ${nights_left(s,home)} nights left" }
+            else if a.rest>0 { "Resting    ${a.rest}" } else if a.rule==.Blood { "Guard" } else { "<  ${a.job.name()}  >" }
+        at_center(mut g,mid,y+6,plan,ink_on(AMBER,VELVET,true))
+        moon_lines(mut g,mid,y+7,if exposed(s,home) { "Speak to them to settle the plot." } else if a.rule==.Blood { "Turned forever. They guard you." } else { a.job.what() })
+        let delta = unrest_change(s,home)
+        let sign = if delta>0 { "+" } else { "" }
+        sheet_vital(mut g,mid-15,y+10,30,"Unrest  ($sign$delta)",a.unrest,100,health_color(100-a.unrest,100))
+        if a.unrest>=50 { at_center(mut g,mid,y+12,"Revolt possible at 70",ink_on(RED,NIGHT_INK)) }
+        if a.rule is .Fear | .Mind { moon_lines(mut g,mid,y+13,house_task(s,home),LILAC) }
+    }
+    let (coins,blood,cost) = forecast(s)
+    if count_ruled(s)>0 {
+        at_center(mut g,mid,y+16,"Tonight   +$coins coins   +$blood blood",gold)
+    }
+    if cost>0 { at_center(mut g,mid,y+17,"Blood upkeep    $cost",soft) }
+    sheet_vital(mut g,mid-15,y+18,30,"Suspicion  ${alert_name(s)}",s.suspicion,100,if s.suspicion>=50 { RED } else { AMBER })
+    if can_change_rule(s,home) { at_center(mut g,mid,y+20," ${cap_for(u,'4')}  Change rule ",ink_on(AMBER,VELVET)) }
+    else if ruled(s,home) && a.rule!=.Blood { at_center(mut g,mid,y+20,prompt(u,"Left and Right  Change job"),soft) }
+    else if active_quest(a) { at_center(mut g,mid,y+20," ${cap_for(u,'g')}  Quests ",ink_on(AMBER,VELVET)) }
+}

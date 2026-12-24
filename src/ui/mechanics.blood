@@ -60,18 +60,8 @@ priv fn mechanic_tip(u: Ui, i: u64) -> str {
     }
 }
 
-/// On the first page, three linked stat rows jump straight to the relevant example.
-priv fn mechanic_link(row: i64) -> u32 {
-    match row { 3 => '7', 9 => '1', 11 => '5', _ => 0 }
-}
-
 priv fn mechanic_point(u: Ui, col: i64, row: i64) -> u32 {
     if col < 1 || col >= 49 { return 0 }
-    if !u.mechanics {
-        if row == 2 { return terminal.KEY_ENTER }
-        if row == 20 && col >= 36 { return terminal.KEY_ESCAPE }
-        return mechanic_link(row)
-    }
     if row >= 4 && row < 12 { return '1' + (row - 4).to_u32() }
     if row == 20 {
         if col >= 35 { return terminal.KEY_ESCAPE }
@@ -111,16 +101,6 @@ priv fn demo_caption(s: State, topic: u64, t: i64) -> str {
         6 => example_class(s, topic, t).name(),
         _ => "${example_class(s, topic, t).name()}    Rank ${t / 40 + 1}",
     }
-}
-
-priv fn mechanic_button(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
-    let locked: i64 = 0
-    for i in 0..MECHANICS.len() { if !mechanic_lock(u.s, i).is_empty() { locked += 1 } }
-    strip(mut g, x + 1, y + 2, 48, VELVET)
-    let _ = write(mut g, x + 2, y + 2, " ${cap_for(u,terminal.KEY_ENTER)} ", ink_on(PAPER, GOLD, true))
-    let _ = write(mut g, x + 10, y + 2, "MECHANICS  >", ink_on(GOLD, VELVET, true))
-    let label = if locked > 0 { "$locked locked    8 demos" } else { "8 demos" }
-    let _ = write(mut g, x + 48 - label.len().to_i64(), y + 2, label, ink_on(BONE, VELVET))
 }
 
 priv fn draw_mechanics(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {

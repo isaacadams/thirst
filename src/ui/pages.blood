@@ -21,161 +21,10 @@ pub fn journal_lines(s: State) -> Vec<(str, u64)> {
     out
 }
 
-priv fn draw_journal(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
-    let lines = u.leaves
-    if lines.is_empty() { let _ = write(mut g, x + 3, y + 3, "Nothing has happened yet.", ink_on(FAINT, PAPER)) }
-    for i in 0..std.num.min(LEAF, lines.len() - std.num.min(u.pick, lines.len())) {
-        let (line, look) = lines[u.pick + i].clone()
-        let _ = write(mut g, x + 2, y + 3 + i.to_i64(), line, match look { 2 => ink_on(0x9098E0, PAPER, true), 1 => ink_on(GOLD, PAPER), _ => ink_on(BONE, PAPER) })
-    }
-    let total = lines.len()
-    if total > LEAF {
-        let height = std.num.max(1, LEAF * LEAF / total)
-        let start = (LEAF - height) * u.pick / (total - LEAF)
-        for i in 0..LEAF {
-            let thumb = i >= start && i < start + height
-            strip(mut g, x + 48, y + 3 + i.to_i64(), 1, if thumb { GOLD } else { VELVET })
-        }
-    }
-    let last = std.num.min(u.pick + LEAF, total)
-    let pos = if total == 0 { "" } else { "${u.pick + 1}-$last of $total" }
-    let nav = prompt(u, "Hold Up and Down   Left and Right page")
-    let _ = write(mut g, x + 2, y + 20, if nav.len() + pos.len() < 46 { nav } else { prompt(u, "Hold Up and Down to scroll") }, ink_on(FAINT, PAPER))
-    let _ = write(mut g, x + 48 - pos.len().to_i64(), y + 20, pos, ink_on(GOLD, PAPER, true))
-}
-
 /// Where the sheet's words start, and the width of the strip to their left where you stand.
 priv fn sheet_split(cols: i64) -> (i64, i64) {
     let left = std.num.min(cols - 50, 50)
     ((cols - 50 - left) / 2 + left, left)
-}
-
-priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
-    if u.quests { draw_quests(mut g,u); return }
-    let s = u.s
-    let (x, left) = sheet_split(g.cols.to_i64())
-    let y = std.num.max((g.rows.to_i64() - 22) / 2, 0)
-    let gold = ink_on(GOLD, PAPER, true)
-    let plain = ink_on(BONE, PAPER)
-    let faint = ink_on(FAINT, PAPER)
-    let name = if u.sheet == YOU_PAGE && u.mechanics { demo_caption(u.s, u.pick, demo_tick(u)) } else { " ${title(s).upper()}    LV ${s.level} " }
-    let _ = write(mut g, x - left + std.num.max((left - name.len().to_i64()) / 2, 0), g.rows.to_i64() - 2, name, gold)
-    if u.sheet == TREE_PAGE && s.class != .Unsworn {
-        // Keep the interior open for the skill icons beneath the words.
-        let border = ui.tokens.Area.new(x.to_u16(), y.to_u16(), 50, 22)
-        terminal.draw_box(mut g, border, .Rounded, ink_on(BRASS, PAPER))
-        let _ = write(mut g, x + 3, y, " ${s.class.name().upper()}    ${s.class.line_name(s.line).upper()} ", ink_on(GOLD, VELVET, true))
-    } else {
-        panel(mut g, x, y, 50, 22, "YEAR ${s.year}    NIGHT ${night_of(s)}")
-    }
-    let on = lit_up()
-    let page = u.sheet
-    let tab = x + 1
-    for i in 0..PAGES.len() { tab = write(mut g, tab, y + 1, " ${PAGES[i].1} ", if page == i { on } else { faint }) }
-    let _ = write(mut g, x + 46 - cap_for(u,terminal.KEY_TAB).len().to_i64(), y + 1, prompt(u,"Tab >"), faint)
-    if page == JOURNAL || page == PAST {
-        draw_journal(mut g, u, x, y)
-        return
-    }
-    if page == TREE_PAGE {
-        draw_tree(mut g, u, x, y)
-        return
-    }
-    if page == TOWN_PAGE {
-        draw_town(mut g, u, x, y)
-        return
-    }
-    if page == FOLK_PAGE {
-        draw_families(mut g, u, x, y)
-        return
-    }
-    if u.mechanics {
-        draw_mechanics(mut g, u, x, y)
-        return
-    }
-    mechanic_button(mut g, u, x, y)
-    // Compare the same attacks with and without the disguise.
-    let (low, high) = claw_power(s, true)
-    let (human, upper) = claw_power(s, false)
-    let mist = if can_mist(s) { "${mist_cost(s)} blood, ${mist_reach(s)} cells" } else { "Locked   Unlocks at Lv $MIST_LEVEL" }
-    let rows = [
-        ("Bloodline", if s.class == .Unsworn { if awakening(s) { "Choose a bloodline" } else { "Locked   Unlocks at Lv $AWAKENING" } } else { "${s.class.name()}    ${s.class.line_name(s.line)}" }),
-        ("Awake for", "${s.age} year${if s.age == 1 { "" } else { "s" }}   (level ${level_cap(s)} at most)"),
-        ("Level", if waits_for_years(s) { "${s.level}   (the next needs another year)" } else { "${s.level}   (${s.vitae}/${next_level(s)} XP to the next)" }),
-        ("Health", "${s.hp}/${s.max_hp}"),
-        ("Blood", "${s.blood}/${s.max_blood}"),
-        ("Human", "$human-$upper damage    Blend in"),
-        ("True form", if form_ready(s) { "$low-$high damage    Burns blood" } else { "Locked   Meet Bram in the square" }),
-        ("Armor", "-${armor(s, true)} from every blow, as a human -${armor(s, false)}"),
-        ("Mist", mist),
-        ("Humanity", "${s.humanity}   (${path_name(s)})"),
-        ("Suspicion", "${s.suspicion}/100   (${alert_name(s)})"),
-        ("Night", "${night_of(s)} on ${s.grade.name()}, with ${s.coins} coins"),
-        ("Kills", "${s.killed} people, ${s.beasts} beasts, ${s.ghouls + s.hunters + s.rivals} foes"),
-    ]
-    for i in 0..rows.len() {
-        let (what, value) = rows[i]
-        let link = mechanic_link(i.to_i64() + 3) != 0
-        if link { let _ = write(mut g, x + 1, y + 3 + i.to_i64(), ">", gold) }
-        let _ = write(mut g, x + 3, y + 3 + i.to_i64(), what, if link { gold } else { faint })
-        let _ = write(mut g, x + 14, y + 3 + i.to_i64(), value, plain)
-    }
-    let elapsed = if s.date > 0 { std.num.clamp(u.wall - s.date, 0, YEAR) } else { 0 }
-    let minutes = elapsed / 60 % 60
-    let _ = write(mut g, x + 3, y + 20, "Year ${s.year}   ${elapsed / 3600}h ${minutes}m of 8h elapsed", faint)
-    for home in 1u64..5 {
-        if home > s.homes.len() { break }
-        let h = s.homes[home - 1]
-        let at = y + 15 + home.to_i64()
-        let _ = write(mut g, x + 3, at, FAMILIES[home], faint)
-        let (line, color): (str, u32) = if h.silent { ("Gone, all of them", RED) } else if h.rule != .Free { ("Yours (${h.rule.name().lower()})", rule_color(h.rule)) } else { match h.bond {
-            .Stranger => (if before_favours(s) { "Favours locked   Help Bram" } else { "Strangers. Talk to them." }, BONE),
-            .Asked => (if need(home) > 1 { "${DEEDS[home]}: ${h.count} of ${need(home)}" } else { DEEDS[home].clone() }, GOLD),
-            .Done => (if home == DIGGERS && owes_bram(s) { "Report to Bram in the square" } else { "Favour done. Go and tell them!" }, GOLD),
-            .Trusted => (patrol_hint(s, home), 0x60D070),
-            .Enemy => ("Will never forgive you", RED),
-        } }
-        let _ = write(mut g, x + 14, at, line, ink_on(color, PAPER))
-    }
-    let _ = write(mut g, x + 36, y + 20, prompt(u,"Esc: close"), faint)
-}
-
-/// Who lives in each house, who they are to each other, and who is remembered.
-priv fn draw_families(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
-    let s = u.s
-    let faint = ink_on(FAINT, PAPER)
-    let plain = ink_on(BONE, PAPER)
-    let col = x + 2
-    for home in 1u64..5 { col = write(mut g, col, y + 3, " ${FAMILIES[home]} ", if home == u.pick + 1 { lit_up() } else { faint }) + 1 }
-    let home = u.pick + 1
-    let at = y + 5
-    for p in s.people {
-        if !p.lives() || p.home != home || at > y + 12 { continue }
-        let color = if p.vigil > 0 || p.offers { RED } else if p.tasted && p.power != .Nothing { 0xE0A0FF } else if p.tale > 0 { GOLD } else { BONE }
-        let _ = write(mut g, x + 3, at, "${p.called()}, ${age_of(s, p)}", ink_on(color, PAPER, p.tale > 0))
-        let _ = write(mut g, x + 17, at, std.text.join(ties(s, p), ", "), faint)
-        at += 1
-    }
-    if at == y + 5 { let _ = write(mut g, x + 3, at, "Nobody lives here.", faint) }
-    // The dead you knew, or whose power you know, latest first.
-    at = y + 14
-    let _ = write(mut g, x + 3, at, "Remembered", ink_on(GOLD, PAPER, true))
-    for k in 0..s.people.len() {
-        let p = s.people[s.people.len() - 1 - k]
-        if p.lives() || p.end == .Gone || p.home != home || !(p.chapter > 0 || p.tasted || p.end == .Killed) || at >= y + 17 { continue }
-        at += 1
-        let how = match p.end { .Killed => "killed by you", .Given => "gave you everything", _ => "died" }
-        let _ = write(mut g, x + 3, at, "${p.called()}, $how at ${age_of(s, p)}", if p.end == .Killed { ink_on(RED, PAPER) } else { plain })
-    }
-    if at == y + 14 { let _ = write(mut g, x + 3, at + 1, "Nobody yet.", faint) }
-    let gifts: Vec<str> = []
-    for w in POWERS { if gift(s, w) > 0 { gifts.push("${w.name()} ${numeral(gift(s, w))}") } }
-    if gifts.is_empty() { gifts.push("No power has woken in you. Taste, and wait.") }
-    // Three to a line: with all six, one line is too short.
-    for k in 0..gifts.len() {
-        let _ = write(mut g, x + 3 + (k % 3).to_i64() * 15, y + (if gifts.len() > 3 { 18 } else { 19 }) + (k / 3).to_i64(), gifts[k], ink_on(0xE0A0FF, PAPER))
-    }
-    let _ = write(mut g, x + 2, y + 20, prompt(u,"Left and Right family   Year ${s.year}   Esc close"), faint)
 }
 
 /// What someone is to their family, in a few words each.
@@ -190,85 +39,9 @@ priv fn ties(s: State, p: Person) -> Vec<str> {
     out
 }
 
-/// The families you rule, their work and what tonight brings.
-priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
-    let s = u.s
-    let faint = ink_on(FAINT, PAPER)
-    let feel = match mood(s) { .Free => "", .Loyal => ". They hold a market for you", .Fear => ". It hides from you", .Mind => ". It watches you", .Blood => ". It sleeps by day" }
-    let head = if s.crown { "YOUR TOWN$feel" } else { "You rule ${count_ruled(s)} of 4$feel" }
-    let _ = write(mut g, x + 3, y + 3, head, ink_on(GOLD, PAPER, true))
-    if count_ruled(s) > 0 { let _ = write(mut g, x + 3, y + 4, "Unrest per night   70+ risks revolt", faint) }
-    if s.homes.len() < 4 { return }
-    for i in 0u64..4 {
-        let h = s.homes[i]
-        let at = y + 5 + i.to_i64() * 3
-        let on = i == u.pick
-        let home = i + 1
-        entry(mut g, x + 2, at, "${CORNERS[home]} ${SURNAMES[home]} House", on, BONE, true)
-        if h.silent {
-            let _ = write(mut g, x + 22, at, "EMPTY", faint)
-            continue
-        }
-        if h.rule == .Free {
-            let _ = write(mut g, x + 22, at, if h.was != .Free { "CONTESTED" } else if h.bond == .Trusted { "FREE   Shelter" } else { "FREE" }, faint)
-            let request = if h.was != .Free { "Defeat their champion." } else { match h.bond {
-                .Stranger => if before_favours(s) { "Favour locked until you help Bram." } else { "Talk to the ${FAMILIES[home]} or choose Rule." },
-                .Asked => "${DEEDS[home]}  ${h.count}/${need(home)}",
-                .Done => if home == DIGGERS && owes_bram(s) { "Return to Bram in the square." } else { "Favour done. Tell the ${FAMILIES[home]}." },
-                .Trusted => "Loyalty  ${patrol_hint(s, home)}",
-                .Enemy => "They still hold a grudge.",
-            } }
-            let _ = write(mut g, x + 4, at + 1, request, ink_on(if on { GOLD } else { FAINT }, PAPER))
-            continue
-        }
-        let _ = write(mut g, x + 22, at, " YOURS   ${h.rule.name()} ", ink_on(PAPER, rule_color(h.rule), true))
-        let job = if exposed(s, home) { "PLOTTING" } else if h.rest > 0 { "Rest ${h.rest}" } else if h.rule == .Blood { "Guard" } else if on { "< ${h.job.name()} >" } else { h.job.name() }
-        let _ = write(mut g, x + 4, at + 1, job, ink_on(if on { GOLD } else { BONE }, PAPER))
-        let to = write(mut g, x + 15, at + 1, "Unrest ", faint)
-        to = bar(mut g, to, at + 1, 8, h.unrest, 100, health_color(100 - h.unrest, 100))
-        if h.rule == .Mind || h.rule == .Fear {
-            let path = if h.bond == .Trusted { patrol_hint(s, home) }
-                else if h.bond == .Asked { "${DEEDS[home]}  ${h.count}/${need(home)}" }
-                else if h.bond == .Done { "Report your favour" }
-                else if h.bond == .Enemy { "They hold a grudge" }
-                else if before_favours(s) { "Help Bram first" } else { "Talk in human form for a favour" }
-            let _ = write(mut g, x + 4, at + 2, "Loyalty   $path", faint)
-        }
-        let change = unrest_change(s, i + 1)
-        let _ = write(mut g, to, at + 1, " ${h.unrest}/100 (${if change > 0 { "+" } else { "" }}$change)", faint)
-    }
-    let at = u.pick + 1
-    let what = if exposed(s, at) { "Nights left: ${nights_left(s, at)}. Choose Settle plot." } else if !ruled(s, at) { terms(s, .Loyal) } else if rule_of(s, at) == .Blood { "Turned forever. They guard you in town." } else { s.homes[u.pick].job.what() }
-    let _ = write(mut g, x + 2, y + 17, what, ink_on(BONE, PAPER, true))
-    let (coins, blood, cost) = forecast(s)
-    let bill = if cost > 0 { "   -$cost blood upkeep" } else { "" }
-    let _ = write(mut g, x + 2, y + 18, "Tonight   +$coins coins   +$blood blood$bill", ink_on(GOLD, PAPER))
-    if can_change_rule(s, at) {
-        let _ = write(mut g, x + 2, y + 19, " ${cap_for(u,'4')}  Change rule ", ink_on(GOLD, VELVET, true))
-    } else if ruled(s, at) && rule_of(s, at) != .Blood && !exposed(s, at) {
-        let _ = write(mut g, x + 2, y + 19, "Speak to the ${FAMILIES[at]} to change their rule.", faint)
-    }
-    let _ = write(mut g, x + 2, y + 20, if ruled(s, at) && rule_of(s, at) != .Blood { prompt(u,"Up and Down family  Left and Right job") } else { prompt(u,"Up and Down family") }, faint)
-    let _ = write(mut g, x + 36, y + 20, prompt(u, " Esc  Close "), ink_on(BONE, VELVET))
-}
-
 priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let s = u.s
-    let faint = ink_on(FAINT, PAPER)
-    if s.class == .Unsworn {
-        let _ = write(mut g, x + 3, y + 4, "You are a fledgling, as all vampires were.", ink_on(BONE, PAPER, true))
-        let _ = write(mut g, x + 3, y + 6, "At level $AWAKENING you choose a class and a line.", faint)
-        let _ = write(mut g, x + 3, y + 7, "Your points will wait for you.", faint)
-        for i in 0..CLASSES.len() {
-            let class = CLASSES[i]
-            let row = y + 9 + i.to_i64() * 3
-            let _ = write(mut g, x + 3, row, class.name().upper(), ink_on(GOLD, PAPER, true))
-            let names = [class.line_name(k) for k in 0..LINES]
-            let _ = write(mut g, x + 3, row + 1, std.text.join(names, ", "), ink_on(BONE, PAPER))
-        }
-        let _ = write(mut g, x + 36, y + 20, prompt(u,"Esc: close"), faint)
-        return
-    }
+    let faint = ink_on(FAINT,PAPER)
     let n = points(s)
     let _ = write(mut g, x + 3, y + 2, "$n skill point${if n == 1 { "" } else { "s" }}", ink_on(if n > 0 { GOLD } else { FAINT }, PAPER))
     let _ = write(mut g, x + 24, y + 2, "* Learned    Rank ${rank(s)} of 3", faint)
@@ -292,4 +65,56 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let _ = write(mut g, x + 2, y + 20, if u.sharp { "Click or arrows" } else { "Arrows  Choose" }, faint)
     let _ = write(mut g, x + 18, y + 20, prompt(u,"  Enter  Learn "), if can_learn(s, pick) { ink_on(PAPER, GOLD, true) } else { faint })
     let _ = write(mut g, x + 35, y + 20, prompt(u, "  Esc  Close "), ink_on(BONE, VELVET, true))
+}
+/// Draw the shared navigation last, above the illustrations.
+priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
+    let (x,left) = sheet_split(g.cols.to_i64())
+    let y = sheet_top(g.rows.to_i64())
+    if u.sheet >= JOURNAL || u.quests { draw_chronicle(mut g,u) }
+    else if u.sheet == YOU_PAGE {
+        if u.mechanics {
+            draw_mechanics(mut g,u,x,y)
+            at_center(mut g,x-left/2,y+19,demo_caption(u.s,u.pick,demo_tick(u)),ink_on(AMBER,NIGHT_INK,true))
+        } else { profile_text(mut g,u) }
+    } else if u.sheet == TREE_PAGE {
+        if u.s.class == .Unsworn { draw_samples(mut g,u) }
+        else {
+            let line = u.s.class.line_name(u.s.line).upper()
+            at_center(mut g,x/2,g.rows.to_i64()-2,line,ink_on(AMBER,NIGHT_INK,true))
+            draw_tree(mut g,u,x,y)
+        }
+    } else { village_text(mut g,u) }
+    sheet_header(mut g,u)
+}
+
+priv fn sample_label(i: u64) -> str {
+    if i == 0 { "True form" } else if i == 1 { "Mist" } else { CLASSES[i-2].name() }
+}
+
+priv fn draw_samples(mut g: terminal.Grid,u: Ui) {
+    let w = g.cols.to_i64()
+    let y = sheet_top(g.rows.to_i64())
+    let mid = right_page(w)/2
+    let right = (right_page(w)+w)/2
+    at_center(mut g,mid,y+3," ABILITIES ",ink_on(AMBER,NIGHT_INK,true))
+    for i in 0u64..5 {
+        let bg = if i == u.pick { WINE } else { NIGHT_INK }
+        let row = y+5+i.to_i64()*2
+        strip(mut g,mid-15,row,30,bg)
+        let _ = write(mut g,mid-14,row,sample_label(i),ink_on(if i==u.pick { AMBER } else { BONE },bg,true))
+        let lock = mechanic_lock(u.s,if i==0 { 0 } else if i==1 { 4 } else { 6 })
+        let tag = if lock.is_empty() { "Ready" } else if i==0 { "Meet Bram" } else if i==1 { "Lv $MIST_LEVEL" } else { "Lv $AWAKENING" }
+        let _ = write(mut g,mid+14-tag.len().to_i64(),row,tag,ink_on(LILAC,bg))
+    }
+    let what = if u.pick==0 { if form_ready(u.s) { "Hit harder and move faster. Witnesses can raise suspicion." } else { "Meet Bram in the village square to reveal your true form." } }
+        else if u.pick==1 { "Slip through a wall to open ground. A sealed door still holds." }
+        else { let class = CLASSES[u.pick-2]; "${class.skill(0).name}    ${class.skill(0).what}" }
+    let heading = if u.pick<2 { demo_caption(u.s,if u.pick==0 { 0 } else { 4 },demo_tick(u)) } else { CLASSES[u.pick-2].line_name(0) }
+    at_center(mut g,right,y+13,heading,ink_on(AMBER,NIGHT_INK,true))
+    let rows = wrap(what,31)
+    for i in 0..rows.len() { at_center(mut g,right,y+15+i.to_i64(),rows[i],ink_on(BONE,NIGHT_INK)) }
+    at_center(mut g,mid,y+16," Points begin at Lv $FIRST_POINT ",ink_on(BONE,NIGHT_INK))
+    at_center(mut g,mid,y+17," Choose a line at Lv $AWAKENING ",ink_on(BONE,NIGHT_INK))
+    at_center(mut g,mid,y+20,prompt(u," Up and Down  Browse "),ink_on(AMBER,VELVET))
+    at_center(mut g,right,y+20," ${cap_for(u,terminal.KEY_ENTER)}  Mechanics ",ink_on(NIGHT_INK,AMBER,true))
 }

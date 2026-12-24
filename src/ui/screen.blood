@@ -31,19 +31,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Atlas => draw_atlas(mut c, u, z),
         .Title => draw_title(mut c, u.tick),
         .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { choice_picture(mut c, u) },
-        .Sheet => {
-            let (x, left) = sheet_split(w)
-            if u.quests {
-                draw_backdrop(mut c)
-            } else if u.sheet == YOU_PAGE && u.mechanics {
-                mechanic_demo(mut c, u.s, u.pick, demo_tick(u), (x - left) * 2, left * 2)
-            } else {
-                draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick, u.lit_for)
-            }
-            if u.sheet == TREE_PAGE && u.s.class != .Unsworn {
-                draw_skill_tree(mut c, u, x, (g.rows.to_i64() - 22) / 2)
-            }
-        },
+        .Sheet => sheet_picture(mut c,u),
         .Pyre => draw_pyre(mut c, u.s, u.tick),
         .Pledge => draw_pledge(mut c, u.s, u.pledge, u.rise, u.tick, u.side),
         .Rise => draw_rise(mut c, u.s, u.rise, u.tick, u.gained),

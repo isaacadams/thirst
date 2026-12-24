@@ -28,7 +28,7 @@ test "a new quest flies into a visible HUD control and the card tracks actual ki
     let page = screen(u,70,22)
     assert page.contains("1 of 3") && page.contains("lower tunnels")
     assert menu_point(mut u,70,22,0,0) == 0
-    let leave = menu_point(mut u,70,22,35,18)
+    let leave = menu_point(mut u,70,22,65,0)
     assert leave == terminal.KEY_ESCAPE
     let _ = press(mut u,leave)
     for _ in 0..2 { count_death(mut u.s,new_mob(.Rat,1,1)) }
@@ -45,7 +45,7 @@ test "each active quest has its own destination and unread marker" {
     for home in 1u64..5 { ask_favour(mut u.s,home) }
     let _ = press(mut u,'g')
     for i in 0u64..4 {
-        let k = menu_point(mut u,70,22,20,5+i.to_i64())
+        let k = menu_point(mut u,70,22,6,5+i.to_i64())
         let _ = press(mut u,k)
         let text = screen(u,70,22)
         assert text.contains(["woods","chest","square ladder","Graveyard"][i])

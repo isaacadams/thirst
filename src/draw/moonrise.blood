@@ -1,0 +1,166 @@
+/// Reuse the title skyline and the combat portraits. Each grid cell covers
+/// two by four canvas pixels in a menu, including on the terminal.
+namespace thirst
+
+priv fn moonrise(mut c: Canvas, u: Ui, edge: i64) {
+    let top = (pair_row(c.h/4)+1)*4
+    let x = edge/2
+    let high = c.h-top
+    c.fade(c.h,32,0x0D0C23,0xB05F80,8)
+    for i in 0..edge {
+        let a = grain(i,19)
+        c.put((a%edge.to_u64()).to_i64(),(grain(i,3)%(c.h*2/3).to_u64()).to_i64(),if (a+(u.tick/12).to_u64())%8==0 { BONE } else { 0x827196 })
+    }
+    let r = std.num.min(edge/4,high/4)
+    let mid = top+high/3
+    for (pad,col) in [(5i64,0x56406Au32), (2,0x996581), (1,0xEDAB92), (0,0xFFF0BE)] {
+        c.disc(x,mid,r+pad,col)
+    }
+    for i in 0i64..10 {
+        let t = grain(i,6)
+        c.disc(x-r/2+(t%r.to_u64()).to_i64(),mid-r/2+(grain(i,4)%r.to_u64()).to_i64(),1+i*r/62,0xF9DDAB)
+    }
+    for i in 0i64..12 {
+        let a = (grain(i,28)%edge.to_u64()).to_i64()
+        let b = top+(grain(i,7)%(high/2).to_u64()).to_i64()
+        for j in 0..r {
+            c.put(a+j,b,mix(c.at(a+j,b),0xFFC3D0,65))
+        }
+    }
+    let base = top+high*2/3
+    draw_castle(mut c,edge/9,base,0x2D1E40,std.num.max(1,r/30))
+    for i in 0..edge {
+        let from = i-x
+        let level = base+high/9-from*from/edge
+        c.rect(i,level,1,c.h-level,0x2D1E40)
+        c.rect(i,level+high/12-(grain(i,3)%6).to_i64(),1,high,0x1E1633)
+    }
+    for i in 0i64..2 { draw_bat(mut c,x+r-2+i*10,mid-r/2-i*4,(u.tick/8+i)%2==0) }
+    for i in 0..edge/3 {
+        for j in top..c.h {
+            let at = edge-1-i
+            c.put(at,j,mix(NIGHT_INK,c.at(at,j),(i*255/(edge/3)).to_u32()))
+        }
+    }
+    c.rect(edge,0,c.w-edge,c.h,NIGHT_INK)
+    c.rect(0,0,edge,top,NIGHT_INK)
+    c.rect(0,top,c.w,1,0x543442)
+}
+
+/// Larger pixel heading from the game's own font.
+priv fn sheet_title(mut c: Canvas, label: str, x: i64, y: i64, room: i64, color: u32) {
+    let advance = std.num.min(8,room/label.len().to_i64())
+    for i in 0..label.len() {
+        let n = letter_index(label.byte(i).to_u32())*2
+        for j in 0u64..16 {
+            let bits = FONT[n+j/8] >> (56-(j%8)*8)
+            for a in 0..advance {
+                if (bits >> (7-a).to_u64()) & 1 == 1 { c.put(x+i.to_i64()*advance+a,y+j.to_i64(),color) }
+            }
+        }
+    }
+}
+
+priv fn moon_hero(mut c: Canvas, u: Ui, edge: i64) {
+    let w = c.w/2
+    let top = (pair_row(c.h/4)+1)*4
+    let feet = c.h-(c.h-top)/7
+    if u.details {
+        for power in POWERS {
+            if gift(u.s,power)>0 { feet = std.num.min(feet,(sheet_top(c.h/4)+17)*4); break }
+        }
+    }
+    let d = Show { fit: (edge-6,(feet-top)*86/100), scale: 2 }
+    draw_pool(mut c,edge/2,feet,edge/4,175)
+    if u.compare_true || u.sheet == TREE_PAGE {
+        draw_true(mut c,u.s,0,edge/2,feet,u.tick,3,d)
+    } else if human_fighter(u.s) is .Some(at) {
+        c.form(at,edge/2,feet,d)
+    } else {
+        c.form(person(human_at(u.s),0,1,0),edge/2,feet,d)
+    }
+    if u.lit_for>0 && u.sheet==TREE_PAGE {
+        draw_aura(mut c,auras(u.s),edge/2,feet,edge*2/3,(feet-top)*2/3,u.tick)
+    }
+    if u.sharp && u.sheet == YOU_PAGE {
+        let label = title(u.s)
+        let start = std.num.min(you_left(w)*2,c.w-label.len().to_i64()*8)
+        sheet_title(mut c,label,start,(sheet_top(c.h/4)+2)*4,c.w-start,BONE)
+    }
+}
+
+priv fn sheet_picture(mut c: Canvas, u: Ui) {
+    let w = c.w/2
+    let h = c.h/4
+    let y = sheet_top(h)
+    let (x,left) = sheet_split(w)
+    if u.sheet >= JOURNAL || u.quests { grimoire(mut c,u); return }
+    if u.sheet == YOU_PAGE && u.mechanics {
+        mechanic_demo(mut c,u.s,u.pick,demo_tick(u),(x-left)*2,left*2)
+        c.rect(0,0,c.w,(pair_row(h)+1)*4,NIGHT_INK)
+        return
+    }
+    let tree = u.sheet==TREE_PAGE && u.s.class != .Unsworn
+    let edge = if tree { x*2 } else { right_page(w)*2 }
+    moonrise(mut c,u,edge)
+    if u.sheet == YOU_PAGE || tree {
+        moon_hero(mut c,u,edge)
+        if tree { draw_skill_tree(mut c,u,x,y) }
+    } else if u.sheet == TREE_PAGE {
+        c.wash(NIGHT_INK,207)
+        skill_sample(mut c,u)
+    }
+    else { village_picture(mut c,u) }
+}
+
+priv fn village_picture(mut c: Canvas,u: Ui) {
+    let w = c.w/2
+    let h = c.h/4
+    let s = u.s
+    let edge = right_page(w)
+    c.wash(NIGHT_INK,188)
+    let side = std.num.min(30,edge-6)
+    for i in 0u64..4 {
+        let (x,y) = plot(w,h,i)
+        let home = i+1
+        let b = HOUSES[home]
+        let tile = Canvas.new(CELL*7,CELL*5)
+        for my in b.y0..b.y1+1 {
+            for mx in b.x0..b.x1+1 {
+                draw_house(mut tile,s,(mx-b.x0)*CELL,(my-b.y0)*CELL,mx,my,home,1,true)
+            }
+        }
+        let width = side-4
+        let height: i64 = 16
+        if i==u.pick {
+            c.rect(x*2-side/2,y*4-19,side,24,AMBER)
+            c.rect(x*2-side/2+1,y*4-18,side-2,22,0x492039)
+        }
+        for a in 0..width { for j in 0..height {
+            c.put(x*2-width/2+a,y*4-height-1+j,tile.at(a*tile.w/width,j*tile.h/height))
+        } }
+    }
+    if u.sheet != FOLK_PAGE { return }
+    let list = roster(s,u.pick+1)
+    if u.member>=list.len() { return }
+    let p = s.people[list[u.member]]
+    let age = age_of(s,p)
+    let at = if p.tale>0 && p.tale<=FOUNDERS { PORTRAIT_AT+(p.tale-1)*6+3 }
+        else { villager_at(p.look,p.woman(),if age<14 { 0 } else if age>=OLD && !p.turned { 2 } else { 1 }) }
+    let y = (sheet_top(h)+11)*4
+    c.disc(edge+w,y-15,15,0x462641)
+    c.form(at,edge+w,y,Show { fit: (46,32),scale: 2,tint:SILVER_HAIR,tint_by:if p.lives() { silvering(s,p) } else { 160 } })
+}
+
+priv fn skill_sample(mut c: Canvas,u: Ui) {
+    let mid = right_page(c.w/2)+c.w/2
+    let base = sheet_top(c.h/4)
+    if u.pick < 2 {
+        let topic: u64 = if u.pick == 0 { 0 } else { 4 }
+        let mini = Canvas.new(std.num.min(78,c.w-mid),40)
+        mechanic_demo(mut mini,u.s,topic,demo_tick(u),0,mini.w)
+        for y in 0..mini.h { for x in 0..mini.w { c.put(mid-mini.w/2+x,(base+3)*4+y,mini.at(x,y)) } }
+    } else {
+        draw_portrait(mut c,CLASSES[u.pick-2],0,1,mid,(base+3)*4,(base+13)*4,18,true,u.tick)
+    }
+}

@@ -122,7 +122,7 @@ priv fn centered_hit(x: i64, w: i64, label: str) -> bool {
 /// Resolve the topmost visible control only. Space around a prompt has no action.
 priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     if w < 70 || h < 22 || x < 0 || x >= w || y < 0 || y >= h || u.chooser is .Some(_) { return 0 }
-    if u.mode == .Sheet && u.quests { return quest_point(u,w,h,x,y) }
+    if u.mode == .Sheet { return page_point(mut u,w,h,x,y) }
     if u.mode == .World && (u.waking > 0 || u.unseal > 0) { return 0 }
     if u.mode is .Fight | .Pyre && u.curtain > 0 { return 0 }
     if u.mode == .Atlas { return atlas_point(mut u,w,h,x,y) }
@@ -154,52 +154,6 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     if u.mode == .World && y == h - (if u.layout == 2 { 2 } else { 1 }) {
         for a in field_actions(u, w) {
             if x >= a.at && x <= a.at + (a.cap.len() + a.label.len()).to_i64() { return a.code }
-        }
-        return 0
-    }
-    if u.mode == .Sheet {
-        let (start, left) = sheet_split(w)
-        let at = start + 1
-        if y == (h - 22) / 2 + 1 {
-            for i in 0..PAGES.len() {
-                let end = at + PAGES[i].1.len().to_i64() + 2
-                if x >= at && x < end && i != u.sheet { return PAGES[i].0.to_u32() }
-                at = end
-            }
-            if x >= start + 46 - cap_for(u,terminal.KEY_TAB).len().to_i64() && x < start + 49 { return terminal.KEY_TAB }
-        }
-        if u.sheet == YOU_PAGE {
-            if u.mechanics && x >= start - left && x < start { return terminal.KEY_ENTER }
-            let action = mechanic_point(u, x - start, y - (h - 22) / 2)
-            if action != 0 { return action }
-        }
-        if u.sheet == TOWN_PAGE {
-            let row = y - (h - 22) / 2
-            let col = x - start
-            if row >= 5 && row < 17 && col >= 2 && col < 48 {
-                let pick = ((row - 5) / 3).to_u64()
-                let house = u.s.homes[pick]
-                if row % 3 == 0 && u.pick == pick && ruled(u.s, pick + 1) && house.rule != .Blood && house.rest == 0 && !exposed(u.s, pick + 1) {
-                    if col == 4 { return terminal.KEY_LEFT }
-                    if col == 7 + house.job.name().len().to_i64() { return terminal.KEY_RIGHT }
-                }
-                u.pick = pick
-                return '0'
-            }
-            if row == 19 && col >= 2 && col < 20 && can_change_rule(u.s, u.pick + 1) { return '4' }
-            if row == 20 && col >= 36 && col < 49 { return terminal.KEY_ESCAPE }
-        }
-        if u.sheet == TREE_PAGE && u.s.class != .Unsworn {
-            let row = y - (h - 22) / 2
-            let col = x - start
-            for i in 0..SKILLS {
-                let (cx, cy) = skill_place(i)
-                if row >= cy - 2 && row <= cy && col >= cx - 7 && col <= cx + 7 { return '1' + i.to_u32() }
-            }
-            if row == 20 {
-                if col >= 18 && col < 33 && can_learn(u.s, u.pick) { return terminal.KEY_ENTER }
-                if col >= 35 && col < 48 { return terminal.KEY_ESCAPE }
-            }
         }
         return 0
     }
