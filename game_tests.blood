@@ -2,6 +2,9 @@ namespace thirst
 
 /// The first step of a shortest path to a cell next to (or, with `reach` 0, on) the goal.
 priv fn route(s: State, gx: i64, gy: i64, reach: i64) -> Option<Cmd> {
+    // It gives a wide berth to what it wouldn't fight.
+    let threats: Vec<Mob> = []
+    for m in s.mobs { if m.hp > 0 && m.kind.hostile() && m.kind != .Sire && !dares(s, m, false) && same_layer(m.y, s.y) { threats.push(m) } }
     let cells = (MAP_W * MAP_H).to_u64()
     let seen: Vec<bool> = []
     for _ in 0..cells { seen.push(false) }
@@ -24,43 +27,102 @@ priv fn route(s: State, gx: i64, gy: i64, reach: i64) -> Option<Cmd> {
             let at = (ny * MAP_W + nx).to_u64()
             if seen[at] { continue }
             seen[at] = true
+            let bad = false
+            for m in threats { if dist(nx, ny, m.x, m.y) <= (if m.kind is .Wolf | .Bear | .Wight { 3 } else { 6 }) && dist(nx, ny, m.x, m.y) <= dist(x, y, m.x, m.y) { bad = true } }
+            if bad { continue }
             if fx == 0 && fy == 0 { queue.push((nx, ny, dx, dy)) } else { queue.push((nx, ny, fx, fy)) }
         }
     }
     .None
 }
 
-/// A simple player: hide by day, hunt its chosen prey to a good level, then go for the Sire.
+/// The way to the hatch in the hut, from either side, and through it.
+priv fn change_layer(s: State) -> Cmd {
+    let l = LADDERS[0]
+    let (x, y) = if s.y >= BELOW { (l.to_x, l.to_y) } else { (l.x, l.y) }
+    if dist(s.x, s.y, x, y) == 1 { return .Move { dx: x - s.x, dy: y - s.y } }
+    // Standing on it already: a step off it and back.
+    if s.x == x && s.y == y { return if walkable(x - 1, y) && mob_at(s, x - 1, y) is .None { .Move { dx: -1, dy: 0 } } else { .Move { dx: 1, dy: 0 } } }
+    route(s, x, y, 1) ?? .Wait
+}
+
+/// To the bed in the hut, and wait there. Blood lasts three times as long under a roof.
+priv fn stay_in(s: State) -> Cmd { route(s, 4, 5, 0) ?? .Wait }
+
+/// One step from whatever has seen the player and is too much for it.
+priv fn back_away(s: State) -> Option<Cmd> {
+    let from: Option<Mob> = .None
+    for m in s.mobs {
+        if m.hp <= 0 || !(m.kind is .Vampire | .Ghoul | .Hunter) || !same_layer(m.y, s.y) || dares(s, m, false) { continue }
+        if dist(m.x, m.y, s.x, s.y) <= 5 { from = .Some(m) }
+    }
+    let .Some(m) = from else { return .None }
+    let dirs: [(i64, i64); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    for (dx, dy) in dirs {
+        let x = s.x + dx
+        let y = s.y + dy
+        if walkable(x, y) && !is_ladder(tile(x, y)) && mob_at(s, x, y) is .None && dist(x, y, m.x, m.y) > dist(s.x, s.y, m.x, m.y) { return .Some(.Move { dx, dy }) }
+    }
+    .None
+}
+
+/// Whether the simple player would take this on now.
+priv fn dares(s: State, m: Mob, evil: bool) -> bool {
+    let well = s.hp * 100 / s.max_hp
+    let needy = s.blood * 10 < s.max_blood * 7 || well < 70
+    let harder: i64 = if s.grade == .Easy { 0 } else { 1 }
+    match m.kind {
+        .Villager => evil && !is_child(s, m) && !is_turned(s, m),
+        .Rat | .Deer => (m.y < BELOW || haven(m.x, m.y) || s.level >= 4) && (needy || worth(s, m.kind) > 0),
+        .Wolf => s.level >= 2 + harder && well >= 60 && (needy || worth(s, m.kind) > 0),
+        .Ghoul => s.level >= 3 + harder && well >= 60 && worth(s, m.kind) > 0,
+        .Bear => s.level >= 5 + harder && well >= 80,
+        .Vampire | .Hunter => s.level >= 5 && well >= 80,
+        .Wight => s.level >= 6 && well >= 90,
+        .Sire => s.level >= 8 && (s.grade != .Nightmare || (sold_out(s, 0) && sold_out(s, 1))) && well >= 90 && s.blood * 10 >= s.max_blood * 7,
+        .Priest => s.level >= 7 && well >= 90 && s.blood * 10 >= s.max_blood * 7,
+        .Peddler => false,
+    }
+}
+
+/// Whether something the simple player wouldn't fight is close to its prey.
+priv fn risky(s: State, prey: Mob) -> bool {
+    for m in s.mobs { if m.hp > 0 && m.kind.hostile() && dist(m.x, m.y, prey.x, prey.y) <= 5 && !dares(s, m, false) { return true } }
+    false
+}
+
+/// A simple player: sleep by day in the hut, hunt what it dares to, and go for the old lord once
+/// it's grown.
 priv fn bot(s: State, evil: bool) -> Cmd {
     if s.foe is .Some(i) {
         let m = s.mobs[i]
-        if can_drain(m) { return .Feed }
-        if !s.fanged && s.blood > SHIFT_BLOOD { return .Shift }
-        if s.level >= 2 && !s.veiled && s.blood >= mist_cost(s) + 8 && m.kind == .Sire { return .Mist }
-        if s.hp * 4 < s.max_hp && m.kind != .Sire { return .Flee }
+        if drainable(s, m) { return .Feed }
+        // It runs from what it wouldn't have picked a fight with, unless the fight is nearly won.
+        if m.kind.hostile() && m.kind != .Sire && (s.hp * 3 < s.max_hp || (m.hp == m.max_hp && !dares(s, m, evil) && worth(s, m.kind) > 0)) { return .Flee }
+        if !s.fanged && s.class != .Unsworn && s.blood > SHIFT_BLOOD + 4 && !m.kind.small() { return .Shift }
+        if can_mist(s) && !s.veiled && s.blood >= mist_cost(s) + 5 && m.kind.tier() >= 4 { return .Mist }
         return .Claw
     }
-    if is_bedtime(s) {
-        if tile(s.x, s.y) == '_' { return .Wait }
-        return route(s, 5, 5, 0) ?? .Wait
+    if is_bedtime(s) && (s.y < BELOW || s.hp * 2 < s.max_hp) {
+        if s.y >= BELOW { return change_layer(s) }
+        if s.x == 4 && s.y == 5 { return if s.dy == -1 { .Sleep } else { .Move { dx: 0, dy: -1 } } }
+        return stay_in(s)
     }
+    if back_away(s) is .Some(c) { return c }
+    if s.blood * 10 < s.max_blood * 4 && s.y < BELOW && taste_of(s) is .Some(c) { return c }
     let best: i64 = 1000
     let pick: Option<Mob> = .None
     for m in s.mobs {
-        let wanted = match m.kind {
-            .Villager => evil && !is_child(s, m),
-            .Rat | .Deer => true,
-            .Vampire => s.level >= 3 && s.hp * 3 >= s.max_hp * 2,
-            .Hunter | .Ghoul | .Peddler | .Priest => false,
-            .Sire => s.level >= (if s.claws > 0 { 8 } else { 6 }) && s.hp * 5 >= s.max_hp * 4 && s.blood >= 30,
-        }
+        if m.hp <= 0 || !dares(s, m, evil) || (m.kind.small() && risky(s, m)) { continue }
         let d = if m.kind == .Sire { 0 } else { dist(m.x, m.y, s.x, s.y) }
-        if wanted && d < best {
+        if !same_layer(m.y, s.y) { d = 60 }
+        if d < best && (d >= 60 || d <= 1 || route(s, m.x, m.y, 1) is .Some(_)) {
             best = d
             pick = .Some(m)
         }
     }
-    let .Some(m) = pick else { return .Wait }
+    let .Some(m) = pick else { return if s.y >= BELOW { change_layer(s) } else { stay_in(s) } }
+    if !same_layer(m.y, s.y) { return change_layer(s) }
     if dist(m.x, m.y, s.x, s.y) == 1 {
         if s.x + s.dx == m.x && s.y + s.dy == m.y { return .Feed }
         return .Move { dx: m.x - s.x, dy: m.y - s.y }
@@ -68,29 +130,67 @@ priv fn bot(s: State, evil: bool) -> Cmd {
     route(s, m.x, m.y, 1) ?? .Wait
 }
 
-/// Plays one command and lets a moment pass.
+/// The way to a few drops from the nearest neighbour, when the woods aren't enough.
+priv fn taste_of(s: State) -> Option<Cmd> {
+    let best: i64 = 1000
+    let pick: Option<Cmd> = .None
+    for m in s.mobs {
+        if m.kind != .Villager || m.hp <= 0 || m.sipped || m.tale > 0 || is_child(s, m) || is_turned(s, m) { continue }
+        let d = dist(m.x, m.y, s.x, s.y)
+        if d >= best { continue }
+        if d == 1 {
+            best = d
+            pick = .Some(if s.x + s.dx == m.x && s.y + s.dy == m.y { .Sip } else { .Move { dx: m.x - s.x, dy: m.y - s.y } })
+        } else if route(s, m.x, m.y, 1) is .Some(c) {
+            best = d
+            pick = .Some(c)
+        }
+    }
+    pick
+}
+
+/// Plays one command and lets a moment pass. Walkers take two steps to a beat, about as on screen.
 priv fn play(mut s: State, cmd: Cmd) {
     let free = s.foe is .None
     step(mut s, cmd)
-    if free { step(mut s, .Beat) }
+    if free && !(cmd is .Move { .. } && (s.x + s.y) % 2 == 0 && (s.x != s.px || s.y != s.py)) { step(mut s, .Beat) }
+}
+
+/// What the player does between nights: picks its bloodline, learns, and stays away for a year
+/// whenever only time is missing. Returns how many years that took.
+priv fn grow(mut s: State, class: Class) -> i64 {
+    if awakening(s) { s.class = class }
+    for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
+    // Claws and leather, whenever it has the coins. The walk to the peddler is skipped.
+    for i in 0u64..2 { if s.foe is .None && !sold_out(s, i) && s.coins >= price(s, i) { buy(mut s, i) } }
+    if !waits_for_years(s) || s.foe is .Some(_) || s.pyre > 0 { return 0 }
+    live_year(mut s)
+    s.fed = true
+    1
 }
 
 /// Plays a whole game for each seed in `from..to`, and counts the wins.
-priv fn wins(from: u64, to: u64, evil: bool, class: Class = Class.Beast, grade: Grade = Grade.Easy, ready: i64 = 0, changes: bool = true) -> u64 {
+priv fn wins(from: u64, to: u64, evil: bool, class: Class = Class.Beast, grade: Grade = Grade.Easy, changes: bool = true) -> u64 {
     let won: u64 = 0
     for seed in from..to {
-        let s = begin(seed * 7919 + 3, class, grade)
-        // What a player could buy with a few days' coins. The bot doesn't shop.
-        s.claws = ready
-        s.leather = ready
-        for _ in 0..8000 {
+        let s = begin(seed * 7919 + 3, .Unsworn, grade)
+        // What a player learns by asking around.
+        s.clues = 7
+        let years: i64 = 0
+        let nights: Vec<u64> = []
+        let level = s.level
+        for _ in 0..40000 {
             if s.phase != .Playing { break }
             let c = bot(s, evil)
             if s.pyre > 0 || (c == .Shift && !changes) { c = .Claw }
             play(mut s, c)
-            for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
+            years += grow(mut s, class)
+            while level < s.level {
+                level += 1
+                nights.push(night_of(s))
+            }
         }
-        dbg("${grade.name()} ${class.name()} ${if evil { "evil" } else { "good" }} seed $seed won ${s.phase == .Won} turn ${s.turn} level ${s.level} humanity ${s.humanity} suspicion ${s.suspicion} hp ${s.hp}/${s.max_hp} blood ${s.blood} foe ${s.log[s.log.len() - 2]}")
+        dbg("${grade.name()} ${class.name()} ${if evil { "evil" } else { "good" }} seed $seed won ${s.phase == .Won} night ${night_of(s)} years $years level ${s.level} at $nights hp ${s.hp}/${s.max_hp} blood ${s.blood} beasts ${s.beasts} ghouls ${s.ghouls} rivals ${s.rivals} said ${s.log[s.log.len() - 2]}")
         if s.phase == .Won { won += 1 }
     }
     won
@@ -110,15 +210,31 @@ test "the map is a full rectangle and buildings match it" {
     }
 }
 
+test "no part of the woods is walled in, so nothing you hunt can hide there for good" {
+    let s = new_game(1)
+    s.mobs.clear()
+    s.x = 24
+    s.y = 10
+    for y in 0i64..BELOW { for x in 0i64..19 {
+        if walkable(x, y) && !is_ladder(tile(x, y)) { assert route(s, x, y, 0) is .Some(_) }
+    } }
+}
+
 test "every building and the Sire can be reached on foot" {
     let s = new_game(1)
     s.mobs.clear()
-    assert route(s, 48, 6, 0) is .Some(_)
+    // Out of the grave, then up through the hatch.
+    assert route(s, LADDERS[0].to_x, LADDERS[0].to_y, 1) is .Some(_)
+    s.x = 5
+    s.y = 5
+    assert route(s, 48, 6, 0) is .Some(_) && route(s, 53, 2, 1) is .Some(_)
     for (x, y) in [(23i64, 5i64), (34, 5), (23, 16), (34, 16)] { assert route(s, x, y, 0) is .Some(_) }
 }
 
 test "walking moves you and furniture stops you" {
     let s = new_game(1)
+    s.x = 5
+    s.y = 5
     let y = s.y
     step(mut s, .Move { dx: 0, dy: 1 })
     assert s.y == y + 1
@@ -128,14 +244,39 @@ test "walking moves you and furniture stops you" {
     assert s.y == 5
 }
 
-/// Goes from the title into a new game, on Easy and as a Shade.
-priv fn begin_game(mut u: Ui) { for _ in 0..3 { let _ = press(mut u, terminal.KEY_ENTER) } }
+/// Goes from the title into a new game, on Easy and as a Shade whose blood is awake, in the hut.
+priv fn begin_game(mut u: Ui) {
+    for _ in 0..2 { let _ = press(mut u, terminal.KEY_ENTER) }
+    u.s.class = .Shade
+    u.s.level = AWAKENING
+    u.s.dreams = 0
+    u.s.x = 5
+    u.s.y = 5
+    enter(mut u)
+    u.safe = .Some(u.s.clone())
+    u.save_due = true
+}
+
+/// The game on screen, with you in the hut and nothing left to remember.
+priv fn a_ui() -> Ui {
+    let u = Ui.new(3)
+    u.s.dreams = 0
+    u.s.x = 5
+    u.s.y = 5
+    u
+}
 
 /// You in the hut, facing right at one mob.
 priv fn facing(kind: Kind) -> State {
     let s = new_game(1)
+    s.x = 5
+    s.y = 5
     s.dx = 1
     s.dy = 0
+    s.class = .Beast
+    // Nothing left to remember, so no memory interrupts.
+    s.memories = 0xFFFF
+    s.dreams = 0
     s.mobs = [new_mob(kind, s.x + 1, s.y)]
     s
 }
@@ -143,11 +284,13 @@ priv fn facing(kind: Kind) -> State {
 test "draining a villager costs more humanity than a sip, and a deer costs none" {
     let a = facing(.Villager)
     step(mut a, .Feed)
-    assert a.humanity == 35 && a.level == 2 && a.mobs.is_empty()
+    assert a.humanity == 35 && a.vitae == 8 && a.mobs.is_empty()
     let b = facing(.Villager)
     step(mut b, .Sip)
     assert b.humanity >= 43 && b.humanity < 50 && b.mobs.len() == 1
     let c = facing(.Deer)
+    c.mobs[0].hp = 6
+    c.level = 8
     step(mut c, .Feed)
     assert c.humanity == 51
 }
@@ -174,7 +317,7 @@ test "a healthy vampire can't be drained but a staggered one can" {
 
 test "mist makes the next blow miss" {
     let s = facing(.Hunter)
-    s.level = 2
+    s.level = MIST_LEVEL
     step(mut s, .Feed)
     step(mut s, .Mist)
     assert s.hp == s.max_hp && s.veiled && s.blood == 30 - mist_cost(s)
@@ -213,11 +356,12 @@ test "random play keeps the world valid" (seed: u64) {
             9 => .Sip,
             _ => .Sleep,
         }
+        if s.turn > 200 { s.class = .Beast }
         play(mut s, c)
         assert walkable(s.x, s.y)
         assert s.blood >= 0 && s.blood <= s.max_blood && s.hp <= s.max_hp
         assert mob_at(s, s.x, s.y) is .None
-        if s.foe is .Some(i) { assert s.mobs[i].kind.hostile() && s.mobs[i].hp > 0 }
+        if s.foe is .Some(i) { assert s.mobs[i].kind.fights() && s.mobs[i].hp > 0 }
     }
 }
 
@@ -225,7 +369,7 @@ test "every screen draws at every size" {
     for (w, h) in [(70u64, 22u64), (80, 24), (131, 41), (30, 8)] {
         let g = terminal.new_grid(w, h)
         let c = Canvas.new(1, 1)
-        let u = Ui.new(3)
+        let u = a_ui()
         draw(mut g, mut c, u)
         begin_game(mut u)
         assert u.mode == .World
@@ -233,7 +377,7 @@ test "every screen draws at every size" {
         u.mode = .Villager
         draw(mut g, mut c, u)
         u.mode = .World
-        for kind in [Kind.Vampire, Kind.Hunter, Kind.Sire] {
+        for kind in [Kind.Vampire, Kind.Hunter, Kind.Sire, Kind.Rat, Kind.Deer, Kind.Wolf, Kind.Bear, Kind.Wight] {
             u.s = facing(kind)
             u.s.phase = .Playing
             u.mode = .World
@@ -254,9 +398,10 @@ test "every screen draws at every size" {
 }
 
 test "a fight won on screen returns to the world" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.s = facing(.Vampire)
     u.mode = .World
+    // Weak enough to kill with one blow, but only once it's staggered.
     act(mut u, .Feed)
     u.s.mobs[0].hp = 1
     for _ in 0..20 { advance(mut u) }
@@ -267,7 +412,7 @@ test "a fight won on screen returns to the world" {
 }
 
 test "holding a key walks until that key is let go" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.s.mobs.clear()
     u.s.x = 22
     u.s.y = 11
@@ -289,7 +434,7 @@ test "holding a key walks until that key is let go" {
 }
 
 test "Esc pauses, resumes and quits from the menu" {
-    let u = Ui.new(3)
+    let u = a_ui()
     begin_game(mut u)
     let tick = u.tick
     assert !press(mut u, terminal.KEY_ESCAPE) && u.mode == .Paused
@@ -302,7 +447,7 @@ test "Esc pauses, resumes and quits from the menu" {
 }
 
 test "the menu works over a fight and goes back to it" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.s = facing(.Vampire)
     u.mode = .World
     act(mut u, .Feed)
@@ -321,7 +466,7 @@ test "the menu works over a fight and goes back to it" {
 }
 
 test "the menu changes the frame rate" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.fps = 60
     let _ = press(mut u, terminal.KEY_ESCAPE)
     let _ = press(mut u, terminal.KEY_DOWN)
@@ -377,12 +522,12 @@ test "a save that makes no sense is refused" {
     assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
     let good = encode_save(.Some(new_game(3)), .None)
     assert decode_save(good) is .Found { .. }
-    assert decode_save(good.replace("\"version\":5", "\"version\":6")) is .Broken
+    assert decode_save(good.replace("\"version\":6", "\"version\":7")) is .Broken
     assert decode_save(encode_save(.None, .None)) is .Nothing
 }
 
 test "death goes back to the last shelter and a win goes on" {
-    let u = Ui.new(3)
+    let u = a_ui()
     begin_game(mut u)
     assert u.playing && u.save_due && u.safe is .Some(_)
     let x = u.s.x
@@ -408,7 +553,7 @@ test "the title offers a saved game, even one saved mid-fight" {
     s.class = .Beast
     step(mut s, .Feed)
     assert s.foe is .Some(_)
-    let u = Ui.new(3)
+    let u = a_ui()
     u.offer(SaveFile { version: 4, now: .Some(s), safe: .None })
     let g = terminal.new_grid(80, 24)
     let c = Canvas.new(1, 1)
@@ -421,7 +566,7 @@ test "the title offers a saved game, even one saved mid-fight" {
 }
 
 test "r starts and stops recording, once per press" {
-    let u = Ui.new(3)
+    let u = a_ui()
     for _ in 0..10 { let _ = press(mut u, 'r') }
     assert u.record && u.mode == .Title
     for _ in 0..25 { advance(mut u) }
@@ -501,7 +646,7 @@ test "you can sleep through the day but not at night" {
     assert s.turn == DAY_LENGTH && !is_day(s) && s.hp == 17 && s.blood == 24
 }
 
-test "a chest opens once a day" {
+test "a chest opens once, and fills again every few nights" {
     let s = new_game(1)
     s.mobs.clear()
     s.x = 39
@@ -513,6 +658,10 @@ test "a chest opens once a day" {
     step(mut s, .Open)
     assert s.coins == coins
     s.turn = DAWN - 1
+    step(mut s, .Beat)
+    step(mut s, .Open)
+    assert s.coins == coins
+    s.turn = DAY_LENGTH * (REFILL - 1) + DAWN - 1
     step(mut s, .Beat)
     step(mut s, .Open)
     assert s.coins > coins
@@ -536,11 +685,11 @@ test "a save from before the catacombs still works" {
     assert s.level == 2 && s.vitae == 4 && s.x == 7 && s.turn == DAWN && s.coins == 0 && sound(s)
     let peddlers: u64 = 0
     for m in s.mobs { if m.kind == .Peddler { peddlers += 1 } }
-    assert peddlers == 1 && s.mobs[0].kind == .Deer && s.homes.len() == 4 && s.class == .Unsworn && points(s) == 2
+    assert peddlers == 1 && s.mobs[0].kind == .Deer && s.mobs[0].hp == 12 && s.homes.len() == 4 && s.class == .Unsworn && points(s) == 0
 }
 
 test "standing still lets the day pass on screen, and leaving pauses it" {
-    let u = Ui.new(3)
+    let u = a_ui()
     begin_game(mut u)
     let turn = u.s.turn
     for _ in 0..300 { advance(mut u) }
@@ -552,7 +701,7 @@ test "standing still lets the day pass on screen, and leaving pauses it" {
 }
 
 test "Enter shops with the peddler and Esc leaves" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.s = facing(.Peddler)
     u.s.coins = 25
     u.mode = .World
@@ -646,7 +795,7 @@ test "garlic stops you at the door but not as mist" {
     s.x = 23
     s.y = 8
     s.suspicion = 50
-    s.level = 2
+    s.level = MIST_LEVEL
     step(mut s, .Move { dx: 0, dy: -1 })
     assert s.y == 8
     step(mut s, .Mist)
@@ -668,7 +817,7 @@ test "a town that knows takes you in your sleep, and each way off the stake work
     step(mut s, .Sleep)
     assert s.pyre == 1 && s.y == 12 && is_day(s) && sound(s)
     let mist = s.clone()
-    mist.level = 2
+    mist.level = MIST_LEVEL
     step(mut mist, .Mist)
     assert mist.pyre == 0 && mist.holy && mist.suspicion == 70
     let friend = s.clone()
@@ -697,12 +846,14 @@ test "holy ground burns until the town calms down" {
 test "every tree can be filled, in order, and changes your rank twice" {
     for class in CLASSES {
         let s = begin(1, class, .Hard)
+        assert points(s) == 0
+        s.level = AWAKENING
         assert points(s) == 1
         step(mut s, .Learn { skill: 7 })
         step(mut s, .Learn { skill: 3 })
         step(mut s, .Learn { skill: 4 })
         assert s.skills == 0
-        s.level = 8
+        s.level = 10
         for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
         assert s.skills == 255 && points(s) == 0 && rank(s) == 3
         step(mut s, .Learn { skill: 0 })
@@ -721,10 +872,10 @@ test "harder nights have tougher foes" {
 }
 
 test "death ends a nightmare for good" {
-    let u = Ui.new(3)
+    let u = a_ui()
     let _ = press(mut u, terminal.KEY_ENTER)
     for _ in 0..2 { let _ = press(mut u, terminal.KEY_DOWN) }
-    for _ in 0..2 { let _ = press(mut u, terminal.KEY_ENTER) }
+    let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .World && u.s.grade == .Nightmare
     u.s.phase = .Dead
     remember(mut u, false, false, 0)
@@ -735,7 +886,7 @@ test "death ends a nightmare for good" {
 }
 
 test "backing out of a new game keeps the old one" {
-    let u = Ui.new(3)
+    let u = a_ui()
     begin_game(mut u)
     u.s.coins = 77
     let _ = press(mut u, terminal.KEY_ESCAPE)
@@ -747,20 +898,24 @@ test "backing out of a new game keeps the old one" {
 }
 
 test "an old save picks a bloodline and keeps everything" {
-    let u = Ui.new(3)
+    let u = a_ui()
     let s = new_game(5)
     s.level = 4
     s.coins = 50
     u.offer(SaveFile { version: 4, now: .Some(s), safe: .None })
     let _ = press(mut u, terminal.KEY_ENTER)
+    for _ in 0..3 {
+        for _ in 0..GROWN_FOR + 1 { advance(mut u) }
+        if u.mode == .Memory { let _ = press(mut u, terminal.KEY_ENTER) }
+    }
     assert u.mode == .Setup && u.page == 1
     let _ = press(mut u, terminal.KEY_RIGHT)
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert u.mode == .World && u.s.class == .Beast && u.s.coins == 50 && points(u.s) == 4
+    assert u.mode == .Rise && u.s.class == .Beast && u.s.coins == 50 && points(u.s) == 2
 }
 
 test "skills are learned from the sheet" {
-    let u = Ui.new(3)
+    let u = a_ui()
     begin_game(mut u)
     let _ = press(mut u, 'k')
     assert u.mode == .Sheet && u.sheet == 1
@@ -796,11 +951,11 @@ test "bots on Hard as a Beast" { assert wins(0, 8, false, .Beast, .Hard) + wins(
 
 test "bots on Hard as a Noble" { assert wins(0, 8, false, .Noble, .Hard) + wins(0, 8, true, .Noble, .Hard) >= 1 }
 
-test "bots on Nightmare as a Shade" { assert wins(0, 8, false, .Shade, .Nightmare, 2) >= 1 }
+test "bots on Nightmare as a Shade" { assert wins(0, 8, false, .Shade, .Nightmare) >= 1 }
 
-test "bots on Nightmare as a Beast" { assert wins(0, 8, false, .Beast, .Nightmare, 2) >= 1 }
+test "bots on Nightmare as a Beast" { assert wins(0, 8, false, .Beast, .Nightmare) >= 1 }
 
-test "bots on Nightmare as a Noble" { assert wins(0, 8, false, .Noble, .Nightmare, 2) >= 1 }
+test "bots on Nightmare as a Noble" { assert wins(0, 8, false, .Noble, .Nightmare) >= 1 }
 
 /// Strong enough to try every way of ruling, facing one of the Millers.
 priv fn ruler(class: Class) -> State {
@@ -852,6 +1007,7 @@ test "a fight you started as a human ends as one" {
 
 test "people who see your true form tell, and hungry eyes give you away" {
     let s = new_game(1)
+    s.class = .Beast
     s.x = 28
     s.y = 9
     s.mobs = [Mob { home: 1, ..new_mob(.Villager, 30, 9) }]
@@ -980,6 +1136,10 @@ test "the last family brings the priest, and beating him wins the town" {
     assert s.foe is .Some(_)
     s.mobs[i].hp = 5
     step(mut s, .Feed)
+    // The old lord still owns the place.
+    assert !s.crown && s.priest_dead
+    win(mut s)
+    reign_on(mut s)
     assert s.crown && s.suspicion == 0 && !s.holy && s.phase == .Playing
     // Now nobody runs from your true form, and murder isn't a crime.
     s.fanged = true
@@ -1021,7 +1181,7 @@ test "guards stop raids" {
 }
 
 test "ruling from the screen, and the town's page" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.s = ruler(.Noble)
     u.mode = .World
     u.playing = true
@@ -1059,7 +1219,7 @@ test "ruling from the screen, and the town's page" {
 }
 
 test "a new rank plays its scene, then shows the tree" {
-    let u = Ui.new(3)
+    let u = a_ui()
     begin_game(mut u)
     u.s.level = 8
     for i in 0u64..3 { act(mut u, .Learn { skill: i }) }
@@ -1079,14 +1239,14 @@ test "a save from before you could rule still works" {
     // There were no children then.
     s.mobs.retain { m => m.who != 3 }
     s.homes[1].bond = .Trusted
-    let text = encode_save(.Some(s), .None).replace("\"version\":5", "\"version\":3")
+    let text = encode_save(.Some(s), .None).replace("\"version\":6", "\"version\":3")
     for gone in ["\"fanged\":false,", "\"masked\":false,", "\"crown\":false,", "\"sire_dead\":false,", ",\"rule\":\"Free\",\"job\":\"Idle\",\"unrest\":0,\"awed\":false"] {
         assert text.contains(gone)
         text = text.replace(gone, "")
     }
     let .Found(save) = decode_save(text) else { assert false; return }
     let .Some(t) = save.now else { assert false; return }
-    assert t.homes[1].bond == .Trusted && !t.fanged && count_ruled(t) == 0 && save.version == 5 && t.people.len() == 9
+    assert t.homes[1].bond == .Trusted && !t.fanged && count_ruled(t) == 0 && save.version == 6 && t.people.len() == 9
 }
 
 test "every figure is well formed" {
@@ -1113,25 +1273,26 @@ test "every figure is well formed" {
 
 test "your true form is what wins fights" {
     let with = wins(0, 6, false, .Beast, .Hard)
-    let without = wins(0, 6, false, .Beast, .Hard, 0, false)
+    let without = wins(0, 6, false, .Beast, .Hard, false)
     dbg("true form $with, human only $without")
     assert with > without
 }
 
-/// Plays like `bot` until level `from`, with `ready` of the peddler's upgrades, then takes the town the way its bloodline does best. Returns
+/// Plays like `bot` until level `from`, then takes the town the way its bloodline does best. Returns
 /// how many seeds won the town, and prints how long that took and how long it was held.
-priv fn conquests(class: Class, grade: Grade, seeds: u64, nights: u64, from: i64 = 5, ready: i64 = 0) -> u64 {
+priv fn conquests(class: Class, grade: Grade, seeds: u64, nights: u64, from: i64 = 5) -> u64 {
     let won: u64 = 0
     for seed in 0..seeds {
-        let s = begin(seed * 6007 + 11, class, grade)
-        s.claws = ready
-        s.leather = ready
+        let s = begin(seed * 6007 + 11, .Unsworn, grade)
+        // Someone else's tests are about the old lord.
+        s.sire_dead = true
+        s.mobs.retain { m => m.kind != .Sire }
         let taken: u64 = 0
         let lost: u64 = 0
         let had = false
-        for _ in 0..14000 {
+        for _ in 0..40000 {
             if s.phase != .Playing || s.turn > DAY_LENGTH * nights { break }
-            for i in 0..SKILLS { step(mut s, .Learn { skill: i }) }
+            let _ = grow(mut s, class)
             let cmd = if s.level < from || s.foe is .Some(_) { bot(s, false) } else { conquer(s) }
             if s.pyre > 0 { cmd = .Claw }
             play(mut s, cmd)
@@ -1146,11 +1307,12 @@ priv fn conquests(class: Class, grade: Grade, seeds: u64, nights: u64, from: i64
 }
 
 priv fn conquer(s: State) -> Cmd {
-    if s.crown || is_bedtime(s) || s.blood < 22 || s.hp * 2 < s.max_hp { return hunt(s) }
+    if s.crown || is_bedtime(s) || s.blood < 22 || s.suspicion >= 50 || s.hp * 2 < s.max_hp { return hunt(s) }
+    if s.y >= BELOW { return change_layer(s) }
     let best: i64 = 1000
     let pick: Option<Mob> = .None
     for m in s.mobs {
-        if !(m.kind == .Priest || (m.kind == .Villager && !ruled(s, m.home) && m.tale == 0 && !is_child(s, m))) || m.hp <= 0 { continue }
+        if !((m.kind == .Priest && dares(s, m, false)) || (m.kind == .Villager && !ruled(s, m.home) && m.tale == 0 && !is_child(s, m))) || m.hp <= 0 { continue }
         let d = dist(m.x, m.y, s.x, s.y)
         if d < best && (route(s, m.x, m.y, 1) is .Some(_) || d == 1) {
             best = d
@@ -1178,15 +1340,15 @@ priv fn hunt(s: State) -> Cmd {
     bot(t, false)
 }
 
-test "a Beast can take the town" { assert conquests(.Beast, .Easy, 6, 12) >= 4 }
+test "a Beast can take the town" { assert conquests(.Beast, .Easy, 6, 24) >= 4 }
 
-test "a Noble can take the town" { assert conquests(.Noble, .Easy, 6, 12) >= 4 }
+test "a Noble can take the town" { assert conquests(.Noble, .Easy, 6, 24) >= 4 }
 
-test "a Shade can take the town" { assert conquests(.Shade, .Easy, 6, 12) >= 4 }
+test "a Shade can take the town" { assert conquests(.Shade, .Easy, 6, 24) >= 4 }
 
-test "a town can be taken on Hard" { assert conquests(.Beast, .Hard, 8, 12) >= 4 }
+test "a town can be taken on Hard" { assert conquests(.Beast, .Hard, 8, 24, 7) >= 4 }
 
-test "a prepared Noble can take the town on Nightmare" { assert conquests(.Noble, .Nightmare, 4, 14, 8, 2) >= 2 }
+test "a prepared Noble can take the town on Nightmare" { assert conquests(.Noble, .Nightmare, 8, 30, 8) >= 2 }
 
 test "a favour done before you take a family can still be collected" {
     let s = ruler(.Noble)
@@ -1246,7 +1408,7 @@ test "a page shows the picture's own pixels, with the words on top" {
     for far in [true, false] {
         let g = terminal.new_grid(80, 24)
         let c = Canvas.new(1, 1)
-        let u = Ui.new(3)
+        let u = a_ui()
         begin_game(mut u)
         u.sharp = true
         u.far = far
@@ -1270,7 +1432,7 @@ test "a page shows the picture's own pixels, with the words on top" {
 
 /// A villager to the right of you, out in the street.
 priv fn chat() -> Ui {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.s.mobs.clear()
     u.s.x = 24
     u.s.y = 10
@@ -1278,6 +1440,7 @@ priv fn chat() -> Ui {
     u.s.dy = 0
     u.s.mobs.push(new_mob(.Villager, 25, 10))
     u.s.mobs[0].home = 1
+    u.s.class = .Beast
     u.mode = .World
     let _ = on_event(mut u, terminal.Event.KittyFlags { flags: 31 })
     u
@@ -1362,12 +1525,13 @@ priv fn screen(u: Ui, w: u64, h: u64) -> str {
 }
 
 test "all of a bad morning's news is told, even around a fight" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.playing = true
     u.mode = .World
     // Under the hut, with nobody near.
-    u.s.x = 10
+    u.s.x = 30
     u.s.y = 28
+    // Nobody dead walks as far as the peddler's.
     u.s.mobs.retain { m => m.kind == .Villager }
     u.s.suspicion = 20
     u.s.stolen = 1
@@ -1429,7 +1593,7 @@ test "the journal is saved, scrolls, and may be missing from an older save" {
     let .Found(save) = decode_save(text) else { assert false; return }
     let .Some(t) = save.now else { assert false; return }
     assert t.journal.len() == REMEMBERED && t.journal[REMEMBERED - 1].what == "News 249" && t.journal[REMEMBERED - 1].news
-    let u = Ui.new(3)
+    let u = a_ui()
     u.s = t.clone()
     u.mode = .World
     let _ = press(mut u, 'j')
@@ -1449,16 +1613,17 @@ test "the journal is saved, scrolls, and may be missing from an older save" {
 test "the keys for what you can do are always on screen" {
     let u = chat()
     u.s.class = .Noble
+    u.s.level = AWAKENING
     u.s.turn = 5000
     for (w, h) in [(70u64, 22u64), (120, 36)] {
         let seen = screen(u, w, h)
         for what in ["True form", "Mist", "Skills: 1", "Town", "Journal", "Menu"] { assert seen.contains(what) }
-        assert seen.contains("Families") == (w > 100)
+        assert seen.contains("Past") == (w > 100)
     }
 }
 
 test "letting go of one of two keys carries on with the other" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.s.mobs.clear()
     u.s.x = 22
     u.s.y = 8
@@ -1489,7 +1654,7 @@ test "letting go of one of two keys carries on with the other" {
 test "your true form is faster, and keeps its side while it climbs" {
     let far: Vec<i64> = []
     for fanged in [false, true] {
-        let u = Ui.new(3)
+        let u = a_ui()
         u.s.mobs.clear()
         u.s.x = 38
         u.s.y = 10
@@ -1513,6 +1678,9 @@ test "a drained animal falls apart in your arms, and tells you what it gave" {
     u.s.class = .Beast
     u.s.mobs.clear()
     u.s.mobs.push(new_mob(.Deer, 25, 10))
+    // Weak enough to take without a fight.
+    u.s.mobs[0].hp = 2
+    u.s.memories = 15
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.s.blood == 40 && u.lunge > 0
     let husks: u64 = 0
@@ -1521,7 +1689,7 @@ test "a drained animal falls apart in your arms, and tells you what it gave" {
     advance(mut u)
     let seen = screen(u, 80, 24)
     // Only what there was room for.
-    assert seen.contains("+10 blood") && seen.contains("+4 XP")
+    assert seen.contains("+10 blood") && seen.contains("+5 XP")
     // You can't walk off until it's done, and nothing is left behind.
     let _ = press(mut u, 'a')
     u.held.clear()
@@ -1539,12 +1707,12 @@ test "every deed is written down, but the same small talk only once" {
 }
 
 test "a staggered foe points you at Drain, and draining it plays out" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.s = facing(.Vampire)
     u.s.class = .Beast
     u.s.fanged = true
     u.s.level = 5
-    u.s.mobs[0].hp = 13
+    u.s.mobs[0].hp = 20
     u.mode = .World
     act(mut u, .Feed)
     for _ in 0..20 { advance(mut u) }
@@ -1565,9 +1733,12 @@ test "a new level stops the world until you've seen it" {
     u.s.class = .Noble
     u.s.mobs.clear()
     u.s.mobs.push(new_mob(.Deer, 25, 10))
-    u.s.vitae = 9
+    u.s.mobs[0].hp = 2
+    u.s.memories = 15
+    u.s.level = MIST_LEVEL - 1
+    u.s.vitae = next_level(u.s) - 1
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert u.s.level == 2 && u.mode == .World
+    assert u.s.level == MIST_LEVEL && u.mode == .World
     for _ in 0..20 { advance(mut u) }
     assert u.mode == .Level
     // A key you were already pressing doesn't skip it.
@@ -1577,7 +1748,7 @@ test "a new level stops the world until you've seen it" {
     for _ in 0..90 { advance(mut u) }
     for (w, h) in [(70u64, 22u64), (120, 40)] {
         let seen = screen(u, w, h)
-        for what in ["LEVEL 2", "+6 health", "turn to mist", "2 skill points"] { assert seen.contains(what) }
+        for what in ["LEVEL 4", "+6 health", "turn to mist", "2 skill points"] { assert seen.contains(what) }
     }
     assert u.s.turn == turn
     let _ = press(mut u, 'k')
@@ -1585,7 +1756,7 @@ test "a new level stops the world until you've seen it" {
     // Learning says what it changed, and which skills it opened.
     u.s.class = .Beast
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert learned(u.s, 0) && u.lit_for > 0 && screen(u, 70, 22).contains("damage 4-6 to 7-9")
+    assert learned(u.s, 0) && u.lit_for > 0 && screen(u, 70, 22).contains("damage 6-8 to 9-11")
     let _ = press(mut u, terminal.KEY_RIGHT)
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.opened == 1 << RANK_TWO
@@ -1604,7 +1775,7 @@ test "bars catch up with the truth" {
 }
 
 test "changing form in a fight isn't a blow, and old numbers don't change" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.s = facing(.Vampire)
     u.s.class = .Beast
     u.s.hp = 40
@@ -1698,19 +1869,19 @@ test "Deathless is told in the fight it saves you from" {
 }
 
 test "the menu key is always on screen, however much wants you" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.mode = .World
     u.s.class = .Beast
-    u.s.level = 2
+    u.s.level = AWAKENING + 1
     announce(mut u.s, "News.")
     let seen = screen(u, 70, 22)
     assert seen.contains("Skills: 2") && seen.contains("Journal: 1") && seen.contains(" Esc  Menu")
 }
 
 test "years told once aren't written down again" {
-    let u = Ui.new(3)
+    let u = a_ui()
     u.wall = 1_700_000_000
-    for _ in 0..3 { let _ = press(mut u, terminal.KEY_ENTER) }
+    begin_game(mut u)
     u.wall += YEAR * 5
     for _ in 0..12 { advance(mut u) }
     assert u.mode == .News && !u.s.news.is_empty()

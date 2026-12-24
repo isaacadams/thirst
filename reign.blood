@@ -118,6 +118,9 @@ pub fn terms(s: State, rule: Rule) -> str {
     }
 }
 
+/// Whether everyone grown in a home was turned, and so is past love, fear and mind control.
+pub fn all_turned(s: State, home: u64) -> bool { adults(s, home) > 0 && warm_adults(s, home) == 0 }
+
 /// Why a family can't be taken this way now, or nothing if it can.
 pub fn claim_bar(s: State, home: u64, rule: Rule) -> str {
     if home < 1 || home > s.homes.len() { return "They have no family here." }
@@ -125,6 +128,7 @@ pub fn claim_bar(s: State, home: u64, rule: Rule) -> str {
     let h = s.homes[home - 1]
     if h.rule == rule { return "They're already yours this way." }
     if h.rule == .Blood { return "There's no way back from being turned." }
+    if rule != .Blood && all_turned(s, home) { return "They're vampires now. Only your blood holds them." }
     if rule == .Loyal && h.bond != .Trusted { return "They don't trust you yet." }
     let p = price_of(s, rule)
     if s.level < p.level { return if rule == .Blood { "You aren't old enough yet." } else { "You need level ${p.level}." } }
@@ -203,6 +207,10 @@ priv fn assign(mut s: State, home: u64, by: i64) {
 /// Once every family is yours or gone, the priest makes his stand in the square.
 priv fn last_stand(mut s: State) {
     if s.crown || !conquered(s) || living(s, .Priest) > 0 { return }
+    if s.priest_dead {
+        take_town(mut s)
+        return
+    }
     for y in 11i64..14 {
         for x in 27i64..36 {
             if free(s, x, y) && in_town(x, y) && dist(x, y, s.x, s.y) >= 3 {
@@ -214,9 +222,13 @@ priv fn last_stand(mut s: State) {
     }
 }
 
-/// The priest is dead, and nobody is left to say no.
+/// The town is yours once every family is, the priest is dead, and so is the lord who owned it.
 priv fn take_town(mut s: State) {
-    if !conquered(s) { return }
+    if s.crown || !s.priest_dead || !conquered(s) { return }
+    if !s.sire_dead {
+        announce(mut s, "Every door is open to you. But this town still has a lord, and he's asleep in the crypt.")
+        return
+    }
     s.crown = true
     s.suspicion = 0
     s.holy = false
@@ -310,6 +322,8 @@ priv fn release(mut s: State, home: u64) {
 
 priv fn free_family(mut s: State, home: u64) {
     release(mut s, home)
+    // Free people send for a new priest.
+    s.priest_dead = false
     s.homes[home - 1].bond = .Enemy
     s.homes[home - 1].grudge = s.year
     if s.crown {

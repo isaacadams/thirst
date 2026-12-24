@@ -355,9 +355,9 @@ test "how you rule decides who is born" {
 test "the years on screen: news, a story, the families and a grave" {
     let c = Canvas.new(1, 1)
     for (w, h) in [(70u64, 22u64), (130, 40)] {
-        let u = Ui.new(3)
+        let u = a_ui()
         u.wall = 1_700_000_000
-        for _ in 0..3 { let _ = press(mut u, terminal.KEY_ENTER) }
+        begin_game(mut u)
         assert u.mode == .World && u.s.date == u.wall
         u.wall += YEAR * 200
         for _ in 0..12 { advance(mut u) }
@@ -417,7 +417,7 @@ test "an old save gets its people" {
     s.mobs.retain { m => m.who != 3 }
     for m in mut s.mobs { m.who = 0 }
     s.mobs.retain { m => m.home != 3 }
-    let .Found(save) = decode_save(encode_save(.Some(s), .None).replace("\"version\":5", "\"version\":4")) else { assert false; return }
+    let .Found(save) = decode_save(encode_save(.Some(s), .None).replace("\"version\":6", "\"version\":4")) else { assert false; return }
     let .Some(t) = save.now else { assert false; return }
     assert t.people.len() == 7 && t.homes[1].bond == .Trusted && sound(t)
     for m in t.mobs { if m.kind == .Villager && m.hp > 0 { assert person_of(t, m) is .Some(_) } }

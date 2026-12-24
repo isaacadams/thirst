@@ -337,7 +337,9 @@ pub fn catch_up(mut s: State, now: i64) -> i64 {
 pub fn live_year(mut s: State) {
     s.year += 1
     s.mobs.retain { m => m.hp > 0 }
+    wear(mut s)
     heal_self(mut s)
+    regrow(mut s)
     for m in mut s.mobs {
         m.sipped = false
         m.gave = false

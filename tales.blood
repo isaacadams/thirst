@@ -415,6 +415,11 @@ pub fn epitaph(s: State, grave: u64) -> str {
 }
 
 priv fn read_grave(mut s: State) {
+    if ahead(s) == 'N' {
+        note(mut s, "The oldest stone here. SERVANT TO A. KARS, WHO DOES NOT DIE.")
+        find_clue(mut s, OLD_GRAVE)
+        return
+    }
     let grave = grave_at(s.x + s.dx, s.y + s.dy)
     if grave == 0 { return }
     say(mut s, epitaph(s, grave))

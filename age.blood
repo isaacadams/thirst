@@ -1,0 +1,52 @@
+/// What time does to a vampire. Years make one stronger, and years without blood make one stiff.
+/// You and the old lord live by the same rules; he has just had longer to get both.
+namespace thirst
+
+/// The highest level you can reach in your first year awake. Each year since adds one.
+pub const YOUNG: i64 = 6
+/// Years you take from the old lord's blood.
+pub const HIS_YEARS: i64 = 3
+/// The stiffest anyone gets. Each step takes a tenth off every blow.
+pub const STIFFEST: i64 = 3
+/// Years awake at which your claws grow longer.
+const SEASONS: [i64; 7] = [5, 15, 30, 50, 75, 105, 140]
+/// Every year adds a little health, up to this many years.
+const HARDENED: i64 = 100
+
+/// The level your years allow. What you drink beyond it waits in you.
+pub fn level_cap(s: State) -> i64 { YOUNG + s.age }
+
+/// Whether you've drunk enough for the next level, and only time is missing.
+pub fn waits_for_years(s: State) -> bool { s.level >= level_cap(s) && s.vitae >= next_level(s) }
+
+/// What your years add to every blow.
+pub fn seasoned(age: i64) -> i64 {
+    let n: i64 = 0
+    for at in SEASONS { if age >= at { n += 1 } }
+    n
+}
+
+/// Years, lived or drunk.
+priv fn add_years(mut s: State, n: i64) {
+    let more = std.num.min(s.age + n, HARDENED) - std.num.min(s.age, HARDENED)
+    s.age += n
+    s.max_hp += more
+    s.hp += more
+    // What was waiting for them.
+    gain(mut s, 0)
+}
+
+/// One more year awake. A year without blood leaves you stiff.
+priv fn wear(mut s: State) {
+    if !s.fed { s.stiff = std.num.min(s.stiff + 1, STIFFEST) }
+    s.fed = false
+    add_years(mut s, 1)
+}
+
+/// Fresh blood, which eases one year's stiffness.
+priv fn loosen(mut s: State) {
+    s.fed = true
+    if s.stiff == 0 { return }
+    s.stiff -= 1
+    say(mut s, if s.stiff == 0 { "The last of the stiffness leaves your hands." } else { "Your joints crack and loosen. You need more." })
+}

@@ -60,6 +60,58 @@ pub const DEER: [str; 15] = [
     ".k..k..k.k..",
 ]
 
+pub const WOLF: [str; 11] = [
+    "..........t.t.",
+    "..........ttt.",
+    ".........ttttt",
+    "t.......tttktt",
+    "tt.tttttttttWk",
+    ".tttttttttttW.",
+    "..tttttttttt..",
+    "..WWttttWWtt..",
+    "..tt.t..t.tt..",
+    "..t..t..t..t..",
+    "..k..k..k..k..",
+]
+pub const BEAR: [str; 15] = [
+    ".............b.b..",
+    ".....bbbb...bbbbb.",
+    "...bbbbbbbbbbbbbbb",
+    "..bbbbbbbbbbbbkbdd",
+    ".bbbbbbbbbbbbbbbdk",
+    ".bbbbbbbbbbbbbbdd.",
+    ".bbbbbbbbbbbbbBB..",
+    ".BbbbbbbbbbbbbB...",
+    ".BBbbbbbbbbbbbB...",
+    ".BBBbbbbbbbbbBB...",
+    ".BBBBBbbbbBBBBB...",
+    ".BBBB.....BBBB....",
+    ".BBB.BB...BBB.BB..",
+    ".BBB.BB...BBB.BB..",
+    ".kkk.kk...kkk.kk..",
+]
+/// The oldest grave: tall, leaning and half swallowed by moss.
+pub const OLD_STONE: [str; 18] = [
+    ".....WW.....",
+    ".....WWt....",
+    "...WWWWWWt..",
+    "...WWWWWWt..",
+    ".....WWt....",
+    ".....WWt....",
+    "...tttttt...",
+    "..WWWWWWtt..",
+    "..WtttWWtt..",
+    "..WWWWtWtt..",
+    "..WtttWWtL..",
+    "..WWWWWWLL..",
+    "..WttWWWLL..",
+    "..LWWWWtLL..",
+    "..LLWWWttL..",
+    ".LLLjWWtLLL.",
+    ".LjLLLLLLjL.",
+    ".LLLLLLLLLL.",
+]
+
 pub const TREE: [str; 20] = [
     ".....jj.....",
     "....jjll....",

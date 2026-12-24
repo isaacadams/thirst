@@ -232,7 +232,15 @@ priv fn count_death(mut s: State, m: Mob) {
             credit(mut s, 3)
         },
         .Hunter => s.hunters += 1,
-        .Priest => take_town(mut s),
+        .Priest => {
+            s.priest_dead = true
+            take_town(mut s)
+        },
+        .Wolf | .Bear => s.beasts += 1,
+        .Wight => if !has_clue(s, GUARD) {
+            note(mut s, "The wight's jaw works. \"My lord Ambrus... forgive...\"")
+            find_clue(mut s, GUARD)
+        },
         .Vampire => {
             s.rivals += 1
             credit(mut s, 4)
@@ -326,6 +334,10 @@ priv fn talk(mut s: State) {
                 return
             },
             .Asked => {
+                if !has_clue(s, GOAT) {
+                    tell_of_goat(mut s)
+                    return
+                }
                 small_talk(mut s, "\"Any luck? ${FAVOURS[m.home]}.\" (${s.homes[m.home - 1].count}/${NEEDED[m.home]})")
                 return
             },
@@ -348,6 +360,10 @@ priv fn talk(mut s: State) {
         accept(mut s, i)
         return
     }
+    if !has_clue(s, GOAT) {
+        tell_of_goat(mut s)
+        return
+    }
     small_talk(mut s, match (m.look + s.turn / 30) % 5 {
         0 => "\"You're so pale, friend. Are you eating enough?\"",
         1 => "\"Sleep at ours if the sun catches you. We won't ask why.\"",
@@ -355,6 +371,11 @@ priv fn talk(mut s: State) {
         3 => "\"Someone sells strange things under the woodcutter's hut.\"",
         _ => "\"Something old sleeps in that crypt. We don't say its name.\"",
     })
+}
+
+priv fn tell_of_goat(mut s: State) {
+    note(mut s, "\"Every autumn we leave a goat at the crypt door. My gran did, and hers. Who for? Nobody knows.\"")
+    find_clue(mut s, GOAT)
 }
 
 priv fn ensure_rival(mut s: State) {
@@ -417,9 +438,11 @@ priv fn town_dawn(mut s: State) {
         s.stolen = 0
     }
     if !crimes { calm(mut s, if has(s, .Noble, 4) { 12 } else { 6 }) }
-    if has(s, .Noble, 5) { for m in mut s.mobs { m.sipped = false } }
+    // People get over a few lost drops in a few days, or by the next night if they adore you.
+    if has(s, .Noble, 5) || night_of(s) % REFILL == 0 { for m in mut s.mobs { m.sipped = false } }
     if s.crown && !conquered(s) {
         s.crown = false
+        s.priest_dead = false
         announce(mut s, "Nobody is left to rule.")
     }
     settlers(mut s)
@@ -436,6 +459,7 @@ pub fn anyone_left(s: State) -> bool {
 
 /// Hunters answer the town's call at nightfall.
 priv fn town_dusk(mut s: State) {
+    wander_in(mut s)
     keep_vigil(mut s)
     collect(mut s)
     if s.crown {

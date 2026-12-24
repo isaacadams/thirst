@@ -1,0 +1,220 @@
+/// Tests for the climb: what levels cost, what years do, and the old lord's secrets.
+namespace thirst
+
+test "the first levels take a dozen kills, and nobody outgrows their years" {
+    for seed in 0u64..4 {
+        let s = begin(seed * 7919 + 3, .Unsworn, .Easy)
+        s.clues = 7
+        let kills: i64 = 0
+        for _ in 0..9000 {
+            if s.phase != .Playing || s.level >= AWAKENING { break }
+            let c = bot(s, false)
+            play(mut s, c)
+            kills = s.beasts + s.ghouls
+        }
+        dbg("AWAKE seed $seed after $kills kills on night ${night_of(s)}")
+        assert s.level == AWAKENING && kills >= 9
+    }
+    let s = new_game(1)
+    gain(mut s, 100000)
+    assert s.level == YOUNG && s.level == level_cap(s) && waits_for_years(s)
+    // What waited in you isn't lost.
+    wear(mut s)
+    assert s.level == YOUNG + 1
+}
+
+test "prey you've outgrown gives less XP, then none" {
+    let s = new_game(1)
+    s.level = 1
+    assert worth(s, .Rat) == 3 && worth(s, .Wolf) == 10
+    s.level = 4
+    assert worth(s, .Rat) == 1 && worth(s, .Wolf) == 10
+    s.level = 5
+    assert worth(s, .Rat) == 0 && worth(s, .Deer) == 0 && worth(s, .Wolf) == 5
+    s.level = 6
+    assert worth(s, .Wolf) == 0 && worth(s, .Vampire) == 25
+}
+
+test "small game fights back, but can always be left alone" {
+    let s = facing(.Deer)
+    s.class = .Unsworn
+    step(mut s, .Feed)
+    assert s.foe is .Some(_) && s.mobs[0].hp == 12
+    step(mut s, .Flee)
+    assert s.foe is .None
+    // Strong claws don't need a fight for a rat.
+    let t = facing(.Rat)
+    t.level = 8
+    step(mut t, .Feed)
+    assert t.foe is .None && living(t, .Rat) == 0
+}
+
+test "no blow kills what you had no chance to drink" {
+    let s = facing(.Wolf)
+    s.level = 3
+    s.claws = 20
+    s.fanged = true
+    step(mut s, .Feed)
+    step(mut s, .Claw)
+    assert s.mobs[0].hp == 1 && s.foe is .Some(_) && drainable(s, s.mobs[0])
+    step(mut s, .Feed)
+    assert s.mobs[0].hp <= 0 && s.vitae > 0
+}
+
+test "woods you've emptied stay thin, and fill again in a year" {
+    let s = new_game(3)
+    s.mobs.retain { m => !(m.kind is .Rat | .Deer | .Wolf | .Bear) }
+    for _ in 0..DAY_LENGTH - 10 { step(mut s, .Beat) }
+    assert in_woods(s, .Rat) == 0 && in_woods(s, .Deer) == 0 && in_woods(s, .Wolf) == 0
+    s.hp = s.max_hp
+    s.turn = DAY_LENGTH
+    wander_in(mut s)
+    assert in_woods(s, .Rat) <= 2 && in_woods(s, .Deer) <= 1 && in_woods(s, .Bear) == 0
+    assert in_woods(s, .Rat) + in_woods(s, .Deer) > 0
+    regrow(mut s)
+    assert in_woods(s, .Rat) == 5 && in_woods(s, .Deer) == 4 && in_woods(s, .Wolf) == 3 && in_woods(s, .Bear) == 1
+}
+
+test "the bear keeps to its den" {
+    let s = new_game(9)
+    s.mobs.retain { m => m.kind == .Bear }
+    s.x = 24
+    s.y = 10
+    for _ in 0..3000 { move_mobs(mut s) }
+    assert dist(s.mobs[0].x, s.mobs[0].y, DEN_X, DEN_Y) <= 4
+}
+
+test "villagers get over a sip in a few nights" {
+    let s = ruler(.Beast)
+    s.mobs[1].sipped = true
+    s.turn = DAY_LENGTH
+    town_dawn(mut s)
+    assert s.mobs[1].sipped
+    s.turn = DAY_LENGTH * (REFILL - 1)
+    town_dawn(mut s)
+    assert !s.mobs[1].sipped
+}
+
+test "years make you stronger, and years without blood make you stiff until you feed" {
+    let s = facing(.Rat)
+    s.fanged = true
+    let (low, _) = claw_power(s, true)
+    let hp = s.max_hp
+    s.fed = true
+    for _ in 0..15 {
+        s.fed = true
+        wear(mut s)
+    }
+    assert s.stiff == 0 && s.age == 15 && s.max_hp == hp + 15 && claw_power(s, true).0 == low + 2
+    let fresh = claw_power(s, true).0
+    for _ in 0..9 {
+        s.fed = false
+        wear(mut s)
+    }
+    assert s.stiff == STIFFEST && claw_power(s, true).0 < fresh
+    for _ in 0..STIFFEST { loosen(mut s) }
+    assert s.stiff == 0 && claw_power(s, true).0 == fresh
+}
+
+test "the crypt opens to his name and nothing else" {
+    for fine in 0i64..3 {
+        let s = new_game(1)
+        s.mobs.clear()
+        s.class = .Shade
+        s.skills = 255
+        s.level = 12
+        s.max_blood = 100
+        s.blood = 100
+        s.mist = fine
+        s.x = CRYPT_X
+        s.y = CRYPT_Y + 1
+        step(mut s, .Move { dx: 0, dy: -1 })
+        assert s.y == CRYPT_Y + 1
+        // Mist finds no way in either, from any side.
+        step(mut s, .Mist)
+        assert s.y == CRYPT_Y + 1
+        s.x = 42
+        s.y = 9
+        s.dx = 1
+        s.dy = 0
+        step(mut s, .Mist)
+        assert s.x == 42
+        find_clue(mut s, GOAT)
+        find_clue(mut s, GOAT)
+        find_clue(mut s, SILVER)
+        assert sealed(s, CRYPT_X, CRYPT_Y)
+        find_clue(mut s, LEDGER)
+        assert !sealed(s, CRYPT_X, CRYPT_Y) && remembers(s, HIS_NAME)
+        s.x = CRYPT_X
+        s.y = CRYPT_Y + 1
+        step(mut s, .Move { dx: 0, dy: -1 })
+        assert s.y == CRYPT_Y
+    }
+}
+
+test "the old lord can't be clawed to death, and gets faster as he drinks" {
+    let s = facing(.Sire)
+    s.memories = 0
+    s.level = 30
+    s.fanged = true
+    s.max_hp = 100000
+    s.hp = 100000
+    step(mut s, .Feed)
+    for _ in 0..60 { step(mut s, .Claw) }
+    assert s.foe is .Some(_) && s.mobs[0].hp >= 1 && s.mobs[0].rust == 0 && !s.sire_dead
+    s.mobs[0].hp = 1
+    let cap = level_cap(s)
+    step(mut s, .Feed)
+    assert s.sire_dead && s.phase == .Won && knows_past(s) && level_cap(s) == cap + HIS_YEARS
+}
+
+test "the town is yours once it's held, the priest is beaten and the lord is dead, in any order" {
+    // Each bit is one of the three.
+    for done in 0u64..8 {
+        let s = ruler(.Beast)
+        if done & 1 == 1 { for i in 0u64..4 { s.homes[i].rule = .Loyal } }
+        s.priest_dead = done & 2 == 2
+        s.sire_dead = done & 4 == 4
+        take_town(mut s)
+        assert s.crown == (done == 7)
+    }
+}
+
+test "a turned family that rises can only be won back by blood" {
+    let s = ruler(.Beast)
+    s.level = 9
+    s.fanged = true
+    found(mut s)
+    step(mut s, .Claim { rule: .Blood })
+    assert rule_of(s, 1) == .Blood && all_turned(s, 1)
+    s.homes[0].rule = .Free
+    s.homes[0].bond = .Trusted
+    s.humanity = 100
+    s.coins = 500
+    s.blood = 100
+    s.fanged = true
+    for r in [Rule.Loyal, Rule.Fear, Rule.Mind] { assert !claim_bar(s, 1, r).is_empty() }
+    assert claim_bar(s, 1, .Blood).is_empty()
+}
+
+test "a save from before the old lord had a name still works" {
+    let s = new_game(5)
+    s.class = .Noble
+    s.level = 8
+    s.skills = 3
+    s.memories = 0
+    s.dreams = 0
+    s.mobs.retain { m => !(m.kind is .Wolf | .Bear | .Wight) }
+    for m in mut s.mobs { if m.kind == .Sire { m.hp = 90; m.max_hp = 90; m.rust = 0 } }
+    let text = encode_save(.Some(s), .None).replace("\"version\":6", "\"version\":5")
+    for gone in ["\"priest_dead\":false,", "\"age\":0,", "\"stiff\":0,", "\"memories\":0,", "\"dreams\":0,", "\"clues\":0,"] {
+        assert text.contains(gone)
+        text = text.replace(gone, "")
+    }
+    let .Found(save) = decode_save(text) else { assert false; return }
+    let .Some(t) = save.now else { assert false; return }
+    // Nobody is over the cap, and the woods and the crypt have their new tenants.
+    assert t.level == 8 && t.skills == 3 && t.age == 2 && level_cap(t) == 8 && remembers(t, BLOOD_WAKES)
+    assert living(t, .Wolf) == 3 && living(t, .Bear) == 1 && living(t, .Wight) == 3
+    for m in t.mobs { if m.kind == .Sire { assert m.hp == 220 && m.rust == RUSTED } }
+}

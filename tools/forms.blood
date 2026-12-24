@@ -854,7 +854,7 @@ priv fn draw_beast(mut p: Pic, t: f64) {
 
 // ---- Who is drawn from which parts
 
-@derive(Copy) pub enum Who { Shade, Beast, Noble, LostShade, LostBeast, LostNoble, Rival, Hunter, Ghoul, Sire, Priest }
+@derive(Copy) pub enum Who { Shade, Beast, Noble, LostShade, LostBeast, LostNoble, Rival, Hunter, Ghoul, Sire, Priest, Rat, Deer, Wolf, Bear, Wight }
 
 /// Both sides of something drawn twice, mirrored.
 const SIDES: [f64; 2] = [1.0, -1.0]
@@ -1129,6 +1129,129 @@ priv fn ghoul(mut p: Pic, t: f64) {
     }
 }
 
+// ---- Beasts. They face left, towards you.
+
+/// A leg from hip to foot, `lean` ahead at the knee.
+priv fn leg(mut p: Pic, x: f64, top: f64, w: f64, lean: f64, ramp: [u32]) {
+    p.fill([at(x - w, top), at(x + w, top), at(x + w * 0.55 + lean, top * 0.45), at(x + w * 0.5, -3.0), tip(x + w * 0.6, 0.0), tip(x - w * 1.3, 0.0), at(x - w * 0.6, -4.0), at(x - w * 0.6 + lean, top * 0.45)], ramp, Look { light: at(-0.8, -0.5) })
+}
+
+priv fn rat(mut p: Pic, t: f64) {
+    let f = sin(t)
+    let fur: [u32; 5] = [0x1C1820, 0x3C3642, 0x625A66, 0x8E8490, 0xBCB0B8]
+    let pink: [u32; 3] = [0x6A3A40, 0xB87078, 0xF0A8A8]
+    p.curve([at(16.0, -7.0), at(28.0, -4.0 + f), at(36.0, -12.0), at(44.0 + f, -7.0)], 0xB87078, 2.2)
+    for x in [-9.0f64, 13.0] { p.fill([at(x - 3.0, -8.0), at(x + 3.0, -8.0), tip(x + 2.0, 0.0), tip(x - 6.0, 0.0)], pink, Look {}) }
+    p.fill([at(-14.0, -17.0), at(-4.0, -24.0 - f * 0.5), at(10.0, -26.0 - f * 0.5), at(21.0, -17.0), at(21.0, -6.0), at(8.0, -2.0), at(-10.0, -4.0)], fur, Look { light: at(-0.5, -1.0), folds: at(0.9, 0.12) })
+    p.fill([tip(-34.0, -10.0), at(-26.0, -18.0), at(-14.0, -23.0), at(-7.0, -17.0), at(-10.0, -7.0), at(-22.0, -5.0)], fur, Look { light: at(-0.5, -1.0) })
+    for (x, y) in [(-10.0f64, -25.0f64), (-17.0, -23.5)] { p.fill([at(x - 3.6, y), at(x, y - 4.6), at(x + 3.6, y), at(x, y + 3.6)], pink, Look {}) }
+    p.dot(-35.0, -11.5, 0xF0A0A0, 2.6, 2.6)
+    p.gem(-22.0, -16.0, 0xFF4030, 2.2, 2.2, 0xFF2010, 4.0)
+    for y in [-8.0f64, -11.0] { p.line([at(-29.0, y), at(-40.0, y - 3.0 + f)], 0xC8C0C8, 0.5) }
+    for x in [-29.5f64, -27.0] { p.fill([tip(x - 0.9, -6.6), tip(x + 0.9, -6.6), tip(x, -2.6)], [0xE8DCB4, 0xFFFFF0], Look { smooth: false, edge: false }) }
+}
+
+priv fn deer(mut p: Pic, t: f64) {
+    let f = sin(t)
+    let hide: [u32; 5] = [0x2C1810, 0x5C3820, 0x8E5C34, 0xBE8850, 0xE4B880]
+    let far: [u32; 3] = [0x24140E, 0x44281A, 0x6A4428]
+    leg(mut p, -7.0, -28.0, 2.6, 1.5, far)
+    leg(mut p, 19.0, -28.0, 3.0, 2.5, far)
+    p.fill([tip(27.0, -44.0), at(32.0, -45.0 - f), tip(31.0, -36.0), at(27.0, -37.0)], [0xB8A898, 0xF0E8D8, 0xFFFFFF], Look {})
+    p.fill([at(-14.0, -42.0), at(0.0, -44.0), at(18.0, -46.0), at(28.0, -41.0), at(28.0, -29.0), at(14.0, -25.0), at(-4.0, -24.0), at(-14.0, -30.0)], hide, Look { light: at(-0.4, -1.0) })
+    leg(mut p, -11.0, -30.0, 3.0, -1.5, hide)
+    leg(mut p, 24.0, -32.0, 4.0, 3.0, hide)
+    p.fill([at(-13.0, -29.0), at(-20.0, -46.0), at(-23.0, -58.0 + f * 0.5), at(-15.0, -60.0 + f * 0.5), at(-7.0, -46.0), at(-4.0, -38.0)], hide, Look { light: at(-1.0, -0.6) })
+    for (x, y) in [(6.0f64, -41.0f64), (12.0, -42.0), (18.0, -40.0), (9.0, -36.0), (22.0, -37.0)] { p.dot(x, y, 0xF0DCB8, 1.4, 1.4) }
+    let y = f * 0.5
+    for (side, ink) in [(4.0f64, 0x8A7858u32), (0.0, 0xD8C8A0)] {
+        p.curve([at(-18.0 + side, -66.0 + y), at(-13.0 + side, -76.0 + y), at(-16.0 + side, -88.0 + y), at(-24.0 + side, -94.0 + y)], ink, 1.7)
+        p.line([at(-14.0 + side, -75.0 + y), at(-22.0 + side, -81.0 + y)], ink, 1.4)
+        p.line([at(-14.0 + side, -82.0 + y), at(-6.0 + side, -91.0 + y)], ink, 1.4)
+    }
+    p.fill([tip(-12.0, -66.0 + y), at(-6.0, -72.0 + y), tip(-1.0, -70.0 + y), at(-7.0, -62.0 + y)], hide, Look {})
+    p.fill([at(-13.0, -67.0 + y), at(-22.0, -68.0 + y), at(-34.0, -58.0 + y), tip(-37.0, -54.0 + y), at(-33.0, -50.0 + y), at(-22.0, -53.0 + y), at(-13.0, -56.0 + y)], hide, Look { light: at(-0.5, -1.0) })
+    p.dot(-37.5, -55.5 + y, 0x181010, 3.0, 2.8)
+    p.dot(-23.5, -62.5 + y, 0x100808, 2.8, 2.8)
+    p.dot(-23.5, -62.5 + y, 0xFFFFFF, 1.0, 1.0)
+}
+
+/// Something heavy on four legs with its head low: a wolf or a bear.
+priv fn wolf(mut p: Pic, t: f64) {
+    let f = sin(t)
+    let fur: [u32; 5] = [0x14141C, 0x343642, 0x5C6070, 0x8E94A4, 0xCCD2DC]
+    let far: [u32; 3] = [0x10101A, 0x262834, 0x40434F]
+    leg(mut p, -8.0, -24.0, 3.2, 1.0, far)
+    leg(mut p, 20.0, -24.0, 3.6, 3.0, far)
+    p.fill([at(24.0, -40.0), at(36.0, -38.0 + f), at(46.0, -24.0 + f), tip(48.0, -14.0 + f), at(38.0, -22.0), at(26.0, -30.0)], fur, Look { light: at(-0.4, -1.0), folds: at(0.9, 0.18) })
+    p.fill([at(-16.0, -38.0), tip(-10.0, -52.0), at(-4.0, -47.0), tip(2.0, -51.0), at(12.0, -44.0), at(26.0, -43.0), at(30.0, -32.0), at(20.0, -22.0), at(2.0, -19.0), at(-14.0, -22.0)], fur, Look { light: at(-0.4, -1.0), folds: at(0.8, 0.14) })
+    leg(mut p, -14.0, -28.0, 4.0, -1.0, fur)
+    leg(mut p, 26.0, -30.0, 5.0, 3.5, fur)
+    let y = f * 0.7
+    p.fill([tip(-14.0, -50.0 + y), tip(-10.0, -62.0 + y), at(-6.0, -48.0 + y)], fur, Look {})
+    p.fill([at(-6.0, -47.0), at(-16.0, -53.0 + y), at(-26.0, -48.0 + y), at(-39.0, -40.0 + y), tip(-43.0, -36.0 + y), at(-36.0, -33.0 + y), at(-22.0, -31.0 + y), tip(-16.0, -24.0), at(-6.0, -28.0)], fur, Look { light: at(-0.5, -1.0), folds: at(0.7, 0.12) })
+    p.fill([tip(-20.0, -50.0 + y), tip(-20.0, -64.0 + y), at(-13.0, -51.0 + y)], fur, Look {})
+    // Its jaws are open.
+    p.fill([tip(-39.0, -34.0 + y), at(-28.0, -33.0 + y), tip(-20.0, -31.0 + y), at(-27.0, -25.0 + y), tip(-36.0, -24.0 + y)], [0x2C060A, 0x6A141C, 0xA02830], Look {})
+    p.fill([tip(-37.0, -24.0 + y), at(-27.0, -26.0 + y), at(-19.0, -31.0 + y), at(-20.0, -25.0 + y), at(-29.0, -20.0 + y)], fur, Look { light: at(-0.4, -1.0) })
+    for x in [-37.0f64, -32.0, -27.0] { p.fill([tip(x - 1.4, -34.0 + y), tip(x + 1.4, -34.0 + y), tip(x, -28.5 + y)], [0xE8DCB4, 0xFFFFF0], Look { smooth: false, edge: false }) }
+    p.dot(-44.0, -39.0 + y, 0x08080C, 3.4, 3.0)
+    p.gem(-27.0, -44.5 + y, 0xFFD040, 3.4, 1.8, 0xF0B020, 6.0)
+}
+
+priv fn bear(mut p: Pic, t: f64) {
+    let f = sin(t)
+    let fur: [u32; 5] = [0x140C08, 0x34200F, 0x5C3C22, 0x86603A, 0xB48C5C]
+    let claw: [u32; 2] = [0xD8CCA4, 0xFFF8DC]
+    // Up on its hind legs.
+    for side in SIDES {
+        p.fill([at(side * 5.0, -30.0), at(side * 20.0, -32.0), at(side * 23.0, -14.0), at(side * 19.0, -4.0), tip(side * 24.0, 1.0), tip(side * 5.0, 1.0), at(side * 8.0, -12.0)], fur, Look { light: at(-0.7, -0.7), folds: at(0.8, 0.12) })
+        for k in 0..3 { let x = side * (9.0 + k.to_f64() * 5.0); p.fill([tip(x - 1.4, -1.0), tip(x + 1.4, -1.0), tip(x + side, 3.4)], claw, Look { smooth: false, edge: false }) }
+    }
+    p.fill([at(-18.0, -70.0), at(0.0, -76.0), at(18.0, -70.0), at(27.0, -48.0), at(25.0, -26.0), at(12.0, -17.0), at(-12.0, -17.0), at(-25.0, -26.0), at(-27.0, -48.0)], fur, Look { light: at(-0.7, -0.7), folds: at(0.7, 0.14) })
+    p.fill([at(-10.0, -60.0), at(0.0, -64.0), at(10.0, -60.0), at(12.0, -38.0), at(0.0, -24.0), at(-12.0, -38.0)], [0x5C3C22, 0x86603A, 0xA8804E], Look { edge: false, folds: at(0.8, 0.14) })
+    for side in SIDES {
+        let up = f * side * 1.5
+        p.fill([at(side * 15.0, -70.0), at(side * 28.0, -66.0), at(side * 38.0, -74.0 + up), at(side * 45.0, -86.0 + up), at(side * 35.0, -91.0 + up), at(side * 28.0, -80.0 + up), at(side * 17.0, -56.0)], fur, Look { light: at(-0.6, -0.9), folds: at(0.8, 0.12) })
+        for k in 0..4 { let x = side * (34.0 + k.to_f64() * 3.6); let y = -91.0 + k.to_f64() * 1.4 + up; p.fill([tip(x - 1.5, y), tip(x + 1.5, y), tip(x - side * 2.0, y - 8.0)], claw, Look { smooth: false, edge: false }) }
+        p.fill([at(side * 6.0, -91.0), at(side * 10.0, -96.0), at(side * 14.0, -92.0), at(side * 11.0, -86.0)], fur, Look {})
+    }
+    p.fill([at(-13.0, -84.0), at(-8.0, -93.0), at(0.0, -95.0), at(8.0, -93.0), at(13.0, -84.0), at(10.0, -73.0), at(0.0, -68.0), at(-10.0, -73.0)], fur, Look { light: at(-0.7, -0.8), folds: at(0.8, 0.1) })
+    p.fill([at(-6.0, -84.0), at(0.0, -87.0), at(6.0, -84.0), at(6.0, -76.0), at(0.0, -73.0), at(-6.0, -76.0)], [0x86603A, 0xB48C5C, 0xD8B888], Look {})
+    p.dot(-2.4, -86.0, 0x100808, 5.0, 3.0)
+    p.fill([tip(-5.4, -79.0), tip(5.4, -79.0), at(4.0, -70.0), at(-4.0, -70.0)], [0x2C060A, 0x6A141C, 0xA02830], Look {})
+    for x in [-3.8f64, 3.8] {
+        p.fill([tip(x - 1.3, -79.0), tip(x + 1.3, -79.0), tip(x, -73.6)], claw, Look { smooth: false, edge: false })
+        p.gem(x * 1.7 - 1.0, -88.6, 0xFFC040, 2.0, 1.8, 0xF09020, 3.4)
+    }
+}
+
+/// A dead guard, still in what's left of his armour.
+priv fn wight(mut p: Pic, t: f64) {
+    let f = sin(t)
+    let steel: [u32; 4] = [0x1C222A, 0x444E5A, 0x7C8894, 0xB8C4CC]
+    let bone: [u32; 4] = [0x3A3A30, 0x8C8C78, 0xC8C8B0, 0xF0F0DC]
+    noble_parts(mut p, t, "cape legs torso larm rarm")
+    let picked: Vec<bool> = [true for _ in p.ink]
+    p.repaint([0x0C1014, 0x28303A, 0x505C68, 0x8896A2, 0xC4D0D8], picked)
+    // Ribs, where the mail has rusted through.
+    p.fill([at(-6.0, -42.0), at(0.0, -44.0), at(6.0, -42.0), at(5.0, -28.0), at(-5.0, -28.0)], [0x080A0C, 0x14181C], Look {})
+    for k in 0..4 { let y = -40.0 + k.to_f64() * 3.4; p.line([at(-5.0, y), at(5.0, y)], 0xC8C8B0, 1.1) }
+    for side in SIDES { p.fill([tip(side * 6.0, -50.0), at(side * 14.0, -53.0), tip(side * 21.0, -45.0), at(side * 15.0, -39.0), at(side * 8.0, -42.0)], steel, Look { light: at(-0.7, -0.9), rim: 0xD8E4EC }) }
+    p.fill([at(-6.5, -62.0), at(0.0, -68.0), at(6.5, -62.0), at(6.0, -53.0), at(3.4, -47.0), at(-3.4, -47.0), at(-6.0, -53.0)], bone, Look { light: at(-0.8, -0.8) })
+    for x in [-3.0f64, 3.0] {
+        p.dot(x - 1.7, -58.6, 0x080C10, 3.4, 3.4)
+        p.gem(x - 0.9, -57.8, 0x80F0FF, 1.8, 1.8, 0x40C0F0, 6.0)
+    }
+    for x in [-2.6f64, -0.9, 0.8, 2.5] { p.dot(x - 0.4, -50.4, 0x20201C, 0.6, 2.4) }
+    p.fill([tip(-8.4, -58.0), at(-8.0, -68.0), at(0.0, -75.0), at(8.0, -68.0), tip(8.4, -58.0), at(4.0, -61.5), tip(0.0, -59.0), at(-4.0, -61.5)], steel, Look { light: at(-0.7, -0.9), rim: 0xD8E4EC })
+    p.fill([tip(-1.4, -74.0), tip(0.0, -86.0 - f), tip(1.4, -74.0)], steel, Look { smooth: false })
+    // An old sword, held low.
+    p.line([at(-21.0, -28.0), at(-39.0, 1.0)], 0x5A4A3A, 3.6)
+    p.line([at(-21.0, -28.0), at(-39.0, 1.0)], 0x9CA8B0, 1.8)
+    p.line([at(-26.0, -28.0), at(-16.0, -22.0)], 0x8A7A40, 2.0)
+}
+
 /// One large figure. Only your own forms have a rank and a back.
 priv fn big(who: Who, scale: f64, t: f64, rank: u64, back: bool) -> Pic {
     let w = (170.0 * scale).to_i64() | 1
@@ -1154,6 +1277,11 @@ priv fn big(who: Who, scale: f64, t: f64, rank: u64, back: bool) -> Pic {
         .Ghoul => ghoul(mut p, t),
         .Sire => sire(mut p, t),
         .Priest => priest(mut p, t),
+        .Rat => rat(mut p, t),
+        .Deer => deer(mut p, t),
+        .Wolf => wolf(mut p, t),
+        .Bear => bear(mut p, t),
+        .Wight => wight(mut p, t),
     }
     p.light()
     p
@@ -1599,5 +1727,11 @@ priv fn bake() -> Sheet {
     s.enemy("GHOUL", .Ghoul)
     s.enemy("SIRE", .Sire)
     s.enemy("PRIEST", .Priest)
+    s.person("WIGHT_WALK", Person { hair: 0x5C6470, skin: 0xC8D0C0, cloth: 0x4A5058, trim: 0x8A7A40, eye: 0x60E0FF, over: .Cowl })
+    s.enemy("RAT", .Rat)
+    s.enemy("DEER", .Deer)
+    s.enemy("WOLF", .Wolf)
+    s.enemy("BEAR", .Bear)
+    s.enemy("WIGHT", .Wight)
     s
 }

@@ -7,15 +7,15 @@ pub enum Grade { Easy, Hard, Nightmare }
 pub fn Grade.name(g: Grade) -> str { match g { .Easy => "Easy", .Hard => "Hard", .Nightmare => "Nightmare" } }
 
 /// Enemy health, out of 100.
-pub fn Grade.health(g: Grade) -> i64 { match g { .Easy => 100, .Hard => 140, .Nightmare => 190 } }
-/// Extra damage in every blow you take.
+pub fn Grade.health(g: Grade) -> i64 { match g { .Easy => 100, .Hard => 130, .Nightmare => 155 } }
+/// Extra damage in every blow you take, though the weaker things in the woods add less of it.
 pub fn Grade.bite(g: Grade) -> i64 { match g { .Easy => 0, .Hard => 1, .Nightmare => 3 } }
 /// Beats for one blood to burn away in the open. Under a roof it takes three times as long.
-pub fn Grade.hunger(g: Grade) -> u64 { match g { .Easy => 15, .Hard => 12, .Nightmare => 9 } }
+pub fn Grade.hunger(g: Grade) -> u64 { match g { .Easy => 15, .Hard => 13, .Nightmare => 11 } }
 /// How fast the town grows suspicious, out of 100.
 pub fn Grade.gossip(g: Grade) -> i64 { match g { .Easy => 75, .Hard => 100, .Nightmare => 130 } }
 
-/// `Unsworn` is only for games saved before there were bloodlines, until they pick one.
+/// `Unsworn` until your blood wakes.
 @derive(Copy, Eq, std.Json)
 pub enum Class { Unsworn, Shade, Beast, Noble }
 
@@ -31,7 +31,7 @@ pub const RANK_THREE: u64 = 7
 
 const SHADE: [Skill; 8] = [
     Skill { name: "Soft Step", what: "People notice you half as fast." },
-    Skill { name: "Thin Air", what: "Mist from level 1, for 2 less blood." },
+    Skill { name: "Thin Air", what: "Mist from now on, for 2 less blood." },
     Skill { name: "Ambush", what: "True form: your first claw hits twice as hard." },
     Skill { name: "PHANTOM", what: "New form. +6 HP, and mist goes 1 further." },
     Skill { name: "Unseen Hand", what: "Chests give half again; thefts go unnoticed." },
@@ -82,11 +82,17 @@ pub fn learned(s: State, i: u64) -> bool { (s.skills >> i) & 1 == 1 }
 /// Whether you are of this bloodline and have this skill.
 pub fn has(s: State, c: Class, i: u64) -> bool { s.class == c && learned(s, i) }
 
-/// Skill points left: one for each level, less what you've spent.
+/// The level at which your blood wakes: you find your bloodline, your true form and your first skill.
+pub const AWAKENING: i64 = 3
+
+/// Whether you're old enough for a bloodline and still have none.
+pub fn awakening(s: State) -> bool { s.class == .Unsworn && s.level >= AWAKENING }
+
+/// Skill points left: one for each level from the awakening on, less what you've spent.
 pub fn points(s: State) -> i64 {
-    let left = s.level
+    let left = s.level - AWAKENING + 1
     for i in 0..SKILLS { if learned(s, i) { left -= 1 } }
-    left
+    std.num.max(left, 0)
 }
 
 /// Your rank in the bloodline, 1 to 3. Each has its own look.
@@ -145,16 +151,19 @@ pub fn strike(s: State) -> str {
 /// The least and most a claw does right now. In human form, without `fanged`, it's two thirds, and
 /// your bloodline's gifts for fighting stay hidden.
 pub fn claw_power(s: State, fanged: bool) -> (i64, i64) {
-    let low = 2 + s.level + s.claws * 2
+    let low = 2 + s.level + s.claws * 2 + seasoned(s.age)
     if s.humanity <= DREADED { low += 2 }
-    if !fanged { return (std.num.max(low * 2 / 3, 1), std.num.max((low + 2) * 2 / 3, 2)) }
+    if !fanged { return (stiffened(s, low * 2 / 3), stiffened(s, (low + 2) * 2 / 3)) }
     if form_of(s) == .Horror { low += 3 }
     if has(s, .Beast, 0) { low += 3 }
     if has(s, .Beast, RANK_THREE) { low += 3 }
     if has(s, .Noble, 6) && s.blood >= 2 { low += 5 }
     let high = low + 2
-    if has(s, .Beast, 4) && s.hp * 2 < s.max_hp { (low * 3 / 2, high * 3 / 2) } else { (low, high) }
+    if has(s, .Beast, 4) && s.hp * 2 < s.max_hp { (stiffened(s, low * 3 / 2), stiffened(s, high * 3 / 2)) } else { (stiffened(s, low), stiffened(s, high)) }
 }
+
+/// A blow, less what years without blood take off it.
+priv fn stiffened(s: State, by: i64) -> i64 { std.num.max(by * (10 - s.stiff) / 10, 1) }
 
 /// Taken off every blow you suffer.
 pub fn armor(s: State, fanged: bool) -> i64 { s.leather + (if fanged && has(s, .Beast, 1) { 1 } else { 0 }) }

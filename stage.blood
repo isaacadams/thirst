@@ -12,8 +12,8 @@ pub fn human_at(s: State) -> u64 { human_look(s.class, form_of(s)) }
 pub fn human_look(c: Class, d: Decay) -> u64 { (match d { .Clean => CLASS_AT, .Marked => MARKED_AT, .Horror => RUINED_AT }) + (match c { .Unsworn => 0, .Shade => 1, .Beast => 2, .Noble => 3 }) * 9 }
 /// By family likeness, and as a man or a woman, as a child (0), grown (1) or old (2).
 pub fn villager_at(look: u64, woman: bool, age: u64) -> u64 { VILLAGER_AT + (look % 4 * 6 + (if woman { 3 } else { 0 }) + age) * 9 }
-/// The Sire has none: it towers over everyone.
-pub fn foe_walk(k: Kind) -> u64 { match k { .Hunter => HUNTER_WALK_AT, .Ghoul => GHOUL_WALK_AT, .Priest => PRIEST_WALK_AT, _ => RIVAL_WALK_AT } }
+/// The old lord has none: it towers over everyone.
+pub fn foe_walk(k: Kind) -> u64 { match k { .Hunter => HUNTER_WALK_AT, .Ghoul => GHOUL_WALK_AT, .Priest => PRIEST_WALK_AT, .Wight => WIGHT_WALK_AT, _ => RIVAL_WALK_AT } }
 
 /// The figure for someone on foot, whose pictures start at `at`.
 pub fn person(at: u64, dx: i64, dy: i64, stride: i64) -> u64 {
@@ -46,7 +46,7 @@ priv fn your_hero_form(s: State, size: u64, tick: i64) -> u64 { hero_form(s.clas
 
 /// A foe up close.
 priv fn foe_at(k: Kind) -> u64 {
-    match k { .Hunter => HUNTER_AT, .Sire => SIRE_AT, .Ghoul => GHOUL_AT, .Priest => PRIEST_AT, _ => RIVAL_AT }
+    match k { .Hunter => HUNTER_AT, .Sire => SIRE_AT, .Ghoul => GHOUL_AT, .Priest => PRIEST_AT, .Rat => RAT_AT, .Deer => DEER_AT, .Wolf => WOLF_AT, .Bear => BEAR_AT, .Wight => WIGHT_AT, _ => RIVAL_AT }
 }
 
 /// Your eyes in human form, which give you away when you're starving.
@@ -255,9 +255,9 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     if gone < 16 {
         let d = Show {
             scale: z, gone,
-            tint: if b.fall > 0 { 0xD02030 } else if b.drink > 0 { 0xD8D0E0 } else if b.foe > 6 { 0xFFFFFF } else { 0xFF5078 },
-            // A staggered foe pulses until you take it.
-            tint_by: if b.fall > 0 { std.num.min(b.fall * 16, 200).to_u32() } else if b.drink > 0 { std.num.min(b.drink * 7, 200).to_u32() } else if b.foe > 6 { 170 } else if weak { (40 + SWAY[(tick / 4 % 4).to_u64()] * 40).to_u32() } else { 0 },
+            tint: if b.fall > 0 { 0xD02030 } else if b.drink > 0 { 0xD8D0E0 } else if b.foe > 6 { 0xFFFFFF } else if m.kind == .Sire && !weak { SICKLY } else { 0xFF5078 },
+            // A staggered foe pulses until you take it. The old lord starts out grey, and gets better.
+            tint_by: if b.fall > 0 { std.num.min(b.fall * 16, 200).to_u32() } else if b.drink > 0 { std.num.min(b.drink * 7, 200).to_u32() } else if b.foe > 6 { 170 } else if weak { (40 + SWAY[(tick / 4 % 4).to_u64()] * 40).to_u32() } else { (m.rust * 16).to_u32() },
         }
         c.form(foe_at(m.kind) + size * 2 + (tick / 11 % 2).to_u64(), foe_x, feet, d)
     }
@@ -345,6 +345,10 @@ pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64, flare: 
     let big = w >= 96 && c.h >= 120
     c.disc(x, feet - (if big { 44 } else { 30 }), if big { 34 } else { 24 }, 0x4A1838)
     draw_pool(mut c, x, feet, if big { 30 } else { 20 }, 110)
+    if s.class == .Unsworn {
+        c.form(person(human_at(s), 0, 1, 0), x, feet, Show { scale: if big { 4 } else { 3 }, eye: human_eye(s) })
+        return
+    }
     draw_aura(mut c, auras(s), x, feet, if big { 80 } else { 44 }, if big { 76 } else { 50 }, tick)
     c.form(if big { your_hero_form(s, 0, tick) } else { your_world_form(s, false, tick) }, x, feet, Show { tint: if flare > 0 { 0xFFF4D0 } else { SICKLY }, tint_by: if flare > 0 { std.num.min(flare * 9, 220).to_u32() } else if form_of(s) == .Marked { 46 } else { 0 } })
     if flare > 8 {

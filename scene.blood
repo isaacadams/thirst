@@ -218,6 +218,14 @@ priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, 
             let bob: i64 = if moving && left % 8 >= 4 { lift } else { 0 }
             c.sprite(DEER, x, y - 3 - bob, Draw { flip: m.dx < 0, outline: true })
         },
+        .Wolf => {
+            let bob: i64 = if moving && left % 8 >= 4 { lift } else { 0 }
+            if shine { c.put(if m.dx < 0 { x + 2 } else { x + 11 }, y + 1 - bob, 0xF8D040) } else { c.sprite(WOLF, x - 1, y - bob, Draw { flip: m.dx < 0, outline: true }) }
+        },
+        .Bear => if !shine {
+            let bob: i64 = if moving && left % 8 >= 4 { lift } else { 0 }
+            c.sprite(BEAR, x - 3, y - 4 - bob, Draw { flip: m.dx < 0, outline: true })
+        },
         .Villager | .Peddler => {
             let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
             let rule = rule_of(s, m.home)
@@ -233,7 +241,7 @@ priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, 
         },
         .Sire => {
             let bob: i64 = if moving && left % 8 >= 4 { lift } else { 0 }
-            c.form(SIRE_WORLD_AT, x + 6, y + 11 - bob, Show { flip: m.dx > 0, shine })
+            c.form(SIRE_WORLD_AT, x + 6, y + 11 - bob, Show { flip: m.dx > 0, shine, tint: SICKLY, tint_by: (m.rust * 14).to_u32() })
         },
         _ => {
             let stride: i64 = if moving { stride_of(m.x + m.y, left) } else { 0 }
@@ -443,6 +451,7 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
                     c.sprite(TREE, x, y - 8, Draw { outline: true })
                 },
                 'n' => c.sprite(GRAVE, x, y),
+                'N' => c.sprite(OLD_STONE, x, y - 6),
                 'l' => {
                     c.sprite(LAMP, x, y - 7)
                     if flag != .Free {

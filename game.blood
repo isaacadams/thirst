@@ -15,7 +15,7 @@ pub const TRUSTED: i64 = 65
 pub const DREADED: i64 = 35
 
 @derive(Copy, Eq, std.Json)
-pub enum Kind { Villager, Rat, Deer, Vampire, Hunter, Sire, Ghoul, Peddler, Priest }
+pub enum Kind { Villager, Rat, Deer, Vampire, Hunter, Sire, Ghoul, Peddler, Priest, Wolf, Bear, Wight }
 
 @derive(Copy, Eq, std.Json)
 pub enum Phase { Playing, Dead, Won }
@@ -95,6 +95,8 @@ pub struct Mob {
     pub dazed: i64 = 0
     /// Which of the town's people this is, or 0.
     pub who: u64 = 0
+    /// How stiff the old lord still is. Every time he drinks from you, it's less.
+    pub rust: i64 = 0
 }
 
 @derive(std.Json)
@@ -131,6 +133,18 @@ pub struct State {
     /// Whether the whole town is yours.
     pub crown: bool = false
     pub sire_dead: bool = false
+    /// Whether the priest has fallen since you last held every family.
+    pub priest_dead: bool = false
+    /// Years you've been awake, how stiff you are from years without blood, and whether you've fed
+    /// this year.
+    pub age: i64 = 0
+    pub stiff: i64 = 0
+    pub fed: bool = true
+    /// Which memories have come back and which the screen has yet to show, and which clues to the
+    /// old lord's name you've found: one bit each.
+    pub memories: u64 = 0
+    pub dreams: u64 = 0
+    pub clues: u64 = 0
     /// Whether this fight's first claw is still to come.
     pub fresh: bool = false
     /// What the town thinks of you, from 0 to 100, and each household.
@@ -195,43 +209,74 @@ pub fn Kind.name(k: Kind) -> str {
         .Deer => "deer",
         .Vampire => "vampire",
         .Hunter => "hunter",
-        .Sire => "Sire",
+        .Sire => "old lord",
         .Ghoul => "ghoul",
         .Peddler => "peddler",
         .Priest => "priest",
+        .Wolf => "wolf",
+        .Bear => "bear",
+        .Wight => "wight",
     }
 }
 
-pub fn Kind.hostile(k: Kind) -> bool { k is .Vampire | .Hunter | .Sire | .Ghoul | .Priest }
+/// Whether it comes for you when it sees you.
+pub fn Kind.hostile(k: Kind) -> bool { k is .Vampire | .Hunter | .Sire | .Ghoul | .Priest | .Wolf | .Bear | .Wight }
+
+/// Whether you have to fight it for its blood. Small game only fights back.
+pub fn Kind.fights(k: Kind) -> bool { k.hostile() || k.small() }
+pub fn Kind.small(k: Kind) -> bool { k is .Rat | .Deer }
+
+/// How far up the food chain it is. The levels you're meant to hunt it at start about here.
+pub fn Kind.tier(k: Kind) -> i64 {
+    match k {
+        .Rat | .Deer => 1,
+        .Wolf => 2,
+        .Ghoul => 3,
+        .Bear => 4,
+        .Vampire | .Hunter => 5,
+        .Wight => 6,
+        .Priest => 7,
+        .Sire => 8,
+        .Villager | .Peddler => 0,
+    }
+}
 
 priv fn Kind.health(k: Kind) -> i64 {
     match k {
         .Villager => 6,
-        .Rat => 2,
-        .Deer => 6,
-        .Vampire => 18,
-        .Hunter => 24,
-        .Sire => 110,
-        .Ghoul => 10,
+        .Rat => 6,
+        .Deer => 12,
+        .Wolf => 14,
+        .Ghoul => 20,
+        .Bear => 45,
+        .Vampire => 40,
+        .Hunter => 45,
+        .Wight => 60,
+        .Priest => 90,
+        .Sire => 220,
         .Peddler => 99,
-        .Priest => 60,
     }
 }
 
 priv fn Kind.attack(k: Kind) -> i64 {
     match k {
-        .Vampire => 2,
-        .Hunter => 4,
-        .Sire => 6,
-        .Ghoul => 1,
-        .Priest => 5,
+        .Deer => 1,
+        .Wolf => 2,
+        .Ghoul => 3,
+        .Bear | .Vampire => 6,
+        .Hunter | .Sire => 7,
+        .Wight => 8,
+        .Priest => 9,
         _ => 0,
     }
 }
 
+/// How stiff the old lord is when you find him. Each step he loses is one more damage in every blow.
+pub const RUSTED: i64 = 8
+
 pub fn new_mob(kind: Kind, x: i64, y: i64) -> Mob {
     let hp = kind.health()
-    Mob { kind, x, y, px: x, py: y, hp, max_hp: hp }
+    Mob { kind, x, y, px: x, py: y, hp, max_hp: hp, rust: if kind == .Sire { RUSTED } else { 0 } }
 }
 
 pub fn new_game(seed: u64) -> State {
@@ -250,8 +295,8 @@ pub fn new_game(seed: u64) -> State {
     }
     populate(mut s, 0, MAP_H)
     found(mut s)
-    note(mut s, "You wake in a woodcutter's hut. You are so thirsty.")
-    note(mut s, "The Sire who made you sleeps in the crypt, far to the east.")
+    recall(mut s, WAKING)
+    note(mut s, "You wake under stone. You don't know who you are, only that you're thirsty.")
     s
 }
 
@@ -283,8 +328,9 @@ priv fn kin(x: i64, y: i64) -> u64 {
     if x == 25 { 1 } else if x == 33 { 2 } else if x == 29 { 3 } else { 4 }
 }
 
-/// Puts everyone the map shows between two rows in their place.
-priv fn populate(mut s: State, from: i64, to: i64) {
+/// Puts everyone the map shows between two rows in their place, or with `fresh` only the kinds
+/// that an older save has never met.
+priv fn populate(mut s: State, from: i64, to: i64, fresh: bool = false) {
     for y in from..to {
         for x in 0..MAP_W {
             let kind: Option<Kind> = match MAP[y.to_u64()].byte(x.to_u64()) {
@@ -295,9 +341,14 @@ priv fn populate(mut s: State, from: i64, to: i64) {
                 'S' => .Some(.Sire),
                 'g' => .Some(.Ghoul),
                 'B' => .Some(.Peddler),
+                'w' => .Some(.Wolf),
+                'e' => .Some(.Bear),
+                'W' => .Some(.Wight),
                 _ => .None,
             }
             if kind is .Some(k) {
+                if fresh && !(k is .Wolf | .Bear | .Wight) { continue }
+                if fresh && !free(s, x, y) { continue }
                 let m = new_mob(k, x, y)
                 m.look = s.mobs.len()
                 if k == .Villager { m.home = kin(x, y) }
@@ -312,12 +363,6 @@ pub fn modernize(mut s: State) {
     let hour = s.turn % 240
     s.turn = if hour < 170 { hour * DAWN / 170 } else { DAWN + (hour - 170) * (DAY_LENGTH - DAWN) / 70 }
     populate(mut s, BELOW, MAP_H)
-    for m in mut s.mobs {
-        if m.kind == .Sire {
-            m.hp += 35
-            m.max_hp += 35
-        }
-    }
 }
 
 /// Gives a game saved before the town had households its families.
@@ -393,9 +438,10 @@ pub fn house_at(x: i64, y: i64) -> Option<u64> {
 pub fn tile(x: i64, y: i64) -> u8 {
     if x < 0 || y < 0 || x >= MAP_W || y >= MAP_H { return 'T' }
     let c = MAP[y.to_u64()].byte(x.to_u64())
-    if c == '@' || c == 'S' { return '_' }
-    if y >= BELOW && (c == 'g' || c == 'B' || c == 'r') { return ':' }
-    if c == 'd' || c == 'r' { return ',' }
+    if y >= BELOW && (c == '@' || c == 'g' || c == 'B' || c == 'r') { return ':' }
+    if c == 'S' { return '_' }
+    if c == 'd' || c == 'r' || c == 'w' || c == 'e' { return ',' }
+    if c == 'W' { return if house_at(x, y) is .Some(_) { '_' } else { ',' } }
     if c == 'h' { return if house_at(x, y) is .Some(_) { '_' } else { '.' } }
     if c == 'v' { return if house_at(x, y) is .Some(_) { '_' } else { ',' } }
     c
@@ -440,7 +486,7 @@ pub fn faces_chest(s: State) -> bool { ahead(s) == '*' && !is_open(s, s.x + s.dx
 pub fn mist_cost(s: State) -> i64 { std.num.max(6 - s.mist * 2 - (if has(s, .Shade, 1) { 2 } else { 0 }), 1) }
 
 /// The level at which anyone can turn to mist.
-pub const MIST_LEVEL: i64 = 2
+pub const MIST_LEVEL: i64 = 4
 
 pub fn can_mist(s: State) -> bool { s.level >= MIST_LEVEL || has(s, .Shade, 1) }
 
@@ -489,13 +535,21 @@ pub fn dist(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
 }
 
 /// All the vitae you've ever had.
-pub fn total_vitae(s: State) -> i64 { 5 * s.level * (s.level - 1) + s.vitae }
+pub fn total_vitae(s: State) -> i64 { 25 * s.level * (s.level - 1) / 2 + s.vitae }
 
 /// Vitae, which the screen calls XP, needed to reach the next level. Only feeding gives it.
-pub fn next_level(s: State) -> i64 { 10 * s.level }
+pub fn next_level(s: State) -> i64 { 25 * s.level }
 
-/// Hostile prey fights off a bite until it is at a third of its health.
-pub fn can_drain(m: Mob) -> bool { !m.kind.hostile() || m.hp * 3 <= m.max_hp }
+/// Prey fights off a bite until it is at a third of its health, or half if it's small.
+pub fn can_drain(m: Mob) -> bool { !m.kind.fights() || m.hp * (if m.kind.small() { 2 } else { 3 }) <= m.max_hp }
+
+/// The XP in something's blood for you: less, then none, once you've outgrown it.
+pub fn worth(s: State, k: Kind) -> i64 {
+    let full = k.prey().vitae
+    if k.tier() == 0 { return full }
+    let past = s.level - k.tier()
+    if past <= 2 { full } else if past == 3 { full / 2 } else { 0 }
+}
 
 /// Whoever you are facing.
 pub fn faced(s: State) -> Option<u64> { mob_at(s, s.x + s.dx, s.y + s.dy) }
@@ -584,7 +638,9 @@ pub const SHIFT_BLOOD: i64 = 3
 priv fn form_beats(s: State) -> u64 { 6 * (100 + boon(s, .StillHeart).to_u64()) / 100 }
 
 priv fn shift_form(mut s: State) {
-    if s.fanged {
+    if s.class == .Unsworn {
+        say(mut s, "Something in you strains to get out, and can't. Not yet.")
+    } else if s.fanged {
         s.fanged = false
         say(mut s, "You fold the monster away, and look human again.")
     } else if s.blood < SHIFT_BLOOD {
@@ -618,7 +674,7 @@ priv fn burn_form(mut s: State) {
 /// Whether hunger shows through your human face.
 pub fn starving(s: State) -> bool { !s.fanged && s.blood * 100 <= s.max_blood * 15 }
 
-/// Picks the story up after the Sire's death.
+/// Picks the story up after the old lord's death.
 pub fn reign_on(mut s: State) {
     s.phase = .Playing
     s.foe = .None
@@ -636,6 +692,11 @@ priv fn walk(mut s: State, dx: i64, dy: i64) {
         return
     }
     if !walkable(x, y) { return }
+    if sealed(s, x, y) {
+        recall(mut s, THE_CRYPT)
+        say(mut s, "The door waits for a name. You don't have it. (${clues_found(s)} of $ENOUGH clues)")
+        return
+    }
     if warded(s, x, y) {
         say(mut s, "Garlic and salt on the doorstep. You can't cross it uninvited.")
         return
@@ -720,6 +781,10 @@ priv fn open_chest(mut s: State) {
         if !has(s, .Shade, 4) { s.stolen += 1 }
     }
     if s.y + s.dy == LOCKET_Y && s.x + s.dx == LOCKET_X { credit(mut s, 2) }
+    if s.y + s.dy == LEDGER_Y && s.x + s.dx == LEDGER_X && !has_clue(s, LEDGER) {
+        note(mut s, "Under the coins lies a ledger. Every family in town, paying rent in blood to \"my lord K.\"")
+        find_clue(mut s, LEDGER)
+    }
 }
 
 priv fn sleep(mut s: State) {
@@ -806,18 +871,28 @@ priv fn buy(mut s: State, item: u64) {
         },
     }
     note(mut s, "\"${WARES[item].name}. A fine choice.\"")
+    if !has_clue(s, SILVER) {
+        note(mut s, "She turns over an old silver coin. \"The first lord here paid me with these. AMBRUS, it says.\"")
+        find_clue(mut s, SILVER)
+    }
 }
 
-/// A new day in the catacombs: the chests fill and the ghouls come back.
+/// Nights between fillings of the chests, and how many ghouls get up again each dawn.
+const REFILL: u64 = 5
+const RISERS: u64 = 2
+
+/// A new day in the catacombs: a ghoul or two gets up again, and now and then the chests fill.
 priv fn stir(mut s: State) {
-    s.opened.clear()
+    if night_of(s) % REFILL == 0 { s.opened.clear() }
     let count = living(s, .Ghoul)
+    let up: u64 = 0
     for y in BELOW..MAP_H {
         for x in 0..MAP_W {
-            if MAP[y.to_u64()].byte(x.to_u64()) != 'g' || count >= GHOULS { continue }
+            if MAP[y.to_u64()].byte(x.to_u64()) != 'g' || count >= GHOULS || up >= RISERS { continue }
             if free(s, x, y) && !(s.y >= BELOW && dist(x, y, s.x, s.y) <= 8) {
                 spawn(mut s, .Ghoul, x, y)
                 count += 1
+                up += 1
             }
         }
     }
@@ -831,6 +906,8 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
     s.veiled = false
     s.fresh = true
     s.masked = !s.fanged
+    s.dealt = 0
+    s.taken = 0
     if has(s, .Noble, RANK_THREE) { s.mobs[i].hp = std.num.min(m.hp, std.num.max(m.max_hp * 3 / 4, 1)) }
     s.dx = m.x - s.x
     s.dy = m.y - s.y
@@ -858,6 +935,9 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
     let name = m.kind.name()
     match cmd {
         .Claw => {
+            // One blow never spills blood you had no chance to drink. And the old lord won't be clawed
+            // to death at all.
+            let least: i64 = if m.kind == .Sire || !drainable(s, m) { 1 } else { 0 }
             let (low, high) = claw_power(s, s.fanged)
             let hit = low + roll(mut s, (high - low + 1).to_u64()).to_i64()
             if s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2)) {
@@ -869,24 +949,20 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             if s.fanged && has(s, .Noble, 6) && s.blood >= 2 { s.blood -= 2 }
             if s.fanged && has(s, .Noble, 2) { mend(mut s, 2) }
             s.veiled = false
-            s.mobs[i].hp -= hit
+            s.mobs[i].hp = std.num.max(m.hp - hit, least)
             if s.mobs[i].hp <= 0 {
-                s.mobs[i].hp = 0
                 s.foe = .None
-                if m.kind == .Sire {
-                    win(mut s)
+                if has(s, .Beast, 6) {
+                    let p = m.kind.prey()
+                    let xp = worth(s, m.kind) / 2
+                    drink(mut s, p.blood / 2)
+                    s.coins += p.coins
+                    note(mut s, "You tear the $name apart and lick your claws. (+${p.blood / 2} blood, +$xp XP)")
+                    gain(mut s, xp)
                 } else {
-                    if has(s, .Beast, 6) {
-                        let p = m.kind.prey()
-                        drink(mut s, p.blood / 2)
-                        s.coins += p.coins
-                        note(mut s, "You tear the $name apart and lick your claws. (+${p.blood / 2} blood, +${p.vitae / 2} XP)")
-                        gain(mut s, p.vitae / 2)
-                    } else {
-                        note(mut s, "You tear the $name apart. The blood is wasted. (no XP)")
-                    }
-                    count_death(mut s, m)
+                    note(mut s, "You tear the $name apart. The blood is wasted. (no XP)")
                 }
+                count_death(mut s, m)
                 return
             }
             if !drainable(s, m) && drainable(s, s.mobs[i]) {
@@ -913,7 +989,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
         },
         .Mist => {
             if !can_mist(s) {
-                say(mut s, "You can't become mist until level 2.")
+                say(mut s, "You can't become mist until level $MIST_LEVEL.")
                 return
             }
             if s.blood < mist_cost(s) {
@@ -926,9 +1002,10 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             return
         },
         .Flee => {
-            if has(s, .Shade, 5) || roll(mut s, 3) != 0 {
+            if m.kind.small() || has(s, .Shade, 5) || roll(mut s, 3) != 0 {
                 s.foe = .None
-                s.mobs[i].dazed = 8
+                // Beasts lose interest in what gets away.
+                s.mobs[i].dazed = if m.kind is .Wolf | .Bear { 30 } else { 8 }
                 say(mut s, "You slip away into the dark.")
                 return
             }
@@ -936,10 +1013,21 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
         },
         _ => return,
     }
-    let hit = std.num.max(m.kind.attack() + roll(mut s, 3).to_i64() + s.grade.bite() - armor(s, s.fanged), 1)
+    if m.kind == .Deer && roll(mut s, 4) == 0 {
+        s.foe = .None
+        say(mut s, "The deer tears loose and bolts!")
+        return
+    }
+    let more = if m.kind == .Sire { RUSTED - m.rust } else { 0 }
+    let hit = std.num.max(m.kind.attack() + more + roll(mut s, 3).to_i64() + std.num.min(s.grade.bite(), std.num.max(m.kind.tier() - 1, 0)) - armor(s, s.fanged), 1)
     s.hp -= hit
     s.taken = hit
-    if m.kind != .Hunter && roll(mut s, 4) == 0 {
+    if m.kind == .Sire && roll(mut s, 2) == 0 {
+        // Your blood is what he has been missing.
+        s.mobs[i].hp = std.num.min(s.mobs[i].hp + 4, m.max_hp)
+        s.mobs[i].rust = std.num.max(m.rust - 1, 0)
+        say(mut s, if m.rust > 0 { "He bites you for $hit and drinks. The years fall off him. He's getting faster!" } else { "He bites you for $hit and drinks." })
+    } else if m.kind is .Vampire | .Ghoul && roll(mut s, 4) == 0 {
         s.mobs[i].hp = std.num.min(s.mobs[i].hp + 3, m.max_hp)
         say(mut s, "The $name bites you for $hit and drinks.")
     } else {
@@ -1001,10 +1089,12 @@ priv fn sip(mut s: State) {
     let drops = 14 + gift(s, .RedTide) * TIDE_SIP
     drink(mut s, drops)
     mend(mut s, 3)
-    let xp: i64 = if has(s, .Beast, 2) { 5 } else { 3 }
+    let xp: i64 = if has(s, .Beast, 2) { 3 } else { 1 }
     let willing = rule_of(s, s.mobs[i].home) == .Loyal
     note(mut s, "${if willing { "They hold out a wrist, and look away." } else { "You take a few drops, and they sway on their feet." }} (+$drops blood, +$xp XP)")
     gain(mut s, xp)
+    loosen(mut s)
+    recall(mut s, FIRST_PERSON)
     taste(mut s, s.mobs[i].who)
     if willing { return }
     change_humanity(mut s, -3)
@@ -1020,7 +1110,9 @@ priv fn feed(mut s: State) {
         say(mut s, "There is nothing here to feed on.")
         return
     }
-    if s.mobs[i].kind.hostile() {
+    // Once you're strong enough, small game doesn't get to fight.
+    let caught = s.mobs[i].kind.small() && claw_power(s, s.fanged).0 >= s.mobs[i].hp
+    if s.mobs[i].kind.fights() && !caught {
         start_fight(mut s, i, "You leap at")
         return
     }
@@ -1038,15 +1130,18 @@ pub struct Prey { pub blood: i64, pub vitae: i64, pub heal: i64, pub soul: i64, 
 
 pub fn Kind.prey(k: Kind) -> Prey {
     match k {
-        .Villager => Prey { blood: 30, vitae: 14, heal: 10, soul: -15, coins: 6 },
-        .Rat => Prey { blood: 8, vitae: 2, heal: 2, soul: 0, coins: 0 },
-        .Deer => Prey { blood: 16, vitae: 4, heal: 5, soul: 1, coins: 0 },
-        .Vampire => Prey { blood: 25, vitae: 12, heal: 10, soul: 8, coins: 15 },
-        .Hunter => Prey { blood: 25, vitae: 8, heal: 10, soul: -5, coins: 20 },
-        .Sire => Prey { blood: 40, vitae: 40, heal: 20, soul: 0, coins: 0 },
-        .Ghoul => Prey { blood: 8, vitae: 5, heal: 4, soul: 0, coins: 5 },
+        .Villager => Prey { blood: 30, vitae: 8, heal: 10, soul: -15, coins: 6 },
+        .Rat => Prey { blood: 8, vitae: 3, heal: 5, soul: 0, coins: 0 },
+        .Deer => Prey { blood: 16, vitae: 5, heal: 10, soul: 1, coins: 0 },
+        .Wolf => Prey { blood: 14, vitae: 10, heal: 7, soul: 1, coins: 0 },
+        .Bear => Prey { blood: 35, vitae: 25, heal: 20, soul: 2, coins: 0 },
+        .Vampire => Prey { blood: 25, vitae: 25, heal: 15, soul: 8, coins: 15 },
+        .Hunter => Prey { blood: 25, vitae: 20, heal: 15, soul: -5, coins: 20 },
+        .Sire => Prey { blood: 60, vitae: 100, heal: 40, soul: 0, coins: 0 },
+        .Ghoul => Prey { blood: 8, vitae: 8, heal: 6, soul: 0, coins: 5 },
+        .Wight => Prey { blood: 12, vitae: 35, heal: 15, soul: 0, coins: 15 },
         .Peddler => Prey { blood: 0, vitae: 0, heal: 0, soul: 0, coins: 0 },
-        .Priest => Prey { blood: 30, vitae: 25, heal: 15, soul: -5, coins: 40 },
+        .Priest => Prey { blood: 30, vitae: 50, heal: 15, soul: -5, coins: 40 },
     }
 }
 
@@ -1057,13 +1152,15 @@ priv fn drain(mut s: State, i: u64) {
     drink(mut s, p.blood)
     mend(mut s, p.heal)
     s.coins += p.coins
+    loosen(mut s)
     if m.kind == .Sire {
         win(mut s)
         return
     }
+    recall(mut s, if m.kind == .Villager { FIRST_PERSON } else { FIRST_ANIMAL })
     let coins = if p.coins > 0 { ", +${p.coins} coins" } else { "" }
     let how = if person_of(s, m) is .Some(p) { "You drain ${p.full()} dry." } else if m.kind == .Villager { "You drain them dry." } else { "You drain the ${m.kind.name()}." }
-    let xp = p.vitae + (if has(s, .Beast, 2) { 2 } else { 0 })
+    let xp = worth(s, m.kind) + (if has(s, .Beast, 2) { 2 } else { 0 })
     note(mut s, "$how (+${p.blood} blood, +$xp XP$coins)")
     count_death(mut s, m)
     if m.kind == .Villager {
@@ -1096,7 +1193,7 @@ pub const LEVEL_BLOOD: i64 = 5
 
 priv fn gain(mut s: State, vitae: i64) {
     s.vitae += vitae
-    while s.vitae >= next_level(s) {
+    while s.vitae >= next_level(s) && s.level < level_cap(s) {
         s.vitae -= next_level(s)
         s.level += 1
         s.max_hp += LEVEL_HP
@@ -1104,13 +1201,14 @@ priv fn gain(mut s: State, vitae: i64) {
         s.max_blood += LEVEL_BLOOD
         // The screen makes a moment of this, so it needs no line of its own.
         s.journal.push(Entry { turn: s.turn, what: "Power floods your veins. You reach level ${s.level}." })
+        if s.level == AWAKENING { recall(mut s, BLOOD_WAKES) }
     }
 }
 
 /// Turns to mist and drifts a few cells, through walls and people.
 priv fn drift(mut s: State) {
     if !can_mist(s) {
-        say(mut s, "You can't become mist until level 2.")
+        say(mut s, "You can't become mist until level $MIST_LEVEL.")
         return
     }
     if s.blood < mist_cost(s) {
@@ -1122,7 +1220,7 @@ priv fn drift(mut s: State) {
         let far = most - back
         let x = s.x + s.dx * far
         let y = s.y + s.dy * far
-        if free(s, x, y) && same_layer(y, s.y) && !is_ladder(tile(x, y)) {
+        if free(s, x, y) && same_layer(y, s.y) && !is_ladder(tile(x, y)) && !sealed(s, x, y) {
             s.x = x
             s.y = y
             s.blood -= mist_cost(s)
@@ -1135,17 +1233,21 @@ priv fn drift(mut s: State) {
 priv fn win(mut s: State) {
     s.phase = .Won
     s.sire_dead = true
-    note(mut s, "The Sire is dead.")
+    note(mut s, "Ambrus Kars is dead. Nine hundred years of him are in you now. (+$HIS_YEARS years)")
+    for i in [THE_ROAD, THE_MARK, THE_GRAVE] { recall(mut s, i) }
+    add_years(mut s, HIS_YEARS)
+    gain(mut s, Kind.Sire.prey().vitae)
+    take_town(mut s)
 }
 
 /// The ending your choices earned, as two lines.
 pub fn ending(s: State) -> str {
     if s.humanity >= TRUSTED {
-        "The bloodline ends with you.\nAt dawn, the village leaves its doors open."
+        "His blood tells you things. None of them are your name.\nAt dawn, the village leaves its doors open."
     } else if s.humanity <= DREADED {
-        "You take the Sire's throne.\nIn the village, no one dares light a candle."
+        "His blood tells you things. None of them are your name.\nIn the village, no one dares light a candle."
     } else {
-        "The Sire is gone, but the thirst is not.\nYou still don't know what you are."
+        "The old lord is gone, but the thirst is not.\nYou still don't know who you are."
     }
 }
 
@@ -1164,6 +1266,10 @@ priv fn move_mobs(mut s: State) {
             .Sire => 2,
             .Vampire => 5,
             .Ghoul => 5,
+            // The woods belong to them after dark.
+            .Wolf => if is_day(s) { 0 } else { 2 },
+            .Bear => 2,
+            .Wight => 3,
             .Priest => 6,
             _ => 0,
         } }
@@ -1189,11 +1295,13 @@ priv fn move_mobs(mut s: State) {
         }
         if d <= sight {
             approach(mut s, i, 1)
-        } else if m.kind == .Deer && d <= 3 && roll(mut s, 2) == 0 {
+        } else if m.kind == .Deer && d <= 5 && same_layer(m.y, s.y) {
+            // It bolts, but it can't keep that up.
             approach(mut s, i, -1)
+            if roll(mut s, 2) == 0 { approach(mut s, i, -1) }
         } else if m.kind == .Villager && shuns(s, m) && d <= 4 && roll(mut s, 3) != 0 {
             approach(mut s, i, -1)
-        } else if m.kind != .Sire && m.kind != .Peddler && m.kind != .Priest && roll(mut s, 5) == 0 {
+        } else if m.kind != .Sire && m.kind != .Peddler && m.kind != .Priest && m.kind != .Wight && roll(mut s, 5) == 0 {
             let (dx, dy): (i64, i64) = match roll(mut s, 4) {
                 0 => (1, 0),
                 1 => (-1, 0),
@@ -1226,8 +1334,23 @@ priv fn approach(mut s: State, i: u64, sign: i64) {
     }
 }
 
+/// Rows from here down are the deep woods.
+const DEEP: i64 = 13
+
+/// The bear's den, in the far corner of the woods, and how far it strays from it.
+pub const DEN_X: i64 = 5
+pub const DEN_Y: i64 = 21
+const STRAYS: i64 = 4
+
+/// The peddler's chamber and the grave beside it, where nothing dead dares to follow you.
+priv fn haven(x: i64, y: i64) -> bool { x <= 18 && y >= BELOW && y <= 31 }
+
 priv fn shift(mut s: State, i: u64, dx: i64, dy: i64) -> bool {
     let m = s.mobs[i]
+    if m.kind == .Ghoul && haven(m.x + dx, m.y + dy) { return false }
+    // The big ones keep to the deep woods, so the trees by your hut are safe.
+    if m.kind is .Wolf | .Bear && (m.y + dy < DEEP || m.x + dx > 18) { return false }
+    if m.kind == .Bear && dist(m.x + dx, m.y + dy, DEN_X, DEN_Y) > STRAYS { return false }
     if (dx == 0 && dy == 0) || !free(s, m.x + dx, m.y + dy) || is_ladder(tile(m.x + dx, m.y + dy)) { return false }
     s.mobs[i].dx = dx
     s.mobs[i].dy = dy
@@ -1269,20 +1392,45 @@ priv fn pass_time(mut s: State) {
             say(mut s, "The thirst is killing you.")
         }
     }
-    if s.turn % 15 == 0 { restock(mut s) }
+    if !remembers(s, THE_CRYPT) && dist(s.x, s.y, CRYPT_X, CRYPT_Y) <= 5 { recall(mut s, THE_CRYPT) }
 }
 
-/// Keeps the woods stocked, so an animal diet is always possible.
-priv fn restock(mut s: State) {
-    let animals: u64 = 0
-    for m in s.mobs {
-        if m.kind is .Rat | .Deer && m.y < BELOW { animals += 1 }
+/// The most of each kind the woods hold, how many come in a night, and every how many nights.
+const HERDS: [(Kind, u64, u64, u64); 4] = [(.Rat, 5, 2, 1), (.Deer, 4, 1, 1), (.Wolf, 3, 1, 2), (.Bear, 1, 1, 6)]
+
+/// Nightfall in the woods: a few animals wander in from beyond the map. What you've hunted out
+/// stays thin.
+priv fn wander_in(mut s: State) {
+    for (kind, most, come, every) in HERDS {
+        if night_of(s) % every != 0 { continue }
+        for _ in 0..come { if in_woods(s, kind) < most { let _ = from_afar(mut s, kind) } }
     }
-    if animals >= 7 { return }
-    let x = 9 + roll(mut s, 9).to_i64()
-    let y = 1 + roll(mut s, 21).to_i64()
-    if free(s, x, y) && dist(x, y, s.x, s.y) > 12 {
-        let kind: Kind = if roll(mut s, 2) == 0 { .Rat } else { .Deer }
-        s.mobs.push(new_mob(kind, x, y))
+    // Vampires pass through too, and one may stay in the graveyard. The stronger you get, the more
+    // of them come to see for themselves.
+    let every: u64 = if s.level >= Kind.Vampire.tier() + 2 { 1 } else { 2 }
+    if night_of(s) % every == 0 && s.level >= Kind.Vampire.tier() { ensure_rival(mut s) }
+}
+
+/// A year is long enough for the woods to fill again.
+priv fn regrow(mut s: State) {
+    for (kind, most, _, _) in HERDS { for _ in in_woods(s, kind)..most { if !from_afar(mut s, kind) { break } } }
+}
+
+priv fn in_woods(s: State, kind: Kind) -> u64 {
+    let n: u64 = 0
+    for m in s.mobs { if m.kind == kind && m.hp > 0 && m.y < BELOW { n += 1 } }
+    n
+}
+
+/// Puts an animal somewhere in the woods, out of your sight. Big ones keep to the south.
+priv fn from_afar(mut s: State, kind: Kind) -> bool {
+    for _ in 0..40 {
+        let x = 1 + fate(mut s, 17).to_i64()
+        let y = if kind.small() { 1 + fate(mut s, 22).to_i64() } else { 14 + fate(mut s, 9).to_i64() }
+        if tile(x, y) != ',' || !free(s, x, y) || dist(x, y, s.x, s.y) <= 9 { continue }
+        if kind == .Bear && dist(x, y, DEN_X, DEN_Y) > STRAYS { continue }
+        spawn(mut s, kind, x, y)
+        return true
     }
+    false
 }

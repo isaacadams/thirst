@@ -2,11 +2,13 @@
 /// you reached shelter, which is where you wake up if you die.
 namespace thirst
 
-const SAVE_VERSION: u64 = 5
+const SAVE_VERSION: u64 = 6
 /// The first version in which the town had households.
 const SETTLED: u64 = 3
 /// The first in which the people had names and years.
 const NAMED: u64 = 5
+/// The first in which years made you stronger and the old lord had a name.
+const AGED: u64 = 6
 
 @derive(std.Json)
 pub struct SaveFile {
@@ -35,6 +37,7 @@ pub fn sound(s: State) -> bool {
     if dist(0, 0, s.dx, s.dy) != 1 { return false }
     for h in s.homes { if h.unrest < 0 || h.unrest > 100 { return false } }
     if s.year < 1 || s.year > 1_000_000 || s.births > 1_000_000 || s.people.len() > 5_000 || s.date < 0 { return false }
+    if s.age < 0 || s.age > 1_000_000 || s.stiff < 0 || s.stiff > STIFFEST || (s.memories | s.dreams) >> MEMORIES.len() != 0 || s.clues >> CLUES.len() != 0 { return false }
     if s.depravity < 0 || s.worst > 100 || s.depravity > s.worst || (!s.gifts.is_empty() && s.gifts.len() != POWERS.len()) { return false }
     for g in s.gifts { if g < 0 || g > STRONGEST { return false } }
     for p in s.people {
@@ -42,10 +45,30 @@ pub fn sound(s: State) -> bool {
         if p.born > s.year || p.born < -1000 || p.span < 1 || p.span > 1000 || p.died > s.year || p.vigil < 0 || p.vigil > 10 || p.waited < 0 || p.waited > 1000 { return false }
     }
     for m in s.mobs {
-        if !walkable(m.x, m.y) || m.max_hp < 1 || m.max_hp > 1_000_000 || m.hp > m.max_hp { return false }
+        if !walkable(m.x, m.y) || m.max_hp < 1 || m.max_hp > 1_000_000 || m.hp > m.max_hp || m.rust < 0 || m.rust > RUSTED { return false }
     }
-    if s.foe is .Some(i) { return i < s.mobs.len() && s.mobs[i].kind.hostile() && s.mobs[i].hp > 0 }
+    if s.foe is .Some(i) { return i < s.mobs.len() && s.mobs[i].kind.fights() && s.mobs[i].hp > 0 }
     true
+}
+
+/// Brings a game from before the old lord had a name up to date. You keep what you've earned, and
+/// get the years that go with it.
+priv fn grow_up(mut s: State) {
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if m.hp <= 0 || !m.kind.fights() { continue }
+        let as_new = new_mob(m.kind, m.x, m.y)
+        toughen(mut as_new, s.grade)
+        s.mobs[i].hp = as_new.hp
+        s.mobs[i].max_hp = as_new.max_hp
+        s.mobs[i].rust = as_new.rust
+    }
+    populate(mut s, 0, MAP_H, true)
+    s.age = std.num.max(std.num.max(s.year - 1, s.level - YOUNG), 0)
+    s.priest_dead = s.crown
+    // You've long since found out what you are.
+    for i in [WAKING, FIRST_ANIMAL, FIRST_PERSON, BLOOD_WAKES] { s.memories = s.memories | (1u64 << i) }
+    if s.sire_dead { for i in [THE_ROAD, THE_MARK, THE_GRAVE] { recall(mut s, i) } }
 }
 
 /// How much of the journal is saved.
@@ -92,6 +115,18 @@ pub fn decode_save(text: str) -> Loaded {
         let luck = 0x9E3779B97F4A7C15 ^ ((if save.now is .Some(s) { s.rng } else if save.safe is .Some(s) { s.rng } else { 0 }) | 1)
         save.now = renew(save.now, save.version, luck)
         save.safe = renew(save.safe, save.version, luck)
+    }
+    if save.version < AGED {
+        if save.now is .Some(s) {
+            let t = s.clone()
+            grow_up(mut t)
+            save.now = .Some(move t)
+        }
+        if save.safe is .Some(s) {
+            let t = s.clone()
+            grow_up(mut t)
+            save.safe = .Some(move t)
+        }
     }
     save.version = SAVE_VERSION
     .Found(move save)

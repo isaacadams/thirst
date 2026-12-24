@@ -1,8 +1,9 @@
 /// The world map. Terrain: `T` tree, `,` grass, `f` flowers, `.` path, `#` wall, `_` floor,
-/// `+` door, `~` water, `n` grave, `l` lamp post, `b` bed, `i` torch, `P` pillar, `C` the Sire's coffin,
+/// `+` door, `~` water, `n` grave, `N` the oldest grave, `l` lamp post, `b` bed, `i` torch, `P` pillar, `C` the old lord's
+/// coffin,
 /// `>` a way down. In the catacombs: `X` rock, `:` floor, `<` a way up, `c` coffin, `*` chest.
-/// Everyone at the start: `@` you, `h` villager, `r` rat, `d` deer, `v` vampire, `S` the Sire,
-/// `g` ghoul, `B` the peddler.
+/// Everyone at the start: `@` you, `h` villager, `r` rat, `d` deer, `v` vampire, `S` the old
+/// lord, `g` ghoul, `B` the peddler, `w` wolf, `e` bear, `W` wight.
 namespace thirst
 
 pub const MAP_W: i64 = 56
@@ -24,36 +25,39 @@ pub const HOUSES: [House; 6] = [
 ]
 
 pub const CRYPT: u64 = 5
+/// The crypt's door.
+pub const CRYPT_X: i64 = 48
+pub const CRYPT_Y: i64 = 13
 
 pub const MAP: [str; 42] = [
     "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
     "T,,,,,T,,T,,TTf,T,,,,,f,,,,.....,,,,,,,,,,,,,,,,,T,,,,,T",
-    "T,,,,,,,T,,,T,,f,,,,ff,f,,,.....,,,,,,,,,,,,,,,,,,,,,,,T",
+    "T,,,,,,,,,,,T,,f,,,,ff,f,,,.....,,,,,,,,,,,,,,,,,,,,,N,T",
     "T,,######,,,,,,,,,,,#######....#######,,,,,,,,,,,,,,,,,T",
     "T,T#b__i#T,,d,,,T,,,#b___i#....#i___b#,,,,,############T",
-    "T,,#_@__#,T,,,,,TT,,#__h__#....#__h__#,n,n,#i___C____i#T",
+    "T,,#____#,T,,,,,TT,,#__h__#....#__h__#,n,n,#i___C____i#T",
     "TT,#>___#,,,,,,,,,,,#*____#....#____*#,,,,,#____S_____#T",
     "T,,###+##,T,,,,,,,,,###+###....###+###,,v,,#__________#T",
     "T,,T,,..,,,r,TTf,,,,,,,.,,,.....,,.,,,,n,n,#__P____P__#T",
-    "TTTf,T..,,,,T,,,,,,.......l.....l......T,,,#_____v____#T",
+    "TTTf,T..,,,,T,,,,,,.......l.....l......T,,,#_____W____#T",
     "T,T,T,......................~~~..h.....,,,,#__________#T",
     "T,,Tf,...................h..~~~............#i_P____P_i#T",
     "T,,,,,f,,,f,,,T,,,,......>..........h......#__________#T",
     "T,Tf,,,T,,,,,T,,,,,,,,,.,,l.....l,.,,,,,l..#####+######T",
-    "T,,,,,,,,,,T,,d,,f,,#######..h.#######,,,..,,,,,..,,,,,T",
-    "TTT,,d,,T,,,,T,,,,,,#i___b#....#b___i#,T,..,,,,l..,,n,,T",
+    "T,,,,,,,,,,T,,d,,f,,#######..h.#######,,,..,,,W,..W,,,,T",
+    "TTT,,d,,T,w,,T,,,,,,#i___b#....#b___i#,T,..,,,,l..,,n,,T",
     "Tf,,,,,,,,,,,f,T,,,,#__h__#....#___h_#,,,.........,,,,,T",
     "T,,,,,,T,,T,T,,,,f,,#*____#....#____*#,,,.........,,,,,T",
-    "T,T,,,T,,,r,ffT,,T,,###+###....###+###,,,,n,n,nTn,n,n,,T",
+    "T,T,,,Tw,,r,ffT,,T,,###+###....###+###,,,,n,n,nTn,n,n,,T",
     "T,T,,,,,,T,f,,,,,,,,,,,.,,,.....,,.,,,,,,,T,,v,,,,,,,,TT",
-    "T,T,,,,,,,fT,,fT,,r,,,,............,,,,,,,n,n,n,n,n,n,,T",
-    "T,,fT,,,,,,,,TfT,,,,f,,,,,,.....,,,,,f,,,,,,,,,,,,,,,,,T",
+    "T,T,,,,,,,fT,,fTw,r,,,,............,,,,,,,n,n,n,n,n,n,,T",
+    "T,,fTe,,,,,,,TfT,,,,f,,,,,,.....,,,,,f,,,,,,,,,,,,,,,,,T",
     "Tf,T,,T,,,,,,,,,,,,,,,,,,,,.....,fff,,,,,,,,,,,,,,,>,,,T",
     "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
     "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
     "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
-    "XXi:::::::::iXXXXXi:::::::::iXXXXXi::::*::::iXXXi::::*XX",
-    "XX::<::B::c::XXXXX:::::<:::::XXXXX:::::::::::XXX::::::XX",
+    "XXi:::::::::iX@:rXi:::::::::iXXXXXi::::*::::iXXXi::::*XX",
+    "XX::<::B::c::XX:XX:::::<:::::XXXXX:::::::::::XXX::::::XX",
     "XX:::::::::::::::::::::::::::::::::::::::g::::::::g:::XX",
     "XX::::::::c:::::::::P:::::P::::::::::g::::::::::::::::XX",
     "XX:::::::::::XXXXX:::::::::::XXXXX::::::::*::XXX:::g::XX",
