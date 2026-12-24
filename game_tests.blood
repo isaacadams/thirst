@@ -1456,3 +1456,54 @@ test "the keys for what you can do are always on screen" {
         assert seen.contains("Families") == (w > 100)
     }
 }
+
+test "letting go of one of two keys carries on with the other" {
+    let u = Ui.new(3)
+    u.s.mobs.clear()
+    u.s.x = 22
+    u.s.y = 8
+    u.mode = .World
+    let _ = on_event(mut u, terminal.Event.KittyFlags { flags: 31 })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_PRESS, key: 'd' })
+    let _ = on_event(mut u, terminal.Event.Key { code: 's', mods: 0, kind: terminal.KEY_PRESS, key: 's' })
+    for _ in 0..13 { advance(mut u) }
+    let y = u.s.y
+    let x = u.s.x
+    assert y > 8
+    let _ = on_event(mut u, terminal.Event.Key { code: 's', mods: 0, kind: terminal.KEY_RELEASE, key: 's' })
+    for _ in 0..13 { advance(mut u) }
+    assert u.s.x > x && u.s.y <= y + 1
+    // A quick tap in the middle of a step still counts.
+    let _ = on_event(mut u, terminal.Event.Key { code: 'd', mods: 0, kind: terminal.KEY_RELEASE, key: 'd' })
+    for _ in 0..13 { advance(mut u) }
+    let _ = press(mut u, 'a')
+    u.held.clear()
+    advance(mut u)
+    let from = (u.s.x, u.s.y)
+    let _ = on_event(mut u, terminal.Event.Key { code: 'a', mods: 0, kind: terminal.KEY_PRESS, key: 'a' })
+    let _ = on_event(mut u, terminal.Event.Key { code: 'a', mods: 0, kind: terminal.KEY_RELEASE, key: 'a' })
+    for _ in 0..13 { advance(mut u) }
+    assert u.s.x == from.0 - 1 && u.s.y == from.1
+}
+
+test "your true form is faster, and keeps its side while it climbs" {
+    let far: Vec<i64> = []
+    for fanged in [false, true] {
+        let u = Ui.new(3)
+        u.s.mobs.clear()
+        u.s.x = 38
+        u.s.y = 10
+        u.s.fanged = fanged
+        u.mode = .World
+        u.releases = true
+        let _ = press(mut u, 'a')
+        for _ in 0..24 { advance(mut u) }
+        far.push(38 - u.s.x)
+        u.held.clear()
+        for _ in 0..8 { advance(mut u) }
+        let _ = press(mut u, 'w')
+        assert u.side == -1 && u.s.dx == 0
+        assert u.effects.is_empty() != fanged
+    }
+    assert far[0] >= 4 && far[1] >= far[0] + 1
+}

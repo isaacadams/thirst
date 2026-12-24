@@ -1,0 +1,49 @@
+/// Short-lived things drawn over the world: dust, trails, blood in the air and words that float up.
+namespace thirst
+
+pub enum Look {
+    /// Kicked up by a heavy step.
+    Dust
+    /// Where your true form just was: which figure, and whether it's flipped.
+    Trail { form: u64, flip: bool }
+}
+
+pub struct Effect {
+    pub look: Look
+    /// Where in the world, in pixels, and for how many ticks it has been there.
+    pub x: i64
+    pub y: i64
+    pub age: i64 = 0
+}
+
+/// How many ticks it lasts.
+priv fn Look.life(l: Look) -> i64 {
+    match l {
+        .Dust => 10,
+        .Trail { .. } => 7,
+    }
+}
+
+/// Moves every effect on by a tick, and drops those that are over.
+pub fn age_effects(mut all: Vec<Effect>) {
+    for i in 0..all.len() { all[i].age += 1 }
+    all.retain { e => e.age < e.look.life() }
+}
+
+/// Draws what lies under everyone's feet, with the world's pixel `cam_x`, `cam_y` at the top left.
+priv fn draw_tracks(mut c: Canvas, all: [Effect], cam_x: i64, cam_y: i64, color: u32) {
+    for e in all {
+        let x = e.x - cam_x
+        let y = e.y - cam_y
+        match e.look {
+            .Dust => for i in 0i64..6 {
+                let side: i64 = if i % 2 == 0 { -1 } else { 1 }
+                let px = x + side * (5 + i * 2 + e.age)
+                let py = y + 1 + i % 3 - e.age / 3
+                let puff = mix(0xC8B8A0, c.at(px, py), (100 + e.age * 14).to_u32())
+                c.rect(px, py, 2, 2, puff)
+            },
+            .Trail { form, flip } => c.form(form, x, y, Show { flip, tint: color, tint_by: 256, gone: 9 + e.age }),
+        }
+    }
+}

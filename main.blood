@@ -17,6 +17,11 @@ pub struct Ui {
     pub tick: i64 = 0
     /// Ticks left in the current step.
     pub left: i64 = 0
+    /// How many ticks that step takes, and which way you last faced sideways.
+    pub pace: i64 = 6
+    pub side: i64 = 1
+    /// What else is moving out in the world.
+    pub effects: Vec<Effect> = []
     /// The same for everyone else, who move on the beat, and ticks since the last beat.
     pub mobs_left: i64 = 0
     pub beat: i64 = 0
@@ -72,8 +77,8 @@ pub struct Ui {
     pub note_left: i64 = 0
     /// The step to take once this one ends.
     pub next: Option<Cmd> = Option<Cmd>.None
-    /// The direction being held, on terminals that say when a key is let go.
-    pub held: Option<Cmd> = Option<Cmd>.None
+    /// The directions being held, latest last, on terminals that say when a key is let go.
+    pub held: Vec<Cmd> = []
     pub releases: bool = false
     /// Where something last stopped your step, how many ticks you've pushed against it since, and
     /// whether whoever stands there is about to make way.
@@ -167,6 +172,19 @@ priv fn stride(mut u: Ui, cmd: Cmd, tap: bool) {
     if tap || u.push >= PUSH { u.passing = true }
 }
 
+priv fn let_go(mut u: Ui, cmd: Cmd) { u.held.retain { c => c != cmd } }
+
+/// The way to walk with the keys that are held: the latest, or an earlier one while a wall is in
+/// the way, so you can feel along it for a door.
+priv fn heading(u: Ui) -> Option<Cmd> {
+    if u.held.is_empty() { return .None }
+    for i in 0..u.held.len() {
+        let c = u.held[u.held.len() - 1 - i]
+        if c is .Move { dx, dy } && walkable(u.s.x + dx, u.s.y + dy) { return .Some(c) }
+    }
+    .Some(u.held[u.held.len() - 1])
+}
+
 /// Whether the way that was blocked is open now.
 priv fn let_by(u: Ui, x: i64, y: i64) -> bool { walkable(x, y) && mob_at(u.s, x, y) is .None && !warded(u.s, x, y) }
 
@@ -207,7 +225,7 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.s.risen = .Nothing
         u.mode = .Rise
         u.rise = 0
-        u.held = .None
+        u.held.clear()
         u.next = .None
         u.save_due = true
     }
@@ -238,24 +256,38 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.blow = Blow {}
         u.curtain = 14
         u.next = .None
-        u.held = .None
+        u.held.clear()
     } else if u.s.phase != .Playing {
         u.mode = .Over
     } else if u.s.pyre > 0 {
         if u.mode != .Pyre { u.pick = 0 }
         u.mode = .Pyre
-        u.held = .None
+        u.held.clear()
         u.next = .None
     } else if u.mode == .Pyre {
         u.mode = .World
         u.curtain = 14
     }
     if u.mode != .World { u.seen = u.s.log.len() }
-    if cmd == .Beat { u.mobs_left = WALK / 2 } else if x != u.s.x || y != u.s.y { u.left = WALK / 2 }
+    if u.s.dx != 0 { u.side = u.s.dx }
+    if cmd == .Beat {
+        // Their steps fill the whole beat, so whoever keeps walking never stops in between.
+        u.mobs_left = BEAT
+    } else if x != u.s.x || y != u.s.y {
+        // Your true form covers ground.
+        u.pace = if u.s.fanged { WALK / 3 } else { WALK / 2 }
+        u.left = u.pace
+        if u.s.fanged && dist(x, y, u.s.x, u.s.y) == 1 {
+            let at_x = x * CELL + CELL / 2
+            let at_y = y * CELL + CELL - 1
+            if (u.s.x + u.s.y) % 2 == 0 { u.effects.push(Effect { look: .Dust, x: at_x, y: at_y }) }
+            u.effects.push(Effect { look: .Trail { form: world_form(u.s.class, rank(u.s), u.s.dy < 0, u.tick * 2, form_of(u.s) == .Horror), flip: u.side < 0 }, x: at_x, y: at_y })
+        }
+    }
     // Changing layer jumps, so hide it.
     if (y >= BELOW) != (u.s.y >= BELOW) {
         u.curtain = 14
-        u.held = .None
+        u.held.clear()
         u.next = .None
     }
 }
@@ -305,12 +337,13 @@ priv fn enter(mut u: Ui) {
     u.mobs_left = 0
     u.idle = 0
     u.pick = 0
-    u.held = .None
+    u.held.clear()
     u.next = .None
     u.blow = Blow {}
     u.heard = u.s.log.len()
     u.heard_at = u.tick
     u.said.clear()
+    u.effects.clear()
     u.seen = u.s.log.len()
     u.told = u.s.journal.len()
     u.told_for = 0
@@ -336,7 +369,7 @@ priv fn live_on(mut u: Ui) {
     let years = catch_up(mut u.s, u.wall)
     if years == 0 { return }
     u.save_due = true
-    u.held = .None
+    u.held.clear()
     u.next = .None
     if years == 1 && u.playing && u.s.news.len() <= 3 {
         // A single quiet year is told as it goes by.
@@ -388,6 +421,7 @@ pub fn advance(mut u: Ui) {
     u.tick += 1
     if u.curtain > 0 { u.curtain -= 1 }
     if u.burst > 0 { u.burst -= 1 }
+    age_effects(mut u.effects)
     if u.mode == .Rise { u.rise += 1 }
     if u.blow.foe > 0 { u.blow.foe -= 1 }
     if u.blow.you > 0 { u.blow.you -= 1 }
@@ -397,14 +431,14 @@ pub fn advance(mut u: Ui) {
     }
     if u.left > 0 { u.left -= 1 }
     if u.left == 0 && u.mode == .World {
-        let go = if u.next is .Some(_) { u.next } else { u.held }
+        let go = if u.next is .Some(_) { u.next } else { heading(u) }
         u.next = .None
         if go is .Some(c) { stride(mut u, c, false) }
     }
     if u.mobs_left > 0 { u.mobs_left -= 1 }
     if u.mode != .World { return }
     listen(mut u)
-    u.idle = if u.held is .Some(_) { 0 } else { u.idle + 1 }
+    u.idle = if !u.held.is_empty() { 0 } else { u.idle + 1 }
     u.beat += 1
     if u.beat >= BEAT {
         u.beat = 0
@@ -431,8 +465,10 @@ priv fn listen(mut u: Ui) {
     for i in std.num.min(u.seen, u.s.log.len())..u.s.log.len() {
         // The sun burning you again and again takes one line, not all of them.
         let line = u.s.log[i].clone()
+        let age: i64 = 0
+        for old in u.said { if old.0 == line { age = line.len().to_i64() / 3 + 1 } }
         u.said.retain { old => old.0 != line }
-        u.said.push((move line, 0))
+        u.said.push((move line, age))
     }
     u.seen = u.s.log.len()
     for i in 0..u.said.len() { u.said[i].1 += 1 }
@@ -443,6 +479,9 @@ priv fn listen(mut u: Ui) {
     if u.told_for < reading(u.s.journal[u.told].what) { return }
     u.told += 1
     u.told_for = 0
+    // Whatever was waiting under it has been on screen for a while already.
+    while u.told < u.s.journal.len() && !u.s.journal[u.told].news { u.told += 1 }
+    if u.told < u.s.journal.len() { u.told_for = reading(u.s.journal[u.told].what) / 2 }
 }
 
 /// News you haven't seen in the journal or as a banner yet.
@@ -481,7 +520,7 @@ priv fn pause(mut u: Ui, item: u64) {
     u.mode = .Paused
     u.help = false
     u.pick = item
-    u.held = .None
+    u.held.clear()
     u.next = .None
 }
 
@@ -589,7 +628,7 @@ priv fn open_page(mut u: Ui, page: u64) {
         u.told = u.read
         u.told_for = 0
     }
-    u.held = .None
+    u.held.clear()
 }
 
 const PAGES: u64 = 5
@@ -795,8 +834,11 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         },
         .World => {
             if direction(code) is .Some(c) {
-                if u.releases { u.held = .Some(c) }
-                if u.left == 0 { stride(mut u, c, true) } else if u.left <= 3 || !u.releases { u.next = .Some(c) }
+                if u.releases {
+                    let_go(mut u, c)
+                    u.held.push(c)
+                }
+                if u.left == 0 { stride(mut u, c, true) } else { u.next = .Some(c) }
                 return false
             }
             if u.left > 0 { return false }
@@ -806,12 +848,12 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 } else if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Villager {
                     u.mode = .Villager
                     u.pick = 0
-                    u.held = .None
+                    u.held.clear()
                     u.heard = u.s.log.len()
                 } else if faced(u.s) is .Some(i) && u.s.mobs[i].kind == .Peddler {
                     u.mode = .Shop
                     u.pick = 0
-                    u.held = .None
+                    u.held.clear()
                 } else if faced(u.s) is .Some(_) {
                     act(mut u, .Feed)
                 } else if faces_chest(u.s) {
@@ -853,9 +895,7 @@ pub fn on_event(mut u: Ui, ev: terminal.Event) -> bool {
         },
         terminal.Event.Key { code, mods, kind, key, .. } => {
             if kind == terminal.KEY_RELEASE {
-                // Only the key you're walking with ends the walk, so changing direction is smooth.
-                let let_go = direction(if key != 0 { key } else { code })
-                if u.held is .Some(a) && let_go is .Some(b) && a == b { u.held = .None }
+                if direction(if key != 0 { key } else { code }) is .Some(c) { let_go(mut u, c) }
                 return false
             }
             if mods & terminal.MOD_CTRL != 0 { return code == 'c' }
@@ -864,7 +904,7 @@ pub fn on_event(mut u: Ui, ev: terminal.Event) -> bool {
         },
         terminal.Event.Focus { gained } => {
             // Nobody hears a release while another window is in front.
-            if !gained { u.held = .None }
+            if !gained { u.held.clear() }
             // The world doesn't wait, so stop it while you're away.
             if !gained && u.mode == .World { pause(mut u, 0) }
             false
@@ -1627,6 +1667,9 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     centered(mut g, y + 11, "up/down, Enter    Esc: resume", faint)
 }
 
+/// How much of a step is left, out of `WALK`, with `left` of its ticks to go.
+priv fn glide(left: i64, half: i64, ticks: i64) -> i64 { std.num.max(left * 2 - half, 0) * WALK / (ticks * 2) }
+
 /// Draws one whole frame: the picture into `c`, and the words over it into `g`. Unless `u.sharp`,
 /// the picture goes into `g` too, as letters.
 pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
@@ -1653,7 +1696,13 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Pyre => draw_pyre(mut c, u.s, u.tick),
         .Rise => draw_rise(mut c, u.s, u.rise, u.tick, u.gained),
         .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick, seen_fanged(u)) },
-        _ => draw_world(mut c, u.s, std.num.max(u.left * 2 - u.half, 0), std.num.max(u.mobs_left * 2 - u.half, 0), u.tick, small && !u.sharp, u.burst, if u.shifting { u.burst } else { 0 }),
+        _ => {
+            let now = Motion {
+                left: glide(u.left, u.half, u.pace), mobs_left: glide(u.mobs_left, u.half, BEAT), side: u.side,
+                burst: u.burst, shift: if u.shifting { u.burst } else { 0 }, even: small && !u.sharp,
+            }
+            let _ = draw_world(mut c, u.s, u.tick, now, u.effects)
+        },
     }
     if u.curtain > 0 {
         // Bars sweep in from both sides to open a fight.
