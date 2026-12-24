@@ -2,13 +2,30 @@
 
 A pixel-art vampire RPG that runs in your browser or your terminal, written in [Blood](https://github.com/anomalyco/blood).
 
-**[Play the demo in your browser](https://isaacadams.github.io/thirst/)**, with nothing to install.
+**[Play the published game](https://isaacadams.github.io/thirst/)** · [First three nights](#your-first-three-nights) · [Controls](#controls) · [Practice](#practice-a-scene) · [Development](#development)
 
-[![Thirst gameplay](media/demo.gif)](media/demo.mp4)
+GitHub Pages follows `main`. To play changes from a pull request before it merges, [build the browser game locally](#browser-demo) from that branch.
 
-*Recorded with the game's own recorder. [Watch the full-quality video](media/demo.mp4).*
+[![Thirst gameplay from the sealed grave to Karsby and the bloodline choice](media/demo.gif)](media/demo.mp4)
+
+*[Watch the full recording](media/demo.mp4). Captured in the browser using isolated practice scenes. The GIF shows highlights.*
 
 You wake under stone with no name and a terrible thirst. Hunt rats until you can hunt wolves. Find out what you are, and who sleeps in the crypt above the village. Hide among people, grow into something that can't be hidden, and take the town from the old lord who forgot he owned it.
+
+## Your first three nights
+
+| Night | Where to start | What to look for |
+|---|---|---|
+| 1 · Identity | Pull the ring, stagger the rat and drain it. Climb to Karsby. | Press **M** above ground and select Bram Digger. Follow his prompts to change form. He asks for three rats near the west hut. |
+| 2 · Survival | Report back to Bram for your pay and shelter with the Diggers. | Inspect the west hut bed for a discount on claws or leather. Find the peddler down the hut ladder. Sleep before dawn. |
+| 3 · Ambition | Ask a family about ruling its house. | Compare terms before committing. At level 3, Bram can also offer a second hunt in the catacombs. |
+
+These are suggested goals. Unfinished work carries over. **Tab** opens the Night Guide, **N** shows the checklist and **G** shows who gave you a quest, where to go and how to report back.
+
+| [Character](media/moonlit/character.png) | [Village](media/moonlit/households.png) | [Chronicle](media/moonlit/past.png) |
+|---|---|---|
+| ![Compare forms in Moonrise](media/moonlit/character.png) | ![Inspect a household](media/moonlit/households.png) | ![Revisit a memory in the Grimoire](media/moonlit/past.png) |
+| **C** You · **K** Skills | **O** Town · **L** Folk | **J** Journal · **P** Past |
 
 ## Features
 
@@ -20,7 +37,7 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 - **Three classes, twelve bloodlines.** Everyone starts as the same fledgling. At level 5, compare the three evolutions and eight skills of each line before you commit. Your class makes a small permanent change to your human appearance.
 - **A living hunting ground.** Track Wick, Briar and Wisp animals through the village, thickets and tunnels. Watch for amber at the edge of detection, mint when prey bolts and red when it gives chase. The gold mark on an enemy's health gauge shows when you can drain it.
 - **The Book of Blood.** Face someone and open the book to follow their family, read the history of their house and see what holds them back from devotion.
-- **Vesper and the Red Tithe.** Once Ambrus Kars is dead, take Orrin's ferry. Meet Vesna, Solenne and Rook, uncover the ledger and decide who pays. Karsby's clock pauses during the crossing and your visit.
+- **Vesper and the Red Tithe.** After defeating the old lord, take Orrin's ferry. Meet Vesna, Solenne and Rook, uncover the ledger and decide who pays. Karsby's clock pauses during the crossing and your visit.
 - **A town to rule.** Take each family by loyalty, fear, mind control or by turning them. Give them jobs, collect coins and blood every night, and stop the raids. The streets change with how you do it, from a lantern market to boarded windows. Push a family too far and it plots against you: find out in time and you can hear them out, punish them or fight.
 - **A town that notices.** Do a family's favour and their home is yours to sleep in. Get caught trespassing and you have seconds to silence the witness.
 - **You outlive everyone.** The town ages by the real calendar, even while the game is closed: eight hours is a year. People marry, have children, grow old and die, and they remember what you said to them.
@@ -32,15 +49,13 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 - **Two places to shop.** The peddler below sells permanent combat upgrades and blood vials. When loyalty is the dominant rule across at least two houses, visit the night market after dusk for healing, a full blood refill, a feast that lowers unrest, or cheaper travel gear and alibis. Inspect with the arrows or number keys and buy with Enter.
 - **Reading the road.** Enemy labels compare their level with yours. Green `-` means lower, yellow `=` means equal and red `!` means higher. A warning names the direction or destination when a stronger enemy is ahead, including beyond ladders. Equipment and skills still matter.
 - **Easy, Hard and Nightmare.** In Nightmare, death erases your save.
-- **Built-in video recording,** automatic saves, and up to 120 frames per second.
+- **Automatic saves**, up to 120 frames per second and a built-in video recorder in the terminal version.
 
-## Play
+## Play in a terminal
 
-You need a truecolor terminal of at least 70 by 22 characters.
+Use a truecolor terminal at least 70 columns wide and 22 rows tall. Kitty, Ghostty, WezTerm and foot report key releases for continuous walking. The [browser game](https://isaacadams.github.io/thirst/) displays the full pixel art.
 
-The browser version is the main one: it shows the picture in full detail and walks the smoothest. In a terminal, pick one that reports when a key is let go, such as Kitty, Ghostty, WezTerm or foot. Others pause after your first step.
-
-[Install Blood](https://github.com/anomalyco/blood#readme), then:
+[Install Blood 0.0.20](https://github.com/anomalyco/blood/blob/v0.0.20/README.md#get-started), the version used by [CI](.github/workflows/demo.yml). Then build the game.
 
 ```sh
 git clone https://github.com/isaacadams/thirst.git
@@ -72,8 +87,7 @@ From a checkout with dependencies installed, run any of these commands.
 blood run --release -- --dev
 blood run --release -- --list-scenarios
 blood run --release -- --scenario bram
-blood run --release -- --scenario crypt
-blood run --release -- --scenario lord
+blood run --release -- --scenario tithe
 ```
 
 For quick retries, build once and use `./thirst --scenario mist`. Each command starts an interactive game. Press I to restart or jump to another scene in the terminal. The browser's **Practice · no saves** menu and `?demo=NAME` use the same setups in [scenarios.blood](src/app/scenarios.blood). Practice cannot replace or erase a campaign, including on death or quit.
@@ -83,7 +97,7 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 | `night1` | Wake in the sealed grave. Watch the fledgling rise or press Enter to skip to the first memory. Follow the ring, rat and ladder to Bram. |
 | `steps` | Start just after the first rat. Go down, then right to the square ladder. Climb up, open M and click Bram's name. |
 | `bram` | Answer Bram. Press T to reveal your fangs. Watch Wren and the villagers. Wait for the prompt, then press T again to see Bram wave everyone back and hear his request. |
-| `favour` | Return from the hunt. Speak to Bram to collect your pay and unlock the other families’ requests. |
+| `favour` | Return from the rat hunt. Speak to Bram to collect your pay and unlock the other families’ requests. |
 | `tithe` | Open the southwest chest with Enter. Read A Tithe in Blood, then press P to find the ledger in Past. |
 | `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
 | `night3` | Press Enter and choose Rule Miller House. Compare the terms, then use O for jobs. |
@@ -138,11 +152,9 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 
 **Village quests.** A new favour appears in the center when you finish talking. It folds into the Quests button. Click it or press G to see your progress, where to hunt or search and who to speak to when you finish. Select a quest with the arrows or click its row. New quests stay marked until you view them. Esc returns to play.
 
-**Your first three nights.** Press Tab for the Night Guide or N for the checklist. In the square, [show Bram your true form](media/moonlit/transform.png) and [change back](media/moonlit/bram-return.png) when he asks. Each prompt waits for the transformation itself.
+**Bram's bargain.** [Show your true form](media/moonlit/transform.png) and [turn back](media/moonlit/bram-return.png) when prompted. [Bram advances 10 coins](media/moonlit/bram-favour.png) for the rat hunt. Reporting back unlocks the other families’ favours. His second job is optional and asks for four ghouls. Older campaigns already hunting ghouls keep their progress.
 
-1. [Bram's first favour](media/moonlit/bram-favour.png) is to hunt three rats near the west hut. He advances 10 coins. Return to him for the balance, shelter with the Diggers and introductions to the other families. Older campaigns already hunting ghouls keep that quest and its progress.
-2. Inspect the west hut bed for 10 coins off your first claws or leather at the peddler below. Sleep near dawn. After earning shelter, speak to Bram again at level 3 for an optional hunt for four ghouls.
-3. Ask an adult about their house to compare Loyalty, Fear and Mind, then use O to assign work. Lethal feeding on adult villagers requires level 3 and Bram's transformation lesson. You can still take a nonlethal sip earlier.
+**Feeding on villagers.** Draining an adult villager kills them. This requires level 3 and Bram's transformation lesson. You can take a nonlethal sip earlier.
 
 **Recovering your past.** [New memories](media/moonlit/tithe.png) pause play. Once the text appears, press Enter to continue. P opens the [memory index](media/moonlit/past.png) in the Chronicle. It tracks 15 memories separately from the three clues needed to learn the old lord's name. Clues found in older saves appear here too.
 
@@ -162,16 +174,29 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 
 **Managing a home.** Choose Manage when facing the family, or press O to see the town. Use left and right to change jobs. To replace the current arrangement, face an adult in the family, open Manage and press 4 for Change rule. Esc keeps the current arrangement. If you rule by Fear or Mind Control you can still talk in human form to earn the family's trust, do their hunts and switch to Loyalty. Turning the family into vampires is permanent.
 
-Videos go to `~/Videos`, or your home folder if you don't have one. Your save is in `~/.local/share/thirst`.
+### Terminal saves and recording
+
+Saves live in `$XDG_DATA_HOME/thirst` or `~/.local/share/thirst`. The game keeps an unreadable file as `save-unreadable.json` with a numbered suffix if needed. If it cannot read or back up the file, it stops before starting a new campaign.
+
+With FFmpeg installed, press **R** or launch `./thirst --scenario bram --record` to record an isolated scene. Press **R** to finish. Look in `~/Videos` or your home folder if that directory doesn't exist.
 
 ## Development
 
+Start with the [Blood language guide](https://github.com/anomalyco/blood/blob/v0.0.20/docs/guide/README.md), especially [style](https://github.com/anomalyco/blood/blob/v0.0.20/docs/guide/style.md), [ownership](https://github.com/anomalyco/blood/blob/v0.0.20/docs/guide/ownership.md) and [testing](https://github.com/anomalyco/blood/blob/v0.0.20/docs/guide/testing.md). The same references ship with the compiler. See [AGENTS.md](AGENTS.md) for project conventions.
+
 ```sh
+blood guide list
+blood guide style
+blood guide ownership
+blood pkg fetch
 blood check
-blood test
+blood lint
+blood test --release
 ```
 
-The code is in `src`, by what it does:
+For a quick review, run `blood test --release -k "practice"`. Exercise the [practice starts](#practice-a-scene) on a 70 by 22 terminal as well as the browser. After touching saves, check both Continue and restoration from the last shelter.
+
+### Code map
 
 | Folder | What's in it |
 |---|---|
@@ -198,7 +223,7 @@ blood run --release tools/forms.blood
 
 Where the game is going is in [VISION.md](VISION.md).
 
-### Browser demo
+## Browser demo
 
 Click Continue or press Enter at the title. When the browser loses focus the current screen freezes until you return. Esc opens the pause menu.
 
@@ -208,13 +233,7 @@ Choose **All saves** below the game to compare campaigns and backups by level, n
 
 New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
 
-Try `?demo=bram` for the first transformation, `?demo=crypt` to read the servant's grave with two clues in hand, or `?demo=lord` to drain Ambrus and see the ending. These are isolated practice starts.
-
-Choose **House pledge** under Practice or add `?demo=houses` to start facing the Millers. Press Enter to see their pledge. Try Mind Control, then O during the scene and 4 to see how to switch to Loyalty.
-
-Choose **Night market** under Practice or add `?demo=market` to try buying supplies and managing two loyal houses. Press Esc to see the square and O to inspect the houses. Practice sessions reset on reload and never change campaign slots.
-
-Open **Motion Room** in the practice menu or add `?demo=motion` to the game URL. The left side loops a walk and the right side shows the attack at half speed. The same sheets drive both practice and gameplay.
+The [16 practice starts](#practice-a-scene) are available under **Practice · no saves**. Append `?demo=tithe` to the game URL to check the memory screen or `?demo=motion` to open the Motion Room. The left side loops a walk and the right shows an attack at half speed. Both use the gameplay sheets.
 
 | Key | Motion Room |
 |---|---|
@@ -226,7 +245,7 @@ Open **Motion Room** in the practice menu or add `?demo=motion` to the game URL.
 | Esc | Resume automatic turns |
 | Enter | Restart the strike |
 
-Choose **Village**, **Class choice** or **Vesper** in the same menu to practice. These starts reset when reloaded and never write a campaign. You can also append `?demo=village`, `?demo=classes` or `?demo=vesper` to the game URL. The class start is level 12 for testing. It uses the same class selection as level 5.
+Class practice starts at level 12 to let you inspect late skills. Campaigns unlock the same choice at level 5.
 
 The demo builds the game for WebAssembly. `src/app/web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `clang` and `lld`, version 19 or newer, and run:
 

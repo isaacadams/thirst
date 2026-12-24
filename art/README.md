@@ -17,10 +17,24 @@ It writes `src/draw/sheets.blood`. Don't edit that by hand. After changing the a
 | `terrain.png` | Original edge patches, signs, household and rule markers, furnishings and market props. The old art in the other cells is inactive |
 | `heroes/` | The shared starter, four human guises and twelve lines in three ranks each |
 | `village/` | Walkers and conversation portraits for Edda, Tomas, Bram, Ilse and the peddler |
-| `vesper/` | Vesna, Orrin, Solenne and Rook walking and in conversation |
+| `vesper/` | Standing views and dialogue portraits for Vesna, Orrin, Solenne and Rook |
 | `foes/` | Wick, Wisp and Briar variants of rats and deer, Moon Wolf, Briar Bear, hunter, ghoul, rival, priest, wight and old lord |
 
 The one-person and one-animal files are transparent PNGs. The art comes from the companion Sprite Studio collection, including new AI-generated terrain, props, wolf, bear, wight, Moon Moth, Raven and Reaper art. The game has no runtime dependency on Studio. To refresh the companion library, run its importer against this checkout as described in its `tools/README.md`. Under Tiles, **In game** includes reachable placements and conditional states. **Unused** includes older sheets, studies and variants the current map never requests.
+
+## Check the art in game
+
+Run `blood run --release -- --scenario motion` or choose **Motion Room** in the browser. Use Left and Right to browse, Up and Down to change rank, T to compare forms, M to switch to foes and Tab to check facings. Enter restarts the attack. See the [practice list](../README.md#practice-a-scene) for the full set.
+
+| Start | Inspect |
+|---|---|
+| `night1` | The waking pose, moving stone, catacomb walls and first rat |
+| `village` and `houses` | Walk cycles, roofs, lighting and the pledge banner over the correct door |
+| `classes` | All twelve bloodlines, their three ranks and the four human appearances |
+| `tithe` | Southwest chest, memory panel and Chronicle after pressing P |
+| `vesper` | Ferry, settlement, residents and conversation portraits |
+
+The [README recording](../media/demo.mp4) shows actual browser gameplay. Its [GIF](../media/demo.gif) is a shorter cut. Both belong in `media/`. Sprite sheets and their manifest belong in `art/`.
 
 ## Swapping in painted terrain
 
@@ -117,7 +131,7 @@ You have two sides, and `src/draw/looks.blood` decides which picture shows each.
 
 | | Before a bloodline | After choosing one |
 |---|---|---|
-| **Human** | One look, the same for everyone | That look with a subtle touch of the bloodline. It never changes again |
+| **Human** | One look, the same for everyone | A permanent, subtle change shared by all four lines of the chosen class |
 | **True form** | One basic form, the same for everyone | Three evolutions for each bloodline |
 
 Lamplighter, Black Hound and Ruby retain their original slots. For the other nine lines, use `BRANCH_WALK` and `BRANCH_HERO`. Each line starts 100 slots after the previous one, ordered Moon Moth, Raven, Reaper, Bloodmane, White Fang, Ironjaw, Briar Rose, Eclipse and Puppeteer. Ranks advance by 9 map slots or 3 combat slots. Left uses the mirrored right profile.

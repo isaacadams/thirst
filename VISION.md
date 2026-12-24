@@ -27,11 +27,17 @@ The first minutes teach one thing at a time, and never with a page of text.
 1. **You wake sealed in stone.** You can only see your own grave. A line at the bottom leads you to an iron ring in the wall, which teaches walking and Enter.
 2. **You pull the ring, and the wall grinds open.** There's no ring on the outside. *"So it could only ever be opened from in here? Was I trapped in here? Or was something being kept out?"*
 3. **A rat comes for you.** The fight tells you what to do next: claw it until it staggers, then drain it. It can't be clawed to death, so nobody misses what draining is for.
-4. **You climb out.** A line leads you to the ladder, then tells you to hunt in the woods and be under a roof by dawn.
+4. **You hear voices above.** First Steps points you to the catacomb ladder. The map can take you to Bram Digger. The village streets are open while stronger territory waits until you meet him.
+5. **You frighten the square.** Bram challenges you. The player must reveal their true form, see the villagers flee, then change back before Bram can call them home. He asks for a favour in return.
+6. **You earn a refuge.** Kill three rats around the west hut and report back for shelter and introductions. Bram's optional four-ghoul hunt opens at level 3. A nonlethal sip is available before lethal feeding unlocks at level 3 after the lesson.
+
+The Night Guide keeps unfinished objectives visible. The second night introduces Bram's gear discount and safe sleep. The third asks the player to compare the costs of ruling a house. The player can move faster or slower than this schedule.
 
 Your first six fights also explain whichever move you're pointing at.
 
 ## The story
+
+This section contains spoilers. The [player guide](README.md#your-first-three-nights) covers the opening without explaining the mystery.
 
 **The old lord.** Ambrus Kars is about 900. He fled his last hunt in terror. Even behind a locked door he kept losing strength. His retreat left Karsby without an active lord for centuries. People think Karsby is named after the rocks. Every autumn someone leaves a goat at the crypt, and nobody knows why. He was once a full horror, and is still marked, because depravity never heals all the way.
 
@@ -45,7 +51,7 @@ Your first six fights also explain whichever move you're pointing at.
 
 **The stone.** Your grave only opened from the inside. Whoever buried you didn't lock you in. They gave you the only key.
 
-**How it's told.** Memories come back at first times: waking, the ring, your first animal, your first person, your blood waking, the crypt. Five clues lead to his name (the goat, the oldest grave, the peddler, a ledger, a guard's last words), and it takes three clues and the key from the oldest grave to open his door. He starts stiff and gets faster each time he bites you.
+**How it's told.** The Chronicle records 15 memories, starting with waking under stone. Discoveries pause the game and wait for the player. The southwest ledger, for example, unlocks *A Tithe in Blood* and counts as a clue. Past tracks memories recovered separately from clues to the lord's name. Five clues lead to his name (the goat, the oldest grave, the peddler, a ledger, a guard's last words), and it takes three clues and the key from the oldest grave to open his door. He starts stiff and gets faster each time he bites you.
 
 ## Two forms
 
@@ -64,7 +70,7 @@ Both sides are there from the first night, and they change in different ways:
 
 ### Four lines within each class
 
-At level 5, compare classes with Left/Right and lines with Up/Down. Tab inspects each of the eight skills while all three true forms stay in view. Enter binds you to that class and line for life. The human guise belongs to the class. The line decides how your true form grows and what the three branches of your skill tree teach you.
+At level 5, use Left and Right for classes and Up and Down for bloodlines. Portraits move only on player input. Enter previews the line and Tab compares skills. Only the final confirmation binds the player to a class and line. The human guise belongs to the class. The line decides how your true form grows and what the three branches of your skill tree teach you.
 
 | Class | Original line | Other ways to play |
 |---|---|---|
@@ -120,7 +126,9 @@ Turned families never have children, and minds you hold don't either, so how you
 
 ## Depravity and devotion
 
-Humanity is how the town sees you. **Depravity is what you've done to yourself.** Feeding on the unwilling is the fast way to power, and it shows: first grey skin and sunken eyes, then a face that can't pass for human, and a true form that is a horror of bone, eyes and torn wings. Hideous, but never lame. It fades with years of not killing, but never below half of the worst you've been.
+Humanity reflects how the town sees you. Depravity tracks what you have done, affects devotion and heals slowly over years without killing. Half of your worst score remains as a scar.
+
+**Paused design.** Visible decay and its gameplay effects are disabled by `DECAY_FORMS`. If revisited, changes should be unsettling while keeping the character recognisable and appealing. Existing saves retain their history.
 
 The other way is slow. Someone whose whole story you've shared, in a family that loves you, may **offer you their life.** Taking it costs you nothing but them.
 
@@ -154,8 +162,10 @@ Karsby is the main campaign. Vesper is a playable excursion after the Sire. Test
 
 ### Next: finish the first town
 
-- [ ] **Play it through** and fix what isn't fun. One question to watch: choosing a bloodline takes about 45 kills, around 20 minutes. Is that too long?
-- [ ] **A new video for the README.** It still shows the old opening.
+- [ ] Measure time to level 5 on fresh campaigns after the rat quest and gear discount changes.
+- [ ] Try a different first favour for the Millers so it feels distinct from Bram's rats.
+- [ ] Test whether new players find a safe bed before dawn and understand the first offer of loyalty.
+- [ ] Explore how recovered memories might eventually unlock powers without revealing the protagonist's secret too early.
 
 ### Later
 
@@ -166,10 +176,14 @@ Karsby is the main campaign. Vesper is a playable excursion after the Sire. Test
 
 ### Done
 
+- [x] **Player menus.** Moonrise groups Character and Village. The Grimoire holds quests, events and memories in the Chronicle. Nocturne is the default HUD and includes XP.
+- [x] **Practice.** [16 isolated starts](README.md#practice-a-scene) cover both the browser and terminal. The [gameplay recording](media/demo.mp4) shows the updated opening, first fight and village.
+- [x] **Exploration.** The village map routes to residents, ladders protect arrivals and Mist opens shortcuts and hidden vaults.
+
 - [x] **The Red Tithe.** Travel to Vesper, meet four residents, and decide whether to sign, publish or cut a name from the ledger. The choice follows you home.
 - [x] **Readable hunts.** Regional wildlife coats, detection cues and feeding thresholds.
 - [x] **The Book of Blood** links generations and explains devotion. The map follows your depth.
-- [x] **Browser campaigns.** Three slots, backups, import and export, and separate practice starts.
+- [x] **Browser campaigns.** Three initial slots, additional slots as needed, backups, import, export and recoverable Trash.
 - [x] **Directional animation.** All twelve lines walk in four directions at each rank. Heroes and foes wind up and strike. The browser Motion Room lets you compare them. [Art slots](art/README.md)
 
 **The start**
@@ -181,7 +195,7 @@ Karsby is the main campaign. Vesper is a playable excursion after the Sire. Test
 - [x] **Two forms from the first night,** with transformations and full-body fights.
 - [x] **Twelve illustrated skill trees,** four lines per class.
 - [x] **Bloodline powers** that wake over generations.
-- [x] **Depravity,** its two decayed looks, and lives freely offered.
+- [x] **Devotion and depravity.** The game records past actions and keeps physical decay paused.
 
 **The story**
 - [x] **The old lord:** memories, five clues, the crypt door, his fight, and the old map.
@@ -227,7 +241,7 @@ Once you hold two families, the town takes on the way you hold most of them.
 
 ## Review backlog
 
-Tidying that code reviews suggested and nobody has done yet.
+Remaining review notes for future changes.
 
 ### Playtest fixes
 
@@ -236,5 +250,5 @@ Tidying that code reviews suggested and nobody has done yet.
 
 ### All of the first town
 
-- **Each family is spread over five lists** (`FAMILIES`, `FAVOURS`, `DEEDS` and `NEEDED` in `town.blood`, `SURNAMES` in `lineage.blood`). One list of households would do. Left until a second town needs it.
+- **Household data.** [Favour](src/rules/favours.blood) now supplies the quest type, goal and reminders. Family names, surnames and locations still use parallel lists. Revisit them before a second town needs the same system.
 - **`given` is saved but never read** (`state.blood`). Kept because the planned endings may want it.
