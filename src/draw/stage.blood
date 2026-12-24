@@ -395,15 +395,33 @@ pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64, flare: 
     if w >= 80 { c.form(person(human_at(s), 0, 1, 0), from + 14, feet + c.h / 14, Show { scale: if big { 2 } else { 1 }, eye: human_eye(s) }) }
 }
 
+/// Frame a single battle sprite. The selected portrait carries its class aura.
+priv fn draw_portrait(mut c: Canvas, class: Class, line: u64, rank: u64, x: i64, top: i64, bottom: i64, half: i64, selected: bool, tick: i64) {
+    let room = bottom - top
+    let feet = bottom - std.num.max(room / 12, 3)
+    let r = std.num.min(half - 2, room * 4 / 10)
+    let y = std.num.max(top + room / 2, feet - half * 3 / 2)
+    let glow = aura(class)
+    let ink = mix(0x1D1020, glow, if selected { 92 } else { 40 })
+    c.disc(x, y, r, if selected { 0xFFCF75 } else { mix(ink, glow, 65) })
+    c.disc(x, y, r - 1, ink)
+    if selected { draw_aura(mut c, [glow], x, feet, half * 2, room, tick) }
+    draw_pool(mut c, x, feet, half * 2 / 3, 92)
+    if hero_at(class, rank, false, line) is .Some(at) {
+        let pose = at + (if room >= 110 { 9 } else { 0 }) + hero_pose(at, tick)
+        c.form(pose, x, feet, Show { fit: (half * 2 - 2, feet - top - 2), tint: 0x190D21, tint_by: if selected { 0 } else { 36 } })
+    }
+}
+
 /// A bloodline's human face and its three true forms, side by side.
 pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64, line: u64 = 0) {
     draw_backdrop(mut c)
     // As large as fits: the size they walk at, or either size they fight at.
-    let k: u64 = if c.w >= 430 && room >= 140 { 2 } else if c.w >= 280 && room >= 84 { 1 } else { 0 }
-    let tenths: i64 = match k { 0 => 5, 1 => 8, _ => 12 }
-    let feet = top + room - 6 - (if k > 0 { std.num.max(room - 90 * tenths / 10, 0) / 3 } else { 0 })
+    let k: u64 = if c.w >= 280 && room >= 84 { 2 } else if room >= 48 { 1 } else { 0 }
+    let tenths = std.num.min(room / 9, c.w / 24)
+    let feet = top + room - std.num.max(3, room / 12)
     let last = c.w * 76 / 100
-    c.disc(last, feet - 57 * tenths / 10, 50 * tenths / 10, 0x5A1838)
+    c.disc(last, feet - 48 * tenths / 10, 38 * tenths / 10, mix(0x221428, aura(class), 72))
     draw_aura(mut c, [aura(class)], last, feet, 120 * tenths / 10, 90 * tenths / 10, tick)
     // The final form first, so its wings are behind the others.
     for (rank, at) in [(3u64, 76i64), (1, 27), (2, 47)] {
@@ -414,7 +432,7 @@ pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64, l
         c.form(if k > 0 && hero_at(class, rank, false, line) is .Some(at) { at + (k - 1) * 9 + hero_pose(at, tick) } else { world_form(class, rank, false, 1, 0, 0, tick, line).0 }, x, feet, Show { fit: (width, height) })
     }
     draw_pool(mut c, c.w * 10 / 100, feet, 14 * tenths / 10, 110)
-    c.form(person(human_look(class, .Clean), 0, 1, 0), c.w * 10 / 100, feet, Show { scale: k.to_i64() + 1, eye: 0x201828 })
+    c.form(person(human_look(class, .Clean), 0, 1, 0), c.w * 10 / 100, feet, Show { fit: (c.w * 14 / 100, room * 3 / 5), eye: 0x201828 })
 }
 
 // ---- Rising to a new form ----

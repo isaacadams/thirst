@@ -388,10 +388,7 @@ pub fn advance(mut u: Ui) {
             u.rise = 0
             halt(mut u)
         } else if awakening(u.s) {
-            u.mode = .Setup
-            u.page = 1
-            u.pick = 0
-            halt(mut u)
+            begin_choice(mut u)
         }
     }
     if u.left == 0 && u.mode == .World {

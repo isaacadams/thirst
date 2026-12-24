@@ -79,6 +79,8 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 | Tab / H in the world | Night guide with your next goal / how to play |
 | Esc | Menu and help |
 
+**At level 5**, use the arrows or WASD to compare Shade, Beast and Noble. Press Enter on a class to see its four bloodlines. Use the same arrows to compare forms, or Tab to compare skills. Esc goes back and remembers your last preview for each class. Enter opens the review. Only confirming there makes your choice permanent. In the browser you can also click or tap portraits, bloodlines and buttons. After confirmation, select a skill to inspect it and use Learn to spend a point.
+
 **Human or true form?** Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
 
 **Earning loyalty.** Complete a favour and report back for shelter. Hunt the family's requested quarry on two separate later nights. You also need 60 humanity and 30 coins to claim loyalty. Existing pledges are unchanged. Press O to see which houses are yours and track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
@@ -140,7 +142,7 @@ Open **Motion Room** in the practice menu or add `?demo=motion` to the game URL.
 | Tab / Esc | Choose a direction / resume automatic turns |
 | Enter | Restart the strike |
 
-Choose **Village**, **Class choice** or **Vesper** in the same menu to practice. These starts reset when reloaded and never write a campaign. You can also append `?demo=village`, `?demo=classes` or `?demo=vesper` to the game URL. The class start is level 12 for testing. Switch class with left/right and line with up/down. Tab previews skills. Enter commits.
+Choose **Village**, **Class choice** or **Vesper** in the same menu to practice. These starts reset when reloaded and never write a campaign. You can also append `?demo=village`, `?demo=classes` or `?demo=vesper` to the game URL. The class start is level 12 for testing. It uses the same class selection as level 5.
 
 The demo builds the game for WebAssembly. `src/app/web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `clang` and `lld`, version 19 or newer, and run:
 

@@ -79,11 +79,10 @@ pub struct Ui {
     pub beat: i64 = 0
     /// Ticks since you last did anything.
     pub idle: i64 = 0
-    /// What's been picked on the way into a new game, and which page of that is showing: 0 to start
-    /// one, or 1 to choose a bloodline once your blood wakes.
+    /// Page zero sets difficulty. At awakening, remember a preview for each class.
     pub grade: Grade = Grade.Easy
     pub class: u64 = 0
-    pub line: u64 = 0
+    pub lines: [u64; 3] = [0, 0, 0]
     pub reader: u64 = 0
     pub page: u64 = 0
     /// Which of `PAGES` the sheet shows.

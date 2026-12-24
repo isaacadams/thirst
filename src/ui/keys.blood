@@ -111,20 +111,9 @@ priv fn setup(mut u: Ui) {
 }
 
 priv fn setup_key(mut u: Ui, code: u32) {
-    if direction(code) is .Some(.Move { dx, dy }) {
-        let by: u64 = if dx + dy > 0 { 1 } else { 2 }
-        if u.page == 0 { u.pick = (u.pick + by) % 3 }
-        else if dx != 0 { u.class = (u.class + by) % CLASSES.len() }
-        else { u.line = (u.line + (if dy > 0 { 1 } else { LINES - 1 })) % LINES }
-        return
-    }
-    if u.page == 1 && (code == terminal.KEY_TAB || code == '\t') {
-        u.pick = (u.pick + 1) % SKILLS
-        return
-    }
+    if u.page != 0 { choice_key(mut u, code); return }
+    if direction(code) is .Some(.Move { dx, dy }) { move_pick(mut u, dx + dy, 3); return }
     if code == terminal.KEY_ESCAPE {
-        // What wakes in you won't wait.
-        if u.page == 1 { return }
         if u.playing && u.s.phase == .Playing {
             u.mode = if u.s.foe is .Some(_) { .Fight } else if u.s.pyre > 0 { .Pyre } else if u.s.vesper.away { .Vesper } else { .World }
         } else {
@@ -134,24 +123,11 @@ priv fn setup_key(mut u: Ui, code: u32) {
         u.pick = 0
         return
     }
-    if !is_confirm(code) { return }
-    if u.page == 0 {
+    if is_confirm(code) {
         let grades: [Grade; 3] = [.Easy, .Hard, .Nightmare]
         u.grade = grades[u.pick]
-        u.line = 0
-        u.class = 0
         start(mut u)
-        return
     }
-    u.s.class = CLASSES[u.class]
-    u.s.line = u.line
-    u.pick = 0
-    u.save_due = true
-    note(mut u.s, "You choose ${u.s.class.name()}, of the ${u.s.class.line_name(u.line)} line. Your true form will change twice more.")
-    u.mode = .Rise
-    u.rise = 0
-    u.gained = .Nothing
-    halt(mut u)
 }
 
 priv fn open_page(mut u: Ui, page: u64) {
@@ -235,6 +211,10 @@ priv fn sheet_key(mut u: Ui, code: u32) {
         } else if is_confirm(code) {
             act(mut u, .Assign { home: u.pick + 1, by: 1 })
         }
+        return
+    }
+    if code >= '1' && code < '1' + SKILLS.to_u32() {
+        u.pick = (code - '1').to_u64()
         return
     }
     if direction(code) is .Some(.Move { dx, dy }) {

@@ -277,12 +277,7 @@ priv fn sample(mut u: Ui, which: u32) {
     }
     u.safe = .Some(u.s.clone())
     enter(mut u)
-    if which == 2 {
-        u.mode = .Setup
-        u.page = 1
-        u.class = 0
-        u.line = 0
-    }
+    if which == 2 { begin_choice(mut u) }
     if which == 3 { cross_to_vesper(mut u) }
     if which == 5 { open_shop(mut u) }
 }

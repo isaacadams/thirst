@@ -4,27 +4,102 @@ namespace thirst
 test "bloodlines can be compared at awakening before the permanent choice" {
     for j in 0..CLASSES.len() { for line in 0..LINES {
         let u = a_ui()
-        u.mode = .Setup
-        u.page = 1
+        begin_choice(mut u)
         u.s.level = AWAKENING
         for _ in 0..j { let _ = press(mut u, terminal.KEY_RIGHT) }
+        let intro = screen(u, 70, 22)
+        assert intro.contains("SHADE") && intro.contains("BEAST") && intro.contains("NOBLE")
+        assert !intro.contains("Lamplighter") && !intro.contains("Soft Step")
+        let _ = press(mut u, terminal.KEY_ENTER)
         for _ in 0..line { let _ = press(mut u, terminal.KEY_DOWN) }
         let c = CLASSES[j]
-        assert u.s.class == .Unsworn && u.s.skills == 0 && u.line == line && u.class == j
+        assert u.s.class == .Unsworn && u.s.skills == 0 && u.lines[j] == line && u.class == j
+        assert u.page == PICK_LINE && screen(u, 70, 22).contains(c.line_style(line))
+        let _ = press(mut u, terminal.KEY_TAB)
+        let words = screen(u, 70, 22)
         for i in 0..SKILLS {
             let skill = c.skill(i, line)
             assert skill.name.len() <= 13 && skill.what.len() <= 47
-            let words = screen(u, 70, 22)
             assert words.contains(c.line_name(line)) && words.contains(skill.name) && words.contains(skill.what)
-            let _ = press(mut u, terminal.KEY_TAB)
         }
+        let _ = press(mut u, terminal.KEY_ESCAPE)
+        assert u.page == PICK_LINE
         let _ = press(mut u, terminal.KEY_ENTER)
-        assert u.mode == .Rise && u.s.class == c && u.s.line == line && points(u.s) == 3
+        assert u.page == REVIEW_LINE && screen(u, 70, 22).contains("permanent")
+        let _ = press(mut u, terminal.KEY_ESCAPE)
+        let _ = press(mut u, terminal.KEY_ESCAPE)
+        assert u.page == PICK_CLASS && u.class == j && u.s.class == .Unsworn && !u.save_due
+        let _ = press(mut u, terminal.KEY_RIGHT)
+        let _ = press(mut u, terminal.KEY_LEFT)
+        let _ = press(mut u, terminal.KEY_ENTER)
+        assert u.lines[u.class] == line
+        let _ = press(mut u, terminal.KEY_ENTER)
+        assert u.page == REVIEW_LINE && u.s.class == .Unsworn
+        let _ = press(mut u, terminal.KEY_ENTER)
+        assert u.save_due && u.mode == .Rise && u.s.class == c && u.s.line == line && points(u.s) == 3
         u.mode = .Sheet
         u.sheet = TREE_PAGE
         assert screen(u, 70, 22).contains(c.line_name(line).upper())
         assert screen(u, 120, 40).contains(c.skill(0, line).what)
     } }
+}
+
+test "portrait, line and confirmation targets stay separate on small and wide screens" {
+    for (w, h) in [(70i64, 22i64), (71, 50), (150, 47)] {
+        let u = a_ui()
+        u.s.level = AWAKENING
+        begin_choice(mut u)
+        let (_, top, _) = choice_area(w, h)
+        let row = h - top - 2
+        let portrait = menu_point(mut u, w, h, w / 2, h / 2)
+        let _ = press(mut u, portrait)
+        assert u.class == 1 && u.page == PICK_LINE
+        let line = menu_point(mut u, w, h, w / 2 + 8, top + 5)
+        let _ = press(mut u, line)
+        assert u.lines[1] == 2 && screen(u, w.to_u64(), h.to_u64()).contains("White Fang")
+        let skills = menu_point(mut u, w, h, w / 2, row)
+        let _ = press(mut u, skills)
+        assert u.page == VIEW_SKILLS
+        let _ = press(mut u, terminal.KEY_LEFT)
+        assert screen(u, w.to_u64(), h.to_u64()).contains("Bloodmane skills")
+        let back = menu_point(mut u, w, h, w / 2, row)
+        let _ = press(mut u, back)
+        assert u.page == PICK_LINE
+        let review = menu_point(mut u, w, h, w / 2 + 22, row)
+        let _ = press(mut u, review)
+        assert u.page == REVIEW_LINE && menu_point(mut u, w, h, w / 2 + 22, row) == 0
+        assert u.s.class == .Unsworn && !u.save_due
+        let confirm = menu_point(mut u, w, h, w / 2, row)
+        let _ = press(mut u, confirm)
+        assert u.mode == .Rise && u.s.class == .Beast && u.s.line == 1
+    }
+}
+
+test "after awakening a tap inspects a skill and Learn spends a point" {
+    let u = a_ui()
+    u.s.level = AWAKENING
+    begin_choice(mut u)
+    for _ in 0..3 { let _ = press(mut u, terminal.KEY_ENTER) }
+    u.rise = RISEN
+    assert screen(u, 70, 22).contains("Choose skills")
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.mode == .Sheet && u.sheet == TREE_PAGE
+    let (start, _) = sheet_split(70)
+    for i in 0..SKILLS {
+        let (cx, cy) = skill_place(i)
+        let tap = menu_point(mut u, 70, 22, start + cx, cy - 1)
+        let _ = press(mut u, tap)
+        assert u.pick == i && points(u.s) == 3
+    }
+    assert menu_point(mut u, 70, 22, start + 24, 20) == 0
+    let select = menu_point(mut u, 70, 22, start + 25, 6)
+    let _ = press(mut u, select)
+    let learn = menu_point(mut u, 70, 22, start + 24, 20)
+    let _ = press(mut u, learn)
+    assert learned(u.s, 1) && points(u.s) == 2
+    let close = menu_point(mut u, 70, 22, start + 40, 20)
+    let _ = press(mut u, close)
+    assert u.mode == .World
 }
 
 test "bloodlines preserve their learned skills and branches across a save" {

@@ -37,8 +37,10 @@ test "practice starts reach a playable screen and the book follows family links"
     let _ = press(mut u, terminal.KEY_ESCAPE)
     assert u.mode == .World && u.s.turn == turn
     sample(mut u, 2)
-    assert u.mode == .Setup && u.page == 1 && sound(u.s)
+    assert u.mode == .Setup && u.page == PICK_CLASS && sound(u.s)
+    let _ = press(mut u, terminal.KEY_ENTER)
     let _ = press(mut u, terminal.KEY_DOWN)
+    let _ = press(mut u, terminal.KEY_ENTER)
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .Rise && u.s.line == 1 && points(u.s) > 0
     sample(mut u, 3)

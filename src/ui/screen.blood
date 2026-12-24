@@ -28,7 +28,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Book => book_portrait(mut c, u),
         .Atlas => draw_atlas(mut c, u.s),
         .Title => draw_title(mut c, u.tick),
-        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { draw_forms(mut c, CLASSES[u.class], 8, c.h - 40, u.tick, u.line) },
+        .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { choice_picture(mut c, u) },
         .Sheet => {
             let (x, left) = sheet_split(w)
             draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick, u.lit_for)
@@ -84,12 +84,15 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Sheet => draw_sheet_text(mut g, u),
         .Rise => if u.rise > 36 {
             if u.gained == .Nothing {
-                centered(mut g, rows - 3, " YOU ARE THE ${title(u.s)} ", lit_up())
+                centered(mut g, rows - 3, if rank(u.s) == 1 { " ${u.s.class.name().upper()}   /   ${u.s.class.line_name(u.s.line).upper()} " } else { " YOU ARE THE ${title(u.s)} " }, lit_up())
             } else {
                 centered(mut g, rows - 4, " ${u.gained.name().upper()} ${numeral(gift(u.s, u.gained))} WAKES IN YOU ", lit_up())
                 centered(mut g, rows - 3, " ${u.gained.what(gift(u.s, u.gained))} ", ink_on(BONE, PAPER))
             }
-            if u.rise >= RISEN { centered(mut g, rows - 1, " any key ", ink_on(FAINT, PAPER)) }
+            if u.rise >= RISEN {
+                if u.gained == .Nothing { centered(mut g, rows - 1, if rank(u.s) == 1 { "  Enter   Choose skills  " } else { "  Enter   Skill tree  " }, ink_on(PAPER, GOLD, true)) }
+                else { centered(mut g, rows - 1, " any key ", ink_on(FAINT, PAPER)) }
+            }
         },
         .News => draw_news(mut g, u),
         .Level => draw_level(mut g, u),

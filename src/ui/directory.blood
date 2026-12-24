@@ -67,6 +67,7 @@ priv fn directory_key(mut u: Ui, code: u32) {
 }
 
 priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    if u.mode == .Setup && u.page != 0 { return choice_point(u, w, h, x, y) }
     if u.mode == .World && y == h - 1 {
         for a in field_actions(u, w) {
             if x >= a.at && x <= a.at + (a.cap.len() + a.label.len()).to_i64() { return a.code }
@@ -83,6 +84,18 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
                 at = end
             }
             if x >= start + 43 && x < start + 49 { return terminal.KEY_TAB }
+        }
+        if u.sheet == TREE_PAGE && u.s.class != .Unsworn {
+            let row = y - (h - 22) / 2
+            let col = x - start
+            for i in 0..SKILLS {
+                let (cx, cy) = skill_place(i)
+                if row >= cy - 2 && row <= cy && col >= cx - 7 && col <= cx + 7 { return '1' + i.to_u32() }
+            }
+            if row == 20 {
+                if col >= 18 && col < 33 && can_learn(u.s, u.pick) { return terminal.KEY_ENTER }
+                if col >= 35 && col < 48 { return terminal.KEY_ESCAPE }
+            }
         }
         if x < start || x >= start + 50 { return terminal.KEY_ESCAPE }
         return 0

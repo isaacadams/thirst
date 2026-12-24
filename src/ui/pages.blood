@@ -249,5 +249,7 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let fresh = learned(s, pick) && pick == u.lit && !u.change.is_empty()
     let state = if fresh { u.change } else if learned(s, pick) { "Learned." } else if !need.is_empty() { need } else if n > 0 { "Spend one point to learn." } else { "You have no skill points left." }
     let _ = write(mut g, x + 2, y + 19, state[0..state.floor_char_boundary(std.num.min(state.len(), 47))], if can_learn(s, pick) || fresh { ink_on(GOLD, PAPER, true) } else { faint })
-    let _ = write(mut g, x + 2, y + 20, "Arrows: choose    Enter: learn    Esc: close", faint)
+    let _ = write(mut g, x + 2, y + 20, if u.sharp { "Click or arrows" } else { "Arrows  Choose" }, faint)
+    let _ = write(mut g, x + 18, y + 20, "  Enter  Learn ", if can_learn(s, pick) { ink_on(PAPER, GOLD, true) } else { faint })
+    let _ = write(mut g, x + 35, y + 20, "  Esc  Close ", ink_on(BONE, VELVET, true))
 }

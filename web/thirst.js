@@ -305,6 +305,8 @@ function fit() {
   if (scale * 16 / dpr < 12) scale = Math.min(w / (8 * MIN_COLS), h / (16 * MIN_ROWS))
   const clamp = (n, low, high) => Math.max(low, Math.min(high, Math.floor(n + 1e-6)))
   const c = clamp(w / (8 * scale), MIN_COLS, MAX_COLS), r = clamp(h / (16 * scale), MIN_ROWS, MAX_ROWS)
+  // Nearest-neighbour downscaling can erase whole strokes of the small menu font.
+  canvas.style.imageRendering = scale < 1 ? 'auto' : 'pixelated'
   canvas.style.width = `${c * 8 * scale / dpr}px`
   canvas.style.height = `${r * 16 * scale / dpr}px`
   if (c === cols && r === rows) return

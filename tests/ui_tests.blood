@@ -294,8 +294,11 @@ test "an old save picks a bloodline and keeps everything" {
         for _ in 0..GROWN_FOR + 1 { advance(mut u) }
         if u.mode == .Memory { let _ = press(mut u, terminal.KEY_ENTER) }
     }
-    assert u.mode == .Setup && u.page == 1
+    assert u.mode == .Setup && u.page == PICK_CLASS
     let _ = press(mut u, terminal.KEY_RIGHT)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.page == REVIEW_LINE && u.s.class == .Unsworn
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .Rise && u.s.class == .Beast && u.s.coins == 50 && points(u.s) == 3
 }
@@ -318,7 +321,7 @@ test "skills are learned from the sheet" {
         u.mode = .Pyre
         draw(mut g, mut c, u)
         u.mode = .Setup
-        u.page = 1
+        u.page = PICK_CLASS
         draw(mut g, mut c, u)
         for t in [0i64, 20, 28, 40, 60] {
             u.mode = .Rise
