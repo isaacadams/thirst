@@ -38,3 +38,22 @@ The release build ran 100 Easy campaigns per route on odd seeds 1 through 199. A
 The median finish fell on night 7 for all three routes. Every run that hit the limit had reached level 4. Buying claws reduced the number of combat commands among finishers, but the gear route alone did not reach the class choice sooner. Check the stretch from Mist to class choice before changing XP. These differences describe one decision policy and one seed set.
 
 For context, two scripted browser checks of the merged opening on `910ece0` reached level 5 on nights 4 and 5, about 12m 20s without gear and 14m 08s with discounted claws. Those clocks included input and animation waits and used different movement and hunting decisions. Keep those observations separate from the headless benchmark.
+
+### Why some runs stopped short
+
+Replaying the original 300 campaigns reproduced every result. These follow-up experiments used temporary changes to isolate causes. The runner and game rules above are unchanged.
+
+**Level 4.** All 22 unfinished campaigns reached level 5 on night 9 or 10 when given more time. The bot ignores prey east of column 36. When no target qualifies on its floor, it heads for the ladder without checking the other floor. The 22 runs had a median of 1,497 floor changes at level 4 before the cutoff.
+
+Allowing level 4 hunters to target eastern ghouls alone produced the following results. Each batch used 100 odd seeds per route on Easy, with the original eight-night limit, XP, combat and spawns.
+
+| Odd seeds | Hunting rule | Level 5 | Lost | Limit |
+|---|---|---:|---:|---:|
+| 1–199 | Original | 271 | 7 | 22 |
+| 1–199 | Include eastern ghouls | 293 | 7 | 0 |
+| 201–399 | Original | 278 | 8 | 14 |
+| 201–399 | Include eastern ghouls | 291 | 9 | 0 |
+
+**Missing grain.** A zero in the grain column covers more than a missed hand-in. On seed 3 the bot inspected both lamps by turn 57. The last adult Miller went inside on turn 58. On seeds 59 and 107 both adults were already inside when Bram paid the bot, so it never accepted the job. The bot avoids entering homes without permission. The normal wandering rules let residents go home but prevent them from walking back out through their door.
+
+Two independent experiments each brought the original 97 reports to 100. One let the bot visit indoors. The other kept the cautious bot and sent a Miller outside early in the evening when both adults were indoors after Bram's quest. The second batch already had 100 reports with the original rules.
