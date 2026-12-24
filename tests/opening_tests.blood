@@ -66,7 +66,7 @@ test "the opening teaches you to walk, act, claw, drain and climb out" {
         if u.s.y < BELOW { break }
         act(mut u, change_layer(u.s))
     }
-    assert u.s.lesson == .Done && guide(u.s).is_empty()
+    assert u.s.lesson == .SeekBram && guide(u.s).contains("Bram")
 }
 
 test "the rat comes back if you run from it" {
@@ -87,7 +87,7 @@ test "the rat comes back if you run from it" {
     s.x = 4
     s.y = 5
     step(mut s, .Beat)
-    assert s.lesson == .Done
+    assert s.lesson == .SeekBram
 }
 
 test "a save from the middle of the opening carries on, and an old one skips it" {

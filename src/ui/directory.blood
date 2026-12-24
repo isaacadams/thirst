@@ -25,8 +25,9 @@ priv fn objective(s: State) -> str {
         if h.bond == .Done && !h.silent && h.rule != .Blood { return "Return to the ${FAMILIES[i + 1]} to report your favour." }
     }
     if s.fanged && in_town(s.x, s.y) { return "Press T to pass as human before approaching the villagers." }
+    if s.sire_dead && !s.crown { return "Hold all four homes and defeat the priest to rule." }
     if s.sire_dead { return "Vesper awaits across the water. Press V to cross." }
-    if knows_name(s) { return "Seek the crypt on the east side of Karsby." }
+    if knows_name(s) { return if s.crypt_key { "Take the key to the eastern crypt. The lord is level 8." } else { lock_hint(s) } }
     for i in 0..s.homes.len() {
         let home = i + 1
         let h = s.homes[i]
@@ -47,6 +48,8 @@ priv fn objective(s: State) -> str {
             return "The ${FAMILIES[home]} are ready. Ask them for loyalty."
         }
     }
+    if s.coins >= 20 && s.claws == 0 && s.leather == 0 { return "Visit the peddler below the west hut for stronger claws." }
+    if s.homes.len() > 0 && s.homes[0].bond == .Stranger && !ruled(s, 1) && s.level < 4 { return "Ask a Miller for a favour at the northwest house." }
     if s.y >= BELOW { return "Find a ladder to Karsby or explore the tunnels." }
     if s.class == .Unsworn && s.level < AWAKENING { return "Hunt in the woods. Choose a bloodline at level $AWAKENING." }
     "Discover your maker's name. ${clues_found(s)}/$ENOUGH clues found."
@@ -57,8 +60,18 @@ priv fn draw_directory(mut g: terminal.Grid, u: Ui) {
     let y = g.rows.to_i64() / 2 - 10
     panel(mut g, x, y, 64, 20, "NIGHT GUIDE")
     let _ = write(mut g, x + 3, y + 2, objective(u.s), ink_on(GOLD, PAPER, true))
+    let s = u.s
+    let road = if s.class == .Unsworn && s.level < 3 {
+        "Locked    Lv 3 Fear & Mind    Lv 4 Mist    Lv 5 Class"
+    } else if s.class == .Unsworn && !can_mist(s) {
+        "Fear & Mind ready    Locked    Lv 4 Mist    Lv 5 Class"
+    } else if s.class == .Unsworn {
+        "M  Mist ready    Locked    Lv 5 Class & skills"
+    } else { "Year ${s.year}   Night ${night_of(s)}   One year every 8 real hours" }
+    let _ = write(mut g, x + 3, y + 3, road, ink_on(FAINT, PAPER))
     for i in 0..destinations(u.s) {
-        let (key, name, detail) = LINKS[i]
+        let (key, name, base) = LINKS[i]
+        let detail = if key == 'k' && s.class == .Unsworn { "Locked until level $AWAKENING" } else if key == 'o' { "Jobs and unrest in each house" } else if key == 'c' { "Time, equipment and suspicion" } else { base }
         let on = i == u.pick
         let at = y + 5 + i.to_i64()
         let bg = if on { WINE } else { PAPER }
@@ -70,6 +83,7 @@ priv fn draw_directory(mut g: terminal.Grid, u: Ui) {
         let _ = write(mut g, x + 25, at, detail, ink_on(if on { BONE } else { FAINT }, bg))
     }
     centered(mut g, y + 16, "${count_ruled(u.s)}/4 houses    ${u.s.coins} coins    Humanity ${u.s.humanity}", ink_on(GOLD, PAPER))
+    centered(mut g, y + 17, "Suspicion ${s.suspicion}/100   25 Whispers   50 Wards   75 Hunted", ink_on(BONE, PAPER))
     shortcuts(mut g, y + 18, [("Arrows", "Choose"), ("Enter", "Open"), ("Esc", "Resume")])
 }
 
@@ -89,6 +103,10 @@ priv fn directory_key(mut u: Ui, code: u32) {
 priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     if u.mode is .Pledge | .Villager | .Claim { return house_point(mut u, w, h, x, y) }
     if u.mode == .Setup && u.page != 0 { return choice_point(u, w, h, x, y) }
+    if u.mode == .World && in_lesson(u.s) {
+        if y < h - 3 || y >= h || shortcut_at(x, w, [lesson_button(u.s)]) is .None { return 0 }
+        return if u.s.lesson is .Prove | .Seen { 't' } else { terminal.KEY_ENTER }
+    }
     if u.mode == .World && y == h - 1 {
         for a in field_actions(u, w) {
             if x >= a.at && x <= a.at + (a.cap.len() + a.label.len()).to_i64() { return a.code }

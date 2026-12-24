@@ -92,7 +92,7 @@ pub fn asleep(s: State, m: Mob) -> bool {
 pub fn alert(s: State) -> i64 { std.num.min(s.suspicion / 25, 4) }
 
 pub fn alert_name(s: State) -> str {
-    match alert(s) { 0 => "Unaware", 1 => "Whispers", 2 => "Warded", 3 => "Hunted", _ => "Reckoning" }
+    match alert(s) { 0 => if s.suspicion == 0 { "Unaware" } else { "Uneasy" }, 1 => "Whispers", 2 => "Warded", 3 => "Hunted", _ => "Reckoning" }
 }
 
 priv fn suspect(mut s: State, by: i64) {
@@ -118,6 +118,12 @@ priv fn calm(mut s: State, by: i64) {
         s.holy = false
         announce(mut s, "Rain washes the salt from the streets. The town lets you back in.")
     }
+}
+
+pub fn witness_name(s: State, m: Mob) -> str {
+    if person_of(s, m) is .Some(p) { return p.full() }
+    if m.home >= 1 && m.home <= 4 { return "A ${SURNAMES[m.home]}" }
+    "A villager"
 }
 
 /// Gives someone a story to tell. Until they've told it, it can still be stopped. Returns whether
@@ -153,12 +159,19 @@ priv fn murder_seen(mut s: State, x: i64, y: i64) {
     if seen > 0 { note(mut s, "$seen saw you do it! Silence them before they tell the town.") }
 }
 
+/// Familiar faces keep the secret. Violence is still a separate crime.
+priv fn keeps_secret(s: State, m: Mob) -> bool {
+    if m.sipped || m.home == 0 || m.home > s.homes.len() { return false }
+    if trusts(s, m.home) { return true }
+    if is_bram(s, m) { return s.bram_trust && s.homes[m.home - 1].bond != .Enemy }
+    person_of(s, m) is .Some(p) && p.chapter >= CHAPTERS && s.homes[m.home - 1].bond != .Enemy
+}
+
 /// One beat of being watched: strangers in your home, and tales on their way.
 priv fn watch(mut s: State) {
     let home = home_at(s.x, s.y)
     let notice: i64 = 0
     let by: Option<u64> = .None
-    let seen: i64 = 0
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
         if m.kind != .Villager || m.hp <= 0 || is_child(s, m) { continue }
@@ -166,8 +179,9 @@ priv fn watch(mut s: State) {
             s.mobs[i].tell -= 1
             if s.mobs[i].tell <= 0 {
                 hush(mut s.mobs[i])
-                announce(mut s, "Word spreads through the town: \"I saw it with my own eyes!\"")
+                let before = s.suspicion
                 suspect(mut s, m.tale)
+                announce(mut s, "${witness_name(s, m)} warned the town. Suspicion +${s.suspicion - before}   ${s.suspicion}/100")
             }
             continue
         }
@@ -177,10 +191,12 @@ priv fn watch(mut s: State) {
         if s.fanged && awake && near <= 7 {
             if rule_of(s, m.home) == .Fear && !s.homes[m.home - 1].awed {
                 s.homes[m.home - 1].awed = true
-                s.homes[m.home - 1].unrest = std.num.max(s.homes[m.home - 1].unrest - 20, 0)
-                note(mut s, "The ${FAMILIES[m.home]} see what you are, and remember to be afraid. (-20 unrest)")
-            } else if witness(mut s, i, 12) {
-                seen += 1
+                let was = s.homes[m.home - 1].unrest
+                let now = std.num.max(was - 20, 0)
+                s.homes[m.home - 1].unrest = now
+                announce(mut s, "${witness_name(s, m)} recoils. Fear quells unrest by ${was - now}   $now/100")
+            } else if !keeps_secret(s, m) && witness(mut s, i, 12) {
+                announce(mut s, "${witness_name(s, m)} saw your true form and fled to warn the town.")
             }
             continue
         }
@@ -199,7 +215,6 @@ priv fn watch(mut s: State) {
             by = .Some(i)
         }
     }
-    if seen > 0 { note(mut s, "$seen saw your true form! They're running to tell the town.") }
     if notice == 0 {
         s.alarm = std.num.max(s.alarm - 1, 0)
         return
@@ -237,10 +252,9 @@ pub fn patrol_hint(s: State, home: u64) -> str {
     let h = s.homes[home - 1]
     if h.patrols >= 2 { return if h.rule == .Free { "2/2 hunts. Choose Rule." } else { "2/2 hunts. Change rule." } }
     let quarry = patrol_quarry(home, h.patrols == 1)
-    if h.last_patrol < night_of(s) && quarry == .Wolf && living(s, quarry) == 0 {
-        for (kind, _, _, every) in HERDS {
-            if kind == quarry { return "${h.patrols}/2  Try wolves on night ${night_of(s) / every * every + every}" }
-        }
+    if quarry == .Wolf {
+        if h.last_patrol >= night_of(s) || is_day(s) { return "${h.patrols}/2  Next night, wolf in SW woods" }
+        return "${h.patrols}/2  Tonight, wolf in SW woods"
     }
     let when = if h.last_patrol >= night_of(s) || is_day(s) { "Next night" } else { "Tonight" }
     "${h.patrols}/2  $when hunt a ${quarry.name()}"

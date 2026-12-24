@@ -1,0 +1,67 @@
+/// Freeze the clock, not the transformation. Each step waits for a deliberate input.
+namespace thirst
+
+priv fn lesson_button(s: State) -> (str, str) {
+    match s.lesson {
+        .Prove => ("T", "Show true form"),
+        .Seen => ("T", "Look human"),
+        .Counsel => ("Enter", "Return to the square"),
+        _ => ("Enter", "Answer Bram"),
+    }
+}
+
+priv fn lesson_key(mut u: Ui, code: u32) {
+    let lesson = u.s.lesson
+    if lesson == .Prove || lesson == .Seen {
+        if code != 't' { return }
+        act(mut u, .Shift)
+        if lesson == .Prove && u.s.fanged {
+            first_sighting(mut u.s)
+            u.mobs_left = BEAT
+            u.s.lesson = .Seen
+        } else if lesson == .Seen && !u.s.fanged {
+            u.s.lesson = .Counsel
+        }
+    } else if is_confirm(code) {
+        if lesson == .Dare { u.s.lesson = .Prove } else {
+            u.s.lesson = .Done
+            u.s.first_witness = 0
+            // The scene has already shown the sighting. Keep the journal copy.
+            u.told = u.s.journal.len()
+            u.told_for = 0
+            note(mut u.s, "Bram taught you true form (T). Stronger and faster, it burns blood. Change back before strangers see you.")
+            u.seen = u.s.log.len()
+            announce(mut u.s, "Talk to a Miller for a favour. G shows their home. O tracks it.")
+        }
+    }
+    u.save_due = true
+}
+
+priv fn draw_lesson(mut g: terminal.Grid, s: State) {
+    let w = std.num.min(g.cols.to_i64() - 4, 68)
+    let y = g.rows.to_i64() - 8
+    let name = first_name(s)
+    let (title, a, b, c) = match s.lesson {
+        .Dare => ("BRAM DIGGER   /   THE OLD GRAVEDIGGER",
+            "Bram taps his spade against the stones.",
+            "\"Cold hands. No breath. I know the old stories.",
+            "Still, I've seen fiercer teeth in a nursing lamb.\""),
+        .Prove => ("TRUE FORM   /   UNLOCKED",
+            "He laughs. Your jaw tightens.",
+            "Something in you rises, aching to show him.",
+            "True form gives you speed and strength. It burns blood."),
+        .Seen => ("BRAM STANDS HIS GROUND",
+            "\"Afraid to die? I've dug my own grave twice already.\"",
+            if name.is_empty() { "Bram keeps your secret." } else { "$name saw your fangs and is running away from you." },
+            "Hide your fangs before anyone else sees."),
+        _ => ("BRAM   /   A SECRET BETWEEN US",
+            "\"I'll keep your secret. Earn their trust and so will they.\"",
+            if name.is_empty() { "Strangers can report your true form." } else { "$name will warn the town. Watch the timer." },
+            "Reports raise suspicion. At 50, hunters come. J recalls news."),
+    }
+    panel(mut g, (g.cols.to_i64() - w) / 2, y, w, 8, title)
+    centered(mut g, y + 2, a, ink_on(BONE, PAPER))
+    centered(mut g, y + 3, b, ink_on(BONE, PAPER))
+    centered(mut g, y + 4, c, ink_on(GOLD, PAPER))
+    shortcuts(mut g, y + 6, [lesson_button(s)])
+}

@@ -16,7 +16,8 @@ pub const THE_MARK: u64 = 7
 pub const THE_GRAVE: u64 = 8
 pub const FROM_INSIDE: u64 = 9
 
-pub const MEMORIES: [Memory; 10] = [
+pub const IRON_KEY: u64 = 10
+pub const MEMORIES: [Memory; 11] = [
     Memory { title: "YOU WAKE", lines: [
         "Stone above you. Stone on every side. You don't know how long.",
         "You try to remember your name, and there's nothing there.",
@@ -49,25 +50,25 @@ pub const MEMORIES: [Memory; 10] = [
         "You know this smell. Rain, and iron, and old velvet.",
         "It was the last thing you knew before the stone.",
         "Whoever bit you is behind that door.",
-        "There's no handle and no lock. Carved over it, worn nearly",
-        "smooth: SPEAK MY NAME AND ENTER. Nobody living knows it.",
+        "A keyhole. Above it, a dead man's order. SPEAK MY NAME.",
+        "Below, a servant kneels on the oldest grave, key in hand.",
     ] },
     Memory { title: "A NAME", lines: [
         "It comes together all at once. The rocks, the goat, the coins.",
         "Karsby isn't named after any rocks. It's named after its lord.",
         "AMBRUS KARS. He owns every stone of this town, and he has",
         "slept so long that his own people forgot he was theirs.",
-        "Is that why nobody knows you here? Were you his?",
+        "His servant took the key to the oldest grave in the northeast.",
     ] },
     Memory { title: "WHAT HE REMEMBERED: THE ROAD", lines: [
-        "You look for yourself in his blood. Nine hundred years of it,",
-        "and no child. No cradle. You aren't there until one wet night",
-        "on the road: a stranger, alone. He never asked your name.",
-        "He wasn't your father. He was only hungry.",
-        "And after you, everything he drank tasted of water.",
+        "You taste his last hunt. Rain. Your pulse against his lips.",
+        "At the first swallow he felt his strength pour into YOU.",
+        "He tore his teeth free, terrified, and left you breathing.",
+        "Even as he fled, the strength kept draining out of him.",
+        "He locked himself in the crypt. His town never saw him again.",
     ] },
     Memory { title: "WHAT HE REMEMBERED: THE MARK", lines: [
-        "He saw the clasp at your throat, and ran. He knew that mark.",
+        "As he fled he saw your clasp. He knew that mark.",
         "He'd seen it once, new-made, in the hall of Sabine Orlo,",
         "who made him, and who had never bowed to anything alive.",
         "Someone came in wearing it. Sabine Orlo went to her knees.",
@@ -87,10 +88,17 @@ pub const MEMORIES: [Memory; 10] = [
         "\"Was I trapped in here? Or was something being kept out?\"",
         "Claws on stone, close by. Something has heard you.",
     ] },
+    Memory { title: "THE SERVANT'S KEY", lines: [
+        "An iron ring peeks out from under the oldest stone.",
+        "You pull. A key comes away, black with grave dirt.",
+        "A mouth carved into its bow waits for a name.",
+        "Both the name and the key will open the eastern crypt.",
+        "P   Read your clues      J   Reread the discovery",
+    ] },
 ]
 
 /// The order they come back in, for the page about your past. Saves know them by their place above.
-const TOLD: [u64; 10] = [WAKING, FROM_INSIDE, FIRST_ANIMAL, FIRST_PERSON, BLOOD_WAKES, THE_CRYPT, HIS_NAME, THE_ROAD, THE_MARK, THE_GRAVE]
+const TOLD: [u64; 11] = [IRON_KEY, WAKING, FROM_INSIDE, FIRST_ANIMAL, FIRST_PERSON, BLOOD_WAKES, THE_CRYPT, HIS_NAME, THE_ROAD, THE_MARK, THE_GRAVE]
 
 pub fn remembers(s: State, i: u64) -> bool { (s.memories >> i) & 1 == 1 }
 
@@ -149,15 +157,26 @@ priv fn find_clue(mut s: State, i: u64) {
     if knew { return }
     if knows_name(s) {
         recall(mut s, HIS_NAME)
-        announce(mut s, "Ambrus Kars. You know the name that opens the crypt.")
+        announce(mut s, if s.crypt_key { "Ambrus Kars. You have his name and the crypt key." } else { "Ambrus Kars. Find the key at the oldest grave in the northeast." })
     } else {
         note(mut s, "You remember that. It has something to do with the crypt. (${clues_found(s)} of $ENOUGH)")
     }
 }
 
+pub fn lock_hint(s: State) -> str {
+    if !s.crypt_key { return "Locked. Read the oldest grave in the northeast for the key." }
+    "Key found. The seal needs a name. ${clues_found(s)}/$ENOUGH clues. P for Past."
+}
+
+pub fn succession(s: State) -> str {
+    if s.crown { return "Ambrus is ash. Karsby is yours." }
+    if !s.priest_dead { return "Karsby has no lord. Hold all four houses and face the priest." }
+    "Karsby has no lord. Win all four houses to take his place."
+}
+
 /// Whether the crypt's door keeps you out. It never keeps you in.
 pub fn sealed(s: State, x: i64, y: i64) -> bool {
-    if knows_name(s) { return false }
+    if s.sire_dead || (knows_name(s) && s.crypt_key) { return false }
     let into = house_at(x, y) is .Some(n) && n == CRYPT
     into && !(house_at(s.x, s.y) is .Some(m) && m == CRYPT)
 }
@@ -190,7 +209,7 @@ pub fn past_lines(s: State) -> Vec<(str, u64)> {
     }
     out.push(("WHO YOU ARE", 2))
     page_lines(mut out, if knows_past(s) {
-        "A stranger he bit on the road, wearing a mark that even his maker knelt to. Someone buried you with care. You don't know who."
+        "The instant he drank from you, his power began draining into you. He fled in terror, leaving you alive. The draining continued. He shut himself in the crypt and abandoned Karsby. Who buried you?"
     } else if knows_name(s) {
         "Ambrus Kars is behind the crypt's door. He bit you. Perhaps he's more to you than that."
     } else {
@@ -198,7 +217,10 @@ pub fn past_lines(s: State) -> Vec<(str, u64)> {
     }, 0)
     out.push(("", 0))
     out.push((if knows_name(s) { "AMBRUS KARS, LORD OF KARSBY" } else { "WHO SLEEPS IN THE CRYPT?" }, 2))
-    if !knows_name(s) { page_lines(mut out, "Its door opens to a name. You've found ${clues_found(s)} of the $ENOUGH clues you need.", 1) }
+    if !s.sire_dead {
+        page_lines(mut out, if s.crypt_key { "Servant's key found." } else { "Read the oldest grave in the northeast for the crypt key." }, 1)
+        if !knows_name(s) { page_lines(mut out, "The seal needs his name. ${clues_found(s)} of $ENOUGH clues.", 1) }
+    }
     if clues_found(s) == 0 { page_lines(mut out, "Ask people. Read old stones. Look below.", 0) }
     for i in 0..CLUES.len() { if has_clue(s, i) { page_lines(mut out, "- ${CLUES[i]}", 0) } }
     out.push(("", 0))

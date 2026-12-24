@@ -21,16 +21,16 @@ priv fn walk(mut s: State, dx: i64, dy: i64) {
     s.dy = dy
     let x = s.x + dx
     let y = s.y + dy
+    if sealed(s, x, y) {
+        recall(mut s, THE_CRYPT)
+        say(mut s, lock_hint(s))
+        return
+    }
     if mob_at(s, x, y) is .Some(i) {
         if s.mobs[i].kind.hostile() { start_fight(mut s, i, "You leap at") }
         return
     }
     if !walkable(x, y) || blocked(s, x, y) { return }
-    if sealed(s, x, y) {
-        recall(mut s, THE_CRYPT)
-        say(mut s, "The door waits for a name. You don't have it. (${clues_found(s)} of $ENOUGH clues)")
-        return
-    }
     if warded(s, x, y) {
         say(mut s, "Garlic and salt on the doorstep. You can't cross it uninvited.")
         return
@@ -58,7 +58,7 @@ pub fn yields(m: Mob) -> bool { m.kind is .Villager | .Rat | .Deer }
 
 priv fn pass(mut s: State) {
     let .Some(i) = faced(s) else { return }
-    if !yields(s.mobs[i]) { return }
+    if !yields(s.mobs[i]) || sealed(s, s.x + s.dx, s.y + s.dy) { return }
     let x = s.x + s.dx
     let y = s.y + s.dy
     if warded(s, x, y) {
@@ -108,6 +108,12 @@ priv fn drift(mut s: State) {
         return
     }
     let most = mist_reach(s)
+    for step_no in 1i64..most + 1 {
+        if sealed(s, s.x + s.dx * step_no, s.y + s.dy * step_no) {
+            say(mut s, "Mist breaks against the seal. ${lock_hint(s)}")
+            return
+        }
+    }
     for back in 0..most {
         let far = most - back
         let x = s.x + s.dx * far
@@ -116,6 +122,15 @@ priv fn drift(mut s: State) {
             s.x = x
             s.y = y
             s.blood -= mist_cost(s)
+            // Break pursuit on landing. A wolf or hunter can't immediately start another fight.
+            let escaped = false
+            for m in mut s.mobs {
+                if m.kind.hostile() && m.kind != .Sire && same_layer(m.y, y) && dist(m.x, m.y, x, y) <= 4 {
+                    m.dazed = std.num.max(m.dazed, 6)
+                    escaped = true
+                }
+            }
+            if escaped { say(mut s, "Mist hides your trail. Nearby pursuers lose you for two seconds.") }
             return
         }
     }
@@ -125,6 +140,7 @@ priv fn drift(mut s: State) {
 priv fn move_mobs(mut s: State) {
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
+        if s.lesson == .SeekBram && (is_bram(s, m) || (s.first_witness > 0 && m.who == s.first_witness)) { continue }
         if m.dazed > 0 {
             s.mobs[i].dazed -= 1
             continue

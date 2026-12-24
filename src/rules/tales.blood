@@ -417,6 +417,11 @@ pub fn epitaph(s: State, grave: u64) -> str {
 priv fn read_grave(mut s: State) {
     if ahead(s) == 'N' {
         note(mut s, "The oldest stone here. SERVANT TO A. KARS, WHO DOES NOT DIE.")
+        if !s.crypt_key && !s.sire_dead {
+            s.crypt_key = true
+            recall(mut s, IRON_KEY)
+            note(mut s, "You found the servant's iron key under the oldest grave. The crypt also requires the lord's name.")
+        }
         find_clue(mut s, OLD_GRAVE)
         return
     }

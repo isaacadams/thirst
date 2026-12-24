@@ -57,7 +57,7 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     panel(mut g, split, rows - 5, choices, 5, "ACTIONS")
     let items = [move_name(u.s, m) for m in MOVES]
     // Until you've won a few fights, point out what wins them.
-    let green = !u.s.fanged && u.s.blood >= SHIFT_BLOOD && u.foe is .Some(m) && threat(u.s, m.kind) == .Higher
+    let green = form_ready(u.s) && !u.s.fanged && u.s.blood >= SHIFT_BLOOD && u.foe is .Some(m) && threat(u.s, m.kind) == .Higher
     let ripe = u.foe is .Some(m) && m.hp > 0 && drainable(u.s, m)
     if u.foe is .Some(m) && m.hp > 0 && u.s.foe is .Some(_) && (is_green(u.s) || u.pick == 4 || green) { draw_coach(mut g, u, m) }
     draw_menu(mut g, split + 2, rows - 4, (choices - 4) / 2, items, u.pick, if ripe { .Some(DRAIN_MOVE) } else if green { .Some(MOVES.len() - 1) } else { .None })
@@ -68,7 +68,7 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
 priv fn draw_coach(mut g: terminal.Grid, u: Ui, m: Mob) {
     let what = fight_guide(u.s, m)
     let help = move_help(u.s, MOVES[std.num.min(u.pick, MOVES.len() - 1)])
-    if what.is_empty() && u.pick == 0 && !drainable(u.s, m) && !u.s.fanged && threat(u.s, m.kind) == .Higher {
+    if form_ready(u.s) && what.is_empty() && u.pick == 0 && !drainable(u.s, m) && !u.s.fanged && threat(u.s, m.kind) == .Higher {
         let (low, high) = claw_power(u.s, true)
         help = if u.s.blood < SHIFT_BLOOD { "True form needs $SHIFT_BLOOD blood. Try fleeing." } else { "T   True form hits for $low-$high. You turn human after this fight." }
         if !u.s.masked && u.s.blood >= SHIFT_BLOOD { help = "T   True form hits for $low-$high. It burns blood." }

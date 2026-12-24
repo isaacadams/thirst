@@ -175,8 +175,9 @@ priv fn wins(from: u64, to: u64, evil: bool, class: Class = Class.Beast, grade: 
     let won: u64 = 0
     for seed in from..to {
         let s = begin(seed * 7919 + 3, .Unsworn, grade)
-        // What a player learns by asking around.
+        // This combat bot starts after investigating the lord and his servant's grave.
         s.clues = 7
+        s.crypt_key = true
         let years: i64 = 0
         let nights: Vec<u64> = []
         let level = s.level

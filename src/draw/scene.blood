@@ -35,9 +35,9 @@ priv fn draw_ground(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, tick: i64) 
             c.patch(BANK_TILE, x, y, ground(mx, my - 1) == '~', ground(mx + 1, my) == '~', ground(mx, my + 1) == '~', ground(mx - 1, my) == '~')
         },
         // Rock has a cut face where it meets the floor.
-        'X' => if my + 1 < MAP_H && ground(mx, my + 1) != 'X' { c.piece(ROCK_FACE_TILE, x, y, mx.to_u64()) } else { c.piece(ROCK_TILE, x, y, g) },
+        'X' => if my + 1 < MAP_H && ground(mx, my + 1) != 'X' { c.piece(ROCK_FACE_TILE, x, y, mx.to_u64(), 0, Show { tint: 0x100B1B, tint_by: 105 }) } else { c.piece(ROCK_TILE, x, y, g, 0, Show { tint: 0x060513, tint_by: 183 }) },
         ':' => {
-            c.piece(CAVE_TILE, x, y, g)
+            c.piece(CAVE_TILE, x, y, g, 0, Show { tint: 0x988C9D, tint_by: 75 })
             c.patch(CAVE_EDGE_TILE, x, y, ground(mx, my - 1) != 'X', ground(mx + 1, my) != 'X', ground(mx, my + 1) != 'X', ground(mx - 1, my) != 'X')
             if g % 23 == 0 && tile(mx, my) == ':' { c.piece(BONES_TILE, x, y) }
         },
@@ -165,7 +165,7 @@ priv fn draw_mob(mut c: Canvas, s: State, m: Mob, x: i64, y: i64, moving: bool, 
             let d = Show {
                 flip: m.dx < 0, shine, step: foot, lean,
                 eye: if m.kind == .Peddler { 0xF0C040 } else if turned { 0xFF2030 } else if rule == .Mind { 0xE060FF } else { 0x201828 },
-                tint: if turned { 0xC8C8E8 } else { SILVER_HAIR }, tint_by: if turned { 90 } else { silver },
+                tint: if turned { 0xC8C8E8 } else { SILVER_HAIR }, tint_by: if turned { 90 } else { silver / 3 },
             }
             // Only eyes that aren't human any more shine.
             if shine && rule != .Mind && !turned { return }
@@ -246,7 +246,7 @@ const DOZE: [str; 5] = ["....", "###.", ".#..", "###.", "...."]
 /// What floats over someone's head: `!` for a witness or a favour done, `?` for a favour to ask,
 /// `z` for sleep. It is drawn after the lighting, in blocks of two pixels, so it can always be read.
 priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, top: i64, tick: i64) {
-    if m.kind != .Villager || m.dazed > 0 { return }
+    if m.kind != .Villager || m.dazed > 0 || (in_lesson(s) && m.tale == 0) { return }
     let bond: Bond = if m.home >= 1 && m.home <= s.homes.len() { s.homes[m.home - 1].bond } else { .Enemy }
     if m.tale > 0 {
         let on = tick / 4 % 2 == 0

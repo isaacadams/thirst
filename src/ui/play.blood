@@ -62,7 +62,17 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     let prey: Option<Mob> = if faced(u.s) is .Some(i) { .Some(u.s.mobs[i]) } else { .None }
     let traits = if cmd is .Learn { .. } { traits_of(u.s) } else { [] }
     let open = openings(u.s)
+    let suspicion = u.s.suspicion
+    let lesson = u.s.lesson
     step(mut u.s, cmd)
+    if u.s.suspicion != suspicion {
+        u.suspicion_delta = u.s.suspicion - suspicion
+        u.suspicion_for = 180
+    }
+    if lesson != u.s.lesson {
+        u.save_due = true
+        if in_lesson(u.s) { halt(mut u) }
+    }
     let got = Haul { blood: u.s.blood - had.blood, hp: u.s.hp - hp, xp: total_vitae(u.s) - had.xp, coins: u.s.coins - had.coins }
     u.grown += u.s.level - level
     if cmd is .Learn { skill } && u.s.skills != skills {
@@ -85,7 +95,7 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.save_due = true
         u.curtain = 14
     }
-    if cmd is .Buy { .. } | .Open | .Learn { .. } | .Claim { .. } | .Settle { .. } | .Assign { .. } | .Answer { .. } { u.save_due = true }
+    if cmd is .Buy { .. } | .Open | .Read | .Learn { .. } | .Claim { .. } | .Settle { .. } | .Assign { .. } | .Answer { .. } { u.save_due = true }
     if rank(u.s) > form {
         u.mode = .Rise
         u.rise = 0
@@ -277,6 +287,7 @@ priv fn enter(mut u: Ui) {
     u.heard = u.s.log.len()
     u.heard_at = u.tick
     u.said.clear()
+    u.suspicion_for = 0
     u.effects.clear()
     u.lunge = 0
     u.grown = 0
@@ -343,7 +354,7 @@ priv fn wake(mut u: Ui, line: str) {
 
 /// After the old lord: back to the night, with a town to rule.
 priv fn carry_on(mut u: Ui) {
-    wake(mut u, if u.s.crown { "Ambrus Kars is ash, and his town is yours. Press p to see what he knew." } else { "Ambrus Kars is ash. His town has no lord now. Why not you?" })
+    wake(mut u, "J   Journal     P   His memories and the old map")
 }
 
 priv fn leave_fight(mut u: Ui) {
@@ -382,6 +393,10 @@ pub fn advance(mut u: Ui) {
         if u.blow.fall > FALL || u.blow.drink > DRINK { leave_fight(mut u) }
     }
     if u.left > 0 { u.left -= 1 }
+    if u.mode == .World && in_lesson(u.s) {
+        if u.mobs_left > 0 { u.mobs_left -= 1 }
+        return
+    }
     if u.grown > 0 && u.mode == .World && u.left == 0 && u.curtain == 0 {
         // Once your prey has fallen, everything stops for you.
         u.mode = .Level
@@ -405,6 +420,7 @@ pub fn advance(mut u: Ui) {
     if u.mode == .Vesper { advance_vesper(mut u) }
     if u.mode != .World { return }
     listen(mut u)
+    if u.suspicion_for > 0 { u.suspicion_for -= 1 }
     u.idle = if !u.held.is_empty() { 0 } else { u.idle + 1 }
     u.beat += 1
     if u.beat >= BEAT {
@@ -424,7 +440,7 @@ pub fn advance(mut u: Ui) {
 }
 
 /// Ticks it takes to read a line without hurrying.
-pub fn reading(line: str) -> i64 { std.num.max(60 + line.len().to_i64() * 3 / 2, 120) }
+pub fn reading(line: str) -> i64 { std.num.max(90 + line.len().to_i64() * 2, 165) }
 
 /// Puts what was just said on screen, and takes away what you've had time to read. This only runs
 /// out in the world, so a fight or a menu never costs you a line.
@@ -447,9 +463,8 @@ priv fn listen(mut u: Ui) {
     if u.told_for < reading(u.s.journal[u.told].what) { return }
     u.told += 1
     u.told_for = 0
-    // Whatever was waiting under it has been on screen for a while already.
+    // Each queued story gets its own full reading time.
     while u.told < u.s.journal.len() && !u.s.journal[u.told].news { u.told += 1 }
-    if u.told < u.s.journal.len() { u.told_for = reading(u.s.journal[u.told].what) / 2 }
 }
 
 /// The most lines of the log and the journal kept while you play. Every save copies them.

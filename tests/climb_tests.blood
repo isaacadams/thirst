@@ -116,7 +116,7 @@ test "years make you stronger, and years without blood make you stiff until you 
     assert s.stiff == 0 && claw_power(s, true).0 == fresh
 }
 
-test "the crypt opens to his name and nothing else" {
+test "the crypt needs both his name and the key, even in mist" {
     for fine in 0i64..3 {
         let s = new_game(1)
         s.mobs.clear()
@@ -144,7 +144,18 @@ test "the crypt opens to his name and nothing else" {
         find_clue(mut s, SILVER)
         assert sealed(s, CRYPT_X, CRYPT_Y)
         find_clue(mut s, LEDGER)
-        assert !sealed(s, CRYPT_X, CRYPT_Y) && remembers(s, HIS_NAME)
+        assert sealed(s, CRYPT_X, CRYPT_Y) && remembers(s, HIS_NAME)
+        let before = s.blood
+        step(mut s, .Mist)
+        assert s.x == 42 && s.blood == before
+        s.x = 53
+        s.y = 3
+        s.dx = 0
+        s.dy = -1
+        step(mut s, .Read)
+        assert s.crypt_key && remembers(s, IRON_KEY) && !sealed(s, CRYPT_X, CRYPT_Y)
+        let .Found(file) = decode_save(encode_save(.Some(s.clone()), .None)) else { assert false; return }
+        assert file.now is .Some(t) && t.crypt_key
         s.x = CRYPT_X
         s.y = CRYPT_Y + 1
         step(mut s, .Move { dx: 0, dy: -1 })

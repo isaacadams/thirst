@@ -10,6 +10,11 @@ pub enum Lesson {
     Rat
     /// Find the ladder.
     Climb
+    SeekBram
+    Dare
+    Prove
+    Seen
+    Counsel
     Done
 }
 
@@ -48,9 +53,9 @@ priv fn is_bold(s: State, m: Mob) -> bool { s.lesson == .Rat && m.kind == .Rat &
 priv fn learn_opening(mut s: State) {
     if s.lesson == .Rat && (s.beasts > 0 || s.y < BELOW) { s.lesson = .Climb }
     if s.lesson == .Climb && s.y < BELOW {
-        s.lesson = .Done
-        announce(mut s, "Night, and open air. Hunt rats and deer in the woods, and be under a roof before the sun comes up.")
+        meet_bram(mut s)
     }
+    if s.lesson == .SeekBram { approach_bram(mut s) }
 }
 
 /// What to do next out in the world, or nothing.
@@ -61,7 +66,9 @@ pub fn guide(s: State) -> str {
         .Climb => if s.x >= 11 && s.y != 28 { "Reach the gap between the torches. Go left to the ladder." }
             else if s.x > 4 { "Walk left to the ladder by the peddler." }
             else { "Walk into the ladder to reach the village." },
+        .SeekBram => bram_way(s),
         .Done => "",
+        _ => "Bram waits for your answer.",
     }
 }
 
@@ -77,7 +84,7 @@ pub fn is_green(s: State) -> bool { s.beasts + s.ghouls + s.rivals + s.hunters <
 
 /// What a move in a fight is called.
 pub fn move_name(s: State, cmd: Cmd) -> str {
-    match cmd { .Claw => strike(s), .Feed => "Drain", .Mist => "Mist", .Flee => "Flee", .Shift => if s.fanged { "Look human" } else { "True form!" }, _ => "" }
+    match cmd { .Claw => strike(s), .Feed => "Drain", .Mist => "Mist", .Flee => "Flee", .Shift => if !form_ready(s) { "Locked" } else if s.fanged { "Look human" } else { "True form!" }, _ => "" }
 }
 
 /// And what it does.
@@ -89,6 +96,7 @@ pub fn move_help(s: State, cmd: Cmd) -> str {
         .Mist => if can_mist(s) { "Mist: its next blow misses, and your next one hits twice as hard." } else { "Mist: you learn this at level $MIST_LEVEL." },
         .Flee => "Flee: get away. Small animals never stop you.",
         .Shift => {
+            if !form_ready(s) { return "True form is locked. Meet Bram in the village square." }
             let (a, b) = claw_power(s, !s.fanged)
             if s.fanged { "Human: $a-$b damage. Conserve blood and avoid witnesses." }
             else { "True form: $a-$b damage. Needs $SHIFT_BLOOD blood and burns more per blow." }

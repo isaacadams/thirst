@@ -11,6 +11,8 @@ priv fn shift_form(mut s: State) {
     if s.fanged {
         s.fanged = false
         say(mut s, "You fold the monster away, and look human again.")
+    } else if !form_ready(s) {
+        say(mut s, "True form is locked. Meet Bram at the village square.")
     } else if s.blood < SHIFT_BLOOD {
         say(mut s, "You're too thirsty to change.")
     } else {

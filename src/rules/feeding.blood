@@ -84,6 +84,7 @@ priv fn sip(mut s: State) {
     taste(mut s, s.mobs[i].who)
     expose(mut s, s.mobs[i].home, "There's a secret in their blood.")
     if willing { return }
+    if is_bram(s, s.mobs[i]) { s.bram_trust = false }
     let home = s.mobs[i].home
     if home > 0 && home <= s.homes.len() && s.homes[home - 1].bond == .Trusted {
         s.homes[home - 1].patrols = 0

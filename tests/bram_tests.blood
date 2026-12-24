@@ -1,0 +1,109 @@
+namespace thirst
+
+test "a new vampire must show Bram, hide again, and see the named report" {
+    let u = a_ui()
+    u.mode = .World
+    u.s.lesson = .Climb
+    u.s.x = 22
+    u.s.y = 11
+    u.s.blood = 1
+    act(mut u, .Shift)
+    assert !u.s.fanged && u.s.lesson == .Dare
+    let before = u.s.turn
+    for _ in 0..300 { advance(mut u) }
+    assert u.s.turn == before && screen(u, 70, 22).contains("BRAM DIGGER")
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.lesson == .Prove && !u.s.fanged
+    let action = menu_point(mut u, 70, 22, 35, 20)
+    assert action == 't'
+    let _ = press(mut u, action)
+    let name = first_name(u.s)
+    assert u.s.fanged && u.s.lesson == .Seen && !name.is_empty()
+    let .Some(i) = elder(u.s) else { assert false; return }
+    assert u.s.mobs[i].tale == 0 && u.s.bram_trust && u.s.suspicion == 0
+    assert screen(u, 70, 22).contains(name)
+    let .Found(f) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
+    assert f.now is .Some(t) && t.lesson == .Seen && first_name(t) == name
+    let _ = press(mut u, 't')
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.lesson == .Done && !u.s.fanged
+    for _ in 0..TELL { act(mut u, .Beat) }
+    assert u.s.suspicion > 0 && logged(u.s, "$name warned the town")
+    assert screen(u, 70, 22).contains("Suspicion +")
+}
+
+test "rapport protects a true form sighting but never a witnessed murder" {
+    let s = trespass()
+    s.fanged = true
+    s.homes[0].bond = .Trusted
+    watch(mut s)
+    assert s.mobs[0].tale == 0
+    murder_seen(mut s, s.x, s.y)
+    assert s.mobs[0].tale > 0
+}
+
+test "pressing T in mid-stride preserves interpolation and the held direction" {
+    let u = a_ui()
+    u.mode = .World
+    u.releases = true
+    let _ = press(mut u, 'd')
+    assert u.left > 0 && u.s.x == 6
+    let _ = press(mut u, 't')
+    assert u.s.fanged && u.s.px == 5 && u.s.x == 6
+    for _ in 0..WALK { advance(mut u) }
+    assert u.s.x > 6
+}
+
+test "mist shakes off nearby enemies, while a key alone cannot break a seal" {
+    let s = new_game(8)
+    s.level = 4
+    s.mobs = [new_mob(.Wolf, 11, 16)]
+    s.x = 10
+    s.y = 16
+    s.dx = 1
+    s.dy = 0
+    step(mut s, .Mist)
+    assert s.x == 13 && s.mobs[0].dazed == 6
+    s.crypt_key = true
+    assert sealed(s, CRYPT_X, CRYPT_Y)
+    s.x = CRYPT_X
+    s.y = CRYPT_Y + 1
+    s.dx = 0
+    s.dy = -1
+    s.mobs = [new_mob(.Villager, CRYPT_X, CRYPT_Y)]
+    step(mut s, .Pass)
+    assert s.y == CRYPT_Y + 1
+    s.x = CRYPT_X
+    s.y = CRYPT_Y - 1
+    assert !sealed(s, CRYPT_X, CRYPT_Y)
+}
+
+test "the succession waits for acknowledgement and the downfall stays in Past" {
+    let u = a_ui()
+    win(mut u.s)
+    u.mode = .Over
+    for _ in 0..700 { advance(mut u) }
+    assert screen(u, 70, 22).contains("Karsby has no lord") && logged(u.s, "Karsby has no lord")
+    let mut_text = ""
+    for (line, _) in past_lines(u.s) { mut_text = "$mut_text $line" }
+    assert mut_text.contains("draining") && mut_text.contains("terror")
+}
+
+test "Bram, the key and the lord are isolated practice starts" {
+    for which in [7u32, 8, 9] {
+        let page = web_open(0, 17, 60, false, [])
+        assert web_sample(page, which)
+        let out: Vec<u8> = []
+        assert web_save(page, false, mut out) == 0 && web_save(page, true, mut out) == 0
+        assert web_close(page)
+    }
+    let u = a_ui()
+    sample(mut u, 8)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.crypt_key && knows_name(u.s)
+    sample(mut u, 9)
+    assert u.mode == .Fight
+    act(mut u, .Feed)
+    assert u.s.phase == .Won && dreaming(u.s) == .Some(THE_ROAD)
+}

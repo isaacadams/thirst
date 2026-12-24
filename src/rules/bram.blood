@@ -1,0 +1,91 @@
+/// Bram waits in the square until the fledgling hears his challenge.
+namespace thirst
+
+pub fn is_bram(s: State, m: Mob) -> bool {
+    person_of(s, m) is .Some(p) && p.tale == 3 && p.called() == "Bram"
+}
+
+pub fn in_lesson(s: State) -> bool { s.lesson is .Dare | .Prove | .Seen | .Counsel }
+pub fn form_ready(s: State) -> bool { s.lesson == .Done || in_lesson(s) }
+
+priv fn station(mut s: State, i: u64, x: i64) {
+    for y in [11i64, 12, 10, 9, 13] {
+        if !free(s, x, y) || is_ladder(tile(x, y)) { continue }
+        s.mobs[i].px = x
+        s.mobs[i].py = y
+        s.mobs[i].x = x
+        s.mobs[i].y = y
+        return
+    }
+}
+
+priv fn meet_bram(mut s: State) {
+    s.lesson = .SeekBram
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if m.kind != .Villager || m.hp <= 0 || is_child(s, m) { continue }
+        if is_bram(s, m) { station(mut s, i, 23) }
+        // Leave the Millers at home for the first favour.
+        else if m.home == 2 && s.first_witness == 0 && !trusts(s, m.home) && person_of(s, m) is .Some(p) && p.tale == 0 {
+            s.first_witness = m.who
+            station(mut s, i, 24)
+        }
+    }
+    announce(mut s, "Old Bram waits by the ladder in the square. Find him to unlock true form.")
+}
+
+priv fn elder(s: State) -> Option<u64> {
+    for i in 0..s.mobs.len() {
+        if s.mobs[i].hp > 0 && is_bram(s, s.mobs[i]) { return .Some(i) }
+    }
+    .None
+}
+
+pub fn bram_way(s: State) -> str {
+    if s.y >= BELOW { return "Climb to the village. Find Bram by the square ladder." }
+    if house_at(s.x, s.y) is .Some(_) { return "Leave by the south door. Bram waits in the square." }
+    let .Some(i) = elder(s) else { return "" }
+    let m = s.mobs[i]
+    if s.x < 10 && s.y < 10 { return "Walk south to the path, then east to Bram." }
+    let way = if s.x < m.x { "east" } else if s.x > m.x { "west" } else if s.y > m.y { "north" } else { "south" }
+    "Go $way to Bram by the square ladder. G shows his location."
+}
+
+priv fn approach_bram(mut s: State) {
+    let .Some(i) = elder(s) else {
+        // A very long absence may have outlived him.
+        s.lesson = .Done
+        announce(mut s, "Bram is gone. Your blood remembers. Press T for true form.")
+        return
+    }
+    let m = s.mobs[i]
+    if s.foe is .Some(_) || s.pyre > 0 || dist(m.x, m.y, s.x, s.y) > 1 { return }
+    s.dx = m.x - s.x
+    s.dy = m.y - s.y
+    face_you(mut s, i)
+    s.lesson = .Dare
+    s.bram_trust = true
+    if s.blood < SHIFT_BLOOD { s.blood = SHIFT_BLOOD }
+    note(mut s, "Bram Digger recognized the marks of a vampire. He offered to keep my secret.")
+}
+
+priv fn first_sighting(mut s: State) {
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if s.first_witness == 0 || m.who != s.first_witness || m.hp <= 0 || trusts(s, m.home) || dist(s.x, s.y, m.x, m.y) > 7 { continue }
+        if witness(mut s, i, 12) {
+            announce(mut s, "${witness_name(s, m)} saw your true form and fled to warn the town.")
+            approach(mut s, i, -1)
+            if s.mobs[i].x == m.x && s.mobs[i].y == m.y {
+                if !shift(mut s, i, 0, -1) { let _ = shift(mut s, i, 0, 1) }
+            }
+            return
+        }
+    }
+    s.first_witness = 0
+}
+
+pub fn first_name(s: State) -> str {
+    if s.first_witness > 0 && find(s, s.first_witness) is .Some(i) { return s.people[i].full() }
+    ""
+}

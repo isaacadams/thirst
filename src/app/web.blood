@@ -224,7 +224,7 @@ pub fn web_valid(save: [u8]) -> bool {
 /// Browser-only sample starts. The host isolates these from every campaign slot.
 @export("web_sample")
 pub fn web_sample(page: u64, which: u32) -> bool {
-    if which < 1 || which > 6 { return false }
+    if which < 1 || which > 9 { return false }
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
     defer { std.hot.box_put<Page>(page, move p) }
     p.practice = true
@@ -239,13 +239,13 @@ priv fn sample(mut u: Ui, which: u32) {
         u.motion = MotionRoom {}
         return
     }
-    u.s = begin(27, if which == 3 { .Shade } else if which >= 5 { .Noble } else { .Unsworn }, .Easy)
+    u.s = begin(27, if which == 3 { .Shade } else if which >= 5 && which != 7 { .Noble } else { .Unsworn }, .Easy)
     u.s.lesson = .Done
     u.s.x = 22
     u.s.y = 9
     u.s.dreams = 0
     u.s.memories = (1u64 << MEMORIES.len()) - 1
-    if which > 1 {
+    if which > 1 && which != 7 {
         u.s.age = 8
         u.s.level = 12
         u.s.max_hp = 65
@@ -273,6 +273,35 @@ priv fn sample(mut u: Ui, which: u32) {
             u.s.homes[i].rule = .Loyal
             u.s.homes[i].patrols = 2
             u.s.homes[i].unrest = 30
+        }
+    }
+    if which == 7 {
+        u.s.memories = (1u64 << WAKING) | (1u64 << FIRST_ANIMAL)
+        u.s.x = 22
+        u.s.y = 11
+        meet_bram(mut u.s)
+        approach_bram(mut u.s)
+    }
+    if which == 8 || which == 9 {
+        u.s.memories = 1u64 << WAKING
+        u.s.clues = (1u64 << GOAT) | (1u64 << LEDGER)
+        u.s.dx = 0
+        u.s.dy = -1
+        if which == 8 {
+            u.s.x = 53
+            u.s.y = 3
+        } else {
+            u.s.crypt_key = true
+            u.s.clues = u.s.clues | (1u64 << OLD_GRAVE)
+            u.s.x = CRYPT_X
+            u.s.y = 7
+            for i in 0..u.s.mobs.len() {
+                if u.s.mobs[i].kind == .Sire {
+                    u.s.mobs[i].hp = 1
+                    start_fight(mut u.s, i, "")
+                    break
+                }
+            }
         }
     }
     if which == 6 {

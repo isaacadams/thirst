@@ -14,7 +14,8 @@ pub fn journal_lines(s: State) -> Vec<(str, u64)> {
             out.push(("${if when % 2 == 1 { "NIGHT" } else { "DAY" }} ${(when + 1) / 2}", 2))
             last = when
         }
-        let part = wrap(e.what, 43)
+        let stamp = if e.news { "[${clock_text(e.turn % DAY_LENGTH)}] " } else { "" }
+        let part = wrap("$stamp${e.what}", 43)
         for k in 0..part.len() { out.push(("${if k > 0 { "  " } else if e.news { "* " } else { "- " }}${part[k]}", if e.news { 1 } else { 0 })) }
     }
     out
@@ -86,11 +87,11 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         ("Health", "${s.hp}/${s.max_hp}"),
         ("Blood", "${s.blood}/${s.max_blood}"),
         ("Human", "$human-$upper damage    Blend in"),
-        ("True form", "$low-$high damage    Burns blood"),
+        ("True form", if form_ready(s) { "$low-$high damage    Burns blood" } else { "Locked   Meet Bram in the square" }),
         ("Armor", "-${armor(s, true)} from every blow, as a human -${armor(s, false)}"),
         ("Mist", mist),
         ("Humanity", "${s.humanity}   (${path_name(s)})"),
-        ("Suspicion", "${s.suspicion}   (${alert_name(s)})"),
+        ("Suspicion", "${s.suspicion}/100   (${alert_name(s)})"),
         ("Night", "${night_of(s)} on ${s.grade.name()}, with ${s.coins} coins"),
         ("Kills", "${s.killed} people, ${s.beasts} beasts, ${s.ghouls + s.hunters + s.rivals} foes"),
     ]
@@ -99,6 +100,9 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         let _ = write(mut g, x + 3, y + 3 + i.to_i64(), what, faint)
         let _ = write(mut g, x + 14, y + 3 + i.to_i64(), value, plain)
     }
+    let elapsed = if s.date > 0 { std.num.clamp(u.wall - s.date, 0, YEAR) } else { 0 }
+    let minutes = elapsed / 60 % 60
+    let _ = write(mut g, x + 3, y + 20, "Year ${s.year}   ${elapsed / 3600}h ${minutes}m of 8h elapsed", faint)
     for home in 1u64..5 {
         if home > s.homes.len() { break }
         let h = s.homes[home - 1]
@@ -173,6 +177,7 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let feel = match mood(s) { .Free => "", .Loyal => ". They hold a market for you", .Fear => ". It hides from you", .Mind => ". It watches you", .Blood => ". It sleeps by day" }
     let head = if s.crown { "YOUR TOWN$feel" } else { "You rule ${count_ruled(s)} of 4$feel" }
     let _ = write(mut g, x + 3, y + 3, head, ink_on(GOLD, PAPER, true))
+    if count_ruled(s) > 0 { let _ = write(mut g, x + 3, y + 4, "Unrest per night   70+ risks revolt", faint) }
     if s.homes.len() < 4 { return }
     for i in 0u64..4 {
         let h = s.homes[i]
@@ -210,7 +215,7 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
             let _ = write(mut g, x + 4, at + 2, "Loyalty   $path", faint)
         }
         let change = unrest_change(s, i + 1)
-        let _ = write(mut g, to, at + 1, " ${h.unrest} (${if change > 0 { "+" } else { "" }}$change a night)", faint)
+        let _ = write(mut g, to, at + 1, " ${h.unrest}/100 (${if change > 0 { "+" } else { "" }}$change)", faint)
     }
     let at = u.pick + 1
     let what = if exposed(s, at) { "Nights left: ${nights_left(s, at)}. Choose Settle plot." } else if !ruled(s, at) { terms(s, .Loyal) } else if rule_of(s, at) == .Blood { "Turned forever. They guard you in town." } else { s.homes[u.pick].job.what() }

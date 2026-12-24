@@ -15,8 +15,8 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 - **An opening that teaches you as you play.** You wake sealed in a grave that only opens from the inside, and something has heard you.
 - **A real climb.** Start as a weak fledgling who has to fight for a rat, and work up through wolves, ghouls, a bear, rival vampires and an ancient lord's dead guards. Hunt the woods empty and they stay that way for a while.
 - **Time makes you stronger.** Each year awake raises the level you can reach. Stay away too long without feeding and you come back stiff.
-- **A past to find.** Memories return as you grow. Clues around town lead to the name that opens the crypt, and to a map of the world beyond.
-- **Two forms.** As a human you blend in, but you're weak. Your true form has full power from the first night, and burns blood the whole time. Anyone who sees it runs to tell.
+- **A past to find.** Memories return as you grow. Find three clues to learn the lord's name and read the oldest grave in the northeast for his servant's key. The eastern crypt requires both, even in mist.
+- **Two forms.** As a human you blend in, but you're weak. Meet Bram near the ladder in the village square to unlock true form on the first night. It burns blood. Strangers flee and tell the town. Bram and households that trust you keep your secret.
 - **Three classes, twelve bloodlines.** Everyone starts as the same fledgling. At level 5, compare the three evolutions and eight skills of each line before you commit. Your class makes a small permanent change to your human appearance.
 - **A living hunting ground.** Track Wick, Briar and Wisp animals through the village, thickets and tunnels. Watch for amber at the edge of detection, mint when prey bolts and red when it gives chase. The gold mark on an enemy's health gauge shows when you can drain it.
 - **The Book of Blood.** Face someone and open the book to follow their family, read the history of their house and see what holds them back from devotion.
@@ -27,7 +27,7 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 - **Bloodline powers.** Something sleeps in a few families' blood and wakes in their descendants. Feed too early and it's gone. The longer you wait, the stronger it is.
 - **Depravity and devotion.** Feeding on the unwilling still counts against devotion. Physical decay and its effects are paused. Saves keep your history.
 - **Suspicion.** They can't catch a vampire who's awake, so they hang garlic, hire hunters, bless the streets, and come for you while you sleep.
-- **A journal.** Big news waits on screen until you've had time to read it, and everything that happens is written down.
+- **A journal.** J recalls recent events with news timed from the start of the night. Story scenes wait for input. P revisits memories, clues and the old map.
 - **Day and night.** Hunt after dark. By day, sleep in a coffin or fight ghouls in the catacombs.
 - **Two places to shop.** The peddler below sells permanent combat upgrades and blood vials. When loyalty is the dominant rule across at least two houses, visit the night market after dusk for healing, a full blood refill, a feast that lowers unrest, or cheaper travel gear and alibis. Inspect with the arrows or number keys and buy with Enter.
 - **Reading the road.** Enemy labels compare their level with yours. Green `-` means lower, yellow `=` means equal and red `!` means higher. A warning names the direction or destination when a stronger enemy is ahead, including beyond ladders. Equipment and skills still matter.
@@ -68,7 +68,7 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 | Arrows or WASD | Walk; walk into an enemy to fight it, or keep walking into a villager to get past |
 | Enter | Feed, talk, open, sleep or shop: whatever you face |
 | `t` | Change between your human and true form |
-| `m` | Turn to mist and pass through walls, from level 4 |
+| `m` | From level 4, cross obstacles and shake nearby pursuers for two seconds. The lord and his seal resist mist. |
 | `b` / `g` | Book of Blood / map of the current depth |
 | `v` | After the Sire, travel to Vesper or call the ferry back. Use Enter or E to interact |
 | `c` / `k` / `o` / `j` | Character sheet / skill tree / the town you rule / your journal |
@@ -81,9 +81,13 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 
 **At level 5**, use the arrows or WASD to compare Shade, Beast and Noble. Press Enter on a class to see its four bloodlines. Use the same arrows to compare forms, or Tab to compare skills. Esc goes back and remembers your last preview for each class. Enter opens the review. Only confirming there makes your choice permanent. In the browser you can also click or tap portraits, bloodlines and buttons. After confirmation, select a skill to inspect it and use Learn to spend a point.
 
-**Human or true form?** Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
+**Human or true form?** Meet Bram and follow his prompts to transform and change back. Older saves past the opening retain the ability. Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
 
-**Earning loyalty.** Complete a favour and report back for shelter. Hunt the family's requested quarry on two separate later nights. You also need 60 humanity and 30 coins to claim loyalty. Press O to track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
+**Reports and unrest.** A red exclamation mark means a witness is fleeing you. The timer names the next person to report. Changing back stops new sightings. Existing witnesses can still raise town suspicion. Watch for whispers at 25, wards and hunters at 50, a manhunt at 75 and a reckoning at 100. Fear is a way of ruling a house. Each ruled house tracks its own unrest in O. At 70 the family is near revolt.
+
+**Reading the clock.** C shows how far you are through the current eight-hour year. The night count and time to dawn or dusk track play separately. Open Tab for your current objective and upcoming unlocks.
+
+**Earning loyalty.** Complete a favour and report back for shelter. Hunt the family's requested quarry on two separate later nights. If the southwest woods are out of wolves, an eligible wolf hunt brings one back, including on an existing save. You also need 60 humanity and 30 coins to claim loyalty. Press O to track requests. In a conversation, Enter reveals the reply, then continues or leaves as indicated.
 
 **Finding a home.** Press G for the family names on the village map. The location strip identifies the home when you approach the door or step inside. A pledge pans to the family's home as its banner unfurls. Esc skips the scene and O goes straight to that household.
 
@@ -132,6 +136,8 @@ Click Continue or press Enter at the title. When the browser loses focus the cur
 Choose **All saves** below the game to compare campaigns and backups by level, night, location, coins and difficulty. Export downloads that entry as it was saved. Open slot takes you to its title screen. Restore copy places a backup in a free slot. You can also open the list directly with `?saves=1`.
 
 New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
+
+Try `?demo=bram` for the first transformation, `?demo=crypt` to read the servant's grave with two clues in hand, or `?demo=lord` to drain Ambrus and see the ending. These are isolated practice starts.
 
 Choose **House pledge** under Practice or add `?demo=houses` to start facing the Millers. Press Enter to see their pledge. Try Mind Control, then O during the scene and 4 to see how to switch to Loyalty.
 

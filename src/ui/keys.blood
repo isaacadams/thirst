@@ -441,6 +441,14 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             }
         },
         .World => {
+            if in_lesson(u.s) {
+                lesson_key(mut u, code)
+                return false
+            }
+            if code == 't' && u.lunge == 0 {
+                act(mut u, .Shift)
+                return false
+            }
             if code == terminal.KEY_TAB || code == '\t' || code == 'h' {
                 pause(mut u, 0)
                 u.directory = true
@@ -477,8 +485,6 @@ pub fn press(mut u: Ui, code: u32) -> bool {
                 }
             } else if code == 'm' {
                 act(mut u, .Mist)
-            } else if code == 't' {
-                act(mut u, .Shift)
             } else if page_key(code) is .Some(page) {
                 open_page(mut u, page)
             } else if code == 'v' {

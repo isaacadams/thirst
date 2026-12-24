@@ -160,6 +160,8 @@ pub struct Ui {
     /// has been on screen, and how much of the journal there was when you last opened it.
     pub told: u64 = 0
     pub told_for: i64 = 0
+    pub suspicion_delta: i64 = 0
+    pub suspicion_for: i64 = 0
     pub read: u64 = 0
     /// The journal or your past as its page shows it, made when that page opens.
     pub leaves: Vec<(str, u64)> = []

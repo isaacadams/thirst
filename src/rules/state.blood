@@ -127,6 +127,9 @@ pub struct State {
     /// Whether the whole town is yours.
     pub crown: bool = false
     pub sire_dead: bool = false
+    pub crypt_key: bool = false
+    pub bram_trust: bool = false
+    pub first_witness: u64 = 0
     /// Whether the priest has fallen since you last held every family.
     pub priest_dead: bool = false
     /// Years you've been awake, how stiff you are from years without blood, and whether you've fed

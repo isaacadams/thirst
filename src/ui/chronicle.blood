@@ -141,6 +141,16 @@ priv fn atlas_text(mut g: terminal.Grid, s: State) {
         let top = (h - BELOW * z) / 2
         let px = (left + s.x * z + z / 2) / 2
         let py = (top + s.y * z + z / 2) / 4
+        if s.lesson == .SeekBram && elder(s) is .Some(i) {
+            let m = s.mobs[i]
+            let bx = (left + m.x * z + z / 2) / 2
+            let by = (top + m.y * z + z / 2) / 4
+            at_center(mut g, bx, if py >= by { by - 2 } else { by + 2 }, " BRAM ", ink_on(GOLD, PAPER, true))
+        }
+        if !s.sire_dead && (knows_name(s) || remembers(s, THE_CRYPT) || s.crypt_key) {
+            at_center(mut g, (left + CRYPT_X * z) / 2, (top + 8 * z) / 4, " Crypt ", ink_on(GOLD, PAPER, true))
+            if !s.crypt_key { at_center(mut g, (left + 50 * z) / 2, top / 4, " Old grave ", ink_on(GOLD, PAPER, true)) }
+        }
         for home in 1u64..5 {
             let plot = HOUSES[home]
             let mid = (left + (plot.x0 + plot.x1 + 1) * z / 2) / 2

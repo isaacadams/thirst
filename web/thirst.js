@@ -18,7 +18,7 @@ try {
 } catch { /* store.get reports blocked storage */ }
 slot.value = Array.from(slot.options).some(o => o.value === choice) ? choice : '1'
 let selected = slot.value
-const sample = ['village','classes','vesper','motion','market','houses'].indexOf(selected) + 1
+const sample = ['village','classes','vesper','motion','market','houses','bram','crypt','lord'].indexOf(selected) + 1
 let GAME = keyFor(selected)
 const SETTINGS = 'thirst.settings'
 let backup = GAME + '.previous'

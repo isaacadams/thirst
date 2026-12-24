@@ -192,15 +192,18 @@ test "a family first claimed by fear or mind can still earn trust and pledge loy
     }
 }
 
-test "the guide waits for a new wolf when the woods are empty" {
+test "a saved hunt restores a wolf on the eligible night even in an empty forest" {
     let s = ruler(.Noble)
     s.lesson = .Done
     s.turn = 2 * DAY_LENGTH
     s.homes[0].bond = .Trusted
     s.homes[0].patrols = 1
     s.homes[0].last_patrol = 2
-    assert objective(s).contains("wolves on night 4")
-    s.mobs.push(new_mob(.Wolf, 5, 18))
+    assert objective(s).contains("wolf in SW woods")
+    step(mut s, .Beat)
+    assert in_woods(s, .Wolf) == 1
+    for _ in 0..8 { step(mut s, .Beat) }
+    assert in_woods(s, .Wolf) == 1
     assert patrol_hint(s, 1).contains("Tonight")
 }
 
