@@ -60,6 +60,10 @@ pub struct Draw {
     pub flip: bool = false
     /// Adds a dark edge around the drawing.
     pub outline: bool = false
+    /// Like the same fields of `Show`.
+    pub tint: u32 = 0xFFFFFF
+    pub tint_by: u32 = 0
+    pub gone: i64 = 0
 }
 
 pub fn Canvas.sprite(mut c: Canvas, art: [str], x: i64, y: i64, d: Draw = Draw {}) {
@@ -81,7 +85,8 @@ pub fn Canvas.sprite(mut c: Canvas, art: [str], x: i64, y: i64, d: Draw = Draw {
     for ay in 0..h {
         for ax in 0..w {
             let color = ink(letter(art, ax, ay, d.flip))
-            if color != CLEAR { c.put(x + ax, y + ay, color) }
+            if color == CLEAR || (d.gone > 0 && (ax * 7 + ay * 13 + ax * ay * 3) % 16 < d.gone) { continue }
+            c.put(x + ax, y + ay, if d.tint_by > 0 { mix(color, d.tint, d.tint_by) } else { color })
         }
     }
 }
@@ -94,6 +99,44 @@ priv fn letter(art: [str], ax: i64, ay: i64, flip: bool) -> u8 {
 /// of `step`, out of 256.
 pub fn Canvas.fade(mut c: Canvas, h: i64, bands: i64, from: u32, to: u32, step: i64) {
     for band in 0..bands { c.rect(0, h * band / bands, c.w, h / bands + 1, mix(from, to, (band * step).to_u32())) }
+}
+
+/// Pushes the whole picture sideways, for a blow that shakes it. The edge fills in with what was there.
+pub fn Canvas.shake(mut c: Canvas, by: i64) {
+    if by == 0 { return }
+    for y in 0..c.h {
+        for k in 0..c.w {
+            // Away from the push first, so nothing is read after it has changed.
+            let x = if by > 0 { c.w - 1 - k } else { k }
+            c.px[(y * c.w + x).to_u64()] = c.px[(y * c.w + std.num.clamp(x - by, 0, c.w - 1)).to_u64()]
+        }
+    }
+}
+
+const DIGITS: [[str; 5]; 11] = [
+    ["###", "#.#", "#.#", "#.#", "###"], [".#.", "##.", ".#.", ".#.", "###"], ["###", "..#", "###", "#..", "###"],
+    ["###", "..#", ".##", "..#", "###"], ["#.#", "#.#", "###", "..#", "..#"], ["###", "#..", "###", "..#", "###"],
+    ["###", "#..", "###", "#.#", "###"], ["###", "..#", ".#.", ".#.", ".#."], ["###", "#.#", "###", "#.#", "###"],
+    ["###", "#.#", "###", "..#", "###"], [".#.", ".#.", ".#.", "...", ".#."],
+]
+
+/// Draws a number with its middle at `x` and its top at `y`, each dot `z` pixels, and a `!` after it
+/// if it has a `bang`.
+pub fn Canvas.number(mut c: Canvas, n: i64, x: i64, y: i64, z: i64, color: u32, bang: bool) {
+    let text = "$n"
+    let count = text.len() + (if bang { 1 } else { 0 })
+    let left = x - (count.to_i64() * 4 - 1) * z / 2
+    for pass in 0..2 {
+        for i in 0..count {
+            let art = DIGITS[if i < text.len() { (text.byte(i) - '0').to_u64() } else { 10 }]
+            for ay in 0i64..5 { for ax in 0i64..3 {
+                if art[ay.to_u64()].byte(ax.to_u64()) != '#' { continue }
+                let at_x = left + (i.to_i64() * 4 + ax) * z
+                let at_y = y + ay * z
+                if pass == 0 { c.rect(at_x - 1, at_y - 1, z + 2, z + 2, 0x180810) } else { c.rect(at_x, at_y, z, z, color) }
+            } }
+        }
+    }
 }
 
 /// How to draw a figure from `FORMS`.

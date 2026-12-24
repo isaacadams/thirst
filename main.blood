@@ -6,10 +6,33 @@ namespace thirst
 const TICK_NS: u64 = 33_333_333
 pub const MIN_FPS: u64 = 10
 pub const MAX_FPS: u64 = 120
-const FALL: i64 = 16
+const FALL: i64 = 22
+/// Ticks into the celebration of a new level before a key can end it.
+const GROWN_FOR: i64 = 20
 
 @derive(Copy, Eq)
-pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Rise, Story, News }
+pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Rise, Story, News, Level }
+
+/// What you got out of something.
+@derive(Copy)
+pub struct Haul { pub blood: i64 = 0, pub hp: i64 = 0, pub xp: i64 = 0, pub coins: i64 = 0 }
+
+/// How full the bars look, in sixteenths. They catch up with the truth a little every tick. `lit`
+/// counts down while one that just grew still shines.
+@derive(Copy)
+pub struct Gauge { pub shown: i64 = -1, pub lit: i64 = 0 }
+
+/// Lets a bar catch up with `real`.
+pub fn Gauge.follow(mut a: Gauge, real: i64) {
+    let want = real * 16
+    if a.shown < 0 { a.shown = want }
+    if a.lit > 0 { a.lit -= 1 }
+    if a.shown == want { return }
+    if want > a.shown + 15 { a.lit = 12 }
+    let gap = want - a.shown
+    let by = gap / 6
+    a.shown += if by != 0 { by } else if gap > 0 { 1 } else { -1 }
+}
 
 pub struct Ui {
     pub s: State
@@ -20,8 +43,24 @@ pub struct Ui {
     /// How many ticks that step takes, and which way you last faced sideways.
     pub pace: i64 = 6
     pub side: i64 = 1
-    /// What else is moving out in the world.
+    /// What else is moving out in the world, and what's left of a lunge at your prey.
     pub effects: Vec<Effect> = []
+    pub lunge: i64 = 0
+    /// The bars for your health, blood and XP, and your foe's health.
+    pub hp_bar: Gauge = Gauge {}
+    pub blood_bar: Gauge = Gauge {}
+    pub xp_bar: Gauge = Gauge {}
+    pub foe_bar: Gauge = Gauge {}
+    /// What the last kill in a fight brought you.
+    pub haul: Haul = Haul {}
+    /// Levels you've gained that the screen has yet to celebrate.
+    pub grown: i64 = 0
+    /// The skill you just learned, how long it still shines, which skills it opened (one bit each)
+    /// and what it changed.
+    pub lit: u64 = 0
+    pub lit_for: i64 = 0
+    pub opened: u64 = 0
+    pub change: str = ""
     /// The same for everyone else, who move on the beat, and ticks since the last beat.
     pub mobs_left: i64 = 0
     pub beat: i64 = 0
@@ -199,7 +238,21 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     let fanged = u.s.fanged
     let form = rank(u.s)
     let was_in = sheltered(x, y)
+    let had = Haul { blood: u.s.blood, hp, xp: total_vitae(u.s), coins: u.s.coins }
+    let level = u.s.level
+    let skills = u.s.skills
+    let prey: Option<Mob> = if faced(u.s) is .Some(i) { .Some(u.s.mobs[i]) } else { .None }
+    let traits = if cmd is .Learn { .. } { traits_of(u.s) } else { [] }
+    let open = openings(u.s)
     step(mut u.s, cmd)
+    let got = Haul { blood: u.s.blood - had.blood, hp: u.s.hp - hp, xp: total_vitae(u.s) - had.xp, coins: u.s.coins - had.coins }
+    u.grown += u.s.level - level
+    if cmd is .Learn { skill } && u.s.skills != skills {
+        u.lit = skill
+        u.lit_for = FLARE
+        u.opened = openings(u.s) & (0xFF ^ open)
+        u.change = changes(traits, traits_of(u.s))
+    }
     if u.s.fanged != fanged {
         u.burst = 12
         u.shifting = true
@@ -236,21 +289,31 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     if fighting is .Some(i) {
         if u.foe is .Some(before) && i < u.s.mobs.len() {
             let now = u.s.mobs[i]
-            if now.hp < before.hp { u.blow.foe = 10 }
+            u.blow.dealt = u.s.dealt
+            u.blow.taken = u.s.taken
+            u.blow.heavy = u.s.doubled
+            if cmd == .Claw && u.s.dealt > 0 { u.blow.foe = 10 }
             u.foe = .Some(now)
             if now.hp <= 0 {
-                u.blow.fall = 1
+                if cmd == .Feed { u.blow.drink = 1 } else { u.blow.fall = 1 }
+                u.haul = got
                 u.proud = fanged
+            } else if drainable(u.s, now) {
+                // The moment you've been working for.
+                if !drainable(u.s, before) { u.pick = 1 }
+            } else if u.pick == 1 && cmd != .Feed {
+                u.pick = 0
             }
         }
         // They strike back once your own blow has landed.
-        if u.s.hp < hp { u.blow.you = if u.blow.foe == 10 { 18 } else { 10 } }
+        if u.s.taken > 0 { u.blow.you = if u.blow.foe == 10 { 18 } else { 10 } }
         // The fight showed these, except for how you got away.
-        if u.s.foe is .None && u.blow.fall == 0 { leave_fight(mut u) } else { u.seen = u.s.log.len() }
+        if u.s.foe is .None && !u.blow.ending() { leave_fight(mut u) } else { u.seen = u.s.log.len() }
         return
     }
     if u.s.foe is .Some(i) {
         u.foe = .Some(u.s.mobs[i])
+        u.foe_bar = Gauge {}
         u.mode = .Fight
         u.pick = 0
         u.blow = Blow {}
@@ -270,6 +333,17 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     }
     if u.mode != .World { u.seen = u.s.log.len() }
     if u.s.dx != 0 { u.side = u.s.dx }
+    if prey is .Some(m) && (cmd == .Feed || cmd == .Sip) && got.xp > 0 {
+        // You throw yourself at them, and have to finish before you can walk on.
+        u.lunge = LUNGE
+        u.pace = LUNGE
+        u.left = LUNGE
+        let px = m.x * CELL
+        let py = m.y * CELL
+        if cmd == .Feed { u.effects.push(Effect { look: .Husk { mob: m }, x: px, y: py }) }
+        u.effects.push(Effect { look: .Drops { count: if cmd == .Sip { 6 } else if m.kind == .Rat { 8 } else { 18 } }, x: px + CELL / 2, y: py + 2 })
+    }
+    if cmd != .Beat && cmd != .Sleep { float(mut u, got) }
     if cmd == .Beat {
         // Their steps fill the whole beat, so whoever keeps walking never stops in between.
         u.mobs_left = BEAT
@@ -290,6 +364,49 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.held.clear()
         u.next = .None
     }
+}
+
+/// Shows what you gained as words floating up from your head.
+priv fn float(mut u: Ui, got: Haul) {
+    let head = if u.s.fanged { 26 + rank(u.s).to_i64() * 8 } else { 14 }
+    let row: i64 = 0
+    for (text, color) in tally(got) {
+        u.effects.push(Effect { look: .Words { text: text.clone(), color, row }, x: u.s.x * CELL + CELL / 2, y: u.s.y * CELL - head })
+        row += 1
+    }
+}
+
+/// What you gained, in words.
+priv fn tally(got: Haul) -> Vec<(str, u32)> {
+    let out: Vec<(str, u32)> = []
+    if got.blood > 0 { out.push(("+${got.blood} blood", 0xFF7088)) }
+    if got.xp > 0 { out.push(("+${got.xp} XP", GOLD)) }
+    if got.hp > 0 { out.push(("+${got.hp} HP", 0x70D880)) }
+    if got.coins > 0 { out.push(("+${got.coins} coins", 0xF0D890)) }
+    out
+}
+
+/// What you can do, in numbers, to tell what a skill changed.
+priv fn traits_of(s: State) -> Vec<(str, str)> {
+    let (low, high) = claw_power(s, true)
+    [
+        ("damage", "$low-$high"), ("armor", "${armor(s, true)}"), ("health", "${s.max_hp}"), ("most blood", "${s.max_blood}"),
+        ("mist cost", if can_mist(s) { "${mist_cost(s)}" } else { "none" }), ("mist reach", "${mist_reach(s)}"),
+    ]
+}
+
+/// The first two of those that differ.
+priv fn changes(old: [(str, str)], new: [(str, str)]) -> str {
+    let out: Vec<str> = []
+    for i in 0..std.num.min(old.len(), new.len()) { if old[i].1 != new[i].1 && out.len() < 2 { out.push("${new[i].0} ${old[i].1} to ${new[i].1}") } }
+    std.text.join(out, ", ")
+}
+
+/// Which skills have nothing but a point between you and them, one bit each.
+priv fn openings(s: State) -> u64 {
+    let out: u64 = 0
+    for i in 0..SKILLS { if s.class != .Unsworn && !learned(s, i) && barred(s, i).is_empty() { out = out | (1u64 << i) } }
+    out
 }
 
 /// Decides whether what just happened is worth saving.
@@ -344,6 +461,12 @@ priv fn enter(mut u: Ui) {
     u.heard_at = u.tick
     u.said.clear()
     u.effects.clear()
+    u.lunge = 0
+    u.grown = 0
+    u.hp_bar = Gauge {}
+    u.blood_bar = Gauge {}
+    u.xp_bar = Gauge {}
+    u.foe_bar = Gauge {}
     u.seen = u.s.log.len()
     u.told = u.s.journal.len()
     u.told_for = 0
@@ -407,8 +530,11 @@ priv fn carry_on(mut u: Ui) {
 }
 
 priv fn leave_fight(mut u: Ui) {
+    // A drained foe's tally was part of the scene. Anything else you got shows out here.
+    if u.blow.drink == 0 && u.blow.fall > 0 { float(mut u, u.haul) }
     u.foe = .None
     u.blow = Blow {}
+    u.haul = Haul {}
     u.left = 0
     u.mode = if u.s.phase == .Playing { .World } else { .Over }
 }
@@ -422,14 +548,25 @@ pub fn advance(mut u: Ui) {
     if u.curtain > 0 { u.curtain -= 1 }
     if u.burst > 0 { u.burst -= 1 }
     age_effects(mut u.effects)
-    if u.mode == .Rise { u.rise += 1 }
-    if u.blow.foe > 0 { u.blow.foe -= 1 }
-    if u.blow.you > 0 { u.blow.you -= 1 }
-    if u.blow.fall > 0 {
-        u.blow.fall += 1
-        if u.blow.fall > FALL { leave_fight(mut u) }
+    if u.mode == .Rise || u.mode == .Level { u.rise += 1 }
+    if u.lunge > 0 { u.lunge -= 1 }
+    if u.lit_for > 0 { u.lit_for -= 1 }
+    u.hp_bar.follow(u.s.hp)
+    u.blood_bar.follow(u.s.blood)
+    u.xp_bar.follow(u.s.vitae)
+    if u.foe is .Some(m) { u.foe_bar.follow(m.hp) }
+    if u.mode == .Fight {
+        u.blow.advance()
+        if u.blow.fall > FALL || u.blow.drink > DRINK { leave_fight(mut u) }
     }
     if u.left > 0 { u.left -= 1 }
+    if u.grown > 0 && u.mode == .World && u.left == 0 && u.curtain == 0 {
+        // Once your prey has fallen, everything stops for you.
+        u.mode = .Level
+        u.rise = 0
+        u.held.clear()
+        u.next = .None
+    }
     if u.left == 0 && u.mode == .World {
         let go = if u.next is .Some(_) { u.next } else { heading(u) }
         u.next = .None
@@ -756,7 +893,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         pause(mut u, QUIT_ITEM)
         return false
     }
-    if code == terminal.KEY_ESCAPE && u.mode != .Villager && u.mode != .Shop && u.mode != .Setup && u.mode != .Sheet && u.mode != .Claim && u.mode != .Rise && u.mode != .Story && u.mode != .News {
+    if code == terminal.KEY_ESCAPE && u.mode != .Villager && u.mode != .Shop && u.mode != .Setup && u.mode != .Sheet && u.mode != .Claim && u.mode != .Rise && u.mode != .Story && u.mode != .News && u.mode != .Level {
         pause(mut u, 0)
         return false
     }
@@ -767,6 +904,11 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         .Sheet => sheet_key(mut u, code),
         .Claim => claim_key(mut u, code),
         .Rise => if u.rise >= RISEN { if u.gained == .Nothing { open_page(mut u, 1) } else { u.mode = .World } },
+        .Level => if u.rise >= GROWN_FOR {
+            u.grown = 0
+            u.mode = .World
+            if code == 'k' { open_page(mut u, 1) }
+        },
         .News => if is_confirm(code) || code == terminal.KEY_ESCAPE {
             u.s.news.clear()
             u.mode = .World
@@ -822,8 +964,9 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             }
         },
         .Fight => {
-            // Wait for the curtain and for blows to land.
-            if u.curtain > 0 || u.blow.fall > 0 || u.blow.foe > 3 || u.blow.you > 3 { return false }
+            // Wait for the curtain and for blows to land. Once you've drunk your fill, you can go.
+            if u.blow.drink > DRINK / 2 { leave_fight(mut u) }
+            if u.mode != .Fight || u.curtain > 0 || u.blow.ending() || u.blow.foe > 3 || u.blow.you > 3 { return false }
             if code == 't' {
                 act(mut u, .Shift)
             } else if menu_key(mut u, code, 5) is .Some(i) {
@@ -937,15 +1080,25 @@ priv fn panel(mut g: terminal.Grid, x: i64, y: i64, w: i64, h: i64) {
     terminal.draw_box(mut g, r, .Rounded, ink_on(0xB8A8C8, PAPER))
 }
 
-/// Draws a bar and returns the column after it.
-priv fn bar(mut g: terminal.Grid, x: i64, y: i64, cells: i64, value: i64, max: i64, color: u32) -> i64 {
-    // Never show an empty bar while something is left.
-    let full = std.num.clamp((value * cells + max - 1) / max, 0, cells)
+/// Draws a bar, to half a cell, and returns the column after it.
+priv fn bar(mut g: terminal.Grid, x: i64, y: i64, cells: i64, value: i64, max: i64, color: u32) -> i64 { live_bar(mut g, x, y, cells, value, max, color, Gauge {}) }
+
+/// A bar that moves: what was just lost stays pale for a moment, and what was just gained shines.
+priv fn live_bar(mut g: terminal.Grid, x: i64, y: i64, cells: i64, value: i64, max: i64, color: u32, a: Gauge) -> i64 {
+    let shown = if a.shown < 0 { value * 16 } else { a.shown }
+    let full = halves(std.num.min(shown, value * 16), max, cells)
+    let lost = halves(shown, max, cells)
+    let fill = if a.lit > 0 { mix(color, 0xFFFFFF, (a.lit * 14).to_u32()) } else { color }
     for i in 0..cells {
-        let _ = write(mut g, x + i, y, " ", ink_on(0, if i < full { color } else { 0x443A54 }))
+        let ink: [u32; 2] = [0x443A54, 0x443A54]
+        for k in 0i64..2 { if i * 2 + k < full { ink[k.to_u64()] = fill } else if i * 2 + k < lost { ink[k.to_u64()] = 0xF8E8D0 } }
+        if x + i < g.cols.to_i64() { terminal.put_char(mut g, (x + i).to_u64(), y.to_u64(), std.text.Char(0x258C), ink_on(ink[0], ink[1])) }
     }
     x + cells
 }
+
+/// How many half cells of a bar are full, for a value in sixteenths. Never none while something is left.
+priv fn halves(v: i64, max: i64, cells: i64) -> i64 { std.num.clamp((v * cells * 2 + max * 16 - 1) / (max * 16), 0, cells * 2) }
 
 priv fn health_color(value: i64, max: i64) -> u32 {
     if value * 4 <= max { RED } else if value * 2 <= max { 0xE8B030 } else { 0x58C068 }
@@ -959,19 +1112,20 @@ priv fn clock_text(beats: u64) -> str {
 }
 
 /// Two rows: how you are, then where you stand. Returns the first row with nothing on it.
-priv fn draw_hud(mut g: terminal.Grid, s: State) -> i64 {
+priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
+    let s = u.s
     let plain = ink_on(BONE, PAPER)
     let faint = ink_on(FAINT, PAPER)
     let w = g.cols.to_i64()
     for y in 0i64..2 { for x in 0..w { let _ = write(mut g, x, y, " ", plain) } }
     let x = write(mut g, 1, 0, "HP ", faint)
-    x = bar(mut g, x, 0, 8, s.hp, s.max_hp, health_color(s.hp, s.max_hp))
+    x = live_bar(mut g, x, 0, 8, s.hp, s.max_hp, health_color(s.hp, s.max_hp), u.hp_bar)
     x = write(mut g, x, 0, " ${s.hp}/${s.max_hp}  ", plain)
     x = write(mut g, x, 0, "BLOOD ", faint)
-    x = bar(mut g, x, 0, 8, s.blood, s.max_blood, 0xC01830)
+    x = live_bar(mut g, x, 0, 8, s.blood, s.max_blood, 0xC01830, u.blood_bar)
     x = write(mut g, x, 0, " ${s.blood}/${s.max_blood}  ", plain)
     x = write(mut g, x, 0, "LV${s.level} ", ink_on(GOLD, PAPER, true))
-    x = bar(mut g, x, 0, 8, s.vitae, next_level(s), GOLD)
+    x = live_bar(mut g, x, 0, 8, s.vitae, next_level(s), GOLD, u.xp_bar)
     let _ = write(mut g, x, 0, " ${s.vitae}/${next_level(s)} XP", plain)
 
     let hour = s.turn % DAY_LENGTH
@@ -1156,7 +1310,7 @@ priv fn centered(mut g: terminal.Grid, y: i64, s: str, st: terminal.Style) {
 priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
-    let free = draw_hud(mut g, u.s)
+    let free = draw_hud(mut g, u)
     let w = std.num.min(cols - 4, 76)
     let x = (cols - w) / 2
     if u.mode == .Villager {
@@ -1293,7 +1447,7 @@ priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
 }
 
 /// Whether a fight shows your true form, which stays on screen while a foe it killed falls.
-priv fn seen_fanged(u: Ui) -> bool { u.s.fanged || (u.blow.fall > 0 && u.proud) }
+priv fn seen_fanged(u: Ui) -> bool { u.s.fanged || (u.blow.ending() && u.proud) }
 
 priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
@@ -1303,7 +1457,7 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     for y in 0i64..2 { for x in 0..cols { let _ = write(mut g, x, y, " ", ink_on(BONE, PAPER)) } }
     let _ = write(mut g, 1, 0, if fanged { title(u.s) } else { "HUMAN FORM" }, if fanged { ink_on(GOLD, PAPER, true) } else { ink_on(BONE, PAPER) })
     let _ = write(mut g, 14, 0, "Blood ${u.s.blood}/${u.s.max_blood}", ink_on(0xF07088, PAPER))
-    let x = bar(mut g, 1, 1, 20, u.s.hp, u.s.max_hp, health_color(u.s.hp, u.s.max_hp))
+    let x = live_bar(mut g, 1, 1, 20, u.s.hp, u.s.max_hp, health_color(u.s.hp, u.s.max_hp), u.hp_bar)
     let _ = write(mut g, x + 1, 1, "${u.s.hp}/${u.s.max_hp}", ink_on(BONE, PAPER))
     if u.foe is .Some(m) {
         let fx = cols - 31
@@ -1316,8 +1470,13 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
         }
         let _ = write(mut g, fx, 0, title, ink_on(BONE, PAPER, true))
         if drainable(u.s, m) && m.hp > 0 { let _ = write(mut g, fx + 16, 0, " STAGGERED ", ink_on(PAPER, 0xFF90B0, true)) }
-        let to = bar(mut g, fx, 1, 20, m.hp, m.max_hp, health_color(m.hp, m.max_hp))
+        let to = live_bar(mut g, fx, 1, 20, m.hp, m.max_hp, health_color(m.hp, m.max_hp), u.foe_bar)
         let _ = write(mut g, to + 1, 1, "${m.hp}/${m.max_hp}", ink_on(BONE, PAPER))
+    }
+    if u.blow.drink > 12 {
+        // What it gave you, one thing at a time.
+        let all = tally(u.haul)
+        for i in 0..all.len() { if u.blow.drink > 12 + i.to_i64() * 7 { centered(mut g, 4 + i.to_i64(), "  ${all[i].0}  ", ink_on(all[i].1, PAPER, true)) } }
     }
     let split = cols - 24
     panel(mut g, 0, rows - 5, split, 5)
@@ -1326,13 +1485,14 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     let items: [str; 5] = [strike(u.s), "Drain", "Mist", "Flee", if u.s.fanged { "Look human" } else { "True form!" }]
     // Until you've won a few fights, point out what wins them.
     let green = !u.s.fanged && u.s.blood >= SHIFT_BLOOD && u.s.ghouls + u.s.rivals + u.s.hunters < 3 && u.tick / 8 % 2 == 0
-    draw_menu(mut g, split + 2, rows - 4, 10, items, u.pick, if green { .Some(4) } else { .None })
+    let ripe = u.foe is .Some(m) && m.hp > 0 && drainable(u.s, m)
+    draw_menu(mut g, split + 2, rows - 4, 10, items, u.pick, if ripe { .Some(1) } else if green { .Some(4) } else { .None })
 }
 
 priv fn draw_pyre_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
-    draw_hud(mut g, u.s)
+    let _ = draw_hud(mut g, u)
     let split = cols - 32
     panel(mut g, 0, rows - 5, split, 5)
     draw_lines(mut g, u, 2, rows - 4, split - 4, 3)
@@ -1569,13 +1729,15 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let mine = learned(s, i)
         let open = can_learn(s, i)
         let text = "${if mine { "*" } else { " " }}$name "
-        let st = if i == u.pick { ink_on(0xFFFFFF, 0x8A1830, true) } else if mine { ink_on(PAPER, GOLD, true) } else if open { ink_on(BONE, 0x443A54, true) } else { ink_on(FAINT, 0x2A2238) }
+        // What you just learned shines, and so does what it opened.
+        let shines = u.lit_for / 3 % 2 == 1 && (i == u.lit || (u.opened >> i) & 1 == 1)
+        let st = if shines { ink_on(PAPER, if i == u.lit { 0xFFFFFF } else { 0xE0A0FF }, true) } else if i == u.pick { ink_on(0xFFFFFF, 0x8A1830, true) } else if mine { ink_on(PAPER, GOLD, true) } else if open { ink_on(BONE, 0x443A54, true) } else { ink_on(FAINT, 0x2A2238) }
         let _ = write(mut g, x + 9 + col * 16 - text.len().to_i64() / 2, y + row, text, st)
     }
     let _ = write(mut g, x + 2, y + 18, s.class.skill(u.pick).what, ink_on(BONE, PAPER, true))
     let need = barred(s, u.pick)
-    let state = if learned(s, u.pick) { "Learned." } else if !need.is_empty() { need } else if n > 0 { "Enter: learn it" } else { "You have no skill points left." }
-    let _ = write(mut g, x + 2, y + 19, state, if can_learn(s, u.pick) { ink_on(GOLD, PAPER, true) } else { faint })
+    let state = if learned(s, u.pick) { if u.pick == u.lit && !u.change.is_empty() { "Learned: ${u.change}" } else { "Learned." } } else if !need.is_empty() { need } else if n > 0 { "Enter: learn it" } else { "You have no skill points left." }
+    let _ = write(mut g, x + 2, y + 19, state, if can_learn(s, u.pick) || (learned(s, u.pick) && u.pick == u.lit && !u.change.is_empty()) { ink_on(GOLD, PAPER, true) } else { faint })
     let _ = write(mut g, x + 38, y + 20, "Esc: close", faint)
 }
 
@@ -1681,27 +1843,29 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         return
     }
     let mode = if u.mode == .Paused { u.back } else { u.mode }
-    let small = u.far && (mode == .World || mode == .Villager || mode == .Shop || mode == .Over || mode == .Claim || mode == .Story || mode == .News)
+    let small = u.far && (mode == .World || mode == .Villager || mode == .Shop || mode == .Over || mode == .Claim || mode == .Story || mode == .News || mode == .Level)
     // The big scenes always get the finer picture.
     let fine = small || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || (mode == .Setup && u.page == 1)
     let z: i64 = if fine { 2 } else { 1 }
     if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
+    let cam: (i64, i64) = (0, 0)
     match mode {
         .Title => draw_title(mut c, u.tick),
         .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { draw_forms(mut c, CLASSES[u.class], 8, c.h - 40, u.tick) },
         .Sheet => {
             let (x, left) = sheet_split(w)
-            draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick)
+            draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick, u.lit_for)
         },
         .Pyre => draw_pyre(mut c, u.s, u.tick),
         .Rise => draw_rise(mut c, u.s, u.rise, u.tick, u.gained),
         .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick, seen_fanged(u)) },
         _ => {
             let now = Motion {
-                left: glide(u.left, u.half, u.pace), mobs_left: glide(u.mobs_left, u.half, BEAT), side: u.side,
+                left: glide(u.left, u.half, u.pace), mobs_left: glide(u.mobs_left, u.half, BEAT), side: u.side, lunge: u.lunge,
                 burst: u.burst, shift: if u.shifting { u.burst } else { 0 }, even: small && !u.sharp,
             }
-            let _ = draw_world(mut c, u.s, u.tick, now, u.effects)
+            cam = draw_world(mut c, u.s, u.tick, now, u.effects)
+            if mode == .Level { draw_ascent(mut c, aura(u.s.class), u.s.x * CELL + CELL / 2 - cam.0, u.s.y * CELL + CELL - 1 - cam.1, u.rise) }
         },
     }
     if u.curtain > 0 {
@@ -1746,6 +1910,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
             if u.rise >= RISEN { centered(mut g, rows - 1, " any key ", ink_on(FAINT, PAPER)) }
         },
         .News => draw_news(mut g, u),
+        .Level => draw_level(mut g, u),
         .Story => draw_story(mut g, u),
         .Pyre => if u.curtain == 0 { draw_pyre_text(mut g, u) },
         .Over => {
@@ -1763,7 +1928,44 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
             let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    q: quit" } else if u.s.phase == .Won { "Enter: the night goes on    q: save and quit" } else { "Enter: play again    q: quit" }
             centered(mut g, y + 7, again, ink_on(FAINT, PAPER))
         },
-        _ => draw_world_text(mut g, u),
+        _ => {
+            if u.mode == .World || u.mode == .Villager { draw_words(mut g, u, cam, c.w / w) }
+            draw_world_text(mut g, u)
+        },
+    }
+}
+
+/// The words floating over the world, which starts at pixel `cam` and has `z` pixels to a column.
+priv fn draw_words(mut g: terminal.Grid, u: Ui, cam: (i64, i64), z: i64) {
+    for e in u.effects {
+        if e.look is .Words { text, color, row } {
+            let col = (e.x - cam.0) / z - text.len().to_i64() / 2
+            let at = (e.y - cam.1 - e.age / 3) / (z * 2) + row - 2
+            if at < 2 || at >= g.rows.to_i64() - 2 { continue }
+            // Shining at first, then fading into the night.
+            let ink = if e.age < 5 { 0xFFFFFF } else if e.age > 36 { mix(color, PAPER, ((e.age - 36) * 24).to_u32()) } else { color }
+            let _ = write(mut g, std.num.max(col - 1, 0), at, " $text ", ink_on(ink, PAPER, true))
+        }
+    }
+}
+
+/// What a new level gave you.
+priv fn draw_level(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let rows = g.rows.to_i64()
+    let _ = draw_hud(mut g, u)
+    if u.rise < 6 { return }
+    let mist = s.level - u.grown < 2 && can_mist(s) && !has(s, .Shade, 1)
+    let y = rows - (if mist { 9 } else { 8 })
+    let x = g.cols.to_i64() / 2 - 25
+    panel(mut g, x, y, 50, rows - y - 1)
+    centered(mut g, y + 1, "LEVEL ${s.level}", ink_on(if u.rise % 6 < 3 && u.rise < 24 { 0xFFFFFF } else { GOLD }, PAPER, true))
+    if u.rise > 10 { centered(mut g, y + 2, "+${6 * u.grown} health   +${5 * u.grown} most blood   +${u.grown} damage", ink_on(BONE, PAPER, true)) }
+    if mist && u.rise > 13 { centered(mut g, y + 3, "You can turn to mist now. M: through walls", ink_on(0xE0A0FF, PAPER)) }
+    if u.rise >= GROWN_FOR {
+        let n = points(s)
+        centered(mut g, rows - 4, if s.class != .Unsworn && n > 0 { " K: spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " } else { " Your blood runs deeper " }, ink_on(PAPER, GOLD, true))
+        centered(mut g, rows - 3, "any other key: carry on", ink_on(FAINT, PAPER))
     }
 }
 

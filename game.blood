@@ -178,6 +178,11 @@ pub struct State {
     pub slew: i64 = 0
     /// Lives you were given.
     pub given: i64 = 0
+    /// The last exchange of blows, for the screen: what you dealt, whether it was doubled, and what
+    /// you took.
+    pub dealt: i64 = 0
+    pub doubled: bool = false
+    pub taken: i64 = 0
     /// Everything that has happened, oldest first.
     pub journal: Vec<Entry> = []
     pub mobs: Vec<Mob>
@@ -465,6 +470,9 @@ pub fn dist(ax: i64, ay: i64, bx: i64, by: i64) -> i64 {
     let dy = if ay > by { ay - by } else { by - ay }
     dx + dy
 }
+
+/// All the vitae you've ever had.
+pub fn total_vitae(s: State) -> i64 { 5 * s.level * (s.level - 1) + s.vitae }
 
 /// Vitae, which the screen calls XP, needed to reach the next level. Only feeding gives it.
 pub fn next_level(s: State) -> i64 { 10 * s.level }
@@ -818,11 +826,18 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
 priv fn fight(mut s: State, i: u64, cmd: Cmd) {
     let m = s.mobs[i]
     let name = m.kind.name()
+    s.dealt = 0
+    s.doubled = false
+    s.taken = 0
     match cmd {
         .Claw => {
             let (low, high) = claw_power(s, s.fanged)
             let hit = low + roll(mut s, (high - low + 1).to_u64()).to_i64()
-            if s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2)) { hit *= 2 }
+            if s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2)) {
+                hit *= 2
+                s.doubled = true
+            }
+            s.dealt = hit
             s.fresh = false
             if s.fanged && has(s, .Noble, 6) && s.blood >= 2 { s.blood -= 2 }
             if s.fanged && has(s, .Noble, 2) { s.hp = std.num.min(s.hp + 2, s.max_hp) }
@@ -856,6 +871,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             // The turned fight beside you in their town.
             if count_rule(s, .Blood) > 0 && s.y < BELOW && (in_town(s.x, s.y) || home_at(s.x, s.y) > 0) && roll(mut s, 3) == 0 {
                 s.mobs[i].hp = std.num.max(s.mobs[i].hp - 4, 1)
+                s.dealt += 4
                 say(mut s, "One of your turned leaps from the dark and bites the $name for 4!")
             }
         },
@@ -895,6 +911,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
     }
     let hit = std.num.max(m.kind.attack() + roll(mut s, 3).to_i64() + s.grade.bite() - armor(s, s.fanged), 1)
     s.hp -= hit
+    s.taken = hit
     if m.kind != .Hunter && roll(mut s, 4) == 0 {
         s.mobs[i].hp = std.num.min(s.mobs[i].hp + 3, m.max_hp)
         say(mut s, "The $name bites you for $hit and drinks.")
@@ -1055,8 +1072,8 @@ priv fn gain(mut s: State, vitae: i64) {
         s.max_hp += 6
         s.hp += 6
         s.max_blood += 5
-        note(mut s, "Power floods your veins. Level ${s.level}! (+6 HP, +5 blood, +1 claw damage, +1 skill point)")
-        if s.level == 2 && !has(s, .Shade, 1) { note(mut s, "You can now turn into mist. Press m to pass through walls.") }
+        // The screen makes a moment of this, so it needs no line of its own.
+        s.journal.push(Entry { turn: s.turn, what: "Power floods your veins. You reach level ${s.level}." })
     }
 }
 

@@ -1507,3 +1507,90 @@ test "your true form is faster, and keeps its side while it climbs" {
     }
     assert far[0] >= 4 && far[1] >= far[0] + 1
 }
+
+test "a drained animal falls apart in your arms, and tells you what it gave" {
+    let u = chat()
+    u.s.class = .Beast
+    u.s.mobs.clear()
+    u.s.mobs.push(new_mob(.Deer, 25, 10))
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.blood == 40 && u.lunge > 0
+    let husks: u64 = 0
+    for e in u.effects { if e.look is .Husk { .. } { husks += 1 } }
+    assert husks == 1
+    advance(mut u)
+    let seen = screen(u, 80, 24)
+    // Only what there was room for.
+    assert seen.contains("+10 blood") && seen.contains("+4 XP")
+    // You can't walk off until it's done, and nothing is left behind.
+    let _ = press(mut u, 'a')
+    u.held.clear()
+    assert u.s.x == 24
+    for _ in 0..60 { advance(mut u) }
+    assert u.s.x == 23 && u.effects.is_empty() && u.blood_bar.shown == 40 * 16
+}
+
+test "a staggered foe points you at Drain, and draining it plays out" {
+    let u = Ui.new(3)
+    u.s = facing(.Vampire)
+    u.s.class = .Beast
+    u.s.fanged = true
+    u.s.level = 5
+    u.s.mobs[0].hp = 13
+    u.mode = .World
+    act(mut u, .Feed)
+    for _ in 0..20 { advance(mut u) }
+    let _ = press(mut u, '1')
+    assert u.s.mobs[0].hp > 0 && u.s.dealt > 0 && u.blow.dealt == u.s.dealt
+    for _ in 0..40 { advance(mut u) }
+    assert drainable(u.s, u.s.mobs[0]) && u.pick == 1
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.blow.drink > 0 && u.s.foe is .None && u.haul.xp > 0
+    for _ in 0..24 { advance(mut u) }
+    assert u.mode == .Fight && screen(u, 80, 24).contains("+${u.haul.xp} XP")
+    for _ in 0..60 { advance(mut u) }
+    assert u.mode == .World && u.foe is .None
+}
+
+test "a new level stops the world until you've seen it" {
+    let u = chat()
+    u.s.class = .Noble
+    u.s.mobs.clear()
+    u.s.mobs.push(new_mob(.Deer, 25, 10))
+    u.s.vitae = 9
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.s.level == 2 && u.mode == .World
+    for _ in 0..20 { advance(mut u) }
+    assert u.mode == .Level
+    // A key you were already pressing doesn't skip it.
+    let _ = press(mut u, 'd')
+    assert u.mode == .Level
+    let turn = u.s.turn
+    for _ in 0..90 { advance(mut u) }
+    for (w, h) in [(70u64, 22u64), (120, 40)] {
+        let seen = screen(u, w, h)
+        for what in ["LEVEL 2", "+6 health", "turn to mist", "2 skill points"] { assert seen.contains(what) }
+    }
+    assert u.s.turn == turn
+    let _ = press(mut u, 'k')
+    assert u.mode == .Sheet && u.sheet == 1 && u.grown == 0
+    // Learning says what it changed, and which skills it opened.
+    u.s.class = .Beast
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert learned(u.s, 0) && u.lit_for > 0 && screen(u, 70, 22).contains("damage 4-6 to 7-9")
+    let _ = press(mut u, terminal.KEY_RIGHT)
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.opened == 1 << RANK_TWO
+}
+
+test "bars catch up with the truth" {
+    let a = Gauge {}
+    a.follow(20)
+    assert a.shown == 320 && a.lit == 0
+    a.follow(30)
+    assert a.shown > 320 && a.shown < 480 && a.lit > 0
+    for _ in 0..60 { a.follow(30) }
+    assert a.shown == 480 && a.lit == 0
+    for _ in 0..60 { a.follow(0) }
+    assert a.shown == 0
+}

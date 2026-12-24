@@ -83,6 +83,10 @@ Several towns, each a different problem:
 
 The Sire is only the first lord you topple. He was a servant of something older. The ending depends on how you ruled.
 
+## Where it runs
+
+The browser comes first. It shows the game's own pixels, where a terminal squeezes them into letters with two colors each. The terminal version stays, as the same game with less detail. A desktop app can wrap the browser version later.
+
 ## Roadmap
 
 In order. If owning one town isn't fun, more towns won't fix it, so the first town gets finished and played before the second is started.
@@ -97,6 +101,7 @@ Promised as part of taking the first town, but missing or only partly there.
 
 ### Later
 
+- [ ] **Sound,** in the browser version.
 - [ ] **A second town,** and travel between towns.
 - [ ] **The rest of the map:** a church town on holy ground, a walled city full of hunters, and a town already ruled by another vampire.
 - [ ] **The lords above the Sire.**
@@ -104,6 +109,7 @@ Promised as part of taking the first town, but missing or only partly there.
 
 ### Done
 
+- [x] **Feel:** people who wait and make way, news and a journal, keys always on screen, smoother walking, and kills and levels that land.
 - [x] **Years:** people with names who age, wed, have children and die, and stories with them.
 - [x] **Bloodline powers** that wake over generations.
 - [x] **Depravity,** its two decayed looks, and lives freely offered.

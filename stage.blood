@@ -131,6 +131,58 @@ pub struct Blow {
     pub you: i64 = 0
     /// Ticks since the foe fell, or 0 while it stands.
     pub fall: i64 = 0
+    /// Ticks since you began to drink it dry, or 0.
+    pub drink: i64 = 0
+    /// What each of you just lost, and for how many ticks those numbers have been up.
+    pub dealt: i64 = 0
+    pub taken: i64 = 0
+    pub dealt_for: i64 = 0
+    pub taken_for: i64 = 0
+    /// Whether yours was doubled.
+    pub heavy: bool = false
+    /// Ticks for which everything holds still because a blow just landed.
+    pub freeze: i64 = 0
+}
+
+/// The point of a blow, counting down, at which it lands.
+const LANDS: i64 = 7
+/// How long the numbers stay up, and how long draining a foe takes.
+const COUNTED: i64 = 28
+pub const DRINK: i64 = 54
+
+/// Moves a fight on by one tick.
+pub fn Blow.advance(mut b: Blow) {
+    if b.dealt_for > 0 { b.dealt_for = if b.dealt_for < COUNTED { b.dealt_for + 1 } else { 0 } }
+    if b.taken_for > 0 { b.taken_for = if b.taken_for < COUNTED { b.taken_for + 1 } else { 0 } }
+    if b.fall > 0 { b.fall += 1 }
+    if b.drink > 0 { b.drink += 1 }
+    if b.freeze > 0 {
+        b.freeze -= 1
+        return
+    }
+    if b.foe > 0 {
+        b.foe -= 1
+        if b.foe == LANDS && b.dealt > 0 {
+            b.dealt_for = 1
+            b.freeze = if b.heavy { 5 } else { 2 }
+        }
+    }
+    if b.you > 0 {
+        b.you -= 1
+        if b.you == LANDS && b.taken > 0 {
+            b.taken_for = 1
+            b.freeze = 2
+        }
+    }
+}
+
+/// Whether the fight is over, bar the ending.
+pub fn Blow.ending(b: Blow) -> bool { b.fall > 0 || b.drink > 0 }
+
+/// How far the picture shakes, in pixels.
+priv fn Blow.shake(b: Blow, tick: i64) -> i64 {
+    let power: i64 = if b.dealt > 0 && b.foe >= 4 && b.foe <= LANDS { if b.heavy { 5 } else { 2 } } else if b.taken > 0 && b.you >= 4 && b.you <= LANDS { 3 } else { 0 }
+    if tick % 2 == 0 { power } else { 0 - power }
 }
 
 /// Where a fight happens: the crypt or the catacombs, the town, or the woods.
@@ -190,13 +242,17 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     let you_x = c.w * 28 / 100 + lunge(hit) * tenths / 8 + rattle(hurt)
     let foe_x = c.w * 74 / 100 - lunge(hurt) * tenths / 8 + rattle(hit)
     let mid = feet - 34 * tenths / 10
-
+    // To be drunk dry, they're dragged into your arms.
+    if b.drink > 0 { foe_x -= (foe_x - you_x - 24 * tenths / 10) * std.num.min(b.drink, 8) / 8 }
+    let weak = drainable(s, m) && m.hp > 0
     draw_pool(mut c, foe_x, feet, 24 * tenths / 10, 150)
-    if b.fall < 16 {
+    let gone = if b.drink > 0 { std.num.max((b.drink - 28) * 3 / 4, 0) } else { b.fall }
+    if gone < 16 {
         let d = Show {
-            scale: z, gone: b.fall,
-            tint: if b.fall > 0 { 0xD02030 } else { 0xFFFFFF },
-            tint_by: if b.fall > 0 { std.num.min(b.fall * 16, 200).to_u32() } else if b.foe > 6 { 170 } else { 0 },
+            scale: z, gone,
+            tint: if b.fall > 0 { 0xD02030 } else if b.drink > 0 { 0xD8D0E0 } else if b.foe > 6 { 0xFFFFFF } else { 0xFF5078 },
+            // A staggered foe pulses until you take it.
+            tint_by: if b.fall > 0 { std.num.min(b.fall * 16, 200).to_u32() } else if b.drink > 0 { std.num.min(b.drink * 7, 200).to_u32() } else if b.foe > 6 { 170 } else if weak { (40 + SWAY[(tick / 4 % 4).to_u64()] * 40).to_u32() } else { 0 },
         }
         c.form(foe_at(m.kind) + size * 2 + (tick / 11 % 2).to_u64(), foe_x, feet, d)
     }
@@ -230,6 +286,18 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
             c.disc(you_x - 20 * tenths / 10 + (g % (40 * tenths / 10).to_u64()).to_i64(), feet - ((g >> 5) % (60 * tenths / 10).to_u64()).to_i64(), 1, 0xC8B8E8)
         }
     }
+    if b.drink > 4 && b.drink < 40 {
+        // Their blood, on its way into you.
+        for i in 0i64..34 {
+            let g = grain(i, 43)
+            let t = (b.drink * 10 + (g % 256).to_i64()) % 256
+            let bow = t * (256 - t) / 256
+            let px = foe_x + (you_x - foe_x) * t / 256 + (((g >> 8) % 15).to_i64() - 7) * tenths / 10
+            let py = mid - bow * tenths / 24 + (((g >> 12) % 21).to_i64() - 10) * tenths / 10
+            c.rect(px, py, if i % 3 == 0 { 3 } else { 2 }, 2, if i % 4 == 0 { 0xFF8098 } else { 0xD01030 })
+        }
+        draw_aura(mut c, [0xE01838], you_x, feet, 60 * tenths / 10, 80 * tenths / 10, tick)
+    }
     if hit >= 0 { draw_strike(mut c, s.class, fanged, foe_x, mid, 34 * tenths / 10, hit) }
     if hurt >= 0 && hurt < 5 {
         for i in 0i64..14 {
@@ -238,7 +306,16 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
         }
         c.rect(0, 0, c.w, 3, 0xE02040)
     }
+    c.shake(b.shake(tick))
+    // What each blow took, jumping up from whoever took it.
+    let dot = std.num.max(c.h / 56, 2)
+    if b.dealt_for > 0 { c.number(b.dealt, foe_x, leap(mid - 14 * tenths / 10, b.dealt_for), if b.heavy { dot * 3 / 2 } else { dot }, if b.heavy { 0xFFD040 } else { 0xFFFFFF }, b.heavy) }
+    if b.taken_for > 0 { c.number(b.taken, you_x, leap(mid - 14 * tenths / 10, b.taken_for), dot, 0xFF5068, false) }
 }
+
+/// Where a number is `t` ticks after it jumped up from `y`. Always on an even row, so a terminal
+/// can draw it cleanly.
+priv fn leap(y: i64, t: i64) -> i64 { (y - (if t < 8 { t * 2 } else { 16 + (t - 8) / 3 })) / 2 * 2 }
 
 /// How far a body is thrown forward on tick `t` of its attack; none when `t` is negative.
 priv fn lunge(t: i64) -> i64 { if t < 0 { 0 } else if t < 4 { t * 6 } else { (10 - t) * 3 } }
@@ -251,8 +328,11 @@ priv fn draw_backdrop(mut c: Canvas) {
     c.fade(c.h, 24, 0x100C1C, 0x3A1430, 9)
 }
 
+pub const FLARE: i64 = 26
+
 /// Your true form, with the human you pretend to be beside it, in the strip `from`..`from + w`.
-pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64) {
+/// `flare` counts down after you learn something.
+pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64, flare: i64 = 0) {
     draw_backdrop(mut c)
     let x = from + w / 2
     let feet = c.h * 80 / 100
@@ -261,7 +341,13 @@ pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64) {
     c.disc(x, feet - (if big { 44 } else { 30 }), if big { 34 } else { 24 }, 0x4A1838)
     draw_pool(mut c, x, feet, if big { 30 } else { 20 }, 110)
     draw_aura(mut c, auras(s), x, feet, if big { 80 } else { 44 }, if big { 76 } else { 50 }, tick)
-    c.form(if big { hero_form(s.class, r, 0, tick, form_of(s) == .Horror) } else { world_form(s.class, r, false, tick, form_of(s) == .Horror) }, x, feet, Show { tint: SICKLY, tint_by: if form_of(s) == .Marked { 46 } else { 0 } })
+    c.form(if big { hero_form(s.class, r, 0, tick, form_of(s) == .Horror) } else { world_form(s.class, r, false, tick, form_of(s) == .Horror) }, x, feet, Show { tint: if flare > 0 { 0xFFF4D0 } else { SICKLY }, tint_by: if flare > 0 { std.num.min(flare * 9, 220).to_u32() } else if form_of(s) == .Marked { 46 } else { 0 } })
+    if flare > 8 {
+        let r = (FLARE - flare + 1) * (if big { 4 } else { 3 })
+        for (a, b) in [(16i64, 0i64), (15, 6), (11, 11), (6, 15), (0, 16), (-6, 15), (-11, 11), (-15, 6)] {
+            for sign in [-1i64, 1] { c.disc(std.num.clamp(x + a * sign * r / 16, from, from + w), feet - (if big { 40 } else { 26 }) + b * sign * r / 16, 2, if flare % 2 == 0 { 0xFFFFFF } else { aura(s.class) }) }
+        }
+    }
     if w >= 80 { c.form(person(human_at(s), 0, 1, 0), from + 14, feet + c.h / 14, Show { scale: if big { 2 } else { 1 }, eye: human_eye(s) }) }
 }
 
