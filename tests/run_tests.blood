@@ -102,3 +102,18 @@ test "every bloodline can evolve and fight both guards from the same earned choi
         assert awakening(s) && s.skills == 0
     } }
 }
+
+test "a deer on the west hut approach need not strand the hunter at dawn" {
+    let s = new_game(311)
+    s.x = 6
+    s.y = 13
+    s.turn = DAWN - PALING
+    s.mobs = [new_mob(.Deer,6,8)]
+    assert route_to(s,4,4).is_empty()
+    for _ in 0..12 {
+        if dist(s.x,s.y,4,4) == 1 { break }
+        back_to_hut(mut s)
+    }
+    assert dist(s.x,s.y,4,4) == 1 && s.mobs[0].hp == s.mobs[0].max_hp
+    assert house_at(s.mobs[0].x,s.mobs[0].y) is .None
+}

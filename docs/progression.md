@@ -44,7 +44,7 @@ The summary counts all outcomes and technique uses. Wight averages include only 
 - Commands, parries, techniques, combat Mist uses and damage start counting at class selection. Combat pauses time, so compare command counts for speed in battle. A command includes shifting or fleeing.
 - `wight_` columns cover all exchanges with guards, including escape attempts. Damage is measured before recovery. `wight_low_pct` is the lowest percentage of max HP seen during those exchanges, rounded down. Ignore it if `wight_commands` is zero. `siphon_healing` counts actual HP restored by Siphon across the continuation, excluding overhealing, Blood Ward and feeding.
 
-### Parry benchmark on Easy
+### Parry benchmark on Easy at `b9f7ba8`
 
 With the same 200 odd seeds per route, 594 of 600 reached level 5, with six losses and no timeouts. The previous combat bot reached 592. Seven former losses finished and five former finishers died. The median finish moved from turn 1,839 to 1,840, both on night 4. All 600 reported to Bram and all 200 village campaigns returned the grain. The hunter parried 13,189 times before class selection, then used 69,884 class techniques in 7,128 continuations.
 
@@ -57,6 +57,10 @@ All 31 subsequent losses came at level 5. Of those, 26 ended outside in daylight
 | Noble | 2,360 of 2,376 | 12.07 | 22.06 | 82.7% | 0% |
 
 Reaper averaged 8.07 commands and took no damage in 98.3% of matched clears. Black Hound and White Fang averaged 8.31 commands. Nightfall avoids the answering attack even when a claw only staggers its target. Siphon can heal only missing health, so it has little effect if the Noble starts at full health and counters before the first hit. These are early combat results for one policy. They leave out town influence, later skills, long fights and the old lord.
+
+### Returning to the west hut
+
+On the claws route with seed 311, a deer fled north and stopped on the only approach to the hut. The map avoids occupied cells. The hunter waited five tiles away until the sun rose. The current runner uses Pass to move past a yielding animal or villager on the approach. This can change the route and subsequent random draws from the benchmark above. Reproduce the original results with `b9f7ba8` or see [the combat PR](https://github.com/isaacadams/thirst/pull/15) for the follow-up comparison.
 
 ## Earlier benchmarks before Parry
 

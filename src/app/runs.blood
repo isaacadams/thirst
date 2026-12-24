@@ -94,6 +94,13 @@ priv fn closest_prey(s: State, rats: bool) -> Option<u64> {
 
 priv fn back_to_hut(mut s: State) {
     if s.y >= BELOW { to_ladder(mut s, if s.x < 13 { 0 } else { 1 }); return }
+    // A deer fleeing north can stop on the only approach to the hut.
+    // The map avoids occupied tiles, so walk up to it and ask it to move.
+    let entry = HOUSES[0].y1 + 1
+    if house_at(s.x,s.y) != .Some(0) && mob_at(s,6,entry) is .Some(i) && yields(s.mobs[i]) {
+        probe_toward(mut s,6,entry,.Pass)
+        return
+    }
     if is_bedtime(s) || dist(s.x,s.y,4,4)>1 || !s.found_bed { probe_toward(mut s,4,4,.Sleep) }
 }
 
