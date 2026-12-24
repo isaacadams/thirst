@@ -152,7 +152,6 @@ Karsby is the main campaign. Vesper is a playable excursion after the Sire. Test
 
 ### Next: finish the first town
 
-- [ ] **More poses.** Give the new class lines dedicated directional walk cycles and strikes. [art/README.md](art/README.md) lists the slots.
 - [ ] **Play it through** and fix what isn't fun. One question to watch: choosing a bloodline takes about 45 kills, around 20 minutes. Is that too long?
 - [ ] **A new video for the README.** It still shows the old opening.
 
@@ -169,6 +168,7 @@ Karsby is the main campaign. Vesper is a playable excursion after the Sire. Test
 - [x] **Readable hunts.** Regional wildlife coats, detection cues and feeding thresholds.
 - [x] **The Book of Blood** links generations and explains devotion. The map follows your depth.
 - [x] **Browser campaigns.** Three slots, backups, import and export, and separate practice starts.
+- [x] **Directional animation.** All twelve lines walk in four directions at each rank. Heroes and foes wind up and strike. The browser Motion Room lets you compare them. [Art slots](art/README.md)
 
 **The start**
 - [x] **An opening that teaches:** the sealed grave, the ring, the rat and the way out. Described above.

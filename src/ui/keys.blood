@@ -294,13 +294,13 @@ priv fn claim_key(mut u: Ui, code: u32) {
 /// Handles a key press. Returns true to quit.
 pub fn press(mut u: Ui, code: u32) -> bool {
     u.idle = 0
-    if code == 'r' {
+    if code == 'r' && u.mode != .MotionRoom {
         if u.record_wait == 0 { u.record = !u.record }
         u.record_wait = 20
         return false
     }
     if u.mode == .Paused { return pause_key(mut u, code) }
-    if code == 'q' {
+    if code == 'q' && u.mode != .MotionRoom {
         // Mid-game, a stray q shouldn't close the window.
         if u.mode == .Title || u.mode == .Over { return true }
         pause(mut u, QUIT_ITEM)
@@ -312,6 +312,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
     }
     match u.mode {
         .Paused => (),
+        .MotionRoom => motion_key(mut u.motion, code, u.tick),
         .Vesper => vesper_key(mut u, code),
         .Book => book_key(mut u, code),
         .Atlas => if is_confirm(code) || code == terminal.KEY_ESCAPE || code == 'g' { u.mode = .World },

@@ -1,0 +1,77 @@
+namespace thirst
+
+test "motion room selects every line and rank without touching the campaign" {
+    let u = a_ui()
+    let before = encode_save(.Some(u.s.clone()), u.safe)
+    sample(mut u, 4)
+    assert u.mode == .MotionRoom
+    u.sharp = true
+    assert screen(u, 70, 22).contains("MOTION ROOM")
+    for class in CLASSES { for line in 0..LINES {
+        for stage in 1u64..4 {
+            let _ = press(mut u, terminal.KEY_UP)
+            let s = u.motion.model(u.tick)
+            assert s.class == class && s.line == line && rank(s) == stage && s.fanged
+            assert screen(u, 70, 22).contains(class.line_name(line).upper())
+        }
+        let _ = press(mut u, 't')
+        assert !u.motion.model(u.tick).fanged && screen(u, 126, 42).contains("HUMAN")
+        let _ = press(mut u, terminal.KEY_RIGHT)
+    } }
+    assert u.motion.model(u.tick).class == .Unsworn
+    let _ = press(mut u, 't')
+    assert screen(u, 70, 22).contains("FLEDGLING")
+    let keys: [u32; 4] = ['q', 'r', 'b', 'g']
+    for code in keys { assert !press(mut u, code) }
+    for _ in 0..240 { advance(mut u) }
+    assert !u.save_due && !u.erase_due && !u.record && u.mode == .MotionRoom
+    assert encode_save(.Some(u.s.clone()), u.safe) == before
+}
+
+test "motion room cycles directions, holds one and replays a strike" {
+    let u = a_ui()
+    sample(mut u, 4)
+    for i in 0u64..4 { assert u.motion.view(i.to_i64() * 48) == i }
+    for i in 0u64..4 {
+        let _ = press(mut u, terminal.KEY_TAB)
+        assert u.motion.view(0) == i && u.motion.view(150) == i
+    }
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert u.motion.view(0) == 0
+    for _ in 0..36 { advance(mut u) }
+    assert screen(u, 80, 24).contains("READY")
+    let _ = press(mut u, terminal.KEY_ENTER)
+    for (ticks, phase, pose) in [(0i64, "WINDUP", 1u64), (4, "STRIKE", 2), (8, "RECOVER", 1), (8, "READY", 0)] {
+        for _ in 0..ticks { advance(mut u) }
+        assert screen(u, 80, 24).contains(phase)
+        assert combat_pose(u.motion.hit(u.tick)) == pose
+    }
+}
+
+test "motion room web entry never produces save bytes" {
+    let page = web_open(0, 17, 60, false, [])
+    assert !web_sample(page, 5)
+    assert web_sample(page, 4)
+    let out: Vec<u8> = []
+    assert web_save(page, false, mut out) == 0 && web_save(page, true, mut out) == 0
+    assert web_close(page)
+}
+
+test "motion room shows every encounter then remembers the player's line" {
+    let u = a_ui()
+    sample(mut u, 4)
+    let _ = press(mut u, terminal.KEY_RIGHT)
+    let hero = u.motion.slot
+    let _ = press(mut u, 'm')
+    for i in 0..SPARRING.len() {
+        assert u.motion.opponent == i
+        let _ = press(mut u, terminal.KEY_ENTER)
+        for _ in 0..6 { advance(mut u) }
+        let words = screen(u, 70, 22)
+        assert words.contains("STRIKE") && words.contains(quarry_name(u.motion.partner()).upper())
+        let _ = press(mut u, terminal.KEY_RIGHT)
+    }
+    assert u.motion.opponent == 0
+    let _ = press(mut u, 'm')
+    assert !u.motion.enemies && u.motion.slot == hero
+}

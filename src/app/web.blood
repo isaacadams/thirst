@@ -117,7 +117,7 @@ pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: 
 pub fn web_save(page: u64, leaving: bool, mut out: [u8]) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
-    if leaving && (!p.u.playing || p.u.s.phase != .Playing) { return 0 }
+    if p.u.mode == .MotionRoom || (leaving && (!p.u.playing || p.u.s.phase != .Playing)) { return 0 }
     let text = encode_save(if p.u.s.phase == .Playing { .Some(p.u.s.clone()) } else { .None }, p.u.safe)
     let bytes = std.bytes.of_str(text)
     if bytes.len() <= out.len() { let _ = out.copy_bytes(bytes) }
@@ -191,7 +191,7 @@ pub fn web_valid(save: [u8]) -> bool {
 /// Browser-only sample starts. The host isolates these from every campaign slot.
 @export("web_sample")
 pub fn web_sample(page: u64, which: u32) -> bool {
-    if which < 1 || which > 3 { return false }
+    if which < 1 || which > 4 { return false }
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
     defer { std.hot.box_put<Page>(page, move p) }
     sample(mut p.u, which)
@@ -200,6 +200,11 @@ pub fn web_sample(page: u64, which: u32) -> bool {
 }
 
 priv fn sample(mut u: Ui, which: u32) {
+    if which == 4 {
+        u.mode = .MotionRoom
+        u.motion = MotionRoom {}
+        return
+    }
     u.s = begin(27, if which == 3 { .Shade } else { .Unsworn }, .Easy)
     u.s.lesson = .Done
     u.s.x = 22

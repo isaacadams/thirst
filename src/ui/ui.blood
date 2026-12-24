@@ -12,7 +12,7 @@ const FALL: i64 = 22
 const GROWN_FOR: i64 = 20
 
 @derive(Copy, Eq)
-pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Rise, Story, News, Level, Memory, Vesper, Book, Atlas }
+pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Rise, Story, News, Level, Memory, Vesper, Book, Atlas, MotionRoom }
 
 /// Whether Esc opens the menu here, rather than leaving this screen.
 pub fn Mode.pauses(m: Mode) -> bool { m == .Title || m == .World || m == .Fight || m == .Pyre || m == .Over }
@@ -49,6 +49,7 @@ pub fn Gauge.follow(mut a: Gauge, real: i64) {
 pub struct Ui {
     pub s: State
     pub mode: Mode = Mode.Title
+    pub motion: MotionRoom = MotionRoom {}
     pub tick: i64 = 0
     /// Ticks left in the current step.
     pub left: i64 = 0

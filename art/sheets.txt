@@ -56,45 +56,45 @@ eye_stone 8 22 1x2
 box 9 22 1x2
 
 # The shared start, human guises, three ranks per class and the villagers.
-walk heroes/human-walk.png CLASS +0 25 still
-fight heroes/human.png HUMAN +0 143 still
-walk heroes/shade-walk.png CLASS +9 25 still
-fight heroes/shade.png HUMAN +3 143 still
-walk heroes/beast-walk.png CLASS +18 25 still
-fight heroes/beast.png HUMAN +6 143 still
-walk heroes/noble-walk.png CLASS +27 25 still
-fight heroes/noble.png HUMAN +9 143 still
-walk heroes/fledgling-walk.png FLEDGLING_WALK 26 still
-fight heroes/fledgling.png FLEDGLING_HERO 150 still
-walk heroes/lamplighter-1-walk.png SHADE_WALK +0 27 single
-fight heroes/lamplighter-1.png SHADE_HERO +0 152 still
-walk heroes/lamplighter-2-walk.png SHADE_WALK +9 30 single
-fight heroes/lamplighter-2.png SHADE_HERO +3 165 still
-walk heroes/lamplighter-3-walk.png SHADE_WALK +18 33 single
-fight heroes/lamplighter-3.png SHADE_HERO +6 178 still
-walk heroes/black-hound-1-walk.png BEAST_WALK +0 27 single
-fight heroes/black-hound-1.png BEAST_HERO +0 152 still
-walk heroes/black-hound-2-walk.png BEAST_WALK +9 30 single
-fight heroes/black-hound-2.png BEAST_HERO +3 165 still
-walk heroes/black-hound-3-walk.png BEAST_WALK +18 33 single
-fight heroes/black-hound-3.png BEAST_HERO +6 178 still
-walk heroes/ruby-1-walk.png NOBLE_WALK +0 27 single
-fight heroes/ruby-1.png NOBLE_HERO +0 152 still
-walk heroes/ruby-2-walk.png NOBLE_WALK +9 30 single
-fight heroes/ruby-2.png NOBLE_HERO +3 165 still
-walk heroes/ruby-3-walk.png NOBLE_WALK +18 33 single
-fight heroes/ruby-3.png NOBLE_HERO +6 178 still
-walk village/edda-walk.png FOUNDERS_WALK +0 25 still
-walk village/tomas-walk.png FOUNDERS_WALK +9 25 still
-walk village/bram-walk.png FOUNDERS_WALK +18 25 still
-walk village/ilse-walk.png FOUNDERS_WALK +27 25 still
-walk village/peddler-walk.png PEDDLER 25 still
+walk heroes/human-walk.png CLASS +0 25
+fight heroes/human.png HUMAN +0 143
+walk heroes/shade-walk.png CLASS +9 25
+fight heroes/shade.png HUMAN +3 143
+walk heroes/beast-walk.png CLASS +18 25
+fight heroes/beast.png HUMAN +6 143
+walk heroes/noble-walk.png CLASS +27 25
+fight heroes/noble.png HUMAN +9 143
+walk heroes/fledgling-walk.png FLEDGLING_WALK 26
+fight heroes/fledgling.png FLEDGLING_HERO 150
+walk heroes/lamplighter-1-walk.png SHADE_WALK +0 27
+fight heroes/lamplighter-1.png SHADE_HERO +0 152
+walk heroes/lamplighter-2-walk.png SHADE_WALK +9 30
+fight heroes/lamplighter-2.png SHADE_HERO +3 165
+walk heroes/lamplighter-3-walk.png SHADE_WALK +18 33
+fight heroes/lamplighter-3.png SHADE_HERO +6 178
+walk heroes/black-hound-1-walk.png BEAST_WALK +0 27
+fight heroes/black-hound-1.png BEAST_HERO +0 152
+walk heroes/black-hound-2-walk.png BEAST_WALK +9 30
+fight heroes/black-hound-2.png BEAST_HERO +3 165
+walk heroes/black-hound-3-walk.png BEAST_WALK +18 33
+fight heroes/black-hound-3.png BEAST_HERO +6 178
+walk heroes/ruby-1-walk.png NOBLE_WALK +0 27
+fight heroes/ruby-1.png NOBLE_HERO +0 152
+walk heroes/ruby-2-walk.png NOBLE_WALK +9 30
+fight heroes/ruby-2.png NOBLE_HERO +3 165
+walk heroes/ruby-3-walk.png NOBLE_WALK +18 33
+fight heroes/ruby-3.png NOBLE_HERO +6 178
+walk village/edda-walk.png FOUNDERS_WALK +0 25
+walk village/tomas-walk.png FOUNDERS_WALK +9 25
+walk village/bram-walk.png FOUNDERS_WALK +18 25
+walk village/ilse-walk.png FOUNDERS_WALK +27 25
+walk village/peddler-walk.png PEDDLER 25
 fight village/edda.png PORTRAIT +0 80 still
 fight village/tomas.png PORTRAIT +6 80 still
 fight village/bram.png PORTRAIT +12 80 still
 fight village/ilse.png PORTRAIT +18 80 still
 fight village/peddler.png PORTRAIT +24 80 still
-# Each animal faces right on the map and left in a fight.
+# Side silhouettes for fading husks. The living animals have walk sheets below.
 sheet foes/wick-rat-right.png 2 2
 rat 0 0 2x2
 sheet foes/wisp-deer-right.png 2 2
@@ -103,80 +103,80 @@ sheet foes/moon-wolf-right.png 2 2
 wolf 0 0 2x2
 sheet foes/briar-bear-right.png 2 2
 bear 0 0 2x2
-fight foes/wick-rat.png RAT 80 still
-fight foes/wisp-deer.png DEER 152 still
-fight foes/moon-wolf.png WOLF 128 still
-fight foes/briar-bear.png BEAR 180 still
+fight foes/wick-rat.png RAT 80
+fight foes/wisp-deer.png DEER 152
+fight foes/moon-wolf.png WOLF 128
+fight foes/briar-bear.png BEAR 180
 
-# One pose per facing, with the feet on the bottom line.
-walk foes/hunter-walk.png HUNTER_WALK 25 still
-walk foes/ghoul-walk.png GHOUL_WALK 22 still glow F0D040
-walk foes/rival-walk.png RIVAL_WALK 25 still glow E02038
-walk foes/priest-walk.png PRIEST_WALK 28 still
-walk foes/sire-walk.png SIRE_WALK 30 still glow E02038
-walk foes/wight-walk.png WIGHT_WALK 28 still glow 24F4FF
-fight foes/hunter.png HUNTER 168 still
-fight foes/ghoul.png GHOUL 140 still
-fight foes/rival.png RIVAL 172 still
-fight foes/priest.png PRIEST 180 still
-fight foes/sire.png SIRE 196 still
-fight foes/wight.png WIGHT 184 still
+# Three directions with planted and passing feet.
+walk foes/hunter-walk.png HUNTER_WALK 25
+walk foes/ghoul-walk.png GHOUL_WALK 22 glow F0D040
+walk foes/rival-walk.png RIVAL_WALK 25 glow E02038
+walk foes/priest-walk.png PRIEST_WALK 28
+walk foes/sire-walk.png SIRE_WALK 30 glow E02038
+walk foes/wight-walk.png WIGHT_WALK 28 glow 24F4FF
+fight foes/hunter.png HUNTER 168
+fight foes/ghoul.png GHOUL 140
+fight foes/rival.png RIVAL 172
+fight foes/priest.png PRIEST 180
+fight foes/sire.png SIRE 196
+fight foes/wight.png WIGHT 184
 
 # Alternative lines. Three per class after the founding line, 100 slots apart.
-walk heroes/moon-moth-1-walk.png BRANCH_WALK +0 27 single
-fight heroes/moon-moth-1.png BRANCH_HERO +0 152 still
-walk heroes/moon-moth-2-walk.png BRANCH_WALK +9 30 single
-fight heroes/moon-moth-2.png BRANCH_HERO +3 165 still
-walk heroes/moon-moth-3-walk.png BRANCH_WALK +18 33 single
-fight heroes/moon-moth-3.png BRANCH_HERO +6 178 still
-walk heroes/raven-1-walk.png BRANCH_WALK +100 27 single
-fight heroes/raven-1.png BRANCH_HERO +100 152 still
-walk heroes/raven-2-walk.png BRANCH_WALK +109 30 single
-fight heroes/raven-2.png BRANCH_HERO +103 165 still
-walk heroes/raven-3-walk.png BRANCH_WALK +118 33 single
-fight heroes/raven-3.png BRANCH_HERO +106 178 still
-walk heroes/reaper-1-walk.png BRANCH_WALK +200 27 single
-fight heroes/reaper-1.png BRANCH_HERO +200 152 still
-walk heroes/reaper-2-walk.png BRANCH_WALK +209 30 single
-fight heroes/reaper-2.png BRANCH_HERO +203 165 still
-walk heroes/reaper-3-walk.png BRANCH_WALK +218 33 single
-fight heroes/reaper-3.png BRANCH_HERO +206 178 still
-walk heroes/bloodmane-1-walk.png BRANCH_WALK +300 27 single
-fight heroes/bloodmane-1.png BRANCH_HERO +300 152 still
-walk heroes/bloodmane-2-walk.png BRANCH_WALK +309 30 single
-fight heroes/bloodmane-2.png BRANCH_HERO +303 165 still
-walk heroes/bloodmane-3-walk.png BRANCH_WALK +318 33 single
-fight heroes/bloodmane-3.png BRANCH_HERO +306 178 still
-walk heroes/white-fang-1-walk.png BRANCH_WALK +400 27 single
-fight heroes/white-fang-1.png BRANCH_HERO +400 152 still
-walk heroes/white-fang-2-walk.png BRANCH_WALK +409 30 single
-fight heroes/white-fang-2.png BRANCH_HERO +403 165 still
-walk heroes/white-fang-3-walk.png BRANCH_WALK +418 33 single
-fight heroes/white-fang-3.png BRANCH_HERO +406 178 still
-walk heroes/ironjaw-1-walk.png BRANCH_WALK +500 27 single
-fight heroes/ironjaw-1.png BRANCH_HERO +500 152 still
-walk heroes/ironjaw-2-walk.png BRANCH_WALK +509 30 single
-fight heroes/ironjaw-2.png BRANCH_HERO +503 165 still
-walk heroes/ironjaw-3-walk.png BRANCH_WALK +518 33 single
-fight heroes/ironjaw-3.png BRANCH_HERO +506 178 still
-walk heroes/briar-rose-1-walk.png BRANCH_WALK +600 27 single
-fight heroes/briar-rose-1.png BRANCH_HERO +600 152 still
-walk heroes/briar-rose-2-walk.png BRANCH_WALK +609 30 single
-fight heroes/briar-rose-2.png BRANCH_HERO +603 165 still
-walk heroes/briar-rose-3-walk.png BRANCH_WALK +618 33 single
-fight heroes/briar-rose-3.png BRANCH_HERO +606 178 still
-walk heroes/eclipse-1-walk.png BRANCH_WALK +700 27 single
-fight heroes/eclipse-1.png BRANCH_HERO +700 152 still
-walk heroes/eclipse-2-walk.png BRANCH_WALK +709 30 single
-fight heroes/eclipse-2.png BRANCH_HERO +703 165 still
-walk heroes/eclipse-3-walk.png BRANCH_WALK +718 33 single
-fight heroes/eclipse-3.png BRANCH_HERO +706 178 still
-walk heroes/puppeteer-1-walk.png BRANCH_WALK +800 27 single
-fight heroes/puppeteer-1.png BRANCH_HERO +800 152 still
-walk heroes/puppeteer-2-walk.png BRANCH_WALK +809 30 single
-fight heroes/puppeteer-2.png BRANCH_HERO +803 165 still
-walk heroes/puppeteer-3-walk.png BRANCH_WALK +818 33 single
-fight heroes/puppeteer-3.png BRANCH_HERO +806 178 still
+walk heroes/moon-moth-1-walk.png BRANCH_WALK +0 27
+fight heroes/moon-moth-1.png BRANCH_HERO +0 152
+walk heroes/moon-moth-2-walk.png BRANCH_WALK +9 30
+fight heroes/moon-moth-2.png BRANCH_HERO +3 165
+walk heroes/moon-moth-3-walk.png BRANCH_WALK +18 33
+fight heroes/moon-moth-3.png BRANCH_HERO +6 178
+walk heroes/raven-1-walk.png BRANCH_WALK +100 27
+fight heroes/raven-1.png BRANCH_HERO +100 152
+walk heroes/raven-2-walk.png BRANCH_WALK +109 30
+fight heroes/raven-2.png BRANCH_HERO +103 165
+walk heroes/raven-3-walk.png BRANCH_WALK +118 33
+fight heroes/raven-3.png BRANCH_HERO +106 178
+walk heroes/reaper-1-walk.png BRANCH_WALK +200 27
+fight heroes/reaper-1.png BRANCH_HERO +200 152
+walk heroes/reaper-2-walk.png BRANCH_WALK +209 30
+fight heroes/reaper-2.png BRANCH_HERO +203 165
+walk heroes/reaper-3-walk.png BRANCH_WALK +218 33
+fight heroes/reaper-3.png BRANCH_HERO +206 178
+walk heroes/bloodmane-1-walk.png BRANCH_WALK +300 27
+fight heroes/bloodmane-1.png BRANCH_HERO +300 152
+walk heroes/bloodmane-2-walk.png BRANCH_WALK +309 30
+fight heroes/bloodmane-2.png BRANCH_HERO +303 165
+walk heroes/bloodmane-3-walk.png BRANCH_WALK +318 33
+fight heroes/bloodmane-3.png BRANCH_HERO +306 178
+walk heroes/white-fang-1-walk.png BRANCH_WALK +400 27
+fight heroes/white-fang-1.png BRANCH_HERO +400 152
+walk heroes/white-fang-2-walk.png BRANCH_WALK +409 30
+fight heroes/white-fang-2.png BRANCH_HERO +403 165
+walk heroes/white-fang-3-walk.png BRANCH_WALK +418 33
+fight heroes/white-fang-3.png BRANCH_HERO +406 178
+walk heroes/ironjaw-1-walk.png BRANCH_WALK +500 27
+fight heroes/ironjaw-1.png BRANCH_HERO +500 152
+walk heroes/ironjaw-2-walk.png BRANCH_WALK +509 30
+fight heroes/ironjaw-2.png BRANCH_HERO +503 165
+walk heroes/ironjaw-3-walk.png BRANCH_WALK +518 33
+fight heroes/ironjaw-3.png BRANCH_HERO +506 178
+walk heroes/briar-rose-1-walk.png BRANCH_WALK +600 27
+fight heroes/briar-rose-1.png BRANCH_HERO +600 152
+walk heroes/briar-rose-2-walk.png BRANCH_WALK +609 30
+fight heroes/briar-rose-2.png BRANCH_HERO +603 165
+walk heroes/briar-rose-3-walk.png BRANCH_WALK +618 33
+fight heroes/briar-rose-3.png BRANCH_HERO +606 178
+walk heroes/eclipse-1-walk.png BRANCH_WALK +700 27
+fight heroes/eclipse-1.png BRANCH_HERO +700 152
+walk heroes/eclipse-2-walk.png BRANCH_WALK +709 30
+fight heroes/eclipse-2.png BRANCH_HERO +703 165
+walk heroes/eclipse-3-walk.png BRANCH_WALK +718 33
+fight heroes/eclipse-3.png BRANCH_HERO +706 178
+walk heroes/puppeteer-1-walk.png BRANCH_WALK +800 27
+fight heroes/puppeteer-1.png BRANCH_HERO +800 152
+walk heroes/puppeteer-2-walk.png BRANCH_WALK +809 30
+fight heroes/puppeteer-2.png BRANCH_HERO +803 165
+walk heroes/puppeteer-3-walk.png BRANCH_WALK +818 33
+fight heroes/puppeteer-3.png BRANCH_HERO +806 178
 
 # Residents of Vesper.
 walk vesper/vesna-walk.png VESPER_WALK +0 25 still
@@ -189,15 +189,25 @@ walk vesper/rook-walk.png VESPER_WALK +27 25 still
 fight vesper/rook.png VESPER_PORTRAIT +18 80 still
 
 # Other regional coats, with the same hit boxes and stats as their species.
-fight foes/wisp-rat.png WISP_RAT 80 still
+fight foes/wisp-rat.png WISP_RAT 80
 sheet foes/wisp-rat-right.png 2 2
 wisp_rat 0 0 2x2
-fight foes/briar-rat.png BRIAR_RAT 80 still
+fight foes/briar-rat.png BRIAR_RAT 80
 sheet foes/briar-rat-right.png 2 2
 briar_rat 0 0 2x2
-fight foes/wick-deer.png WICK_DEER 152 still
+fight foes/wick-deer.png WICK_DEER 152
 sheet foes/wick-deer-right.png 2 2
 wick_deer 0 0 2x2
-fight foes/briar-deer.png BRIAR_DEER 152 still
+fight foes/briar-deer.png BRIAR_DEER 152
 sheet foes/briar-deer-right.png 2 2
 briar_deer 0 0 2x2
+
+# Directional wildlife, in the order used by quarry_walk.
+walk foes/wick-rat-walk.png QUARRY_WALK +0 12
+walk foes/wisp-rat-walk.png QUARRY_WALK +9 12
+walk foes/briar-rat-walk.png QUARRY_WALK +18 12
+walk foes/briar-deer-walk.png QUARRY_WALK +27 23
+walk foes/wick-deer-walk.png QUARRY_WALK +36 23
+walk foes/wisp-deer-walk.png QUARRY_WALK +45 23
+walk foes/briar-bear-walk.png QUARRY_WALK +54 23
+walk foes/moon-wolf-walk.png QUARRY_WALK +63 19 glow E0BC38

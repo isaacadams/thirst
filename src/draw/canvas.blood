@@ -158,6 +158,8 @@ pub struct Show {
     pub step: i64 = 0
     /// Limit a painted figure to the room between panels, keeping its feet anchored.
     pub fit: (i64, i64) = no_limit()
+    /// Fit against the entire three-pose row so a reach cannot shrink the fighter.
+    pub lock_scale: bool = false
     pub eye: u32 = 0x201828
     /// Mixes every pixel toward `tint` by this much, out of 256.
     pub tint: u32 = 0xFFFFFF
@@ -182,10 +184,11 @@ pub fn Canvas.form(mut c: Canvas, n: u64, x: i64, y: i64, d: Show = Show {}) {
     for (first, count, at, repeat) in SWAPS {
         if n >= first && n < first + count {
             let f = TILES[at + (n - first) / repeat]
+            let bounds = if repeat == 1 && d.lock_scale && count % 3 == 0 { pose_bounds(at + (n - first) / 3 * 3) } else { no_limit() }
             // Give stills a footfall on either step and a breath on the second fight pose.
             let lift = repeat > 1 && d.step == 0 && (n - first) % 3 != 0
             // Multi-pose sheets already supply their own footwork.
-            paint(mut c, f, TILE_INKS[f.ink], x, if lift { y - d.scale } else { y }, if repeat == 1 { Show { step: 0, ..d } } else { d })
+            paint(mut c, f, TILE_INKS[f.ink], x, if lift { y - d.scale } else { y }, if repeat == 1 { Show { step: 0, ..d } } else { d }, bounds)
             return
         }
     }
@@ -210,10 +213,19 @@ pub fn Canvas.patch(mut c: Canvas, p: Piece, x: i64, y: i64, up: bool, right: bo
     paint(mut c, f, TILE_INKS[f.ink], x, y, Show {})
 }
 
-priv fn paint(mut c: Canvas, f: Form, inks: [u32; 52], x: i64, y: i64, d: Show) {
+priv fn pose_bounds(at: u64) -> (i64, i64) {
+    let (w, h) = no_limit()
+    for i in at..at + 3 {
+        w = std.num.max(w, TILES[i].w)
+        h = std.num.max(h, TILES[i].h)
+    }
+    (w, h)
+}
+
+priv fn paint(mut c: Canvas, f: Form, inks: [u32; 52], x: i64, y: i64, d: Show, bounds: (i64, i64) = no_limit()) {
     let z = d.scale
     let fit = if d.fit.0 > 0 && d.fit.1 > 0 && f.w > 0 {
-        std.num.min(d.fit.0 * 256 / f.w, d.fit.1 * 256 / f.h)
+        std.num.min(d.fit.0 * 256 / std.num.max(f.w, bounds.0), d.fit.1 * 256 / std.num.max(f.h, bounds.1))
     } else { z * 256 }
     let col: i64 = 0
     let row: i64 = 0

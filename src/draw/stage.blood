@@ -28,13 +28,13 @@ pub fn auras(s: State) -> Vec<u32> {
 
 /// Your true form up close, in one of two sizes, with its feet at `x`, `feet`. `stand` is how often to
 /// magnify the figure from the map that stands in for a form without a picture.
-priv fn draw_true(mut c: Canvas, s: State, size: u64, x: i64, feet: i64, tick: i64, stand: i64, d: Show, struck: bool = false) {
+priv fn draw_true(mut c: Canvas, s: State, size: u64, x: i64, feet: i64, tick: i64, stand: i64, d: Show, pose: u64 = 0) {
     let .Some(at) = hero_at(s.class, rank(s), form_of(s) == .Horror, s.line) else {
-        c.form(person(human_at(s), 1, 0, if struck { 1 } else { 0 }), x, feet, Show { scale: stand, eye: BURNING, ..d })
+        c.form(person(human_at(s), 1, 0, if pose == 2 { 1 } else { 0 }), x, feet, Show { scale: stand, eye: BURNING, ..d })
         return
     }
     let (n, by) = if painted(at) { closest(at, 9, size, d.scale) } else { (at + size * 9, d.scale) }
-    c.form(n + (if struck && painted(at) { 2 } else { hero_pose(at, tick) }), x, feet, Show { scale: by, ..d })
+    c.form(n + (if painted(at) { pose } else { hero_pose(at, tick) }), x, feet, Show { scale: by, ..d })
 }
 
 /// Sparks of power rising around someone whose feet are at `x`, `y`.
@@ -234,6 +234,15 @@ priv fn draw_place(mut c: Canvas, s: State, horizon: i64, tick: i64) {
     for i in 0i64..7 { c.rect(0, horizon + i * i + 1, c.w, 1, shade(ground, 215)) }
 }
 
+priv fn breath(t: i64, tick: i64) -> i64 { if t < 0 { tick / 13 % 2 } else { 0 } }
+
+/// Two ticks to gather, extend just before impact, then recoil to guard.
+/// A hit stop holds the chosen pose because the timer in Blow stops too.
+priv fn combat_pose(t: i64) -> u64 {
+    if t < 0 || t >= 8 { return 0 }
+    if t < 2 || t >= 6 { 1 } else { 2 }
+}
+
 pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: bool) {
     // The largest drawing that fits, how many times to magnify it, and its size in tenths.
     let (size, z, tenths): (u64, i64, i64) = if c.h >= 200 && c.w >= 320 { (0, 2, 16) } else if c.h >= 144 && c.w >= 230 { (1, 1, 12) } else { (0, 1, 8) }
@@ -253,16 +262,16 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     let gone = if b.drink > 0 { std.num.max((b.drink - 28) * 3 / 4, 0) } else { b.fall }
     if gone < 16 {
         let d = Show {
-            scale: z, gone, fit: room,
+            scale: z, gone, fit: room, lock_scale: true,
             lean: (kickback(hit) - thrust(hurt) - std.num.min(b.drink, 5)) * tenths / 10,
             tint: if b.fall > 0 { 0xD02030 } else if b.drink > 0 { 0xD8D0E0 } else if b.foe >= 5 && b.foe <= LANDS { 0xFFFFFF } else if m.kind == .Sire && !weak { SICKLY } else { 0xFF5078 },
             // A staggered foe pulses until you take it. The old lord starts out grey, and gets better.
             tint_by: if b.fall > 0 { std.num.min(b.fall * 16, 200).to_u32() } else if b.drink > 0 { std.num.min(b.drink * 7, 200).to_u32() } else if b.foe >= 5 && b.foe <= LANDS { 170 } else if weak { (40 + SWAY[(tick / 4 % 4).to_u64()] * 40).to_u32() } else { (m.rust * 16).to_u32() },
         }
-        // Two pictures of it breathing, and one of it striking.
-        let pose: u64 = if hurt >= 0 && hurt < 8 { 2 } else { (tick / 11 % 2).to_u64() }
+        // Keep the windup out of the idle cycle.
+        let pose = combat_pose(hurt)
         let (n, by) = closest(quarry_at(m), 3, size, z)
-        c.form(n + pose, foe_x, feet - std.num.min(b.drink / 3, 5) + b.fall / 3, Show { scale: by, ..d })
+        c.form(n + pose, foe_x, feet - std.num.min(b.drink / 3, 5) + b.fall / 3 - breath(hurt, tick + 8), Show { scale: by, ..d })
     }
     // Ash on the wind.
     if b.fall > 0 {
@@ -274,23 +283,23 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     }
 
     let d = Show {
-        scale: z, eye: human_eye(s), fit: room,
+        scale: z, eye: human_eye(s), fit: room, lock_scale: true,
         lean: (thrust(hit) - kickback(hurt) + std.num.min(b.drink, 5)) * tenths / 10,
         gone: if s.veiled { 6 + tick / 4 % 3 } else { 0 },
         tint: if s.veiled { 0xC8B8F0 } else if hurt >= 0 && hurt < 4 { 0xE02040 } else { SICKLY },
         tint_by: if s.veiled { 110 } else if hurt >= 0 && hurt < 4 { 150 } else { sickness(s) },
     }
-    let pose: u64 = if hit >= 0 && hit < 8 { 2 } else { (tick / 13 % 2).to_u64() }
+    let pose = combat_pose(hit)
     let stand: i64 = if tenths == 16 { 6 } else if tenths == 12 { 4 } else { 3 }
     if fanged {
         let r = rank(s)
         draw_pool(mut c, you_x, feet, 26 * tenths / 10, 140)
         draw_aura(mut c, auras(s), you_x, feet, (30 + r.to_i64() * 14) * tenths / 10, 80 * tenths / 10, tick)
-        draw_true(mut c, s, size, you_x, feet, tick, stand, d, hit >= 0 && hit < 8)
+        draw_true(mut c, s, size, you_x, feet - breath(hit, tick), tick, stand, d, pose)
     } else if human_fighter(s) is .Some(at) {
         let (n, by) = closest(at, HUMANS, size, z)
         draw_pool(mut c, you_x, feet, 18 * tenths / 10, 140)
-        c.form(n + pose, you_x, feet, Show { scale: by, ..d })
+        c.form(n + pose, you_x, feet - breath(hit, tick), Show { scale: by, ..d })
     } else {
         draw_pool(mut c, you_x, feet, 12 * tenths / 10, 140)
         c.form(person(human_at(s), 1, 0, if hit >= 0 && hit < 6 { 1 } else { 0 }), you_x, feet, Show { scale: stand, ..d })

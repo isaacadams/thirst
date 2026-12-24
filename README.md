@@ -117,6 +117,17 @@ Where the game is going is in [VISION.md](VISION.md).
 
 The browser has three campaign slots. The first keeps the original browser save. Export downloads a copy, Export backup downloads the previous save, and Import validates the file and fills an empty slot. On a storage error, export your run before closing. Nightmare death clears that slot and its backup.
 
+Open **Motion Room** in the practice menu or add `?demo=motion` to the game URL. The left side loops a walk and the right side shows the attack at half speed. The same sheets drive both practice and gameplay.
+
+| Key | Motion Room |
+|---|---|
+| Left / Right | Browse the fledgling and 12 bloodlines, or cycle through 14 foes |
+| Up / Down | Change evolution |
+| T | Switch between human and true form |
+| M | Switch between player and enemy previews |
+| Tab / Esc | Choose a direction / resume automatic turns |
+| Enter | Restart the strike |
+
 Choose **Village**, **Class choice** or **Vesper** in the same menu to practice. These starts reset when reloaded and never write a campaign. You can also append `?demo=village`, `?demo=classes` or `?demo=vesper` to the game URL. The class start is level 12 for testing. Switch class with left/right and line with up/down. Tab previews skills. Enter commits.
 
 The demo builds the game for WebAssembly. `src/app/web.blood` is its entry point and `web/` is the page. It saves in the browser and can't record videos. To build it, install `clang` and `lld`, version 19 or newer, and run:

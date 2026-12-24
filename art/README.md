@@ -69,19 +69,27 @@ An edge patch is drawn over the ground, so its middle is see-through. Each roof 
 
 ## People
 
+The current set has 60 walk sheets and 55 combat sheets. Each walk sheet contains nine cells, each combat sheet contains three. The set includes AI-generated poses based on the existing Studio designs. Use **Animated** in Sprite Studio to inspect a frame or play its sequence. **Add clip** selects the whole available sheet.
+
+Walk from stand to step A, back to stand, then step B. Left mirrors the right profile. The two passes reuse mirrored feet or mirrored strides on front and back views. The 36 class evolutions, four human guises and fledgling have their own sheets. Edda, Tomas, Bram, Ilse, the peddler and every encounter have walk sheets too. Stationary Vesper speakers retain three standing facings.
+
+Attacks go from idle to windup to strike and then through windup to idle. All three poses share a baseline and fit the same bounds in combat. The timer holds the strike on impact. Keep weapons and effects inside the cell.
+
+Wildlife walk slots begin at `QUARRY_WALK` and advance by nine. The order is Wick Rat, Wisp Rat, Briar Rat, Briar Deer, Wick Deer, Wisp Deer, Briar Bear and Moon Wolf.
+
 People and monsters each get their own picture. The default layout has three poses side by side. Keep poses at the same scale and on the same baseline, with space between them.
 
 | Line | What the picture holds |
 |---|---|
 | `walk hunter_walk.png HUNTER_WALK` | Three across: standing, a step, the other step. Three down: facing us, facing right, from behind |
-| `fight hunter.png HUNTER` | Three across: breathing in, breathing out, striking. Foes face left, and you face right |
+| `fight hunter.png HUNTER` | Three across for idle, windup and strike. Foes face left, and you face right |
 
 Add any of these to the end of a line:
 
 - `+9` picks who it's for, where a name covers several.
 - A number is the height in pixels. Without it, a walker is one and a half squares tall and a fighter is 176 pixels. Fighters scale down to fit the space between the HUD and the battle log.
 - `still` uses one column. Supply front, right and back in three rows for walking, or a single pose for battle. The renderer adds a small lift for steps and breathing.
-- `single` uses one image for all walking directions. The nine class evolutions use this until they have directional sheets. Leftward movement mirrors the figure.
+- `single` uses one image for all walking directions. Leftward movement mirrors the figure.
 - `flip` turns the pictures to face the other way.
 - `glow F0F000` makes everything near that colour shine in the dark.
 
@@ -89,7 +97,7 @@ Add any of these to the end of a line:
 |---|---|---|
 | Rival vampire, hunter, ghoul, priest, wight | `RIVAL_WALK`, `HUNTER_WALK`, `GHOUL_WALK`, `PRIEST_WALK`, `WIGHT_WALK` | `RIVAL`, `HUNTER`, `GHOUL`, `PRIEST`, `WIGHT` |
 | The old lord | `SIRE_WALK` | `SIRE` |
-| Rat, deer, wolf, bear | Individual 2×2 sheets in `foes/` | `RAT`, `DEER`, `WOLF`, `BEAR` |
+| Rat, deer, wolf, bear | `QUARRY_WALK` in `foes/` | `RAT`, `DEER`, `WOLF`, `BEAR` |
 | Edda, Tomas, Bram, Ilse | `FOUNDERS_WALK` at +0, +9, +18, +27 | Dialogue uses `PORTRAIT` at +0, +6, +12, +18 |
 | The peddler | `PEDDLER` | Shop uses `PORTRAIT +24` |
 | You, as a human | `CLASS`: `+0` before your bloodline, `+9` Shade, `+18` Beast, `+27` Noble | `HUMAN`: `+0`, `+3`, `+6`, `+9` in the same order |
@@ -112,9 +120,9 @@ You have two sides, and `src/draw/looks.blood` decides which picture shows each.
 | **Human** | One look, the same for everyone | That look with a subtle touch of the bloodline. It never changes again |
 | **True form** | One basic form, the same for everyone | Three evolutions for each bloodline |
 
-Lamplighter, Black Hound and Ruby retain their original slots. For the other nine lines, use `BRANCH_WALK` and `BRANCH_HERO`. Each line starts 100 slots after the previous one, ordered Moon Moth, Raven, Reaper, Bloodmane, White Fang, Ironjaw, Briar Rose, Eclipse and Puppeteer. Ranks advance by 9 map slots or 3 combat slots. Each single facing can be mirrored, and stills use the game's movement, lean and impact effects.
+Lamplighter, Black Hound and Ruby retain their original slots. For the other nine lines, use `BRANCH_WALK` and `BRANCH_HERO`. Each line starts 100 slots after the previous one, ordered Moon Moth, Raven, Reaper, Bloodmane, White Fang, Ironjaw, Briar Rose, Eclipse and Puppeteer. Ranks advance by 9 map slots or 3 combat slots. Left uses the mirrored right profile.
 
-Vesper residents use `VESPER_WALK` in steps of 9 and `VESPER_PORTRAIT` in steps of 6 in the order shown above. Extra coats use `WISP_RAT`, `BRIAR_RAT`, `WICK_DEER` and `BRIAR_DEER` for fights, with matching lowercase pieces on the map.
+Vesper residents use `VESPER_WALK` in steps of 9 and `VESPER_PORTRAIT` in steps of 6 in the order shown above. Extra coats use `WISP_RAT`, `BRIAR_RAT`, `WICK_DEER` and `BRIAR_DEER` for fights, with matching lowercase pieces for fading husks.
 
 That makes 4 human looks and 37 true forms. Each needs a `walk` picture and a `fight` picture. Decayed versions are optional: a decayed look nobody has painted keeps the old picture, or uses the clean one if there is no old one.
 
@@ -141,7 +149,7 @@ Attach `terrain.png` with this:
 
 For someone in a fight:
 
-> Pixel art sprite sheet of [who], for a gothic vampire RPG. Three full-body poses in a row, evenly spaced and not touching: breathing in, breathing out, and striking. Facing left, all at the same scale, with feet on the same line. About 176 pixels tall, scaled up evenly, with hard edges and no blur. Flat pure magenta (#FF00FF) background, with no shadow, text or grid lines.
+> Pixel art sprite sheet of [who], for a gothic vampire RPG. Three full-body poses in a row, evenly spaced and not touching: idle, winding up, and striking. Facing left, all at the same scale, with feet on the same line. About 176 pixels tall, scaled up evenly, with hard edges and no blur. Flat pure magenta (#FF00FF) background, with no shadow, text or grid lines.
 
 For someone on the map:
 

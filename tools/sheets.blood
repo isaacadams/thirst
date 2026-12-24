@@ -165,7 +165,7 @@ priv fn Baker.piece(mut b: Baker, words: [str], photos: [(str, Photo)]) -> str {
 }
 
 /// `walk FILE NAME [+PLACE] [HEIGHT] [flip] [glow RRGGBB]`: three facings down, three steps across.
-/// `fight FILE NAME [+PLACE] [HEIGHT] [flip] [glow RRGGBB]`: breathing in, breathing out, striking.
+/// `fight FILE NAME [+PLACE] [HEIGHT] [flip] [glow RRGGBB]`: resting, winding up, striking.
 priv fn Baker.people(mut b: Baker, words: [str], photos: [(str, Photo)]) -> str {
     let how = "write `${words[0]} FILE NAME`, then any of `+PLACE`, a height in pixels, `still` or `single`, `flip` and `glow RRGGBB`."
     if words.len() < 3 { return how }

@@ -17,11 +17,12 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     let mode = if u.mode == .Paused { u.back } else { u.mode }
     let small = u.far && mode.outside()
     // The big scenes always get the finer picture.
-    let fine = small || mode is .Vesper | .Book | .Atlas || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || mode == .Setup || mode == .Title
+    let fine = small || mode is .Vesper | .Book | .Atlas | .MotionRoom || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || mode == .Setup || mode == .Title
     let z: i64 = if fine { 2 } else { 1 }
     if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
     let cam: (i64, i64) = (0, 0)
     match mode {
+        .MotionRoom => draw_motion_room(mut c, u.motion, u.tick),
         .Vesper => draw_vesper(mut c, u.s, u.tick, glide(u.left, u.half, u.pace)),
         .Book => book_portrait(mut c, u),
         .Atlas => draw_atlas(mut c, u.s),
@@ -67,6 +68,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     if u.sharp { leave_open(mut g) } else if fine { c.show_small(mut g) } else { c.show(mut g) }
     let rows = g.rows.to_i64()
     match u.mode {
+        .MotionRoom => motion_text(mut g, u.motion, u.tick),
         .Vesper => draw_vesper_text(mut g, u),
         .Book => book_text(mut g, u),
         .Atlas => atlas_text(mut g, u.s),

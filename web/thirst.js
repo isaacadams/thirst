@@ -8,7 +8,7 @@ const query = new URLSearchParams(location.search)
 const choice = query.get('demo') || query.get('slot') || '1'
 slot.value = Array.from(slot.options).some(o => o.value === choice) ? choice : '1'
 const selected = slot.value
-const sample = ['village','classes','vesper'].indexOf(selected) + 1
+const sample = ['village','classes','vesper','motion'].indexOf(selected) + 1
 const GAME = selected === '1' ? 'thirst.save' : 'thirst.save.' + selected
 const SETTINGS = 'thirst.settings'
 const backup = GAME + '.previous'
