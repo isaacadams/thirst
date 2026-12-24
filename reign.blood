@@ -92,14 +92,29 @@ pub fn conquered(s: State) -> bool {
 /// How old you must be to turn people. Shades learn it young.
 priv fn turn_level(s: State) -> i64 { if s.class == .Shade { 3 } else { 4 } }
 
-/// What taking a family this way needs, as text for the screen.
+/// What taking a family needs, and what it costs: `humanity` is needed, and `shame` is lost.
+@derive(Copy)
+struct Price { level: i64 = 0, coins: i64 = 0, blood: i64 = 0, humanity: i64 = 0, shame: i64 = 0 }
+
+priv fn price_of(s: State, rule: Rule) -> Price {
+    match rule {
+        .Free => Price {},
+        .Loyal => Price { humanity: 50, coins: 30 },
+        .Fear => Price { level: 3, shame: 10 },
+        .Mind => Price { level: 3, blood: 15 },
+        .Blood => Price { level: turn_level(s), blood: 20, shame: 8 },
+    }
+}
+
+/// The same as text for the screen.
 pub fn terms(s: State, rule: Rule) -> str {
+    let p = price_of(s, rule)
     match rule {
         .Free => "",
-        .Loyal => "Needs their trust, 50 humanity and 30 coins",
-        .Fear => "Needs true form, level 3. Costs 10 humanity",
-        .Mind => "Needs level 3 and 15 blood. You can hold ${mind_limit(s)}",
-        .Blood => "Needs level ${turn_level(s)} and 20 blood. Costs 8 humanity",
+        .Loyal => "Needs their trust, ${p.humanity} humanity and ${p.coins} coins",
+        .Fear => "Needs true form, level ${p.level}. Costs ${p.shame} humanity",
+        .Mind => "Needs level ${p.level} and ${p.blood} blood. You can hold ${mind_limit(s)}",
+        .Blood => "Needs level ${p.level} and ${p.blood} blood. Costs ${p.shame} humanity",
     }
 }
 
@@ -110,13 +125,14 @@ pub fn claim_bar(s: State, home: u64, rule: Rule) -> str {
     let h = s.homes[home - 1]
     if h.rule == rule { return "They're already yours this way." }
     if h.rule == .Blood { return "There's no way back from being turned." }
-    match rule {
-        .Free => "",
-        .Loyal => if h.bond != .Trusted { "They don't trust you yet." } else if s.humanity < 50 { "You're too cruel to love." } else if s.coins < 30 { "You need 30 coins." } else { "" },
-        .Fear => if s.level < 3 { "You need level 3." } else if !s.fanged { "Show them your true form first (t)." } else { "" },
-        .Mind => if s.level < 3 { "You need level 3." } else if count_rule(s, .Mind) >= mind_limit(s) { "You can't hold any more minds." } else if s.blood < 15 { "You need 15 blood." } else { "" },
-        .Blood => if s.level < turn_level(s) { "You aren't old enough yet." } else if s.blood < 20 { "You need 20 blood." } else { "" },
-    }
+    if rule == .Loyal && h.bond != .Trusted { return "They don't trust you yet." }
+    let p = price_of(s, rule)
+    if s.level < p.level { return if rule == .Blood { "You aren't old enough yet." } else { "You need level ${p.level}." } }
+    if s.humanity < p.humanity { return "You're too cruel to love." }
+    if rule == .Fear && !s.fanged { return "Show them your true form first (t)." }
+    if rule == .Mind && count_rule(s, .Mind) >= mind_limit(s) { return "You can't hold any more minds." }
+    if s.coins < p.coins { return "You need ${p.coins} coins." }
+    if s.blood < p.blood { "You need ${p.blood} blood." } else { "" }
 }
 
 /// Takes the family of the villager you're facing.
@@ -138,11 +154,13 @@ priv fn claim(mut s: State, rule: Rule) {
     s.homes[at].unrest = 0
     s.homes[at].cross = false
     if s.homes[at].job == .Idle { s.homes[at].job = .Tithe }
+    let price = price_of(s, rule)
+    s.coins -= price.coins
+    s.blood -= price.blood
     face_you(mut s, i)
     for k in 0..s.mobs.len() { if s.mobs[k].home == m.home { hush(mut s.mobs[k]) } }
     match rule {
         .Loyal => {
-            s.coins -= 30
             note(mut s, "The $family kneel, one by one. \"Our house is yours, my lord.\"")
         },
         .Fear => {
@@ -153,17 +171,15 @@ priv fn claim(mut s: State, rule: Rule) {
             } else {
                 note(mut s, "The $family fall to their knees. They have nothing left to give but fear.")
             }
-            change_humanity(mut s, -10)
+            change_humanity(mut s, 0 - price.shame)
             if s.class != .Beast { suspect(mut s, 15) }
         },
         .Mind => {
-            s.blood -= 15
             note(mut s, "The $family' eyes turn violet. \"We serve,\" they say, all at once.")
         },
         _ => {
-            s.blood -= 20
             note(mut s, "By midnight the $family are cold. By morning they are hungry, and yours.")
-            change_humanity(mut s, -8)
+            change_humanity(mut s, 0 - price.shame)
             sully(mut s, TURNING)
             turn_home(mut s, m.home)
             if s.class != .Shade { suspect(mut s, 8) }
@@ -245,7 +261,7 @@ priv fn collect(mut s: State) {
     if count_ruled(s) == 0 { return }
     let (coins, blood, _) = forecast(s)
     s.coins += coins
-    s.blood = std.num.min(s.blood + blood, s.max_blood)
+    drink(mut s, blood)
     let paid: i64 = 0
     for home in 1u64..5 {
         let r = rule_of(s, home)

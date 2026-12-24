@@ -116,6 +116,12 @@ Promised as part of taking the first town, but missing or only partly there.
 - [x] **Two forms:** human and true form, transformations and full-body fights.
 - [x] **Taking the first town:** four ways to rule, jobs, income, unrest, hunter raids and the priest's last stand, apart from the gaps above.
 
+## Open questions
+
+To settle soon.
+
+- **What should happen when a family you turned revolts?** They stay vampires, but the game lets you win them back by any method, even though it says there's "no way back from being turned". That rule has been left alone so far (`claim_bar` in `reign.blood`). Suggested: only turning them again should work.
+
 ## Review backlog
 
 Tidying that code reviews suggested and nobody has done yet.
@@ -125,3 +131,9 @@ Tidying that code reviews suggested and nobody has done yet.
 - **One list of sheet pages** (`page_key`, `sheet_key` and `draw_sheet_text` in `main.blood`). Adding a page means changing six places. Left because it touches every page, not just the new one.
 - **Fights keep the last blow twice** (`Blow` in `stage.blood`, `State.dealt` in `game.blood`). Left because the drawing would have to read the rules' state in every step of a blow.
 - **Light and blood drops don't follow a lunge** (`draw_world` in `scene.blood`). They stay where you stood for a third of a second. Left because it changes how it looks.
+
+### All of the first town
+
+- **Menus match their actions by position** (`TALK_MENU`, `NOBLE_MENU` and the pyre in `main.blood`). Moving an entry means changing the labels, the count and the actions. Left because every menu key would need checking again.
+- **Each family is spread over five lists** (`FAMILIES`, `FAVOURS`, `DEEDS` and `NEEDED` in `town.blood`, `SURNAMES` in `lineage.blood`). One list of households would do. Left until a second town needs it.
+- **`given` and `sire_dead` are saved but never read** (`game.blood`). Kept because the planned endings may want them.

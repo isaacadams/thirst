@@ -85,7 +85,7 @@ function frame() {
   if (stopped) return
   requestAnimationFrame(frame)
   guard(() => {
-    const said = game.web_frame(page, nanoseconds(), cols, rows, picture, pictureSize / 4)
+    const said = game.web_frame(page, nanoseconds(), BigInt(Math.floor(Date.now() / 1000)), cols, rows, picture, pictureSize / 4)
     if (said & BROKEN) {
       store.set(`${GAME}.unreadable`, store.get(GAME))
       store.remove(GAME)

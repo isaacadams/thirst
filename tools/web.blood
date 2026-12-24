@@ -1,6 +1,6 @@
 /// Builds the browser demo. Run it from the project folder, with or without a folder to build into:
 ///     blood run --release tools/web.blood [-- FOLDER]
-/// Needs wasm-ld (on Ubuntu: sudo apt install lld).
+/// Needs clang and wasm-ld, version 19 or newer (on Ubuntu: sudo apt install clang lld).
 namespace thirst_web
 
 pub fn main() -> u8 needs { std.sys.Host } {

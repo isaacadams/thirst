@@ -118,5 +118,5 @@ pub fn draw_ascent(mut c: Canvas, color: u32, x: i64, y: i64, t: i64) {
         }
     }
     draw_aura(mut c, [color, 0xFFF4D0], x, y, 70, 100, t)
-    if t < 5 { for i in 0..c.px.len() { c.px[i] = mix(c.px[i], 0xFFF4F0, ((5 - t) * 36).to_u32()) } }
+    if t < 5 { c.wash(0xFFF4F0, ((5 - t) * 36).to_u32()) }
 }

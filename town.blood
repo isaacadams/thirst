@@ -103,17 +103,19 @@ priv fn calm(mut s: State, by: i64) {
     }
 }
 
-/// Gives someone a story to tell. Until they've told it, it can still be stopped.
-priv fn witness(mut s: State, i: u64, tale: i64) {
-    if s.crown || ruled(s, s.mobs[i].home) || is_child(s, s.mobs[i]) { return }
-    let hollow = gift(s, .HollowVoice)
-    if hollow > 0 && s.mobs[i].tale == 0 && roll(mut s, 100).to_i64() < hollow * 15 {
+/// Gives someone a story to tell. Until they've told it, it can still be stopped. Returns whether
+/// they mean to tell it.
+priv fn witness(mut s: State, i: u64, tale: i64) -> bool {
+    if s.crown || ruled(s, s.mobs[i].home) || is_child(s, s.mobs[i]) { return false }
+    let hollow = boon(s, .HollowVoice)
+    if hollow > 0 && s.mobs[i].tale == 0 && roll(mut s, 100).to_i64() < hollow {
         s.mobs[i].dazed = std.num.max(s.mobs[i].dazed, 12)
         say(mut s, "They open their mouth to scream, and can't think why.")
-        return
+        return false
     }
     s.mobs[i].tale = std.num.max(s.mobs[i].tale, tale)
     if s.mobs[i].tell == 0 { s.mobs[i].tell = TELL }
+    true
 }
 
 /// Takes away whatever they had to tell.
@@ -127,10 +129,9 @@ priv fn murder_seen(mut s: State, x: i64, y: i64) {
     let seen: i64 = 0
     for i in 0..s.mobs.len() {
         let m = s.mobs[i]
-        if m.kind != .Villager || m.hp <= 0 || m.dazed > 0 || asleep(s, m) || ruled(s, m.home) || s.crown || is_child(s, m) { continue }
+        if m.kind != .Villager || m.hp <= 0 || m.dazed > 0 || asleep(s, m) { continue }
         if home_at(m.x, m.y) != home_at(x, y) || !same_layer(m.y, y) || dist(m.x, m.y, x, y) > 7 { continue }
-        witness(mut s, i, 30)
-        seen += 1
+        if witness(mut s, i, 30) { seen += 1 }
     }
     if seen > 0 { note(mut s, "$seen saw you do it! Silence them before they tell the town.") }
 }
@@ -161,8 +162,7 @@ priv fn watch(mut s: State) {
                 s.homes[m.home - 1].awed = true
                 s.homes[m.home - 1].unrest = std.num.max(s.homes[m.home - 1].unrest - 20, 0)
                 note(mut s, "The ${FAMILIES[m.home]} see what you are, and remember to be afraid. (-20 unrest)")
-            } else if !ruled(s, m.home) && !s.crown {
-                witness(mut s, i, 12)
+            } else if witness(mut s, i, 12) {
                 seen += 1
             }
             continue
@@ -195,12 +195,11 @@ priv fn watch(mut s: State) {
         s.mobs[i].dx = if s.x > s.mobs[i].x { 1 } else if s.x < s.mobs[i].x { -1 } else { 0 }
         s.mobs[i].dy = if s.mobs[i].dx != 0 { 0 } else if s.y > s.mobs[i].y { 1 } else { -1 }
         if home == 0 || trusts(s, home) || s.homes[home - 1].cross {
-            witness(mut s, i, 12)
-            note(mut s, if starving(s) { "\"Your eyes! They're glowing!\" Feed soon, or hide your face." } else { "\"Your FACE! What are you?\" You can't pass for human any more." })
+            if witness(mut s, i, 12) { note(mut s, if starving(s) { "\"Your eyes! They're glowing!\" Feed soon, or hide your face." } else { "\"Your FACE! What are you?\" You can't pass for human any more." }) }
             return
         }
+        if !witness(mut s, i, 25) { return }
         s.homes[home - 1].cross = true
-        witness(mut s, i, 25)
         note(mut s, "\"There's someone in my house!\" Silence them before they tell the town.")
     }
 }
@@ -251,8 +250,8 @@ priv fn offers(s: State, m: Mob) -> bool { s.humanity >= TRUSTED && !m.gave }
 
 priv fn accept(mut s: State, i: u64) {
     s.mobs[i].gave = true
-    s.blood = std.num.min(s.blood + 12, s.max_blood)
-    s.hp = std.num.min(s.hp + 6, s.max_hp)
+    drink(mut s, 12)
+    mend(mut s, 6)
     s.coins += 10
     note(mut s, "\"You protect us. Take a little of mine, and this.\" (+12 blood, +10 coins)")
 }
@@ -397,12 +396,11 @@ priv fn town_dawn(mut s: State) {
         suspect(mut s, s.missing * 12)
         s.missing = 0
     }
+    let from = s.news.len()
     take_in(mut s)
     for home in 1u64..5 {
-        let alive = false
-        for m in s.mobs { if m.home == home && m.hp > 0 && !is_child(s, m) { alive = true } }
         s.homes[home - 1].cross = false
-        if !alive && !s.homes[home - 1].silent {
+        if adults(s, home) == 0 && murdered(s, home) && !s.homes[home - 1].silent {
             s.homes[home - 1].silent = true
             release(mut s, home)
             crimes = true
@@ -410,6 +408,8 @@ priv fn town_dawn(mut s: State) {
             suspect(mut s, 12)
         }
     }
+    empty_homes(mut s)
+    tell_now(mut s, from)
     if s.stolen > 0 {
         crimes = true
         announce(mut s, "Someone's savings are gone, and the town knows it.")

@@ -58,7 +58,6 @@ pub enum Cmd {
 
 pub struct Ware { pub name: str, pub what: str, pub price: i64, pub most: i64 }
 
-pub const VIAL: u64 = 5
 /// What the peddler sells. Each upgrade costs its price again on top for every one you have.
 pub const WARES: [Ware; 7] = [
     Ware { name: "Sharper claws", what: "+2 claw damage", price: 20, most: 3 },
@@ -368,11 +367,16 @@ pub fn announce(mut s: State, line: str) {
     s.journal.push(Entry { turn: s.turn, what: line.clone(), news: true })
 }
 
+/// The next number in a chain of luck. Saved games depend on it staying as it is.
+priv fn next_luck(mut x: u64) {
+    x ^= x << 13
+    x ^= x >> 7
+    x ^= x << 17
+}
+
 /// A random number in `0..n`.
 priv fn roll(mut s: State, n: u64) -> u64 {
-    s.rng ^= s.rng << 13
-    s.rng ^= s.rng >> 7
-    s.rng ^= s.rng << 17
+    next_luck(mut s.rng)
     s.rng % n
 }
 
@@ -550,10 +554,10 @@ pub fn step(mut s: State, cmd: Cmd) {
             if s.foe is .None { s.mobs.retain { m => m.hp > 0 } }
         }
     }
-    let night = s.turn / DAY_LENGTH + 1
+    let night = night_of(s)
     if s.hp <= 0 && gift(s, .Deathless) > 0 && s.saved != night {
         s.saved = night
-        s.hp = std.num.max(s.max_hp * gift(s, .Deathless) * 15 / 100, 1)
+        s.hp = std.num.max(s.max_hp * boon(s, .Deathless) / 100, 1)
         let line = "You die. Then you don't. Your heart beats, once, out of spite."
         announce(mut s, line)
         // News waits until you're out in the world, and this can't.
@@ -567,10 +571,17 @@ pub fn step(mut s: State, cmd: Cmd) {
     }
 }
 
+/// Gives you blood, or health, up to the most you can hold.
+priv fn drink(mut s: State, by: i64) { s.blood = std.num.min(s.blood + by, s.max_blood) }
+priv fn mend(mut s: State, by: i64) { s.hp = std.num.min(s.hp + by, s.max_hp) }
+
+/// Which night it is, counting from 1.
+pub fn night_of(s: State) -> u64 { s.turn / DAY_LENGTH + 1 }
+
 /// Blood you need to take your true form.
 pub const SHIFT_BLOOD: i64 = 3
 /// Beats for your true form to burn one blood.
-priv fn form_beats(s: State) -> u64 { 6 * (100 + gift(s, .StillHeart).to_u64() * 40) / 100 }
+priv fn form_beats(s: State) -> u64 { 6 * (100 + boon(s, .StillHeart).to_u64()) / 100 }
 
 priv fn shift_form(mut s: State) {
     if s.fanged {
@@ -590,7 +601,7 @@ priv fn shift_form(mut s: State) {
 
 /// What a blow costs your true form. A still heart often pays nothing.
 priv fn tire(mut s: State) {
-    let calm = gift(s, .StillHeart).to_u64() * 40
+    let calm = boon(s, .StillHeart).to_u64()
     if s.fanged && calm > 0 && roll(mut s, 100 + calm) >= 100 { return }
     burn_form(mut s)
 }
@@ -755,10 +766,10 @@ priv fn sleep(mut s: State) {
     s.turn = (s.turn / DAY_LENGTH + 1) * DAY_LENGTH
     if trusted {
         s.hp = s.max_hp
-        s.blood = std.num.min(s.blood + 10, s.max_blood)
+        drink(mut s, 10)
         note(mut s, "The ${FAMILIES[home]} keep watch, and leave you a cup. (+${s.hp - hp} HP, +10 blood)")
     } else {
-        s.hp = std.num.min(s.hp + s.max_hp / 2, s.max_hp)
+        mend(mut s, s.max_hp / 2)
         s.blood = std.num.max(s.blood - SLEEP_COST, 0)
         note(mut s, "You sleep like the dead until nightfall. (+${s.hp - hp} HP, -$SLEEP_COST blood)")
     }
@@ -790,8 +801,8 @@ priv fn buy(mut s: State, item: u64) {
         4 => s.mist += 1,
         6 => calm(mut s, 20),
         _ => {
-            s.blood = std.num.min(s.blood + 20, s.max_blood)
-            s.hp = std.num.min(s.hp + 5, s.max_hp)
+            drink(mut s, 20)
+            mend(mut s, 5)
         },
     }
     note(mut s, "\"${WARES[item].name}. A fine choice.\"")
@@ -834,7 +845,7 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
     } else {
         say(mut s, "$how the ${m.kind.name()}!")
     }
-    let bats = gift(s, .Nightcall) * 4
+    let bats = boon(s, .Nightcall)
     if bats > 0 && s.mobs[i].hp > 1 {
         bats = std.num.min(bats, s.mobs[i].hp - 1)
         s.mobs[i].hp -= bats
@@ -856,7 +867,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             s.dealt = hit
             s.fresh = false
             if s.fanged && has(s, .Noble, 6) && s.blood >= 2 { s.blood -= 2 }
-            if s.fanged && has(s, .Noble, 2) { s.hp = std.num.min(s.hp + 2, s.max_hp) }
+            if s.fanged && has(s, .Noble, 2) { mend(mut s, 2) }
             s.veiled = false
             s.mobs[i].hp -= hit
             if s.mobs[i].hp <= 0 {
@@ -867,7 +878,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                 } else {
                     if has(s, .Beast, 6) {
                         let p = m.kind.prey()
-                        s.blood = std.num.min(s.blood + p.blood / 2, s.max_blood)
+                        drink(mut s, p.blood / 2)
                         s.coins += p.coins
                         note(mut s, "You tear the $name apart and lick your claws. (+${p.blood / 2} blood, +${p.vitae / 2} XP)")
                         gain(mut s, p.vitae / 2)
@@ -963,7 +974,7 @@ pub fn path_name(s: State) -> str {
 
 /// Whether this is someone you turned, who has no blood to give.
 priv fn bloodless(mut s: State, i: u64) -> bool {
-    if s.mobs[i].kind != .Villager || (rule_of(s, s.mobs[i].home) != .Blood && !(person_of(s, s.mobs[i]) is .Some(p) && p.turned)) { return false }
+    if !is_turned(s, s.mobs[i]) { return false }
     say(mut s, "There's nothing warm left in them. They're like you now.")
     true
 }
@@ -987,9 +998,9 @@ priv fn sip(mut s: State) {
     }
     s.mobs[i].sipped = true
     if !sleeping { face_you(mut s, i) }
-    let drops = 14 + gift(s, .RedTide) * 2
-    s.blood = std.num.min(s.blood + drops, s.max_blood)
-    s.hp = std.num.min(s.hp + 3, s.max_hp)
+    let drops = 14 + gift(s, .RedTide) * TIDE_SIP
+    drink(mut s, drops)
+    mend(mut s, 3)
     let xp: i64 = if has(s, .Beast, 2) { 5 } else { 3 }
     let willing = rule_of(s, s.mobs[i].home) == .Loyal
     note(mut s, "${if willing { "They hold out a wrist, and look away." } else { "You take a few drops, and they sway on their feet." }} (+$drops blood, +$xp XP)")
@@ -999,9 +1010,8 @@ priv fn sip(mut s: State) {
     change_humanity(mut s, -3)
     sully(mut s, 1)
     if roll(mut s, 4) == 0 && !sleeping && !has(s, .Noble, 5) && s.mobs[i].dazed == 0 && !ruled(s, s.mobs[i].home) && !s.crown {
-        note(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.")
         change_humanity(mut s, -4)
-        witness(mut s, i, 12)
+        if witness(mut s, i, 12) { note(mut s, "\"What... what did you do to me?\" They'll tell the town, unless you stop them.") }
     }
 }
 
@@ -1044,8 +1054,8 @@ priv fn drain(mut s: State, i: u64) {
     let m = s.mobs[i]
     let p = m.kind.prey()
     s.mobs[i].hp = 0
-    s.blood = std.num.min(s.blood + p.blood, s.max_blood)
-    s.hp = std.num.min(s.hp + p.heal, s.max_hp)
+    drink(mut s, p.blood)
+    mend(mut s, p.heal)
     s.coins += p.coins
     if m.kind == .Sire {
         win(mut s)
@@ -1068,7 +1078,7 @@ priv fn drain(mut s: State, i: u64) {
             }
             // Nobody is left to serve you. The town finds the empty house at dawn.
             let left = false
-            for o in s.mobs { if o.home == m.home && o.hp > 0 { left = true } }
+            for o in s.mobs { if o.home == m.home && o.hp > 0 && !is_child(s, o) { left = true } }
             if !left { release(mut s, m.home) }
         }
         murder_seen(mut s, m.x, m.y)
@@ -1243,7 +1253,7 @@ priv fn pass_time(mut s: State) {
         s.hp -= 1
         if s.turn % 12 == 0 { say(mut s, "Holy ground sears your feet! Get out of the village!") }
     }
-    if has(s, .Beast, 5) && hour < DAWN && s.turn % 12 == 0 && s.blood > 0 { s.hp = std.num.min(s.hp + 1, s.max_hp) }
+    if has(s, .Beast, 5) && hour < DAWN && s.turn % 12 == 0 && s.blood > 0 { mend(mut s, 1) }
     if s.turn % form_beats(s) == 0 { burn_form(mut s) }
     let every = sun_bite(s)
     if hour >= DAWN && !roof && s.turn % every == 0 {

@@ -19,8 +19,8 @@ struct Page {
     canvas: Canvas
     pace: Pace
     broken: bool
-    /// The real time in seconds less the page's own clock, or 0 if it's unknown.
-    epoch: i64
+    /// Whether something changed that time passing doesn't explain, such as a key.
+    stale: bool
 }
 
 /// Starts the game at the title screen. `save` is what `web_save` gave earlier, or empty.
@@ -43,9 +43,7 @@ pub fn web_open(now: u64, seed: u64, fps: u32, far: bool, save: [u8]) -> u64 {
     }
     std.hot.box_new<Page>(Page {
         u: move u, grid: terminal.new_grid(1, 1), canvas: Canvas.new(1, 1),
-        pace: Pace { due: now, tick_due: now }, broken,
-        // The page seeds the game with the real time in milliseconds.
-        epoch: if seed > 1_000_000_000_000 { (seed / 1000).to_i64() - (now / 1_000_000_000).to_i64() } else { 0 },
+        pace: Pace { due: now, tick_due: now }, broken, stale: true,
     })
 }
 
@@ -57,6 +55,7 @@ pub fn web_close(page: u64) -> bool { std.hot.try_box_drop<Page>(page) }
 pub fn web_key(page: u64, code: u32, kind: u32) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
+    p.stale = true
     // A page always hears when a key is let go.
     p.u.releases = true
     let quit = on_event(mut p.u, terminal.Event.Key { code, mods: 0, kind: kind.to_u8(), key: 0 })
@@ -72,21 +71,33 @@ pub fn web_key(page: u64, code: u32, kind: u32) -> u32 {
 pub fn web_blur(page: u64) {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return }
     defer { std.hot.box_put<Page>(page, move p) }
+    p.stale = true
     let _ = on_event(mut p.u, terminal.Event.Focus { gained: false })
 }
 
-/// Plays up to `now`, in nanoseconds, and draws if a frame is due. `out` gets one number a pixel,
+/// Plays up to `now`, in nanoseconds, and draws if a frame is due and would look different. `wall`
+/// is the real time in seconds, or 0 if it's unknown. `out` gets one number a pixel,
 /// red in the low byte, for `cols` by `rows` letters of 8 by 16 pixels.
 @export("web_frame")
-pub fn web_frame(page: u64, now: u64, cols: u32, rows: u32, mut out: [u32]) -> u32 {
+pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: [u32]) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
     if now < p.pace.due { return 0 }
     let (ticks, half) = p.pace.frame(now, p.u.fps)
-    if p.epoch > 0 { p.u.wall = p.epoch + (now / 1_000_000_000).to_i64() }
+    p.u.wall = wall
+    // While it's paused, only a note about the program can come or go.
+    let paused = p.u.mode == .Paused
+    let noted = p.u.note_left > 0
     for _ in 0..ticks { advance(mut p.u) }
     p.u.half = if half { 1 } else { 0 }
-    if p.grid.cols != cols.to_u64() || p.grid.rows != rows.to_u64() { p.grid = terminal.new_grid(cols.to_u64(), rows.to_u64()) }
+    if p.grid.cols != cols.to_u64() || p.grid.rows != rows.to_u64() {
+        p.grid = terminal.new_grid(cols.to_u64(), rows.to_u64())
+        p.stale = true
+    }
+    // Between ticks, only someone halfway through a step moves.
+    let moved = if paused && p.u.mode == .Paused { ticks > 0 && noted } else { ticks > 0 || p.u.left > 0 || p.u.mobs_left > 0 }
+    if !p.stale && !moved { return 0 }
+    p.stale = false
     draw(mut p.grid, mut p.canvas, p.u)
     draw_notes(mut p.grid, p.u)
     web_paint(p.grid, p.canvas, mut out)
@@ -109,7 +120,7 @@ pub fn web_save(page: u64, leaving: bool, mut out: [u8]) -> u32 {
     if leaving && (!p.u.playing || p.u.s.phase != .Playing) { return 0 }
     let text = encode_save(if p.u.s.phase == .Playing { .Some(p.u.s.clone()) } else { .None }, p.u.safe)
     let bytes = std.bytes.of_str(text)
-    if bytes.len() <= out.len() { for i in 0..bytes.len() { out[i] = bytes[i] } }
+    if bytes.len() <= out.len() { let _ = out.copy_bytes(bytes) }
     bytes.len().to_u32()
 }
 
@@ -134,24 +145,24 @@ pub fn web_paint(g: terminal.Grid, c: Canvas, mut out: [u32]) {
     let wide = c.w.to_u64()
     let k = std.num.max(stride / std.num.max(wide, 1), 1)
     let covers = wide * k == stride && c.h.to_u64() * k == g.rows * CELL_H
+    if covers {
+        for y in 0..c.h.to_u64() {
+            // One line of pixels, then copies of it below.
+            let top = y * k * stride
+            let to = top
+            for color in c.px[y * wide..(y + 1) * wide] {
+                let shown = page_color(color)
+                for h in 0..k { out[to + h] = shown }
+                to += k
+            }
+            for v in 1..k { out.copy_within(top + v * stride, top, stride) }
+        }
+    }
     for row in 0..g.rows {
         for col in 0..g.cols {
             let at = row * g.cols + col
             let ch = terminal.unpack_glyph(g.next_a.get(at))
-            if ch == OPEN && covers {
-                let across = CELL_W / k
-                for y in 0..CELL_H / k {
-                    let from = (row * CELL_H / k + y) * wide + col * across
-                    for x in 0..across {
-                        let color = page_color(c.px[from + x])
-                        for v in 0..k {
-                            let to = (row * CELL_H + y * k + v) * stride + col * CELL_W + x * k
-                            for h in 0..k { out[to + h] = color }
-                        }
-                    }
-                }
-                continue
-            }
+            if ch == OPEN && covers { continue }
             let fg = web_ink(terminal.unpack_fg_raw(g.next_b.get(at)))
             let bg = web_ink(terminal.unpack_bg_raw(g.next_b.get(at)))
             let letter = letter_index(ch) * 2
