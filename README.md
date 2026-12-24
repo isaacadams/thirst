@@ -96,8 +96,10 @@ The demo is the same game built for WebAssembly: `web.blood` is its entry point 
 
 ```sh
 blood run --release tools/web.blood
-python3 -m http.server -d web/dist
+blood run --release tools/serve.blood
 ```
+
+Then open http://localhost:8000.
 
 Every change to `main` is tested and published to the [live demo](https://isaacadams.github.io/thirst/) by [a workflow](.github/workflows/demo.yml).
 

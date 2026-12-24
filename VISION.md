@@ -152,7 +152,7 @@ Promised as part of taking the first town, but missing or only partly there.
 
 ## Open questions
 
-- **Who buried you?** A proposal, which nothing built so far depends on: you were *born* to the oldest line, which should be impossible, since the turned never have children. Someone buried you to ripen, just as you wait for powers to ripen in families, and they mean to drink you. The old lord's bite is the only reason you woke up free.
+- **Who buried you?** The current idea, not settled: someone with a deep connection to you, who felt it when you were bitten. They hurried to where you lay and buried you. Still open: who they are, why the bond is so strong, and where they are now. Nothing built so far depends on it.
 
 ## Revolts: the design for the next build
 
