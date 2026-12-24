@@ -577,6 +577,36 @@ test "the keys for what you can do are always on screen" {
     }
 }
 
+test "the title keeps the start key visible and warns before a fresh game" {
+    let u = a_ui()
+    u.tick = 37
+    for (w, h) in [(70u64, 22u64), (148, 47)] {
+        u.saved = false
+        let fresh = screen(u, w, h)
+        assert fresh.contains("Enter") && fresh.contains("Begin a new game") && fresh.contains("Menu & help")
+        u.saved = true
+        let saved = screen(u, w, h)
+        assert saved.contains("Continue") && saved.contains("erases your save") && saved.contains("Enter")
+    }
+}
+
+test "the narrow HUD fits a full purse and the battle menu shows direct keys" {
+    let u = chat()
+    u.s.coins = 1_000_000
+    u.s.humanity = 100
+    u.s.suspicion = 100
+    u.s.blood = 112
+    u.s.max_blood = 130
+    let seen = screen(u, 70, 22)
+    for word in ["112/130", "1000000 coins", "Humanity 100", "Suspicion", "Reckoning"] { assert seen.contains(word) }
+    u.s = facing(.Hunter)
+    u.s.phase = .Playing
+    act(mut u, .Feed)
+    for _ in 0..20 { advance(mut u) }
+    let fight = screen(u, 70, 22)
+    for word in ["VAMPIRE HUNTER", "Arrows + Enter", "2  Drain", "4  Flee", "5  True form!"] { assert fight.contains(word) }
+}
+
 test "letting go of one of two keys carries on with the other" {
     let u = a_ui()
     u.s.mobs.clear()

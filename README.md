@@ -22,7 +22,7 @@ You wake under stone with no name and a terrible thirst. Hunt rats until you can
 - **A town that notices.** Do a family's favour and their home is yours to sleep in. Get caught trespassing and you have seconds to silence the witness.
 - **You outlive everyone.** The town ages by the real calendar, even while the game is closed: eight hours is a year. People marry, have children, grow old and die, and they remember what you said to them.
 - **Bloodline powers.** Something sleeps in a few families' blood and wakes in their descendants. Feed too early and it's gone. The longer you wait, the stronger it is.
-- **Depravity and devotion.** Feeding on the unwilling is quick power, and it rots you into something hideous. Or be worth loving, and someone may offer you their life.
+- **Depravity and devotion.** Feeding on the unwilling still counts against devotion. Physical decay and its effects are paused. Saves keep your history.
 - **Suspicion.** They can't catch a vampire who's awake, so they hang garlic, hire hunters, bless the streets, and come for you while you sleep.
 - **A journal.** Big news waits on screen until you've had time to read it, and everything that happens is written down.
 - **Day and night.** Hunt after dark. By day, sleep in a coffin or fight ghouls in the catacombs.

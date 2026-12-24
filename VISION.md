@@ -60,7 +60,13 @@ Both sides are there from the first night, and they change in different ways:
 - **Human form** stays the same person all game. Choosing a bloodline alters it slightly, for good.
 - **True form** starts as a fledgling's, the same for everyone. A bloodline gives it a shape of its own, which evolves twice more: three evolutions for each bloodline.
 
-The last evolutions are giants: the **Sovereign** (crystal blood wings, floating crown, greatsword), the **Umbra** (a reaper of living shadow) and the **Direwolf** (horned, winged, burning from inside).
+The current lines are **Black Hound** for Beast, **Lamplighter** for Shade and **Ruby** for Noble. The Direwolf keeps its black mane, the Umbra carries a lantern under a broad hat, and the Sovereign wears a crown above ruby wings.
+
+### Later, a choice within each bloodline
+
+Keep the shared fledgling and the first choice of Beast, Shade or Noble. Let the player then choose a line within that class. Each line deserves its own skill tree, a subtle permanent change to the human guise and three linked true forms. Show the tree and all three forms together before the player commits.
+
+Keep **Bloodmane**, **White Fang**, **Ironjaw** and **Black Hound** as the four Beast options. Give Shade and Noble the same breadth of choice. For now each class has one line and keeps its current skills. The other designs stay in Sprite Studio.
 
 ## Taking a town, one family at a time
 

@@ -44,9 +44,9 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     let gold = ink_on(GOLD, PAPER, true)
     let plain = ink_on(BONE, PAPER)
     let faint = ink_on(FAINT, PAPER)
-    let name = title(s)
+    let name = " ${title(s).upper()}  /  LV ${s.level} "
     let _ = write(mut g, x - left + std.num.max((left - name.len().to_i64()) / 2, 0), g.rows.to_i64() - 2, name, gold)
-    panel(mut g, x, y, 50, 22)
+    panel(mut g, x, y, 50, 22, "YEAR ${s.year}  /  NIGHT ${night_of(s)}")
     let on = lit_up()
     let page = u.sheet
     let tab = x + 1
@@ -81,7 +81,6 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         ("Armor", "-${armor(s, true)} from every blow, as a human -${armor(s, false)}"),
         ("Mist", mist),
         ("Humanity", "${s.humanity}   (${path_name(s)})"),
-        ("Depravity", "${s.depravity}   (${form_of(s).name()})${if scar(s) > 0 { ", never below ${scar(s)}" } else { "" }}"),
         ("Suspicion", "${s.suspicion}   (${alert_name(s)})"),
         ("Night", "${night_of(s)} on ${s.grade.name()}, with ${s.coins} coins"),
         ("Kills", "${s.killed} people, ${s.hunters} hunters, ${s.rivals} rivals,"),
@@ -95,7 +94,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     for home in 1u64..5 {
         if home > s.homes.len() { break }
         let h = s.homes[home - 1]
-        let at = y + 16 + home.to_i64()
+        let at = y + 15 + home.to_i64()
         let _ = write(mut g, x + 3, at, FAMILIES[home], faint)
         let (line, color): (str, u32) = if h.silent { ("Gone, all of them", RED) } else if h.rule != .Free { ("Yours (${h.rule.name().lower()})", rule_color(h.rule)) } else { match h.bond {
             .Stranger => ("Strangers. Talk to them.", BONE),
@@ -106,6 +105,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
         } }
         let _ = write(mut g, x + 14, at, line, ink_on(color, PAPER))
     }
+    let _ = write(mut g, x + 38, y + 20, "Esc: close", faint)
 }
 
 /// Who lives in each house, who they are to each other, and who is remembered.
@@ -210,7 +210,7 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     let n = points(s)
     let _ = write(mut g, x + 3, y + 3, "$n skill point${if n == 1 { "" } else { "s" }} to spend, one per level", ink_on(if n > 0 { GOLD } else { FAINT }, PAPER))
     // Branches first, so the names cover their ends.
-    let line = ink_on(0x6A5A80, PAPER)
+    let line = ink_on(BRASS, PAPER)
     for (at, all) in [(6i64, true), (9, false), (11, true), (13, true)] {
         for k in 0i64..3 { if all || k == 1 { terminal.put_char(mut g, (x + 9 + k * 16).to_u64(), (y + at).to_u64(), std.text.Char(0x2502), line) } }
     }
@@ -224,7 +224,7 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let text = "${if mine { "*" } else { " " }}$name "
         // What you just learned shines, and so does what it opened.
         let shines = u.lit_for / 3 % 2 == 1 && (i == u.lit || (u.opened >> i) & 1 == 1)
-        let st = if shines { ink_on(PAPER, if i == u.lit { 0xFFFFFF } else { 0xE0A0FF }, true) } else if i == u.pick { lit_up() } else if mine { ink_on(PAPER, GOLD, true) } else if open { ink_on(BONE, 0x443A54, true) } else { ink_on(FAINT, 0x2A2238) }
+        let st = if shines { ink_on(PAPER, if i == u.lit { 0xFFFFFF } else { 0xE0A0FF }, true) } else if i == u.pick { lit_up() } else if mine { ink_on(PAPER, GOLD, true) } else if open { ink_on(BONE, VELVET, true) } else { ink_on(FAINT, PAPER) }
         let _ = write(mut g, x + 9 + col * 16 - text.len().to_i64() / 2, y + row, text, st)
     }
     let _ = write(mut g, x + 2, y + 18, s.class.skill(u.pick).what, ink_on(BONE, PAPER, true))

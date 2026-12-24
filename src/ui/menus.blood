@@ -1,6 +1,34 @@
 /// Screens that cover the world for a moment: the shop, ruling a family, news, stories and the menu.
 namespace thirst
 
+/// Under the title, left of the castle. Keep the prompt steady so it never disappears.
+priv fn draw_title_menu(mut g: terminal.Grid, u: Ui) {
+    let rows = g.rows.to_i64()
+    let cols = g.cols.to_i64()
+    let x = cols / 3 - 19
+    let y = rows * 64 / 100
+    if u.saved {
+        let s = u.s
+        panel(mut g, x, y, 38, 5, "${title(s).upper()}  /  LV ${s.level}  /  ${s.grade.name()}")
+        for i in 0..TITLE_MENU.len() {
+            let at = y + 1 + i.to_i64() * 2
+            if i == u.pick { strip(mut g, x + 2, at, 34, WINE) }
+            entry(mut g, x + 3, at, TITLE_MENU[i], i == u.pick)
+        }
+    } else {
+        panel(mut g, x, y, 38, 3)
+        strip(mut g, x + 2, y + 1, 34, WINE)
+        let _ = write(mut g, x + 7, y + 1, " Enter ", ink_on(PAPER, GOLD, true))
+        let _ = write(mut g, x + 15, y + 1, "Begin a new game", lit_up())
+    }
+    clear_rows(mut g, rows - 1, 1)
+    if u.saved {
+        shortcuts(mut g, rows - 1, [("Up/Down", "Choose"), ("Enter", "Play"), ("Esc", "Menu & help"), ("Q", "Quit")])
+    } else {
+        shortcuts(mut g, rows - 1, [("Esc", "Menu & help"), ("Q", "Quit")])
+    }
+}
+
 priv fn draw_claim(mut g: terminal.Grid, u: Ui) {
     let .Some(i) = faced(u.s) else { return }
     let home = u.s.mobs[i].home
@@ -20,7 +48,7 @@ priv fn draw_claim(mut g: terminal.Grid, u: Ui) {
     let bar = claim_bar(u.s, home, rule)
     let _ = write(mut g, x + 3, y + 11, rule.what(), ink_on(BONE, PAPER, true))
     let _ = write(mut g, x + 3, y + 12, if bar.is_empty() { "Enter: make them yours" } else { bar }, if bar.is_empty() { ink_on(GOLD, PAPER, true) } else { ink_on(RED, PAPER) })
-    let _ = write(mut g, x + 3, y + 14, "up/down, Enter    t: ${if u.s.fanged { "look human" } else { "true form" }}    Esc: leave", ink_on(FAINT, PAPER))
+    shortcuts(mut g, y + 14, [("Up/Down", "Choose"), ("Enter", "Rule"), ("T", if u.s.fanged { "Look human" } else { "True form" }), ("Esc", "Leave")])
 }
 
 /// What you can do about a family's plot.
@@ -41,7 +69,7 @@ priv fn draw_plot(mut g: terminal.Grid, u: Ui, home: u64) {
     let bar = answer_bar(u.s, home, ANSWERS[u.pick])
     let _ = write(mut g, x + 3, y + 12, ANSWERS[u.pick].what(), ink_on(BONE, PAPER, true))
     let _ = write(mut g, x + 3, y + 13, if bar.is_empty() { "Enter: do it" } else { bar }, if bar.is_empty() { ink_on(GOLD, PAPER, true) } else { ink_on(RED, PAPER) })
-    let _ = write(mut g, x + 3, y + 14, "up/down, Enter    Esc: leave", ink_on(FAINT, PAPER))
+    shortcuts(mut g, y + 14, [("Up/Down", "Choose"), ("Enter", "Respond"), ("Esc", "Leave")])
 }
 
 priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
@@ -67,7 +95,7 @@ priv fn draw_shop(mut g: terminal.Grid, u: Ui) {
         let _ = write(mut g, x + 63 - cost.len().to_i64(), at, cost, ink_on(if gone || price(u.s, i) > u.s.coins { FAINT } else { GOLD }, PAPER))
     }
     if u.heard < u.s.log.len() { draw_lines(mut g, u, x + 3, y + 12, 60, 1) }
-    let _ = write(mut g, x + 3, y + 13, "up/down, Enter: buy    Esc: leave", ink_on(FAINT, PAPER))
+    shortcuts(mut g, y + 13, [("Up/Down", "Choose"), ("Enter", if u.pick == WARES.len() { "Leave" } else { "Buy" }), ("Esc", "Leave")])
 }
 
 /// What the town lived through while you were gone, the most important first.
@@ -106,7 +134,7 @@ priv fn draw_story(mut g: terminal.Grid, u: Ui) {
     for k in 0..t.lines.len() { let _ = write(mut g, x + 3, y + 3 + k.to_i64(), t.lines[k], ink_on(if k >= 3 { 0xE0A0FF } else { BONE }, PAPER)) }
     let answers = [t.a, t.b]
     for k in 0..2 { entry(mut g, x + 2, y + n + 4 + k.to_i64(), answers[k], k == u.pick) }
-    let _ = write(mut g, x + 3, y + n + 6, "up/down, Enter    Esc: another time", ink_on(FAINT, PAPER))
+    shortcuts(mut g, y + n + 6, [("Up/Down", "Choose"), ("Enter", "Answer"), ("Esc", "Another time")])
 }
 
 priv fn draw_setup(mut g: terminal.Grid, u: Ui) {
@@ -115,34 +143,38 @@ priv fn draw_setup(mut g: terminal.Grid, u: Ui) {
     let faint = ink_on(FAINT, PAPER)
     if u.page == 0 {
         let x = w / 2 - 33
-        let y = rows / 2 - 5
-        panel(mut g, x, y, 66, 11)
+        let y = rows / 2 - 7
+        panel(mut g, x, y, 66, 14, "NEW GAME")
         centered(mut g, y + 1, "HOW CRUEL IS THE NIGHT?", ink_on(GOLD, PAPER, true))
         for i in 0..GRADES.len() {
             let (name, what) = GRADES[i]
             let on = i == u.pick
-            entry(mut g, x + 3, y + 3 + i.to_i64() * 2, name, on)
-            let _ = write(mut g, x + 3, y + 4 + i.to_i64() * 2, "    $what", faint)
+            let at = y + 3 + i.to_i64() * 3
+            if on { strip(mut g, x + 3, at, 60, WINE) }
+            entry(mut g, x + 3, at, name.upper(), on)
+            let _ = write(mut g, x + 5, at + 1, what, if on { ink_on(BONE, PAPER) } else { faint })
         }
-        centered(mut g, y + 9, "up/down, Enter    Esc: back", faint)
+        shortcuts(mut g, y + 12, [("Up/Down", "Choose"), ("Enter", "Begin"), ("Esc", "Back")])
         return
     }
     let class = CLASSES[u.class]
-    centered(mut g, 0, " YOUR BLOOD WAKES. WHAT WILL YOU BECOME? ", ink_on(GOLD, PAPER, true))
+    clear_rows(mut g, 0, 2)
+    centered(mut g, 0, "YOUR BLOOD WAKES. WHAT WILL YOU BECOME?", ink_on(GOLD, PAPER, true))
     for i in 0..CLASSES.len() {
-        let name = CLASSES[i].name()
-        let _ = write(mut g, w / 2 - 15 + i.to_i64() * 11, 1, " $name ", if i == u.class { lit_up() } else { ink_on(BONE, PAPER) })
+        let name = CLASSES[i].name().upper()
+        let _ = write(mut g, w / 2 - 18 + i.to_i64() * 13, 1, "  $name  ", if i == u.class { lit_up() } else { faint })
     }
     let x = w / 2 - 35
     let y = rows - 8
-    panel(mut g, x, y, 70, 8)
+    let line = match class { .Beast => "BLACK HOUND", .Shade => "LAMPLIGHTER", .Noble => "RUBY", .Unsworn => "FLEDGLING" }
+    panel(mut g, x, y, 70, 8, "$line   |   ${class.name().upper()}  /  ${class.skill(RANK_TWO).name}  /  ${class.skill(RANK_THREE).name}")
     centered(mut g, y + 1, class.what(), ink_on(BONE, PAPER, true))
     for i in 0u64..3 {
         let a = class.skill(i)
         let _ = write(mut g, x + 3, y + 3 + i.to_i64(), a.name, ink_on(0xF07088, PAPER, true))
         let _ = write(mut g, x + 18, y + 3 + i.to_i64(), a.what, ink_on(BONE, PAPER))
     }
-    centered(mut g, y + 6, "left/right, Enter: become this, for good", faint)
+    shortcuts(mut g, y + 6, [("Left/Right", "Compare"), ("Enter", "Choose permanently")])
 }
 
 priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
@@ -185,13 +217,19 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
         "Resume", "Frame rate: ${u.fps} fps", if u.far { "View: far" } else { "View: close" }, if u.record { "Stop recording" } else { "Record a video" },
         "How to play", if u.saved { "New game (erases save)" } else { "New game" }, if u.playing { "Save and quit" } else { "Quit" },
     ]
-    let x = w / 2 - 18
-    let y = rows / 2 - 5
-    panel(mut g, x, y, 36, 13)
+    let x = w / 2 - 24
+    let y = rows / 2 - 7
+    panel(mut g, x, y, 48, 15, "THIRST")
     centered(mut g, y + 1, "PAUSED", ink_on(GOLD, PAPER, true))
     for i in 0..items.len() {
         let on = i == u.pick
-        entry(mut g, x + 6, y + 3 + i.to_i64(), items[i], on)
+        let at = y + 3 + i.to_i64()
+        if on { strip(mut g, x + 4, at, 40, WINE) }
+        entry(mut g, x + 5, at, items[i], on)
+        if i == 1 || i == 2 {
+            let _ = write(mut g, x + 37, at, "<  >", ink_on(GOLD, if on { WINE } else { PAPER }))
+        }
     }
-    centered(mut g, y + 11, "up/down, Enter    Esc: resume", faint)
+    centered(mut g, y + 11, "Up/Down to choose", faint)
+    shortcuts(mut g, y + 13, [("Enter", "Select"), ("Esc", "Resume")])
 }

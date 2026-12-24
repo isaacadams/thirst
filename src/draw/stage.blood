@@ -7,7 +7,7 @@ pub fn aura(c: Class) -> u32 { match c { .Shade => 0x50C8FF, .Beast => 0xFF7820,
 
 /// By family likeness, and as a man or a woman, as a child (0), grown (1) or old (2).
 pub fn villager_at(look: u64, woman: bool, age: u64) -> u64 { VILLAGER_AT + (look % 4 * 6 + (if woman { 3 } else { 0 }) + age) * 9 }
-/// The old lord has none: it towers over everyone.
+/// The old lord is drawn separately, with the rust tint.
 pub fn foe_walk(k: Kind) -> u64 { match k { .Hunter => HUNTER_WALK_AT, .Ghoul => GHOUL_WALK_AT, .Priest => PRIEST_WALK_AT, .Wight => WIGHT_WALK_AT, _ => RIVAL_WALK_AT } }
 
 /// A foe up close.
@@ -215,6 +215,7 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     // The largest drawing that fits, how many times to magnify it, and its size in tenths.
     let (size, z, tenths): (u64, i64, i64) = if c.h >= 200 && c.w >= 320 { (0, 2, 16) } else if c.h >= 144 && c.w >= 230 { (1, 1, 12) } else { (0, 1, 8) }
     let feet = c.h - 24 - c.h / 40
+    let room = (c.w * 43 / 100, feet - 12)
     draw_place(mut c, s, feet - c.h / 7, tick)
     // Attacks throw the body forward, then back.
     let hit = if b.foe > 0 { 10 - b.foe } else { -1 }
@@ -229,7 +230,7 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     let gone = if b.drink > 0 { std.num.max((b.drink - 28) * 3 / 4, 0) } else { b.fall }
     if gone < 16 {
         let d = Show {
-            scale: z, gone,
+            scale: z, gone, fit: room,
             tint: if b.fall > 0 { 0xD02030 } else if b.drink > 0 { 0xD8D0E0 } else if b.foe > 6 { 0xFFFFFF } else if m.kind == .Sire && !weak { SICKLY } else { 0xFF5078 },
             // A staggered foe pulses until you take it. The old lord starts out grey, and gets better.
             tint_by: if b.fall > 0 { std.num.min(b.fall * 16, 200).to_u32() } else if b.drink > 0 { std.num.min(b.drink * 7, 200).to_u32() } else if b.foe > 6 { 170 } else if weak { (40 + SWAY[(tick / 4 % 4).to_u64()] * 40).to_u32() } else { (m.rust * 16).to_u32() },
@@ -249,7 +250,7 @@ pub fn draw_fight(mut c: Canvas, s: State, m: Mob, b: Blow, tick: i64, fanged: b
     }
 
     let d = Show {
-        scale: z, eye: human_eye(s),
+        scale: z, eye: human_eye(s), fit: room,
         gone: if s.veiled { 6 + tick / 4 % 3 } else { 0 },
         tint: if s.veiled { 0xC8B8F0 } else if hurt >= 0 && hurt < 4 { 0xE02040 } else { SICKLY },
         tint_by: if s.veiled { 110 } else if hurt >= 0 && hurt < 4 { 150 } else { sickness(s) },
@@ -314,7 +315,7 @@ priv fn rattle(t: i64) -> i64 { if t < 0 { 0 } else if t / 2 % 2 == 0 { 3 } else
 // ---- The sheet and the choice of bloodline ----
 
 priv fn draw_backdrop(mut c: Canvas) {
-    c.fade(c.h, 24, 0x100C1C, 0x3A1430, 9)
+    c.fade(c.h, 24, 0x0E0A17, 0x58162B, 10)
 }
 
 pub const FLARE: i64 = 26
@@ -329,7 +330,7 @@ pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64, flare: 
     c.disc(x, feet - (if big { 44 } else { 30 }), if big { 34 } else { 24 }, 0x4A1838)
     draw_pool(mut c, x, feet, if big { 30 } else { 20 }, 110)
     draw_aura(mut c, auras(s), x, feet, if big { 80 } else { 44 }, if big { 76 } else { 50 }, tick)
-    let d = Show { tint: if flare > 0 { 0xFFF4D0 } else { SICKLY }, tint_by: if flare > 0 { std.num.min(flare * 9, 220).to_u32() } else if form_of(s) == .Marked { 46 } else { 0 } }
+    let d = Show { fit: (w - 2, feet - 2), tint: if flare > 0 { 0xFFF4D0 } else { SICKLY }, tint_by: if flare > 0 { std.num.min(flare * 9, 220).to_u32() } else if form_of(s) == .Marked { 46 } else { 0 } }
     if big || rank(s) == 0 { draw_true(mut c, s, 0, x, feet, tick, if big { 4 } else { 3 }, d) } else { c.form(world_form(s.class, rank(s), form_of(s) == .Horror, 1, 0, 0, tick).0, x, feet, d) }
     if flare > 8 {
         let r = (FLARE - flare + 1) * (if big { 4 } else { 3 })
@@ -354,7 +355,9 @@ pub fn draw_forms(mut c: Canvas, class: Class, top: i64, room: i64, tick: i64) {
     for (rank, at) in [(3u64, 76i64), (1, 27), (2, 47)] {
         let x = c.w * at / 100
         draw_pool(mut c, x, feet, (16 + rank.to_i64() * 4) * tenths / 10, 110)
-        c.form(if k > 0 && hero_at(class, rank, false) is .Some(at) { at + (k - 1) * 9 + hero_pose(at, tick) } else { world_form(class, rank, false, 1, 0, 0, tick).0 }, x, feet, Show {})
+        let width = c.w * (if rank == 3 { 32 } else if rank == 2 { 24 } else { 16 }) / 100
+        let height = std.num.min(feet - top, c.w * (16 + rank.to_i64() * 5) / 100)
+        c.form(if k > 0 && hero_at(class, rank, false) is .Some(at) { at + (k - 1) * 9 + hero_pose(at, tick) } else { world_form(class, rank, false, 1, 0, 0, tick).0 }, x, feet, Show { fit: (width, height) })
     }
     draw_pool(mut c, c.w * 10 / 100, feet, 14 * tenths / 10, 110)
     c.form(person(human_look(class, .Clean), 0, 1, 0), c.w * 10 / 100, feet, Show { scale: k.to_i64() + 1, eye: 0x201828 })
@@ -397,8 +400,9 @@ pub fn draw_rise(mut c: Canvas, s: State, t: i64, tick: i64, gained: Power = Pow
     let (size, z): (u64, i64) = if c.h >= 200 && c.w >= 200 { (0, 2) } else if c.h >= 140 && c.w >= 200 { (1, 1) } else { (0, 1) }
     draw_aura(mut c, auras(s), x, feet, c.w / 2, c.h * 80 / 100, tick)
     let dark = std.num.clamp((44 - t) * 18, 0, 256).to_u32()
-    draw_true(mut c, s, size, x, feet, tick, 5, Show { scale: z, tint: 0x0C0610, tint_by: dark })
-    if dark > 0 { draw_true(mut c, s, size, x, feet, tick, 5, Show { scale: z, shine: true }) }
+    let pose = Show { scale: z, fit: (c.w, feet - 2) }
+    draw_true(mut c, s, size, x, feet, tick, 5, Show { tint: 0x0C0610, tint_by: dark, ..pose })
+    if dark > 0 { draw_true(mut c, s, size, x, feet, tick, 5, Show { shine: true, ..pose }) }
     for i in 0i64..12 {
         // Bats burst out of you.
         let g = grain(i, 41)

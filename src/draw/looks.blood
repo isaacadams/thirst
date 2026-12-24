@@ -3,7 +3,7 @@
 ///
 /// You have two sides, and look different in each as you grow:
 /// - **Human.** The same person all game. Choosing a bloodline alters them a little, for good, and
-///   nothing after that does, except depravity.
+///   nothing after that does while decay forms are paused.
 /// - **True form.** Everyone starts with the same one, a fledgling's. A bloodline's own form replaces
 ///   it, and evolves twice more: `rank` counts 0 for a fledgling, then 1 to 3.
 ///
@@ -46,7 +46,7 @@ pub const BURNING: u32 = 0xFF2848
 
 // ---- Your true form in a fight
 
-/// A fledgling's, which has no picture yet.
+/// Shared by everyone before the choice of bloodline.
 pub const FLEDGLING_HERO_AT: u64 = 4_000_000
 pub const LOST_FLEDGLING_HERO_AT: u64 = 4_000_100
 
@@ -74,6 +74,10 @@ pub const LOST_FLEDGLING_WALK_AT: u64 = 6_001_000
 pub const LOST_SHADE_WALK_AT: u64 = 6_001_100
 pub const LOST_BEAST_WALK_AT: u64 = 6_001_200
 pub const LOST_NOBLE_WALK_AT: u64 = 6_001_300
+pub const SIRE_WALK_AT: u64 = 6_002_000
+pub const FOUNDERS_WALK_AT: u64 = 6_002_100
+/// The four storytellers, then the peddler. Each gets two sizes of three poses.
+pub const PORTRAIT_AT: u64 = 7_100_000
 
 /// The figure to draw, and whether it has a side view of its own. One without only ever faces right,
 /// and is turned around to go left.

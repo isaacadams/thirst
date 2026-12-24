@@ -17,7 +17,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     let mode = if u.mode == .Paused { u.back } else { u.mode }
     let small = u.far && mode.outside()
     // The big scenes always get the finer picture.
-    let fine = small || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || (mode == .Setup && u.page == 1)
+    let fine = small || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || mode == .Setup || mode == .Title
     let z: i64 = if fine { 2 } else { 1 }
     if c.w != w * z || c.h != h * z { c = Canvas.new(w * z, h * z) }
     let cam: (i64, i64) = (0, 0)
@@ -39,6 +39,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
                 burst: u.burst, shift: if u.shifting { u.burst } else { 0 }, even: small && !u.sharp,
             }
             cam = draw_world(mut c, u.s, u.tick, now, u.effects)
+            if mode is .Villager | .Story | .Shop { draw_speaker(mut c, u, z) }
             if mode == .Level { draw_ascent(mut c, aura(u.s.class), u.s.x * CELL + CELL / 2 - cam.0, u.s.y * CELL + CELL - 1 - cam.1, u.rise) }
         },
     }
@@ -49,8 +50,8 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
             c.rect(if band % 2 == 0 { 0 } else { c.w - cover }, band * 6, cover, 6, 0x100818)
         }
     }
-    if u.mode == .Paused {
-        c.wash(0x100818, 150)
+    if u.mode == .Paused || (mode == .Setup && u.page == 0) {
+        c.wash(0x100818, 174)
     }
     if mode == .Memory { c.wash(0x0C0614, 150) }
     if mode == .Over {
@@ -61,17 +62,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     let rows = g.rows.to_i64()
     match u.mode {
         .Paused => draw_pause(mut g, u),
-        .Title => {
-            if u.saved {
-                for i in 0..TITLE_MENU.len() {
-                    let st = if i == u.pick { lit_up() } else { ink_on(BONE, PAPER) }
-                    centered(mut g, rows - 5 + i.to_i64(), "${if i == u.pick { ">" } else { " " }} ${TITLE_MENU[i]} ", st)
-                }
-            } else if u.tick / 16 % 3 != 2 {
-                centered(mut g, rows - 4, " Press Enter ", lit_up())
-            }
-            centered(mut g, rows - 2, " Esc: menu and help    q: quit ", ink_on(BONE, PAPER))
-        },
+        .Title => draw_title_menu(mut g, u),
         .Fight => if u.curtain == 0 { draw_fight_text(mut g, u) },
         .Setup => draw_setup(mut g, u),
         .Sheet => draw_sheet_text(mut g, u),
@@ -185,4 +176,24 @@ pub fn draw_notes(mut g: terminal.Grid, u: Ui) {
         let line = if u.note.len() > room { u.note[0..u.note.floor_char_boundary(room)] } else { u.note[0..] }
         centered(mut g, 3, " $line ", ink_on(PAPER, GOLD, true))
     }
+}
+
+/// Leave the controls and the person on the map visible. Narrow screens keep the map alone.
+priv fn draw_speaker(mut c: Canvas, u: Ui, z: i64) {
+    let room = (c.w - 76 * z) / 2
+    if room < 24 * z { return }
+    let .Some(i) = faced(u.s) else { return }
+    let m = u.s.mobs[i]
+    let which = FOUNDERS
+    if u.mode == .Shop {
+        if m.kind != .Peddler || faces_stall(u.s) { return }
+    } else {
+        let .Some(p) = person_of(u.s, m) else { return }
+        if p.tale == 0 || p.tale > FOUNDERS { return }
+        which = p.tale - 1
+    }
+    let at = PORTRAIT_AT + which * 6
+    if !painted(at) { return }
+    c.wash(0x100818, 148)
+    c.form(if z == 2 { at + 3 } else { at }, room / 2, c.h - 5 * z, Show { fit: (room - 3, c.h - 12 * z) })
 }

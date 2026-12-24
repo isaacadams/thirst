@@ -11,7 +11,14 @@ const TURNING: i64 = 6
 @derive(Copy, Eq)
 pub enum Decay { Clean, Marked, Horror }
 
-pub fn form_of(s: State) -> Decay { if s.depravity >= HORROR { .Horror } else if s.depravity >= MARKED { .Marked } else { .Clean } }
+/// Leave physical decay dormant until its art is ready. The saved cost of feeding,
+/// healing over the years and whether someone is devoted to you still use the count.
+const DECAY_FORMS: bool = false
+
+pub fn form_of(s: State) -> Decay {
+    if !DECAY_FORMS { return .Clean }
+    if s.depravity >= HORROR { .Horror } else if s.depravity >= MARKED { .Marked } else { .Clean }
+}
 
 pub fn Decay.name(d: Decay) -> str { match d { .Clean => "Clean", .Marked => "Marked", .Horror => "Depraved" } }
 

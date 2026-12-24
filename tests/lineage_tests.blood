@@ -209,7 +209,7 @@ test "each power does what it says" {
     assert forgot > 40 && forgot < 80
 }
 
-test "the unwilling cost you your face, and some of it never comes back" {
+test "feeding on the unwilling still leaves a scar while physical decay sleeps" {
     let s = meeting(1)
     s.max_blood = 500
     step(mut s, .Sip)
@@ -221,34 +221,41 @@ test "the unwilling cost you your face, and some of it never comes back" {
     l.homes[0].rule = .Loyal
     step(mut l, .Sip)
     assert l.depravity == 0 && l.humanity == 50 && l.mobs[0].tale == 0
+    let lines = s.log.len()
+    let power = claw_power(s, true)
+    let loyal = claim_bar(s, 2, .Loyal)
     for _ in 0..4 { sully(mut s, MURDER) }
-    assert s.depravity == 61 && form_of(s) == .Horror && !claim_bar(s, 2, .Loyal).is_empty()
-    let (strong, _) = claw_power(s, true)
-    s.depravity = 0
-    let (weak, _) = claw_power(s, true)
-    assert strong == weak + 3
-    s.depravity = 61
+    assert s.depravity == 61 && form_of(s) == .Clean
+    assert s.log.len() == lines && claim_bar(s, 2, .Loyal) == loyal
+    assert claw_power(s, true) == power
     live_year(mut s)
     assert s.depravity == 61
     live_year(mut s)
-    assert s.depravity == 59 && form_of(s) == .Marked
+    assert s.depravity == 59 && form_of(s) == .Clean
     for _ in 0..60 { live_year(mut s) }
     assert s.depravity == 30 && scar(s) == 30
 }
 
-test "a ruined face is noticed even when you're fed" {
-    let told = false
-    let s = new_game(1)
-    s.x = 28
-    s.y = 9
-    s.depravity = 70
-    s.worst = 70
+test "an old save keeps its depravity without giving the player away" {
+    let old = new_game(1)
+    old.x = 28
+    old.y = 9
+    old.depravity = 70
+    old.worst = 70
+    let .Found(save) = decode_save(encode_save(.Some(old), .None)) else { assert false; return }
+    let .Some(saved) = save.now else { assert false; return }
+    let s = saved.clone()
+    assert s.depravity == 70 && scar(s) == 35 && form_of(s) == .Clean
     for _ in 0..60 {
         s.mobs = [Mob { home: 1, dx: -1, dy: 0, ..new_mob(.Villager, 30, 9) }]
         step(mut s, .Beat)
-        if s.mobs[0].tale > 0 { told = true }
+        assert s.mobs[0].tale == 0
     }
-    assert told
+    s.depravity = HORROR
+    let count = s.news.len()
+    s.year += 1
+    heal_self(mut s)
+    assert s.depravity == HORROR - 2 && s.news.len() == count
 }
 
 test "a whole story, a death you're waited for, and an heir who heard about you" {

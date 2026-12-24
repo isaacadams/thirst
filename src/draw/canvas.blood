@@ -145,11 +145,15 @@ pub fn Canvas.number(mut c: Canvas, n: i64, x: i64, y: i64, z: i64, color: u32, 
     }
 }
 
+priv fn no_limit() -> (i64, i64) { (0, 0) }
+
 /// How to draw a figure from `FORMS`.
 @derive(Copy)
 pub struct Show {
     pub flip: bool = false
     pub scale: i64 = 1
+    /// Limit a painted figure to the room between panels, keeping its feet anchored.
+    pub fit: (i64, i64) = no_limit()
     pub eye: u32 = 0x201828
     /// Mixes every pixel toward `tint` by this much, out of 256.
     pub tint: u32 = 0xFFFFFF
@@ -165,16 +169,18 @@ pub const BIG_AT: u64 = 1_000_000
 
 /// Whether a painted figure stands in for figure `n`.
 pub fn painted(n: u64) -> bool {
-    for (first, count, _) in SWAPS { if n >= first && n < first + count { return true } }
+    for (first, count, _, _) in SWAPS { if n >= first && n < first + count { return true } }
     false
 }
 
 /// Draws figure `n` with its feet at `x`, `y`, or whatever painted one replaces it.
 pub fn Canvas.form(mut c: Canvas, n: u64, x: i64, y: i64, d: Show = Show {}) {
-    for (first, count, at) in SWAPS {
+    for (first, count, at, repeat) in SWAPS {
         if n >= first && n < first + count {
-            let f = TILES[at + n - first]
-            paint(mut c, f, TILE_INKS[f.ink], x, y, d)
+            let f = TILES[at + (n - first) / repeat]
+            // Give stills a footfall on either step and a breath on the second fight pose.
+            let lift = repeat > 1 && (n - first) % 3 != 0
+            paint(mut c, f, TILE_INKS[f.ink], x, if lift { y - d.scale } else { y }, d)
             return
         }
     }
@@ -201,6 +207,9 @@ pub fn Canvas.patch(mut c: Canvas, p: Piece, x: i64, y: i64, up: bool, right: bo
 
 priv fn paint(mut c: Canvas, f: Form, inks: [u32; 52], x: i64, y: i64, d: Show) {
     let z = d.scale
+    let fit = if d.fit.0 > 0 && d.fit.1 > 0 && f.w > 0 {
+        std.num.min(d.fit.0 * 256 / f.w, d.fit.1 * 256 / f.h)
+    } else { z * 256 }
     let col: i64 = 0
     let row: i64 = 0
     let count: i64 = 0
@@ -224,6 +233,19 @@ priv fn paint(mut c: Canvas, f: Form, inks: [u32; 52], x: i64, y: i64, d: Show) 
         if d.shine && raw < 0x1000000 { continue }
         let color = if raw >= 0x2000000 { d.eye } else { raw & 0xFFFFFF }
         if d.tint_by > 0 { color = mix(color, d.tint, d.tint_by) }
+        if fit < z * 256 {
+            // Map both ends of each run to the same pixel grid, including the gaps as it fades.
+            let top = (f.oy + row) * fit / 256
+            let bottom = (f.oy + row + 1) * fit / 256
+            if bottom == top { continue }
+            for k in from..from + len {
+                if d.gone > 0 && (k * 7 + row * 13 + k * row * 3) % 16 < d.gone { continue }
+                let a = (f.ox + k) * fit / 256
+                let b = (f.ox + k + 1) * fit / 256
+                if b > a { c.rect(if d.flip { x - b + 1 } else { x + a }, y + top, b - a, bottom - top, color) }
+            }
+            continue
+        }
         let top = y + (f.oy + row) * z
         if d.gone == 0 {
             c.rect(if d.flip { x - (f.ox + from + len - 1) * z } else { x + (f.ox + from) * z }, top, len * z, z, color)

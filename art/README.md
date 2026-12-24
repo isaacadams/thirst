@@ -6,14 +6,27 @@ Every picture of the world comes from the sheets in this folder. `sheets.txt` sa
 blood run --release tools/sheets.blood
 ```
 
-It writes `src/draw/sheets.blood`. Don't edit that by hand. The sheet here now, `terrain.png`, is a stand-in with the game's old look, drawn by `tools/starter.blood`. Delete that tool once painted art replaces it.
+It writes `src/draw/sheets.blood`. Don't edit that by hand. After changing the art, commit the source PNGs, the manifest and the regenerated file together.
+
+## The current Sprite Studio set
+
+| Source | Contents |
+|---|---|
+| `village-ground.png` | Grass, paths, moving water, cave, rock, boards, flagstones, carpet, six shingle colors and modular timber and crypt fronts |
+| `village-props.png` | Four trees, lit and unlit lamps, torch, pillar, open and closed chest, coffin, flowers and grave |
+| `terrain.png` | Original edge patches, signs, household and rule markers, furnishings and market props. The old art in the other cells is inactive |
+| `heroes/` | The shared starter, human guises, Lamplighter, Black Hound and Ruby in three ranks each |
+| `village/` | Walkers and conversation portraits for Edda, Tomas, Bram, Ilse and the peddler |
+| `foes/` | Wick Rat, Wisp Deer, Moon Wolf, Briar Bear, hunter, ghoul, rival, priest, wight and old lord |
+
+The one-person and one-animal files are transparent PNGs. The art comes from the companion Sprite Studio collection, including new AI-generated terrain, props, wolf, bear and wight art. The game has no runtime dependency on Studio. To refresh the companion library, run its importer against this checkout as described in its `tools/README.md`. Under Tiles, **In game** includes reachable placements and conditional states. **Unused** includes older sheets, studies and variants the current map never requests.
 
 ## Swapping in painted terrain
 
-1. Paint over `terrain.png`, keeping everything in its place. Any size works, as long as it has the same shape: 16 squares across and 26 down.
+1. Find the relevant sheet in `sheets.txt`. Preserve its grid and keep the cells square.
 2. Save it here as a PNG under the same name.
 3. If the background is a flat colour and not see-through, add a line such as `clear FF00FF` above the `sheet` line.
-4. For more detail, change `cell 12` to `cell 16`. That's how many pixels a square gets in the game.
+4. The game uses 16 pixels per square. The source sheets can have a higher resolution.
 5. Run the tool, then `blood check` and `blood test`.
 
 You don't have to do it all at once. A sheet can hold a single group, such as the roofs: give it its own `sheet` line, move that group's lines under it, and correct their columns and rows.
@@ -36,7 +49,7 @@ Kinds are picked by place, so the same square always looks the same. Every name 
 
 ### Patches
 
-Edges and roofs are patches: 4 squares by 4 that can cover any shape.
+Edges are patches of 4 squares by 4 that can cover any shape.
 
 ```
 ┌───┬───┬───┐ ┌───┐
@@ -51,11 +64,11 @@ Edges and roofs are patches: 4 squares by 4 that can cover any shape.
 └───────────┘ └───┘
 ```
 
-An edge patch is drawn over the ground, so its middle is see-through. A roof is solid.
+An edge patch is drawn over the ground, so its middle is see-through. Each roof repeats one solid shingle tile. The renderer shades the sides and eaves.
 
 ## People
 
-People and monsters each get their own picture, with three poses side by side. All poses must be the same scale and stand on the same line, and must not touch each other.
+People and monsters each get their own picture. The default layout has three poses side by side. Keep poses at the same scale and on the same baseline, with space between them.
 
 | Line | What the picture holds |
 |---|---|
@@ -65,16 +78,19 @@ People and monsters each get their own picture, with three poses side by side. A
 Add any of these to the end of a line:
 
 - `+9` picks who it's for, where a name covers several.
-- A number is the height in pixels. Without it, a walker is one and a half squares tall and a fighter is 176 pixels. Beyond about 200 a fighter runs off the top of the screen.
+- A number is the height in pixels. Without it, a walker is one and a half squares tall and a fighter is 176 pixels. Fighters scale down to fit the space between the HUD and the battle log.
+- `still` uses one column. Supply front, right and back in three rows for walking, or a single pose for battle. The renderer adds a small lift for steps and breathing.
+- `single` uses one image for all walking directions. The nine class evolutions use this until they have directional sheets. Leftward movement mirrors the figure.
 - `flip` turns the pictures to face the other way.
 - `glow F0F000` makes everything near that colour shine in the dark.
 
 | Who | On the map | In a fight |
 |---|---|---|
 | Rival vampire, hunter, ghoul, priest, wight | `RIVAL_WALK`, `HUNTER_WALK`, `GHOUL_WALK`, `PRIEST_WALK`, `WIGHT_WALK` | `RIVAL`, `HUNTER`, `GHOUL`, `PRIEST`, `WIGHT` |
-| The old lord | No slot yet | `SIRE` |
-| Rat, deer, wolf, bear | On `terrain.png` | `RAT`, `DEER`, `WOLF`, `BEAR` |
-| The peddler | `PEDDLER` | |
+| The old lord | `SIRE_WALK` | `SIRE` |
+| Rat, deer, wolf, bear | Individual 2×2 sheets in `foes/` | `RAT`, `DEER`, `WOLF`, `BEAR` |
+| Edda, Tomas, Bram, Ilse | `FOUNDERS_WALK` at +0, +9, +18, +27 | Dialogue uses `PORTRAIT` at +0, +6, +12, +18 |
+| The peddler | `PEDDLER` | Shop uses `PORTRAIT +24` |
 | You, as a human | `CLASS`: `+0` before your bloodline, `+9` Shade, `+18` Beast, `+27` Noble | `HUMAN`: `+0`, `+3`, `+6`, `+9` in the same order |
 | You, decayed | `MARKED`, then `RUINED`, numbered the same way | `HUMAN`: add 12, then 24 |
 | Your true form before a bloodline | `FLEDGLING_WALK` | `FLEDGLING_HERO` |
@@ -97,7 +113,7 @@ You have two sides, and `src/draw/looks.blood` decides which picture shows each.
 
 That makes 4 human looks and 10 true forms. Each needs a `walk` picture and a `fight` picture. Decayed versions are optional: a decayed look nobody has painted keeps the old picture, or uses the clean one if there is no old one.
 
-The basic true form has no picture at all yet. Its placeholder is the human figure with burning eyes.
+The basic true form uses `heroes/fledgling.png` and `heroes/fledgling-walk.png`. Physical decay is paused by `DECAY_FORMS` in `src/rules/depravity.blood`.
 
 A true form on the map should be taller than a person, so give it a height, such as `walk umbra_walk.png SHADE_WALK +18 48`.
 
@@ -109,7 +125,7 @@ These use a picture made for something else, until they get their own:
 
 | What | Shows now |
 |---|---|
-| The fledgling's true form | The human figure with burning eyes |
+| Other villagers and descendants | The existing age and family variants |
 | The stone that seals your grave | The crypt's door (`crypt_front`, the fourth kind) |
 
 ## Asking for the art
