@@ -1457,7 +1457,7 @@ priv fn draw_journal(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let (line, look) = lines[u.pick + i].clone()
         let _ = write(mut g, x + 2, y + 3 + i.to_i64(), line, match look { 2 => ink_on(0x9098E0, PAPER, true), 1 => ink_on(GOLD, PAPER), _ => ink_on(BONE, PAPER) })
     }
-    let left = if lines.len() > u.pick + LEAF { "older below" } else { "" }
+    let left = if lines.len() > u.pick + LEAF { if u.sheet == PAST { "more below" } else { "older below" } } else { "" }
     let _ = write(mut g, x + 2, y + 20, "up/down: read  Esc: close   $left", ink_on(FAINT, PAPER))
 }
 
@@ -1617,7 +1617,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     let mist = if can_mist(s) { "${mist_cost(s)} blood, ${mist_reach(s)} cells" } else { "at level $MIST_LEVEL" }
     let rows = [
         ("Bloodline", if s.class == .Unsworn { "Asleep until level $AWAKENING" } else { "${s.class.name()}, rank ${rank(s)} of 3" }),
-        ("Awake for", "${s.age} year${if s.age == 1 { "" } else { "s" }}   (level ${level_cap(s)} at most, for now)"),
+        ("Awake for", "${s.age} year${if s.age == 1 { "" } else { "s" }}   (level ${level_cap(s)} at most)"),
         ("Level", if waits_for_years(s) { "${s.level}   (the next needs another year)" } else { "${s.level}   (${s.vitae}/${next_level(s)} XP to the next)" }),
         ("Health", "${s.hp}/${s.max_hp}"),
         ("Blood", "${s.blood}/${s.max_blood}"),

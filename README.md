@@ -8,12 +8,15 @@ A pixel-art vampire RPG that runs in your browser or your terminal, written in [
 
 *Recorded with the game's own recorder. [Watch the full-quality video](media/demo.mp4).*
 
-You wake in a woodcutter's hut, newly turned and very thirsty. Hide among people, grow into something that can't be hidden, and make the village next door yours. Then kill the Sire who made you.
+You wake under stone with no name and a terrible thirst. Hunt rats until you can hunt wolves. Find out what you are, and who sleeps in the crypt above the village. Hide among people, grow into something that can't be hidden, and take the town from the old lord who forgot he owned it.
 
 ## Features
 
+- **A real climb.** Start as a weak human who has to fight for a rat, and work up through wolves, ghouls, a bear, rival vampires and an ancient lord's dead guards. Hunt the woods empty and they stay that way for a while.
+- **Time makes you stronger.** Each year awake raises the level you can reach. Stay away too long without feeding and you come back stiff.
+- **A past to find.** Memories return as you grow. Clues around town lead to the name that opens the crypt, and to a map of the world beyond.
 - **Two forms.** As a human you blend in, but you're weak. Your true form is a monster with full power, and it burns blood the whole time. Anyone who sees it runs to tell.
-- **Three bloodlines.** Shade (stealth and mist), Beast (claws and healing) and Noble (charm and blood magic). Each has its own skill tree, and a true form that grows into a giant.
+- **Three bloodlines,** one of which wakes in you at level 3. Shade (stealth and mist), Beast (claws and healing) and Noble (charm and blood magic). Each has its own skill tree, and a true form that grows into a giant.
 - **A town to rule.** Take each family by loyalty, fear, mind control or by turning them. Give them jobs, collect coins and blood every night, and stop the revolts and raids.
 - **A town that notices.** Do a family's favour and their home is yours to sleep in. Get caught trespassing and you have seconds to silence the witness.
 - **You outlive everyone.** The town ages by the real calendar, even while the game is closed: eight hours is a year. People marry, have children, grow old and die, and they remember what you said to them.
@@ -60,9 +63,10 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 | Arrows or WASD | Walk; walk into an enemy to fight it, or keep walking into a villager to get past |
 | Enter | Feed, talk, open, sleep or shop: whatever you face |
 | `t` | Change between your human and true form |
-| `m` | Turn to mist and pass through walls |
+| `m` | Turn to mist and pass through walls, from level 4 |
 | `c` / `k` / `o` / `j` | Character sheet / skill tree / the town you rule / your journal |
 | `l` | The families: who lives, who you remember, and the powers you've gained |
+| `p` | Your past: memories, clues and the old map |
 | `z` | Zoom in or out |
 | `r` | Start or stop recording (needs `ffmpeg`) |
 | Esc | Menu and help |
@@ -76,7 +80,7 @@ blood check
 blood test
 ```
 
-The rules live in `game.blood`, `town.blood`, `reign.blood`, `skills.blood`, `lineage.blood` (families and years), `tales.blood` (their stories) and `depravity.blood`, and do no drawing, so the tests can play whole games. `scene.blood` draws the world, `effects.blood` what flies through it, `stage.blood` the fights and other big scenes, and `main.blood` has the screens, keys and main loop.
+The rules live in `game.blood`, `town.blood`, `reign.blood`, `skills.blood`, `age.blood` (what years do to a vampire), `lore.blood` (memories, clues and the old map), `lineage.blood` (families and years), `tales.blood` (their stories) and `depravity.blood`, and do no drawing, so the tests can play whole games. `scene.blood` draws the world, `effects.blood` what flies through it, `stage.blood` the fights and other big scenes, and `main.blood` has the screens, keys and main loop.
 
 The large figures in `forms.blood` are generated. Change `tools/forms.blood`, then run:
 
