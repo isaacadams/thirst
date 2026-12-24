@@ -371,6 +371,8 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
     let snap: i64 = if even { 2 } else { 1 }
     let you_x = s.x * CELL + slide(s.px, s.x, left)
     let you_y = (s.y * CELL + slide(s.py, s.y, left)) / snap * snap
+    let leap_x = s.dx * thrown(lunge)
+    let leap_y = s.dy * thrown(lunge) / snap * snap
     // The catacombs are drawn on their own, as if nothing were above them.
     let first: i64 = if s.y >= BELOW { BELOW } else { 0 }
     let last: i64 = if s.y >= BELOW { MAP_H } else { BELOW }
@@ -474,8 +476,8 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
         }
         if std.num.max(s.y, s.py) == my {
             draw_husks(mut c, s, effects, cam_x, cam_y)
-            let x = you_x - cam_x + s.dx * thrown(lunge)
-            let y = you_y - cam_y + s.dy * thrown(lunge) / snap * snap
+            let x = you_x - cam_x + leap_x
+            let y = you_y - cam_y + leap_y
             if !s.fanged { draw_shadow(mut c, x, y) }
             let far = dist(s.x, s.y, s.px, s.py) > 1
             if far && left > 0 {
@@ -508,8 +510,6 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
         },
         .None => (0, 0, 0, 0),
     }
-    let leap_x = s.dx * thrown(lunge)
-    let leap_y = s.dy * thrown(lunge) / snap * snap
     // How brightly each pixel is lit, in rings, so the light looks drawn and frames stay small.
     let glow: Vec<u8> = Vec.with_capacity(c.px.len())
     for _ in 0..c.px.len() { glow.push(0) }
@@ -561,7 +561,7 @@ pub fn draw_world(mut c: Canvas, s: State, tick: i64, now: Motion, effects: [Eff
 priv fn draw_burst(mut c: Canvas, s: State, x: i64, y: i64, burst: i64) {
     if burst <= 0 { return }
     let r = (13 - burst) * 5
-    for (a, b) in [(16i64, 0i64), (15, 6), (11, 11), (6, 15), (0, 16), (-6, 15), (-11, 11), (-15, 6)] {
+    for (a, b) in RING {
         for sign in [-1i64, 1] {
             c.disc(x + a * sign * r / 16, y + b * sign * r / 16, 1 + burst / 5, if burst % 2 == 0 { 0xFFFFFF } else { aura(s.class) })
         }

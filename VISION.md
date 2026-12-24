@@ -115,3 +115,13 @@ Promised as part of taking the first town, but missing or only partly there.
 - [x] **Depravity,** its two decayed looks, and lives freely offered.
 - [x] **Two forms:** human and true form, transformations and full-body fights.
 - [x] **Taking the first town:** four ways to rule, jobs, income, unrest, hunter raids and the priest's last stand, apart from the gaps above.
+
+## Review backlog
+
+Tidying that code reviews suggested and nobody has done yet.
+
+### Playtest fixes
+
+- **One list of sheet pages** (`page_key`, `sheet_key` and `draw_sheet_text` in `main.blood`). Adding a page means changing six places. Left because it touches every page, not just the new one.
+- **Fights keep the last blow twice** (`Blow` in `stage.blood`, `State.dealt` in `game.blood`). Left because the drawing would have to read the rules' state in every step of a blow.
+- **Light and blood drops don't follow a lunge** (`draw_world` in `scene.blood`). They stay where you stood for a third of a second. Left because it changes how it looks.

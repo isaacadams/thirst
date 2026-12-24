@@ -122,10 +122,9 @@ pub fn web_settings(page: u64) -> u32 {
 }
 
 /// A colour the way a web page wants it.
-priv fn web_ink(raw: u32) -> u32 {
-    let c = rgb_of(raw)
-    0xFF000000 | (c & 255) << 16 | (c & 0xFF00) | (c >> 16)
-}
+priv fn page_color(c: u32) -> u32 { 0xFF000000 | (c & 255) << 16 | (c & 0xFF00) | ((c >> 16) & 255) }
+
+priv fn web_ink(raw: u32) -> u32 { page_color(rgb_of(raw)) }
 
 /// Draws the picture, enlarged to whole blocks of pixels, and the grid's letters over it.
 pub fn web_paint(g: terminal.Grid, c: Canvas, mut out: [u32]) {
@@ -144,7 +143,7 @@ pub fn web_paint(g: terminal.Grid, c: Canvas, mut out: [u32]) {
                 for y in 0..CELL_H / k {
                     let from = (row * CELL_H / k + y) * wide + col * across
                     for x in 0..across {
-                        let color = 0xFF000000 | (c.px[from + x] & 255) << 16 | (c.px[from + x] & 0xFF00) | ((c.px[from + x] >> 16) & 255)
+                        let color = page_color(c.px[from + x])
                         for v in 0..k {
                             let to = (row * CELL_H + y * k + v) * stride + col * CELL_W + x * k
                             for h in 0..k { out[to + h] = color }

@@ -348,9 +348,19 @@ pub fn say(mut s: State, line: str) {
 /// Tells you something worth writing down.
 pub fn note(mut s: State, line: str) {
     say(mut s, line)
-    // Nobody needs to read the same small talk twice.
-    for i in 0..std.num.min(s.journal.len(), 6) { if s.journal[s.journal.len() - 1 - i].what == line { return } }
     s.journal.push(Entry { turn: s.turn, what: line.clone() })
+}
+
+/// Tells you what someone says when they have nothing new to say. It's only written down if it
+/// hasn't been lately.
+pub fn small_talk(mut s: State, line: str) {
+    for i in 0..std.num.min(s.journal.len(), 6) {
+        if s.journal[s.journal.len() - 1 - i].what == line {
+            say(mut s, line)
+            return
+        }
+    }
+    note(mut s, line)
 }
 
 /// Breaks news.
@@ -425,7 +435,10 @@ pub fn faces_chest(s: State) -> bool { ahead(s) == '*' && !is_open(s, s.x + s.dx
 
 pub fn mist_cost(s: State) -> i64 { std.num.max(6 - s.mist * 2 - (if has(s, .Shade, 1) { 2 } else { 0 }), 1) }
 
-pub fn can_mist(s: State) -> bool { s.level >= 2 || has(s, .Shade, 1) }
+/// The level at which anyone can turn to mist.
+pub const MIST_LEVEL: i64 = 2
+
+pub fn can_mist(s: State) -> bool { s.level >= MIST_LEVEL || has(s, .Shade, 1) }
 
 /// How far mist carries you, in cells.
 pub fn mist_reach(s: State) -> i64 { 3 + s.mist + (if has(s, .Shade, RANK_TWO) { 1 } else { 0 }) }
@@ -1064,14 +1077,18 @@ priv fn drain(mut s: State, i: u64) {
     gain(mut s, xp)
 }
 
+/// What each level adds to your most health and blood.
+pub const LEVEL_HP: i64 = 6
+pub const LEVEL_BLOOD: i64 = 5
+
 priv fn gain(mut s: State, vitae: i64) {
     s.vitae += vitae
     while s.vitae >= next_level(s) {
         s.vitae -= next_level(s)
         s.level += 1
-        s.max_hp += 6
-        s.hp += 6
-        s.max_blood += 5
+        s.max_hp += LEVEL_HP
+        s.hp += LEVEL_HP
+        s.max_blood += LEVEL_BLOOD
         // The screen makes a moment of this, so it needs no line of its own.
         s.journal.push(Entry { turn: s.turn, what: "Power floods your veins. You reach level ${s.level}." })
     }

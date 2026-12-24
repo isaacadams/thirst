@@ -267,7 +267,7 @@ priv fn talk(mut s: State) {
         return
     }
     if is_child(s, m) {
-        note(mut s, if s.fanged { "The child stares up at you, and doesn't run. \"Are you a dragon?\"" } else { match (m.look + s.turn / 30) % 4 {
+        small_talk(mut s, if s.fanged { "The child stares up at you, and doesn't run. \"Are you a dragon?\"" } else { match (m.look + s.turn / 30) % 4 {
             0 => "\"I can hold my breath for a hundred. Can you?\" You can.",
             1 => "\"Grandma says don't stay out late. Why do you get to?\"",
             2 => "\"When I'm big I'm going to be taller than you.\"",
@@ -285,7 +285,7 @@ priv fn talk(mut s: State) {
     }
     let owed = m.home >= 1 && m.home <= 4 && s.homes[m.home - 1].bond == .Done && s.humanity > DREADED
     if ruled(s, m.home) && !owed {
-        note(mut s, match rule_of(s, m.home) {
+        small_talk(mut s, match rule_of(s, m.home) {
             .Loyal => "\"Good evening, my lord. All is well in your town.\"",
             .Fear => "\"P-please. We did everything you asked. Everything!\"",
             .Mind => "\"We serve,\" they say, looking straight through you.",
@@ -294,23 +294,23 @@ priv fn talk(mut s: State) {
         return
     }
     if s.humanity <= DREADED {
-        note(mut s, "\"Monster! Stay away from me!\"")
+        small_talk(mut s, "\"Monster! Stay away from me!\"")
         return
     }
     if m.home >= 1 && m.home <= 4 {
         let family = FAMILIES[m.home]
         if s.homes[m.home - 1].cross {
-            note(mut s, "\"I know it was you in our house. Leave me alone.\"")
+            small_talk(mut s, "\"I know it was you in our house. Leave me alone.\"")
             return
         }
         match s.homes[m.home - 1].bond {
             .Enemy => {
-                note(mut s, "\"You've taken one of the $family. There's nothing to say.\"")
+                small_talk(mut s, "\"You've taken one of the $family. There's nothing to say.\"")
                 return
             },
             .Stranger => {
                 if alert(s) >= 3 {
-                    note(mut s, "\"I can't be seen talking to you. Not now.\"")
+                    small_talk(mut s, "\"I can't be seen talking to you. Not now.\"")
                     return
                 }
                 s.homes[m.home - 1].bond = .Asked
@@ -327,7 +327,7 @@ priv fn talk(mut s: State) {
                 return
             },
             .Asked => {
-                note(mut s, "\"Any luck? ${FAVOURS[m.home]}.\" (${s.homes[m.home - 1].count}/${NEEDED[m.home]})")
+                small_talk(mut s, "\"Any luck? ${FAVOURS[m.home]}.\" (${s.homes[m.home - 1].count}/${NEEDED[m.home]})")
                 return
             },
             .Done => {
@@ -349,7 +349,7 @@ priv fn talk(mut s: State) {
         accept(mut s, i)
         return
     }
-    note(mut s, match (m.look + s.turn / 30) % 5 {
+    small_talk(mut s, match (m.look + s.turn / 30) % 5 {
         0 => "\"You're so pale, friend. Are you eating enough?\"",
         1 => "\"Sleep at ours if the sun catches you. We won't ask why.\"",
         2 => "\"There are deer in the west woods, if you're hungry.\"",

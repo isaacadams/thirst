@@ -13,6 +13,14 @@ const GROWN_FOR: i64 = 20
 @derive(Copy, Eq)
 pub enum Mode { Title, World, Villager, Shop, Fight, Over, Paused, Setup, Sheet, Pyre, Claim, Rise, Story, News, Level }
 
+/// Whether Esc opens the menu here, rather than leaving this screen.
+priv fn Mode.pauses(m: Mode) -> bool { m == .Title || m == .World || m == .Fight || m == .Pyre || m == .Over }
+
+/// Whether the world is what you see behind it.
+priv fn Mode.outside(m: Mode) -> bool {
+    m == .World || m == .Villager || m == .Shop || m == .Over || m == .Claim || m == .Story || m == .News || m == .Level
+}
+
 /// What you got out of something.
 @derive(Copy)
 pub struct Haul { pub blood: i64 = 0, pub hp: i64 = 0, pub xp: i64 = 0, pub coins: i64 = 0 }
@@ -144,6 +152,8 @@ pub struct Ui {
     pub told: u64 = 0
     pub told_for: i64 = 0
     pub read: u64 = 0
+    /// The journal as its page shows it, made when that page opens.
+    pub leaves: Vec<(str, u64)> = []
 }
 
 pub fn Ui.new(seed: u64) -> Ui { Ui { s: new_game(seed) } }
@@ -225,7 +235,7 @@ priv fn heading(u: Ui) -> Option<Cmd> {
 }
 
 /// Whether the way that was blocked is open now.
-priv fn let_by(u: Ui, x: i64, y: i64) -> bool { walkable(x, y) && mob_at(u.s, x, y) is .None && !warded(u.s, x, y) }
+priv fn let_by(u: Ui, x: i64, y: i64) -> bool { free(u.s, x, y) && !warded(u.s, x, y) }
 
 /// Sends a command to the rules, then starts whatever the screen should show for it.
 pub fn act(mut u: Ui, cmd: Cmd) {
@@ -278,8 +288,7 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.s.risen = .Nothing
         u.mode = .Rise
         u.rise = 0
-        u.held.clear()
-        u.next = .None
+        halt(mut u)
         u.save_due = true
     }
     if u.s.log.len() != lines {
@@ -318,15 +327,13 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.pick = 0
         u.blow = Blow {}
         u.curtain = 14
-        u.next = .None
-        u.held.clear()
+        halt(mut u)
     } else if u.s.phase != .Playing {
         u.mode = .Over
     } else if u.s.pyre > 0 {
         if u.mode != .Pyre { u.pick = 0 }
         u.mode = .Pyre
-        u.held.clear()
-        u.next = .None
+        halt(mut u)
     } else if u.mode == .Pyre {
         u.mode = .World
         u.curtain = 14
@@ -361,8 +368,7 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     // Changing layer jumps, so hide it.
     if (y >= BELOW) != (u.s.y >= BELOW) {
         u.curtain = 14
-        u.held.clear()
-        u.next = .None
+        halt(mut u)
     }
 }
 
@@ -405,7 +411,7 @@ priv fn changes(old: [(str, str)], new: [(str, str)]) -> str {
 /// Which skills have nothing but a point between you and them, one bit each.
 priv fn openings(s: State) -> u64 {
     let out: u64 = 0
-    for i in 0..SKILLS { if s.class != .Unsworn && !learned(s, i) && barred(s, i).is_empty() { out = out | (1u64 << i) } }
+    for i in 0..SKILLS { if within_reach(s, i) { out = out | (1u64 << i) } }
     out
 }
 
@@ -454,8 +460,7 @@ priv fn enter(mut u: Ui) {
     u.mobs_left = 0
     u.idle = 0
     u.pick = 0
-    u.held.clear()
-    u.next = .None
+    halt(mut u)
     u.blow = Blow {}
     u.heard = u.s.log.len()
     u.heard_at = u.tick
@@ -492,8 +497,7 @@ priv fn live_on(mut u: Ui) {
     let years = catch_up(mut u.s, u.wall)
     if years == 0 { return }
     u.save_due = true
-    u.held.clear()
-    u.next = .None
+    halt(mut u)
     if years == 1 && u.playing && u.s.news.len() <= 3 {
         // A single quiet year is told as it goes by.
         announce(mut u.s, "Another year goes by in the town.")
@@ -564,8 +568,7 @@ pub fn advance(mut u: Ui) {
         // Once your prey has fallen, everything stops for you.
         u.mode = .Level
         u.rise = 0
-        u.held.clear()
-        u.next = .None
+        halt(mut u)
     }
     if u.left == 0 && u.mode == .World {
         let go = if u.next is .Some(_) { u.next } else { heading(u) }
@@ -621,7 +624,7 @@ priv fn listen(mut u: Ui) {
     if u.told < u.s.journal.len() { u.told_for = reading(u.s.journal[u.told].what) / 2 }
 }
 
-/// News you haven't seen in the journal or as a banner yet.
+/// How much news there has been since you last opened the journal.
 priv fn unread(u: Ui) -> i64 {
     let n: i64 = 0
     for i in std.num.min(u.read, u.s.journal.len())..u.s.journal.len() { if u.s.journal[i].news { n += 1 } }
@@ -652,13 +655,18 @@ priv fn menu_key(mut u: Ui, code: u32, n: u64) -> Option<u64> {
 
 priv fn is_confirm(code: u32) -> bool { code == terminal.KEY_ENTER || code == ' ' || code == 'e' }
 
+/// Stops you walking, whatever keys are down.
+priv fn halt(mut u: Ui) {
+    u.held.clear()
+    u.next = .None
+}
+
 priv fn pause(mut u: Ui, item: u64) {
     u.back = u.mode
     u.mode = .Paused
     u.help = false
     u.pick = item
-    u.held.clear()
-    u.next = .None
+    halt(mut u)
 }
 
 /// The next frame rate the menu offers.
@@ -761,6 +769,7 @@ priv fn open_page(mut u: Ui, page: u64) {
     u.sheet = page
     u.pick = 0
     if page == JOURNAL {
+        u.leaves = journal_lines(u.s)
         u.read = u.s.journal.len()
         u.told = u.read
         u.told_for = 0
@@ -804,7 +813,7 @@ priv fn sheet_key(mut u: Ui, code: u32) {
         let .Some(.Move { dx, dy }) = direction(code) else { return }
         // Sideways turns a whole page.
         let by = (if dx != 0 { LEAF - 1 } else { 1 })
-        let n = journal_lines(u.s).len()
+        let n = u.leaves.len()
         let last = if n > LEAF { n - LEAF } else { 0 }
         u.pick = if dx + dy > 0 { std.num.min(u.pick + by, last) } else { u.pick - std.num.min(by, u.pick) }
         return
@@ -893,7 +902,7 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         pause(mut u, QUIT_ITEM)
         return false
     }
-    if code == terminal.KEY_ESCAPE && u.mode != .Villager && u.mode != .Shop && u.mode != .Setup && u.mode != .Sheet && u.mode != .Claim && u.mode != .Rise && u.mode != .Story && u.mode != .News && u.mode != .Level {
+    if code == terminal.KEY_ESCAPE && u.mode.pauses() {
         pause(mut u, 0)
         return false
     }
@@ -1074,17 +1083,20 @@ priv fn write(mut g: terminal.Grid, x: i64, y: i64, s: str, st: terminal.Style) 
     x + s.len().to_i64()
 }
 
+/// Blanks `n` whole rows for words, from row `y`.
+priv fn clear_rows(mut g: terminal.Grid, y: i64, n: i64) {
+    terminal.fill_rect(mut g, ui.tokens.Area.new(0, y.to_u16(), g.cols.to_u16(), n.to_u16()), std.text.Char(' '), ink_on(BONE, PAPER))
+}
+
 priv fn panel(mut g: terminal.Grid, x: i64, y: i64, w: i64, h: i64) {
     let r = ui.tokens.Area.new(x.to_u16(), y.to_u16(), w.to_u16(), h.to_u16())
     terminal.fill_rect(mut g, r, std.text.Char(' '), ink_on(BONE, PAPER))
     terminal.draw_box(mut g, r, .Rounded, ink_on(0xB8A8C8, PAPER))
 }
 
-/// Draws a bar, to half a cell, and returns the column after it.
-priv fn bar(mut g: terminal.Grid, x: i64, y: i64, cells: i64, value: i64, max: i64, color: u32) -> i64 { live_bar(mut g, x, y, cells, value, max, color, Gauge {}) }
-
-/// A bar that moves: what was just lost stays pale for a moment, and what was just gained shines.
-priv fn live_bar(mut g: terminal.Grid, x: i64, y: i64, cells: i64, value: i64, max: i64, color: u32, a: Gauge) -> i64 {
+/// Draws a bar, to half a cell, and returns the column after it. With a gauge it moves: what was
+/// just lost stays pale for a moment, and what was just gained shines.
+priv fn bar(mut g: terminal.Grid, x: i64, y: i64, cells: i64, value: i64, max: i64, color: u32, a: Gauge = Gauge {}) -> i64 {
     let shown = if a.shown < 0 { value * 16 } else { a.shown }
     let full = halves(std.num.min(shown, value * 16), max, cells)
     let lost = halves(shown, max, cells)
@@ -1117,15 +1129,15 @@ priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     let plain = ink_on(BONE, PAPER)
     let faint = ink_on(FAINT, PAPER)
     let w = g.cols.to_i64()
-    for y in 0i64..2 { for x in 0..w { let _ = write(mut g, x, y, " ", plain) } }
+    clear_rows(mut g, 0, 2)
     let x = write(mut g, 1, 0, "HP ", faint)
-    x = live_bar(mut g, x, 0, 8, s.hp, s.max_hp, health_color(s.hp, s.max_hp), u.hp_bar)
+    x = bar(mut g, x, 0, 8, s.hp, s.max_hp, health_color(s.hp, s.max_hp), u.hp_bar)
     x = write(mut g, x, 0, " ${s.hp}/${s.max_hp}  ", plain)
     x = write(mut g, x, 0, "BLOOD ", faint)
-    x = live_bar(mut g, x, 0, 8, s.blood, s.max_blood, 0xC01830, u.blood_bar)
+    x = bar(mut g, x, 0, 8, s.blood, s.max_blood, 0xC01830, u.blood_bar)
     x = write(mut g, x, 0, " ${s.blood}/${s.max_blood}  ", plain)
     x = write(mut g, x, 0, "LV${s.level} ", ink_on(GOLD, PAPER, true))
-    x = live_bar(mut g, x, 0, 8, s.vitae, next_level(s), GOLD, u.xp_bar)
+    x = bar(mut g, x, 0, 8, s.vitae, next_level(s), GOLD, u.xp_bar)
     let _ = write(mut g, x, 0, " ${s.vitae}/${next_level(s)} XP", plain)
 
     let hour = s.turn % DAY_LENGTH
@@ -1169,19 +1181,14 @@ priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     y
 }
 
-/// Splits a line between words into rows of at most `w` letters.
+/// Splits a line between words into rows of at most `w` cells.
 pub fn wrap(line: str, w: u64) -> Vec<str> {
     let out: Vec<str> = []
-    let from: u64 = 0
-    while line.len() - from > w {
-        let to = from + w
-        while to > from && line.byte(to) != ' ' { to -= 1 }
-        if to == from { to = line.floor_char_boundary(from + w) }
-        out.push(line[from..to].clone())
-        from = to
-        while from < line.len() && line.byte(from) == ' ' { from += 1 }
+    let at: u64 = 0
+    while at <= line.len() {
+        let row = ui.tokens.next_wrapped_line(line, w, mut at)
+        out.push(line[row.start..row.end].clone())
     }
-    if from < line.len() || out.is_empty() { out.push(line[from..line.len()].clone()) }
     out
 }
 
@@ -1212,7 +1219,7 @@ priv fn draw_actions(mut g: terminal.Grid, u: Ui) {
     let s = u.s
     let cols = g.cols.to_i64()
     let row = g.rows.to_i64() - 1
-    for x in 0..cols { let _ = write(mut g, x, row, " ", ink_on(BONE, PAPER)) }
+    clear_rows(mut g, row, 1)
     let spend = if s.class != .Unsworn { points(s) } else { 0 }
     let fresh = unread(u)
     // The key, what it does, whether you can, whether it wants you, and whether it can be left out.
@@ -1281,14 +1288,19 @@ priv fn fresh_rows(u: Ui, w: i64) -> Vec<str> {
     out
 }
 
+/// Writes the first `typed` letters of a row.
+priv fn type_row(mut g: terminal.Grid, x: i64, y: i64, row: str, typed: i64) {
+    let n = std.num.clamp(typed, 0, row.len().to_i64()).to_u64()
+    if n > 0 { let _ = write(mut g, x, y, row[0..row.floor_char_boundary(n)], ink_on(BONE, PAPER)) }
+}
+
 /// Those lines typed out letter by letter: the last `most` rows, if there are more.
 priv fn draw_lines(mut g: terminal.Grid, u: Ui, x: i64, y: i64, w: i64, most: u64) {
     let rows = fresh_rows(u, w)
     let typed = std.num.max(u.tick - u.heard_at, 0) * 3
     let from = if rows.len() > most { rows.len() - most } else { 0 }
     for i in from..rows.len() {
-        let n = std.num.clamp(typed, 0, rows[i].len().to_i64())
-        if n > 0 { let _ = write(mut g, x, y + (i - from).to_i64(), rows[i][0..rows[i].floor_char_boundary(n.to_u64())], ink_on(BONE, PAPER)) }
+        type_row(mut g, x, y + (i - from).to_i64(), rows[i], typed)
         typed -= rows[i].len().to_i64()
     }
 }
@@ -1359,9 +1371,8 @@ priv fn draw_said(mut g: terminal.Grid, u: Ui, x: i64, to: i64, w: i64) {
     let y = to - n.to_i64() - 2
     panel(mut g, x, y, w, n.to_i64() + 2)
     for i in 0..n {
-        let row = shown[shown.len() - n + i].0
-        let typed = std.num.clamp(shown[shown.len() - n + i].1, 0, row.len().to_i64()).to_u64()
-        let _ = write(mut g, x + 2, y + 1 + i.to_i64(), row[0..row.floor_char_boundary(typed)], ink_on(BONE, PAPER))
+        let (row, typed) = shown[shown.len() - n + i].clone()
+        type_row(mut g, x + 2, y + 1 + i.to_i64(), row, typed)
     }
 }
 
@@ -1385,7 +1396,7 @@ pub fn journal_lines(s: State) -> Vec<(str, u64)> {
 }
 
 priv fn draw_journal(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
-    let lines = journal_lines(u.s)
+    let lines = u.leaves
     if lines.is_empty() { let _ = write(mut g, x + 3, y + 3, "Nothing has happened yet.", ink_on(FAINT, PAPER)) }
     for i in 0..std.num.min(LEAF, lines.len() - std.num.min(u.pick, lines.len())) {
         let (line, look) = lines[u.pick + i].clone()
@@ -1454,10 +1465,10 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     let rows = g.rows.to_i64()
     let fanged = seen_fanged(u)
     // Two slim rows, so nothing covers anyone's head: you on the left, your foe on the right.
-    for y in 0i64..2 { for x in 0..cols { let _ = write(mut g, x, y, " ", ink_on(BONE, PAPER)) } }
+    clear_rows(mut g, 0, 2)
     let _ = write(mut g, 1, 0, if fanged { title(u.s) } else { "HUMAN FORM" }, if fanged { ink_on(GOLD, PAPER, true) } else { ink_on(BONE, PAPER) })
     let _ = write(mut g, 14, 0, "Blood ${u.s.blood}/${u.s.max_blood}", ink_on(0xF07088, PAPER))
-    let x = live_bar(mut g, 1, 1, 20, u.s.hp, u.s.max_hp, health_color(u.s.hp, u.s.max_hp), u.hp_bar)
+    let x = bar(mut g, 1, 1, 20, u.s.hp, u.s.max_hp, health_color(u.s.hp, u.s.max_hp), u.hp_bar)
     let _ = write(mut g, x + 1, 1, "${u.s.hp}/${u.s.max_hp}", ink_on(BONE, PAPER))
     if u.foe is .Some(m) {
         let fx = cols - 31
@@ -1470,7 +1481,7 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
         }
         let _ = write(mut g, fx, 0, title, ink_on(BONE, PAPER, true))
         if drainable(u.s, m) && m.hp > 0 { let _ = write(mut g, fx + 16, 0, " STAGGERED ", ink_on(PAPER, 0xFF90B0, true)) }
-        let to = live_bar(mut g, fx, 1, 20, m.hp, m.max_hp, health_color(m.hp, m.max_hp), u.foe_bar)
+        let to = bar(mut g, fx, 1, 20, m.hp, m.max_hp, health_color(m.hp, m.max_hp), u.foe_bar)
         let _ = write(mut g, to + 1, 1, "${m.hp}/${m.max_hp}", ink_on(BONE, PAPER))
     }
     if u.blow.drink > 12 {
@@ -1736,8 +1747,9 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     }
     let _ = write(mut g, x + 2, y + 18, s.class.skill(u.pick).what, ink_on(BONE, PAPER, true))
     let need = barred(s, u.pick)
-    let state = if learned(s, u.pick) { if u.pick == u.lit && !u.change.is_empty() { "Learned: ${u.change}" } else { "Learned." } } else if !need.is_empty() { need } else if n > 0 { "Enter: learn it" } else { "You have no skill points left." }
-    let _ = write(mut g, x + 2, y + 19, state, if can_learn(s, u.pick) || (learned(s, u.pick) && u.pick == u.lit && !u.change.is_empty()) { ink_on(GOLD, PAPER, true) } else { faint })
+    let fresh = learned(s, u.pick) && u.pick == u.lit && !u.change.is_empty()
+    let state = if fresh { "Learned: ${u.change}" } else if learned(s, u.pick) { "Learned." } else if !need.is_empty() { need } else if n > 0 { "Enter: learn it" } else { "You have no skill points left." }
+    let _ = write(mut g, x + 2, y + 19, state, if can_learn(s, u.pick) || fresh { ink_on(GOLD, PAPER, true) } else { faint })
     let _ = write(mut g, x + 38, y + 20, "Esc: close", faint)
 }
 
@@ -1843,7 +1855,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         return
     }
     let mode = if u.mode == .Paused { u.back } else { u.mode }
-    let small = u.far && (mode == .World || mode == .Villager || mode == .Shop || mode == .Over || mode == .Claim || mode == .Story || mode == .News || mode == .Level)
+    let small = u.far && mode.outside()
     // The big scenes always get the finer picture.
     let fine = small || mode == .Fight || mode == .Sheet || mode == .Pyre || mode == .Rise || (mode == .Setup && u.page == 1)
     let z: i64 = if fine { 2 } else { 1 }
@@ -1955,12 +1967,12 @@ priv fn draw_level(mut g: terminal.Grid, u: Ui) {
     let rows = g.rows.to_i64()
     let _ = draw_hud(mut g, u)
     if u.rise < 6 { return }
-    let mist = s.level - u.grown < 2 && can_mist(s) && !has(s, .Shade, 1)
+    let mist = s.level - u.grown < MIST_LEVEL && can_mist(s) && !has(s, .Shade, 1)
     let y = rows - (if mist { 9 } else { 8 })
     let x = g.cols.to_i64() / 2 - 25
     panel(mut g, x, y, 50, rows - y - 1)
     centered(mut g, y + 1, "LEVEL ${s.level}", ink_on(if u.rise % 6 < 3 && u.rise < 24 { 0xFFFFFF } else { GOLD }, PAPER, true))
-    if u.rise > 10 { centered(mut g, y + 2, "+${6 * u.grown} health   +${5 * u.grown} most blood   +${u.grown} damage", ink_on(BONE, PAPER, true)) }
+    if u.rise > 10 { centered(mut g, y + 2, "+${LEVEL_HP * u.grown} health   +${LEVEL_BLOOD * u.grown} most blood   +${u.grown} damage", ink_on(BONE, PAPER, true)) }
     if mist && u.rise > 13 { centered(mut g, y + 3, "You can turn to mist now. M: through walls", ink_on(0xE0A0FF, PAPER)) }
     if u.rise >= GROWN_FOR {
         let n = points(s)

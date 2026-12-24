@@ -344,7 +344,7 @@ pub fn draw_sheet(mut c: Canvas, s: State, from: i64, w: i64, tick: i64, flare: 
     c.form(if big { hero_form(s.class, r, 0, tick, form_of(s) == .Horror) } else { world_form(s.class, r, false, tick, form_of(s) == .Horror) }, x, feet, Show { tint: if flare > 0 { 0xFFF4D0 } else { SICKLY }, tint_by: if flare > 0 { std.num.min(flare * 9, 220).to_u32() } else if form_of(s) == .Marked { 46 } else { 0 } })
     if flare > 8 {
         let r = (FLARE - flare + 1) * (if big { 4 } else { 3 })
-        for (a, b) in [(16i64, 0i64), (15, 6), (11, 11), (6, 15), (0, 16), (-6, 15), (-11, 11), (-15, 6)] {
+        for (a, b) in RING {
             for sign in [-1i64, 1] { c.disc(std.num.clamp(x + a * sign * r / 16, from, from + w), feet - (if big { 40 } else { 26 }) + b * sign * r / 16, 2, if flare % 2 == 0 { 0xFFFFFF } else { aura(s.class) }) }
         }
     }

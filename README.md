@@ -60,7 +60,7 @@ blood build --target x86_64-unknown-linux-musl -o ./thirst
 | Enter | Feed, talk, open, sleep or shop: whatever you face |
 | `t` | Change between your human and true form |
 | `m` | Turn to mist and pass through walls |
-| `c` / `k` / `o` / `l` / `j` | Character sheet / skill tree / the town you rule / its families / your journal |
+| `c` / `k` / `o` / `j` | Character sheet / skill tree / the town you rule / your journal |
 | `l` | The families: who lives, who you remember, and the powers you've gained |
 | `z` | Zoom in or out |
 | `r` | Start or stop recording (needs `ffmpeg`) |

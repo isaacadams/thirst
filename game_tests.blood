@@ -1530,6 +1530,14 @@ test "a drained animal falls apart in your arms, and tells you what it gave" {
     assert u.s.x == 23 && u.effects.is_empty() && u.blood_bar.shown == 40 * 16
 }
 
+test "every deed is written down, but the same small talk only once" {
+    let s = new_game(3)
+    s.journal = []
+    for _ in 0..3 { note(mut s, "You drain the rat.") }
+    for _ in 0..3 { small_talk(mut s, "Good evening.") }
+    assert s.journal.len() == 4
+}
+
 test "a staggered foe points you at Drain, and draining it plays out" {
     let u = Ui.new(3)
     u.s = facing(.Vampire)

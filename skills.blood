@@ -115,9 +115,10 @@ pub fn barred(s: State, i: u64) -> str {
     if learned(s, i - 4) { "" } else { "Needs ${s.class.skill(i - 4).name}." }
 }
 
-pub fn can_learn(s: State, i: u64) -> bool {
-    s.class != .Unsworn && i < SKILLS && !learned(s, i) && points(s) > 0 && barred(s, i).is_empty()
-}
+/// Whether nothing but a point stands between you and a skill.
+pub fn within_reach(s: State, i: u64) -> bool { s.class != .Unsworn && i < SKILLS && !learned(s, i) && barred(s, i).is_empty() }
+
+pub fn can_learn(s: State, i: u64) -> bool { points(s) > 0 && within_reach(s, i) }
 
 priv fn learn(mut s: State, i: u64) {
     if !can_learn(s, i) { return }
