@@ -50,31 +50,32 @@ priv fn roster_start(at: u64, rows: i64) -> u64 { at / (rows-10).to_u64() * (row
 
 priv fn atlas_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     let list = contacts(u.s)
-    if y >= h-2 {
-        if !list.is_empty() && x >= w-25 { return terminal.KEY_ENTER }
-        return terminal.KEY_ESCAPE
-    }
     let a = chart(w,h,u.s)
-    if y == 1 && x <= a.x+a.w && x >= a.x+a.w-16 { return terminal.KEY_ESCAPE }
+    let close = prompt(u," M   Esc  Close ")
+    if y == 1 && x < a.x+a.w && x >= a.x+a.w-close.len().to_i64() { return terminal.KEY_ESCAPE }
     if list.is_empty() { return 0 }
     if x >= w-25 {
-        if y < 4 { return terminal.KEY_UP }
-        let at = roster_start(u.contact,h) + (y-4).to_u64()
+        let walk = prompt(u," Enter  Walk there ")
+        let left = w-12-walk.len().to_i64()/2
+        if y == h-2 && x >= left && x < left+walk.len().to_i64() && u.contact < list.len() { return terminal.KEY_ENTER }
+        if y < 4 || x < w-23 || x >= w-1 { return 0 }
+        let start = roster_start(u.contact,h)
+        let at = start + (y-4).to_u64()
         if y < h-6 && at < list.len() { u.contact = at; return terminal.KEY_ENTER }
-        if y == std.num.min(4+list.len().to_i64(),h-6) { return if x < w-12 { terminal.KEY_UP } else { terminal.KEY_DOWN } }
+        if list.len() > 1 && y == std.num.min(4+(list.len()-start).to_i64(),h-6) && (x-w+12).abs() <= 7 { return if x < w-12 { terminal.KEY_UP } else { terminal.KEY_DOWN } }
         return 0
     }
     if u.contact == 0 && bram_label(u.s,w,h) is .Some((bx,by)) && y == by && x >= bx-3 && x < bx+3 {
         u.contact = 0
         return terminal.KEY_ENTER
     }
-    let best: i64 = 4
+    let best: i64 = 2
     for j in 0..list.len() {
         let (px,py) = pin_pos(w,h,u.s,u.s.mobs[list[j]])
         let d = dist(x,2*y,px,2*py)
         if d < best { u.contact = j; best = d }
     }
-    if best < 4 { terminal.KEY_ENTER } else { 0 }
+    if best < 2 { terminal.KEY_ENTER } else { 0 }
 }
 
 /// Paint a miniature from Karsby's own tiles, including the actual roofs,
@@ -206,7 +207,7 @@ priv fn atlas_text(mut g: terminal.Grid, u: Ui) {
     let left = a.x
     let right = left+a.w
     let _ = write(mut g,left,1,if a.place.under { " THE CATACOMBS " } else { " KARSBY " },ink_on(CHART,MINT,true))
-    let close = prompt(u," M / Esc  Close ")
+    let close = prompt(u," M   Esc  Close ")
     let _ = write(mut g,right-close.len().to_i64(),1,close,ink_on(BONE,CHART))
     if !a.place.under {
         for n in 0u64..6 {
@@ -249,7 +250,7 @@ priv fn atlas_text(mut g: terminal.Grid, u: Ui) {
         strip(mut g,w-23,row,22,bg)
         let _ = write(mut g,w-22,row,name,if active { ink_on(CHART,GOLD,true) } else { ink_on(BONE,CHART) })
     }
-    if list.len() > 1 { at_center(mut g,w-12,stop.to_i64()-start.to_i64()+4,prompt(u,"Up / Down  Choose"),ink_on(FAINT,CHART)) }
+    if list.len() > 1 { at_center(mut g,w-12,stop.to_i64()-start.to_i64()+4,prompt(u,"Up   Down  Choose"),ink_on(FAINT,CHART)) }
     if u.contact < list.len() {
         let m = s.mobs[list[u.contact]]
         let title = if home_at(m.x,m.y)>0 { "${SURNAMES[home_at(m.x,m.y)]} House" } else if a.place.under { "Underground" } else { "Outdoors" }

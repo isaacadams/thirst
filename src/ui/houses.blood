@@ -40,7 +40,7 @@ priv fn pledge_caption(mut g: terminal.Grid, u: Ui) {
     clear_rows(mut g, 0, 2)
     clear_rows(mut g, h - 3, 3)
     if u.rise >= UNROLL - 5 && u.rise <= PLEDGE_TICKS - 16 {
-        centered(mut g, 1, "${CORNERS[home]}   /   ${SURNAMES[home].upper()} HOUSE", ink_on(GOLD, PAPER, true))
+        centered(mut g, 1, "${CORNERS[home]}    ${SURNAMES[home].upper()} HOUSE", ink_on(GOLD, PAPER, true))
         let line = match rule {
             .Loyal => "The ${FAMILIES[home]} swear their loyalty.",
             .Fear => "The ${FAMILIES[home]} kneel in fear.",
@@ -68,24 +68,33 @@ priv fn pledge_key(mut u: Ui, code: u32) {
 }
 
 priv fn rule_actions(s: State) -> Vec<(str, str)> {
-    [("Up/Down", "Choose"), ("T", if s.fanged { "Human" } else { "True form" }), ("Enter", "Confirm"), ("Esc", "Back")]
+    [("Arrows", "Choose"), ("T", if s.fanged { "Human" } else { "True form" }), ("Enter", "Confirm"), ("Esc", "Back")]
 }
 
 priv fn house_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     if u.mode == .Pledge {
-        if y >= h - 2 && shortcut_at(u, x, w, [("O", "Manage house"), ("Esc", "Skip")]) is .Some(i) {
+        if y == h - 1 && shortcut_at(u, x, w, [("O", "Manage house"), ("Esc", "Skip")]) is .Some(i) {
             return if i == 0 { 'o' } else { terminal.KEY_ESCAPE }
         }
         return 0
     }
     if u.mode == .Villager {
         let left = (w - std.num.min(w - 4, 76)) / 2
-        if y == h - 5 && x >= w - left - 16 { return terminal.KEY_ESCAPE }
+        if y == h - 5 {
+            let leave = w - left - 16
+            if x >= leave && x < leave + prompt(u," Esc: leave ").len().to_i64() { return terminal.KEY_ESCAPE }
+            if reply_typing(u) && x >= left + 3 && x < left + 5 + prompt(u,"Enter to show full reply").len().to_i64() { return terminal.KEY_ENTER }
+            return 0
+        }
         let col = x - left - 3
         let row = y - (h - 4)
         if col < 0 || col >= 48 || row < 0 || row > 2 { return 0 }
         let i = (row * 2 + col / 24).to_u64()
-        if i < choices(u.s).len() {
+        let items = villager_items(u)
+        if i < items.len() {
+            let cap = cap_for(u, '1' + i.to_u32()).len().to_i64()
+            if col % 24 >= (if cap == 1 { 3 } else { cap }) + items[i].len().to_i64() + 2 { return 0 }
+            if i == 0 && reply_typing(u) { return terminal.KEY_ENTER }
             // A pointer can inspect a feeding option without immediately killing someone.
             if i == 1 || i == 2 { u.pick = i; return '0' }
             return '1' + i.to_u32()
@@ -93,8 +102,12 @@ priv fn house_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
         return 0
     }
     let row = y - (h / 2 - 7)
-    if row >= 3 && row <= 10 && x >= w / 2 - 32 && x < w / 2 + 32 {
-        return '1' + ((row - 3) / 2).to_u32()
+    let home = family_faced(u.s)
+    let plot = exposed(u.s,home)
+    let first: i64 = if plot { 4 } else { 3 }
+    if row >= first && (row-first)%2 == 0 && x >= w / 2 - 32 && x < w / 2 + 32 {
+        let i = ((row-first)/2).to_u64()
+        if i < (if plot { ANSWERS.len() } else { other_rules(u.s,home).len() }) { return '1'+i.to_u32() }
     }
     if row == 14 && shortcut_at(u, x, w, rule_actions(u.s)) is .Some(i) {
         if i == 1 { return 't' }

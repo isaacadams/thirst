@@ -68,7 +68,7 @@ priv fn shop_detail(mut g: terminal.Grid, s: State, item: u64, x: i64, y: i64) {
 }
 
 priv fn shop_keys(u: Ui, n: u64, leave: bool) -> Vec<(str, str)> {
-    [("Up/Down", "Browse"), (if u.binds.is_empty() { "1-$n" } else { "Key" }, "Inspect"), ("Enter", if leave { "Leave" } else { "Buy" }), ("Esc", "Exit")]
+    [("Arrows", "Browse"), (if u.binds.is_empty() { "1-$n" } else { "Key" }, "Inspect"), ("Enter", if leave { "Leave" } else { "Buy" }), ("Esc", "Exit")]
 }
 
 priv fn draw_shop(mut g: terminal.Grid, u: Ui) {

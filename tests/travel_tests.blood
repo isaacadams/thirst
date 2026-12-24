@@ -141,10 +141,10 @@ test "Nocturne opens the Night Guide from First Steps and identifies the Town ke
     let _ = press(mut u,key)
     assert u.mode == .Paused && u.directory
     let _ = press(mut u,'n')
-    assert screen(u,70,22).contains("Open Town (letter O)")
+    assert screen(u,70,22).contains("Press O for Town")
     u.binding = 18
     bind_key(mut u,'y')
-    assert screen(u,70,22).contains("Open Town (Y)")
+    assert screen(u,70,22).contains("Press Y for Town")
 }
 
 test "the atlas labels and routes match the selected person in each view" {

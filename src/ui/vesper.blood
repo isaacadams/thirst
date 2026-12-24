@@ -181,7 +181,7 @@ priv fn bell_goal(v: Vesper) -> str {
     let where_x = if x == v.x { "" } else if x > v.x { " E${x - v.x}" } else { " W${v.x - x}" }
     let where_y = if y == v.y { "" } else if y > v.y { " S${y - v.y}" } else { " N${v.y - y}" }
     let goal = if i == 2 && v.light { "Decide the tithe" } else if i == 2 { "Read the ledger" } else if i == 3 { "Buy daylight" } else if i == 0 { "Take the mark" } else if i == 4 { "Relight the ward" } else { "Return home" }
-    "$goal  /  ${VESPER_NAMES[i]}$where_y$where_x"
+    "$goal    ${VESPER_NAMES[i]}$where_y$where_x"
 }
 
 pub fn draw_vesper_text(mut g: terminal.Grid, u: Ui) {
@@ -190,7 +190,7 @@ pub fn draw_vesper_text(mut g: terminal.Grid, u: Ui) {
     let v = u.s.vesper
     clear_rows(mut g, 0, 2)
     let guise = if u.s.fanged { "TRUE FORM" } else { "HUMAN" }
-    centered(mut g, 0, " VESPER   /   The Red Tithe     $guise    Blood ${u.s.blood}    Coins ${u.s.coins} ", ink_on(GOLD, PAPER, true))
+    centered(mut g, 0, " VESPER    The Red Tithe     $guise    Blood ${u.s.blood}    Coins ${u.s.coins} ", ink_on(GOLD, PAPER, true))
     centered(mut g, 1, bell_goal(v), ink_on(BONE, PAPER))
     if v.dialogue == .Quiet {
         clear_rows(mut g, h - 2, 2)
@@ -199,7 +199,7 @@ pub fn draw_vesper_text(mut g: terminal.Grid, u: Ui) {
         } else {
             centered(mut g, h - 2, "Consecrated marble takes 2 blood a step in true form.", ink_on(FAINT, PAPER))
         }
-        centered(mut g, h - 1, if u.binds.is_empty() { "Arrows / WASD   E interact   T transform   V ferry   Esc pause" } else { prompt(u,"E interact   T transform   V ferry   Esc pause") }, ink_on(BONE, PAPER))
+        centered(mut g, h - 1, if u.binds.is_empty() { "Arrows or WASD   E interact   T transform   V ferry   Esc pause" } else { prompt(u,"E interact   T transform   V ferry   Esc pause") }, ink_on(BONE, PAPER))
         return
     }
     let x = w / 2 - 33
@@ -211,6 +211,6 @@ pub fn draw_vesper_text(mut g: terminal.Grid, u: Ui) {
     for i in 0..choices.len() {
         entry(mut g, x + 2, y + 5 + i.to_i64(), "${cap_for(u, '1' + i.to_u32())}  ${choices[i]}", u.pick == i)
     }
-    let hint = if choices.is_empty() { " End of conversation  /  Enter or E to leave " } else { "Arrows + Enter or number to choose   Esc to step away" }
+    let hint = if choices.is_empty() { " End of conversation    Enter or E to leave " } else { "Arrows + Enter or number to choose   Esc to step away" }
     centered(mut g, y + 9, prompt(u,hint), if choices.is_empty() { ink_on(GOLD, VELVET, true) } else { ink_on(FAINT, PAPER) })
 }

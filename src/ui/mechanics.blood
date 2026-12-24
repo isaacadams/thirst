@@ -54,7 +54,7 @@ priv fn mechanic_tip(u: Ui, i: u64) -> str {
     match i {
         0 => "${cap_for(u, 't')}  Change form    Blood ${s.blood}/${s.max_blood}",
         4 => "${cap_for(u, 'x')}  Drift     ${mist_cost(s)} blood per use",
-        6 => if s.class == .Unsworn { "Choose once. Your bloodline is permanent." } else { "${s.class.name()} / ${s.class.line_name(s.line)}" },
+        6 => if s.class == .Unsworn { "Choose once. Your bloodline is permanent." } else { "${s.class.name()}    ${s.class.line_name(s.line)}" },
         7 => "${points(s)} unspent points     True rank ${rank(s)}/3",
         _ => "Face an adult > Rule their family",
     }
@@ -109,7 +109,7 @@ priv fn demo_caption(s: State, topic: u64, t: i64) -> str {
         4 => if t < 24 { "Face the wall" } else if t < 86 { "Drift through" } else { "Open ground" },
         5 => if t < 58 { "Share blood" } else { "Vampire guard" },
         6 => example_class(s, topic, t).name(),
-        _ => "${example_class(s, topic, t).name()}  /  Rank ${t / 40 + 1}",
+        _ => "${example_class(s, topic, t).name()}    Rank ${t / 40 + 1}",
     }
 }
 
@@ -119,7 +119,7 @@ priv fn mechanic_button(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     strip(mut g, x + 1, y + 2, 48, VELVET)
     let _ = write(mut g, x + 2, y + 2, " ${cap_for(u,terminal.KEY_ENTER)} ", ink_on(PAPER, GOLD, true))
     let _ = write(mut g, x + 10, y + 2, "MECHANICS  >", ink_on(GOLD, VELVET, true))
-    let label = if locked > 0 { "$locked locked   /   8 demos" } else { "8 demos" }
+    let label = if locked > 0 { "$locked locked    8 demos" } else { "8 demos" }
     let _ = write(mut g, x + 48 - label.len().to_i64(), y + 2, label, ink_on(BONE, VELVET))
 }
 
@@ -149,11 +149,11 @@ priv fn draw_mechanics(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let _ = write(mut g, x + 28, at, reason, ink_on(if on { BONE } else { FAINT }, bg))
     }
     strip(mut g, x + 1, y + 12, 48, VELVET)
-    let _ = write(mut g, x + 2, y + 12, "${MECHANICS[which].upper()}   /   DEMO ${which + 1} OF 8", ink_on(GOLD, VELVET, true))
+    let _ = write(mut g, x + 2, y + 12, "${MECHANICS[which].upper()}    DEMO ${which + 1} OF 8", ink_on(GOLD, VELVET, true))
     let lines = wrap(mechanic_text(u, which), 46)
     for i in 0..std.num.min(lines.len(), 5) { let _ = write(mut g, x + 2, y + 13 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
     let _ = write(mut g, x + 2, y + 18, mechanic_tip(u, which), ink_on(GOLD, PAPER))
-    let _ = write(mut g, x + 2, y + 20, prompt(u,"Up/Down Pick"), ink_on(FAINT, PAPER))
+    let _ = write(mut g, x + 2, y + 20, prompt(u,"Up and Down Pick"), ink_on(FAINT, PAPER))
     let _ = write(mut g, x + 18, y + 20, prompt(u," Enter Replay "), ink_on(GOLD, VELVET))
     let _ = write(mut g, x + 35, y + 20, prompt(u," Esc Back "), ink_on(GOLD, VELVET))
 }

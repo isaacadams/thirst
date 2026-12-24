@@ -56,6 +56,7 @@ pub fn next_fps(fps: u64) -> u64 { if fps < 30 { 30 } else if fps < 60 { 60 } el
 /// Handles a key in the pause menu. Returns true to quit.
 priv fn pause_key(mut u: Ui, code: u32) -> bool {
     if u.help {
+        if !is_confirm(code) && code != terminal.KEY_ESCAPE { return false }
         u.help = false
         return false
     }
@@ -139,6 +140,7 @@ priv fn setup_key(mut u: Ui, code: u32) {
 priv fn open_page(mut u: Ui, page: u64) {
     u.reading = 0
     u.mechanics = false
+    u.quests = false
     u.mode = .Sheet
     u.sheet = page
     u.pick = 0
@@ -182,6 +184,8 @@ priv fn page_key(code: u32) -> Option<u64> {
 /// town's page they pick a family and change its job.
 priv fn sheet_key(mut u: Ui, code: u32) {
     u.reading = 0
+    if u.quests { quest_key(mut u,code); return }
+    if code == 'g' { open_quests(mut u); return }
     let page = u.sheet
     if page == YOU_PAGE && mechanic_key(mut u, code) { return }
     if code == terminal.KEY_TAB || code == '\t' {
@@ -337,8 +341,9 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         if code == terminal.KEY_ESCAPE { return false }
     }
     if showing_steps(u) {
+        if !is_confirm(code) && code != terminal.KEY_TAB && code != '\t' { return false }
         u.first_steps = false
-        if is_confirm(code) || code == terminal.KEY_ESCAPE { return false }
+        if is_confirm(code) { return false }
     }
     if u.chooser is .Some(at) { return scenario_key(mut u, at, code) }
     if u.practice != 0 && !u.sharp && code == 'i' {
@@ -374,15 +379,15 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         .Sheet => sheet_key(mut u, code),
         .Claim => claim_key(mut u, code),
         .Pledge => pledge_key(mut u, code),
-        .Rise => if u.rise >= RISEN { if u.gained == .Nothing { open_page(mut u, TREE_PAGE) } else { u.mode = .World } },
-        .Level => if u.rise >= GROWN_FOR {
+        .Rise => if u.rise >= RISEN && is_confirm(code) { if u.gained == .Nothing { open_page(mut u, TREE_PAGE) } else { u.mode = .World } },
+        .Level => if u.rise >= GROWN_FOR && (is_confirm(code) || code == 'k' && u.s.class != .Unsworn && points(u.s) > 0) {
             u.grown = 0
             u.mode = .World
             if code == 'k' { open_page(mut u, TREE_PAGE) }
         },
-        .Memory => if u.rise >= GROWN_FOR {
+        .Memory => if u.rise >= GROWN_FOR && is_confirm(code) {
             // The first key brings up the rest of the words, so nobody skips what they haven't read.
-            let typed = memory_length(u.s) / TYPED + 1
+            let typed = (memory_length(u.s) + TYPED - 1) / TYPED
             if u.rise < typed {
                 u.rise = typed
                 return false
@@ -490,9 +495,12 @@ pub fn press(mut u: Ui, code: u32) -> bool {
             }
             if u.unseal > 0 { return false }
             if in_lesson(u.s) {
+                let offer = u.s.lesson == .Favour
                 lesson_key(mut u, code)
+                if offer && u.s.lesson == .Done { quest_received(mut u,DIGGERS) }
                 return false
             }
+            if code == 'g' { open_quests(mut u); return false }
             if code == 't' && u.lunge == 0 {
                 act(mut u, .Shift)
                 return false

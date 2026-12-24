@@ -27,9 +27,8 @@ test "night one can pause or skip the picture without losing a word on reload" {
     for _ in 0..10 { advance(mut u) }
     assert u.mode == .Paused && u.waking == WAKING_TICKS - 47
     let _ = press(mut u, terminal.KEY_ESCAPE)
-    let tap_key = menu_point(mut u, 70, 22, 35, 11)
-    assert tap_key == terminal.KEY_ENTER
-    let _ = press(mut u, tap_key)
+    assert menu_point(mut u, 70, 22, 35, 11) == 0
+    let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .Memory && u.rise == 0 && u.waking == 0
     assert dreaming(u.s) == .Some(WAKING)
     let .Found(file) = decode_save(saved) else { assert false; return }

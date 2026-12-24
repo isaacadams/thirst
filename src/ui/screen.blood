@@ -33,7 +33,9 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Setup => if u.page == 0 { draw_title(mut c, u.tick) } else { choice_picture(mut c, u) },
         .Sheet => {
             let (x, left) = sheet_split(w)
-            if u.sheet == YOU_PAGE && u.mechanics {
+            if u.quests {
+                draw_backdrop(mut c)
+            } else if u.sheet == YOU_PAGE && u.mechanics {
                 mechanic_demo(mut c, u.s, u.pick, demo_tick(u), (x - left) * 2, left * 2)
             } else {
                 draw_sheet(mut c, u.s, (x - left) * 2, left * 2, u.tick, u.lit_for)
@@ -115,14 +117,13 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Sheet => draw_sheet_text(mut g, u),
         .Rise => if u.rise > 36 {
             if u.gained == .Nothing {
-                centered(mut g, rows - 3, if rank(u.s) == 1 { " ${u.s.class.name().upper()}   /   ${u.s.class.line_name(u.s.line).upper()} " } else { " YOU ARE THE ${title(u.s)} " }, lit_up())
+                centered(mut g, rows - 3, if rank(u.s) == 1 { " ${u.s.class.name().upper()}    ${u.s.class.line_name(u.s.line).upper()} " } else { " YOU ARE THE ${title(u.s)} " }, lit_up())
             } else {
                 centered(mut g, rows - 4, " ${u.gained.name().upper()} ${numeral(gift(u.s, u.gained))} WAKES IN YOU ", lit_up())
                 centered(mut g, rows - 3, " ${u.gained.what(gift(u.s, u.gained))} ", ink_on(BONE, PAPER))
             }
             if u.rise >= RISEN {
-                if u.gained == .Nothing { centered(mut g, rows - 1, if rank(u.s) == 1 { prompt(u,"  Enter   Choose skills  ") } else { prompt(u,"  Enter   Skill tree  ") }, ink_on(PAPER, GOLD, true)) }
-                else { centered(mut g, rows - 1, " any key ", ink_on(FAINT, PAPER)) }
+                shortcuts(mut g, u, rows - 1, [("Enter", rise_action(u))])
             }
         },
         .News => draw_news(mut g, u),
@@ -140,14 +141,13 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
                 for i in 0..lines.len() { centered(mut g, y + 3 + i.to_i64(), lines[i], ink_on(BONE, PAPER)) }
                 centered(mut g, y + 6, succession(u.s), ink_on(GOLD, PAPER, true))
                 centered(mut g, y + 8, "His memories are yours now.", ink_on(0xE0A0FF, PAPER))
-                centered(mut g, y + 9, prompt(u, "Review events in your journal (J) or replay memories (P)."), ink_on(BONE, PAPER))
+                centered(mut g, y + 9, prompt(u, "Press J for your journal or P to replay memories."), ink_on(BONE, PAPER))
             } else {
                 panel(mut g, w / 2 - 28, y, 56, 9)
                 centered(mut g, y + 1, "YOU DIED", ink_on(RED, PAPER, true))
                 centered(mut g, y + 3, if u.s.grade == .Nightmare { "One life, and it is spent." } else { "The thirst outlives you." }, ink_on(BONE, PAPER))
             }
-            let again = if u.s.phase == .Dead && u.s.grade != .Nightmare { "Enter: wake at your last shelter    Q: quit" } else if u.s.phase == .Won { if u.practice != 0 { "Enter: the night goes on" } else { "Enter: the night goes on    Q: save and quit" } } else { "Enter: play again    Q: quit" }
-            centered(mut g, y + (if won { 11 } else { 7 }), prompt(u,again), ink_on(FAINT, PAPER))
+            shortcuts(mut g, u, y + (if won { 11 } else { 7 }), ending_keys(u))
         },
         _ => {
             if u.mode == .World || u.mode == .Villager { draw_words(mut g, u, cam, c.w / w) }
@@ -170,45 +170,45 @@ priv fn draw_words(mut g: terminal.Grid, u: Ui, cam: (i64, i64), z: i64) {
     }
 }
 
-/// Something that has come back to you, a line at a time.
+priv fn rise_action(u: Ui) -> str {
+    if u.gained != .Nothing { "Continue" } else if rank(u.s) == 1 { "Choose skills" } else { "Skill tree" }
+}
+
+priv fn ending_keys(u: Ui) -> Vec<(str,str)> {
+    if u.s.phase == .Won {
+        if u.practice != 0 { return [("Enter", "The night goes on")] }
+        return [("Enter", "The night goes on"), ("Q", "Save and quit")]
+    }
+    [("Enter", if u.s.grade == .Nightmare { "Play again" } else { "Wake at your last shelter" }), ("Q", "Quit")]
+}
+
+priv fn memory_action(u: Ui) -> str {
+    if u.rise * TYPED >= memory_length(u.s) { "Continue" } else { "Reveal" }
+}
+
+priv fn memory_row(i: u64, h: i64) -> i64 {
+    if i == WAKING { h - 2 } else { h / 2 + 4 }
+}
+
+/// Keep instruction outside the memory. All the player has to do here is read.
 priv fn draw_memory(mut g: terminal.Grid, u: Ui) {
     let .Some(i) = dreaming(u.s) else { return }
     let m = MEMORIES[i]
     let x = g.cols.to_i64() / 2 - 35
-    let y = g.rows.to_i64() / 2 - 5
+    let row = memory_row(i, g.rows.to_i64())
+    let y = row - 9
     if i == WAKING {
-        let top = g.rows.to_i64()-9
-        panel(mut g,x,top,70,9,m.title)
-        let letters = u.rise*TYPED
-        for j in 0..m.lines.len() {
-            type_row(mut g,x+4,top+1+j.to_i64(),m.lines[j],letters)
-            letters -= m.lines[j].len().to_i64()
-        }
-        if u.rise >= GROWN_FOR {
-            let action = if letters >= 0 { "Continue" } else { "Reveal" }
-            shortcuts(mut g,u,top+7,[("Enter",action)])
-        }
-        return
+        panel(mut g, x, y + 2, 70, 9, m.title)
+    } else {
+        panel(mut g, x, y, 70, 11)
+        centered(mut g, y + 1, m.title, ink_on(0xE0A0FF, PAPER, true))
     }
-    let teach = i == FIRST_ANIMAL
-    if teach { y -= 2 }
-    panel(mut g, x, y, 70, if teach { 15 } else { 11 })
-    centered(mut g, y + 1, m.title, ink_on(0xE0A0FF, PAPER, true))
     let typed = u.rise * TYPED
     for k in 0..m.lines.len() {
         type_row(mut g, x + 4, y + 3 + k.to_i64(), m.lines[k], typed)
         typed -= m.lines[k].len().to_i64()
     }
-    let ready = u.rise * TYPED >= memory_length(u.s)
-    if teach && ready {
-        let (human, upper) = claw_power(u.s, false)
-        let (low, high) = claw_power(u.s, true)
-        centered(mut g, y + 9, if form_ready(u.s) { prompt(u, " T   SWITCH FORMS    /    NEED $SHIFT_BLOOD BLOOD ") } else { " TRUE FORM LOCKED   /   MEET BRAM " }, ink_on(GOLD, VELVET, true))
-        centered(mut g, y + 10, "Human   $human-$upper damage. Talk safely and earn trust.", ink_on(BONE, PAPER))
-        centered(mut g, y + 11, "True    $low-$high damage. Faster, but it burns blood.", ink_on(ROSE, PAPER))
-        centered(mut g, y + 12, if form_ready(u.s) { "Shift in a tough fight. Look human again around witnesses." } else { "Climb out. The old gravedigger waits in the village square." }, ink_on(BONE, PAPER))
-    }
-    if u.rise >= GROWN_FOR { centered(mut g, y + (if teach { 13 } else { 9 }), if ready { prompt(u, "Enter to continue    /    P to reread later") } else { prompt(u, "Enter to reveal") }, ink_on(FAINT, PAPER)) }
+    if u.rise >= GROWN_FOR { shortcuts(mut g, u, row, [("Enter", memory_action(u))]) }
 }
 
 /// Letters of a memory that appear each tick.
@@ -219,6 +219,15 @@ priv fn memory_length(s: State) -> i64 {
     let n: i64 = 0
     if dreaming(s) is .Some(i) { for l in MEMORIES[i].lines { n += l.len().to_i64() } }
     n
+}
+
+priv fn level_reward(u: Ui) -> str {
+    let s = u.s
+    let n = points(s)
+    if s.class != .Unsworn && n > 0 { return " ${cap_for(u, 'k')}  Spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " }
+    if s.level < MIST_LEVEL { return " Lv 4  Mist     Lv 5  Class & skills " }
+    if s.level < AWAKENING { return " ${cap_for(u, 'x')}  Mist through thin walls or across the town pool " }
+    " Your blood runs deeper "
 }
 
 /// What a new level gave you.
@@ -242,9 +251,8 @@ priv fn draw_level(mut g: terminal.Grid, u: Ui) {
         centered(mut g, y + 3, next, ink_on(0xE0A0FF, PAPER))
     }
     if u.rise >= GROWN_FOR {
-        let n = points(s)
-        centered(mut g, rows - 4, if s.class != .Unsworn && n > 0 { " ${cap_for(u, 'k')}: spend ${if n == 1 { "your skill point" } else { "$n skill points" }} " } else if s.level < MIST_LEVEL { " Lv 4  Mist     Lv 5  Class & skills " } else if s.level < AWAKENING { " ${cap_for(u, 'x')}  Mist through thin walls or across the town pool " } else { " Your blood runs deeper " }, ink_on(PAPER, GOLD, true))
-        centered(mut g, rows - 3, "any other key: carry on", ink_on(FAINT, PAPER))
+        centered(mut g, rows - 4, level_reward(u), ink_on(PAPER, GOLD, true))
+        shortcuts(mut g, u, rows - 3, [("Enter", "Continue")])
     }
 }
 

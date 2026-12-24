@@ -23,7 +23,7 @@ priv fn chapter_at_dusk(mut s: State) {
     } else if night_of(s) == 3 {
         announce(mut s, if count_ruled(s) == 0 {
             "Night 3   Ambition. Ask a villager about ruling their house. Loyalty takes two nights of protection. Fear and Mind open at level 3. N compares the costs."
-        } else { "Night 3   Ambition. Open Town (O) to change a family's work. Jobs pay at dusk. Watch their unrest." })
+        } else { "Night 3   Ambition. Press O to change a family's work. Jobs pay at dusk. Watch their unrest." })
     }
 }
 
@@ -41,14 +41,14 @@ priv fn opening_tip(s: State) -> str {
     if s.fanged && in_town(s.x, s.y) { return "T   Hide your fangs before approaching villagers." }
     if owes_bram(s) { return bram_goal(s) }
     if night_of(s) == 3 {
-        if count_ruled(s) > 0 { return if s.gave_order { "" } else { "O   Town   Change a house job with Left / Right" } }
+        if count_ruled(s) > 0 { return if s.gave_order { "" } else { "O   Town   Change a house job with Left and Right" } }
         if s.level >= 3 { return "Talk to a villager and choose Rule   N  Compare paths" }
     }
     for i in 0..s.homes.len() {
         let h = s.homes[i]
         if h.silent || h.rule != .Free { continue }
         if h.bond == .Done { return "Return to the ${FAMILIES[i+1]} for shelter.   M  Map" }
-        if h.bond == .Asked { return "${FAMILIES[i+1]}   ${DEEDS[i+1]}   ${h.count}/${need(i+1)}    Town (O)" }
+        if h.bond == .Asked { return "${FAMILIES[i+1]}   ${DEEDS[i+1]}   ${h.count}/${need(i+1)}    O   Town" }
     }
     if !s.found_bed { return "Check the bed in the west hut.   M  Map    N  Nights" }
     if night_of(s) >= 2 && bram_discount(s) {

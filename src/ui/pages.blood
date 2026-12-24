@@ -38,9 +38,9 @@ priv fn draw_journal(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         }
     }
     let last = std.num.min(u.pick + LEAF, total)
-    let pos = if total == 0 { "" } else { "${u.pick + 1}-$last / $total" }
-    let nav = prompt(u, "Hold Up/Down   Left/Right page")
-    let _ = write(mut g, x + 2, y + 20, if nav.len() + pos.len() < 46 { nav } else { prompt(u, "Hold Up/Down to scroll") }, ink_on(FAINT, PAPER))
+    let pos = if total == 0 { "" } else { "${u.pick + 1}-$last of $total" }
+    let nav = prompt(u, "Hold Up and Down   Left and Right page")
+    let _ = write(mut g, x + 2, y + 20, if nav.len() + pos.len() < 46 { nav } else { prompt(u, "Hold Up and Down to scroll") }, ink_on(FAINT, PAPER))
     let _ = write(mut g, x + 48 - pos.len().to_i64(), y + 20, pos, ink_on(GOLD, PAPER, true))
 }
 
@@ -51,21 +51,22 @@ priv fn sheet_split(cols: i64) -> (i64, i64) {
 }
 
 priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
+    if u.quests { draw_quests(mut g,u); return }
     let s = u.s
     let (x, left) = sheet_split(g.cols.to_i64())
     let y = std.num.max((g.rows.to_i64() - 22) / 2, 0)
     let gold = ink_on(GOLD, PAPER, true)
     let plain = ink_on(BONE, PAPER)
     let faint = ink_on(FAINT, PAPER)
-    let name = if u.sheet == YOU_PAGE && u.mechanics { demo_caption(u.s, u.pick, demo_tick(u)) } else { " ${title(s).upper()}  /  LV ${s.level} " }
+    let name = if u.sheet == YOU_PAGE && u.mechanics { demo_caption(u.s, u.pick, demo_tick(u)) } else { " ${title(s).upper()}    LV ${s.level} " }
     let _ = write(mut g, x - left + std.num.max((left - name.len().to_i64()) / 2, 0), g.rows.to_i64() - 2, name, gold)
     if u.sheet == TREE_PAGE && s.class != .Unsworn {
         // Keep the interior open for the skill icons beneath the words.
         let border = ui.tokens.Area.new(x.to_u16(), y.to_u16(), 50, 22)
         terminal.draw_box(mut g, border, .Rounded, ink_on(BRASS, PAPER))
-        let _ = write(mut g, x + 3, y, " ${s.class.name().upper()}  /  ${s.class.line_name(s.line).upper()} ", ink_on(GOLD, VELVET, true))
+        let _ = write(mut g, x + 3, y, " ${s.class.name().upper()}    ${s.class.line_name(s.line).upper()} ", ink_on(GOLD, VELVET, true))
     } else {
-        panel(mut g, x, y, 50, 22, "YEAR ${s.year}  /  NIGHT ${night_of(s)}")
+        panel(mut g, x, y, 50, 22, "YEAR ${s.year}    NIGHT ${night_of(s)}")
     }
     let on = lit_up()
     let page = u.sheet
@@ -98,7 +99,7 @@ priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
     let (human, upper) = claw_power(s, false)
     let mist = if can_mist(s) { "${mist_cost(s)} blood, ${mist_reach(s)} cells" } else { "Locked   Unlocks at Lv $MIST_LEVEL" }
     let rows = [
-        ("Bloodline", if s.class == .Unsworn { if awakening(s) { "Choose a bloodline" } else { "Locked   Unlocks at Lv $AWAKENING" } } else { "${s.class.name()} / ${s.class.line_name(s.line)}" }),
+        ("Bloodline", if s.class == .Unsworn { if awakening(s) { "Choose a bloodline" } else { "Locked   Unlocks at Lv $AWAKENING" } } else { "${s.class.name()}    ${s.class.line_name(s.line)}" }),
         ("Awake for", "${s.age} year${if s.age == 1 { "" } else { "s" }}   (level ${level_cap(s)} at most)"),
         ("Level", if waits_for_years(s) { "${s.level}   (the next needs another year)" } else { "${s.level}   (${s.vitae}/${next_level(s)} XP to the next)" }),
         ("Health", "${s.hp}/${s.max_hp}"),
@@ -174,7 +175,7 @@ priv fn draw_families(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     for k in 0..gifts.len() {
         let _ = write(mut g, x + 3 + (k % 3).to_i64() * 15, y + (if gifts.len() > 3 { 18 } else { 19 }) + (k / 3).to_i64(), gifts[k], ink_on(0xE0A0FF, PAPER))
     }
-    let _ = write(mut g, x + 2, y + 20, prompt(u,"Left/Right family   Year ${s.year}   Esc close"), faint)
+    let _ = write(mut g, x + 2, y + 20, prompt(u,"Left and Right family   Year ${s.year}   Esc close"), faint)
 }
 
 /// What someone is to their family, in a few words each.
@@ -209,7 +210,7 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
             continue
         }
         if h.rule == .Free {
-            let _ = write(mut g, x + 22, at, if h.was != .Free { "CONTESTED" } else if h.bond == .Trusted { "FREE / Shelter" } else { "FREE" }, faint)
+            let _ = write(mut g, x + 22, at, if h.was != .Free { "CONTESTED" } else if h.bond == .Trusted { "FREE   Shelter" } else { "FREE" }, faint)
             let request = if h.was != .Free { "Defeat their champion." } else { match h.bond {
                 .Stranger => if before_favours(s) { "Favour locked until you help Bram." } else { "Talk to the ${FAMILIES[home]} or choose Rule." },
                 .Asked => "${DEEDS[home]}  ${h.count}/${need(home)}",
@@ -220,7 +221,7 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
             let _ = write(mut g, x + 4, at + 1, request, ink_on(if on { GOLD } else { FAINT }, PAPER))
             continue
         }
-        let _ = write(mut g, x + 22, at, " YOURS / ${h.rule.name()} ", ink_on(PAPER, rule_color(h.rule), true))
+        let _ = write(mut g, x + 22, at, " YOURS   ${h.rule.name()} ", ink_on(PAPER, rule_color(h.rule), true))
         let job = if exposed(s, home) { "PLOTTING" } else if h.rest > 0 { "Rest ${h.rest}" } else if h.rule == .Blood { "Guard" } else if on { "< ${h.job.name()} >" } else { h.job.name() }
         let _ = write(mut g, x + 4, at + 1, job, ink_on(if on { GOLD } else { BONE }, PAPER))
         let to = write(mut g, x + 15, at + 1, "Unrest ", faint)
@@ -247,7 +248,7 @@ priv fn draw_town(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     } else if ruled(s, at) && rule_of(s, at) != .Blood && !exposed(s, at) {
         let _ = write(mut g, x + 2, y + 19, "Speak to the ${FAMILIES[at]} to change their rule.", faint)
     }
-    let _ = write(mut g, x + 2, y + 20, if ruled(s, at) && rule_of(s, at) != .Blood { prompt(u,"Up/Down family  Left/Right job") } else { prompt(u,"Up/Down family") }, faint)
+    let _ = write(mut g, x + 2, y + 20, if ruled(s, at) && rule_of(s, at) != .Blood { prompt(u,"Up and Down family  Left and Right job") } else { prompt(u,"Up and Down family") }, faint)
     let _ = write(mut g, x + 36, y + 20, prompt(u, " Esc  Close "), ink_on(BONE, VELVET))
 }
 
@@ -270,7 +271,7 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
     }
     let n = points(s)
     let _ = write(mut g, x + 3, y + 2, "$n skill point${if n == 1 { "" } else { "s" }}", ink_on(if n > 0 { GOLD } else { FAINT }, PAPER))
-    let _ = write(mut g, x + 24, y + 2, "* Learned    Rank ${rank(s)} / 3", faint)
+    let _ = write(mut g, x + 24, y + 2, "* Learned    Rank ${rank(s)} of 3", faint)
     for i in 0..SKILLS {
         let (col, row) = skill_place(i)
         let name = s.class.skill(i, s.line).name

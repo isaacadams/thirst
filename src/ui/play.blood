@@ -64,7 +64,9 @@ pub fn act(mut u: Ui, cmd: Cmd) {
     let open = openings(u.s)
     let suspicion = u.s.suspicion
     let lesson = u.s.lesson
+    let offered = if cmd is .Talk { offered_home(u.s) } else { 0 }
     step(mut u.s, cmd)
+    if offered != 0 { quest_received(mut u, offered) }
     if u.s.suspicion != suspicion {
         u.suspicion_delta = u.s.suspicion - suspicion
         u.suspicion_for = 180
@@ -295,7 +297,9 @@ priv fn enter(mut u: Ui, fresh: bool = false) {
     u.left = 0
     u.mobs_left = 0
     u.lesson_tick = 0
-    u.lesson_pending = false
+    u.quests = false
+    u.quest_home = 0
+    u.quest_tick = 0
     u.idle = 0
     u.pick = 0
     halt(mut u)
@@ -370,7 +374,7 @@ priv fn wake(mut u: Ui, line: str) {
 
 /// After the old lord: back to the night, with a town to rule.
 priv fn carry_on(mut u: Ui) {
-    wake(mut u, prompt(u,"Review past events in your journal (J) or revisit his memories in Past (P)."))
+    wake(mut u, prompt(u,"Press J for your journal or P to revisit his memories."))
 }
 
 priv fn leave_fight(mut u: Ui) {
@@ -447,6 +451,10 @@ pub fn advance(mut u: Ui) {
         }
     }
     if showing_steps(u) { return }
+    if u.mode == .World && u.quest_home != 0 {
+        u.quest_tick += 1
+        if u.quest_tick >= QUEST_END { u.quest_home = 0 }
+    }
     if u.left == 0 && u.mode == .World && u.walk_to != 0 { travel_tick(mut u) }
     if u.left == 0 && u.mode == .World {
         let go = if u.next is .Some(_) { u.next } else { heading(u) }

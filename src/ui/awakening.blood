@@ -87,7 +87,7 @@ priv fn choice_actions(page: u64) -> Vec<(i64, str, u32)> {
 priv fn choice_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     let (left, top, span) = choice_area(w, h)
     let bottom = h - top
-    if y >= bottom - 3 && y < bottom {
+    if y == bottom - 2 {
         for (mid, hint, key) in choice_actions(u.page) {
             let label = prompt(u,hint)
             let start = w / 2 + mid - label.len().to_i64() / 2
@@ -151,9 +151,9 @@ priv fn draw_choice(mut g: terminal.Grid, u: Ui) {
     for i in 0..steps.len() {
         at_center(mut g, w / 2 + (i.to_i64() - 1) * 18, top, steps[i], if stage == i + 1 { ink_on(GOLD, VELVET, true) } else { ink_on(FAINT, PAPER) })
     }
-    let heading = if u.page == PICK_CLASS { "Left / Right   Class       Up / Down   Preview bloodline" }
-        else if u.page == REVIEW_LINE { "${class.name()}   /   $name" }
-        else if u.page == VIEW_SKILLS { "$name skills     /     Preview only" }
+    let heading = if u.page == PICK_CLASS { "Left and Right   Class       Up and Down   Preview bloodline" }
+        else if u.page == REVIEW_LINE { "${class.name()}    $name" }
+        else if u.page == VIEW_SKILLS { "$name skills        Preview only" }
         else { "Choose a ${class.name()} bloodline" }
     centered(mut g, top + 2, prompt(u,heading), ink_on(BONE, PAPER, true))
     clear_rows(mut g, bottom - 3, h - bottom + 3)

@@ -286,6 +286,11 @@ pub fn web_starting(page: u64, code: u32) -> bool {
 pub fn web_point(page: u64, x: i64, y: i64) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
-    p.stale = true
-    menu_point(mut p.u, p.grid.cols.to_i64(), p.grid.rows.to_i64(), x, y)
+    // A second click before the next paint still sees the previous menu.
+    // Never send it to the next screen, or through a focus handoff.
+    if p.suspended || p.stale { return 0 }
+    let old = p.u.binding
+    let key = menu_point(mut p.u, p.grid.cols.to_i64(), p.grid.rows.to_i64(), x, y)
+    if key != 0 || old != p.u.binding { p.stale = true }
+    key
 }

@@ -210,7 +210,7 @@ priv fn claim(mut s: State, rule: Rule) {
         },
     }
     if fresh { gain(mut s, 10) }
-    announce(mut s, "${CORNERS[m.home]} ${SURNAMES[m.home]} House is yours. ${rule.name()}  /  Manage in Town (O).")
+    announce(mut s, "${CORNERS[m.home]} ${SURNAMES[m.home]} House is yours by ${rule.name()}. Press O to manage it.")
     last_stand(mut s)
 }
 
@@ -224,7 +224,7 @@ priv fn assign(mut s: State, home: u64, by: i64) {
     s.homes[home - 1].job = JOBS[next.to_u64()]
     if s.bram_trust && !s.gave_order && by != 0 {
         s.gave_order = true
-        note(mut s, "Your first order. The ${FAMILIES[home]} get to work at dusk. Watch unrest in Town (O).")
+        note(mut s, "Your first order. The ${FAMILIES[home]} get to work at dusk. Press O to check unrest.")
     }
 }
 

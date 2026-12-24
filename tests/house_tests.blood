@@ -107,7 +107,7 @@ test "only the nearby house appears in the location strip at either zoom" {
         }
         let _ = press(mut u, 'o')
         let town = screen(u, 70, 22)
-        assert u.pick + 1 == home && town.contains("${CORNERS[home]} ${SURNAMES[home]} House") && town.contains("YOURS / Mind control")
+        assert u.pick + 1 == home && town.contains("${CORNERS[home]} ${SURNAMES[home]} House") && town.contains("YOURS   Mind control")
     }
 }
 

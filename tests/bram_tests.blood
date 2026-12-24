@@ -24,22 +24,27 @@ test "Wren screams, the villagers scatter and Bram calls them back" {
     let .Some(i) = elder(u.s) else { assert false; return }
     let bram = u.s.mobs[i]
     assert u.s.mobs[i].tale == 0 && u.s.bram_trust && u.s.suspicion == 0
-    assert screen(u, 70, 22).contains("$name screams")
-    assert screen(u, 70, 22).contains("A CHILD'S CRY")
+    assert screen(u, 70, 22).contains(name.upper())
+    assert screen(u, 70, 22).contains("A child points at your fangs and screams.")
     assert !screen(u, 70, 22).contains("Return to human form")
     for _ in 0..SQUARE_START - 1 { advance(mut u) }
     assert u.mobs_left == 0
     advance(mut u)
-    assert u.mobs_left > 0
+    assert u.mobs_left == BEAT
+    advance(mut u)
+    assert u.mobs_left == BEAT - 1
     let .Found(f) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
     let .Some(t) = f.now else { assert false; return }
     assert t.lesson == .Seen && first_name(t) == name && t.square.len() == u.s.square.len()
     u.s = t
     enter(mut u)
-    for _ in 0..60 { advance(mut u) }
+    for _ in 0..SQUARE_CLOSE - 1 { advance(mut u) }
     assert crossing_square(u) && screen(u, 70, 22).contains("Call them back, old man")
     assert screen(u, 70, 22).contains("look human first")
-    for _ in 60i64..SQUARE_END { advance(mut u) }
+    assert menu_point(mut u, 70, 22, 35, 12) == 0
+    let _ = press(mut u, 't')
+    for _ in 0..SQUARE_END { advance(mut u) }
+    assert u.s.lesson == .Seen && u.s.fanged
     assert screen(u, 70, 22).contains("look human first")
     assert screen(u, 70, 22).contains("Return to human form")
     assert u.s.turn == before && u.s.mobs[i].x == bram.x && u.s.mobs[i].y == bram.y
@@ -49,24 +54,29 @@ test "Wren screams, the villagers scatter and Bram calls them back" {
     let _ = press(mut u, 't')
     assert u.s.lesson == .Counsel && !u.s.fanged
     assert screen(u, 70, 22).contains("Come on out!")
-    assert screen(u, 70, 22).contains("journal (J)")
+    assert !screen(u, 70, 22).contains("Hear Bram out")
+    assert menu_point(mut u, 70, 22, 35, 20) == 0
     let square = u.s.square.clone()
     let _ = press(mut u, terminal.KEY_ENTER)
-    assert u.lesson_pending
-    for _ in 0..SQUARE_END {
-        if u.s.lesson == .Favour { break }
-        advance(mut u)
-    }
+    for _ in 0..SQUARE_END { advance(mut u) }
+    assert u.s.lesson == .Counsel && !crossing_square(u)
+    assert screen(u, 70, 22).contains("Press J to review")
+    assert screen(u, 70, 22).contains("Hear Bram out")
+    let _ = press(mut u, terminal.KEY_ENTER)
     assert u.s.lesson == .Favour && !u.s.bram_debt && u.s.turn == before
-    assert screen(u, 70, 22).contains("I called them back")
-    assert screen(u, 70, 22).contains("four ghouls below town")
-    assert screen(u, 70, 22).contains("come back to me")
-    assert screen(u, 70, 22).contains("10 coins")
+    let speech = screen(u, 70, 22)
+    assert speech.contains("BRAM DIGGER") && !speech.contains("BRAM DIGGER   /")
+    assert speech.contains("I called them back") && !speech.contains("\"I called")
+    assert speech.contains("four ghouls below town")
+    assert speech.contains("come back to me")
+    assert speech.contains("10 coins")
     let .Found(saved) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
     let .Some(offer) = saved.now else { assert false; return }
     u.s = offer
     enter(mut u)
     assert u.s.lesson == .Favour && screen(u, 70, 22).contains("I'll do it")
+    assert menu_point(mut u, 70, 22, 35, 19) == 0
+    assert menu_point(mut u, 70, 22, 35, 21) == 0
     let accept = menu_point(mut u, 70, 22, 35, 20)
     assert accept == terminal.KEY_ENTER
     let _ = press(mut u, accept)
@@ -90,6 +100,7 @@ test "Bram's central buttons show the rebound key and activate either transforma
     assert screen(u, 70, 22).contains("Show your true form")
     assert screen(u, 70, 22).contains("Click the button or press Y")
     assert menu_point(mut u, 70, 22, 35, 12) == 't'
+    assert menu_point(mut u, 70, 22, 35, 20) == 0
     input_down(mut u, 't')
     assert u.s.lesson == .Prove
     input_down(mut u, 'y')
@@ -117,11 +128,10 @@ test "Bram keeps the square clear from all four approaches, even with an early k
         let _ = press(mut u, terminal.KEY_ENTER)
         let _ = press(mut u, 't')
         let _ = press(mut u, 't')
-        assert u.s.lesson == .Seen && u.s.fanged && u.lesson_pending
-        for _ in 0..SQUARE_END {
-            if u.s.lesson == .Counsel { break }
-            advance(mut u)
-        }
+        assert u.s.lesson == .Seen && u.s.fanged
+        for _ in 0..SQUARE_END { advance(mut u) }
+        assert u.s.lesson == .Seen && u.s.fanged
+        let _ = press(mut u, 't')
         assert u.s.lesson == .Counsel && !u.s.fanged
         assert screen(u, 70, 22).contains("All clear!")
         for m in u.s.mobs {

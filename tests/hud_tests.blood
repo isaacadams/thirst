@@ -64,13 +64,18 @@ test "the night guide pauses time, shows both forms and opens a selected page" {
     assert u.mode == .Atlas
 }
 
-test "first blood teaches both forms and danger remains visible beside the guide key" {
+test "first blood keeps the story and a single continue button" {
     let u = chat()
     u.s.dreams = 1u64 << FIRST_ANIMAL
     u.mode = .Memory
     u.rise = 200
     let panel = screen(u, 70, 22)
-    assert panel.contains("SWITCH FORMS") && panel.contains("burns blood") && panel.contains("earn trust")
+    assert panel.contains("THE FIRST BLOOD") && panel.contains("Teeth.") && panel.contains("Continue")
+    assert !panel.contains("SWITCH FORMS") && !panel.contains("burns blood") && !panel.contains("TRUE FORM LOCKED")
+}
+
+test "danger remains visible beside the guide key" {
+    let u = chat()
     u.mode = .World
     u.s = facing(.Wolf)
     u.s.x = 8

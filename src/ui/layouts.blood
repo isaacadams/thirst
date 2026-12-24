@@ -65,7 +65,7 @@ priv fn quiet_hud(mut g: terminal.Grid, u: Ui) -> i64 {
         tiny_meter(mut g,u,mid-n-5,h-1,n,true)
         tiny_meter(mut g,u,mid+5,h-1,n,false)
         centered(mut g,h-1,"  $level  ",ink_on(bg,accent,true))
-        centered(mut g,0,"   $place    /    $date    /    $time   ",clock)
+        centered(mut g,0,"   $place    $date    $time   ",clock)
         y = 1
     } else if style == 3 {
         let x = w-27
@@ -86,7 +86,7 @@ priv fn quiet_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     } else {
         strip(mut g,0,0,w,bg)
         strip(mut g,0,1,w,0x38242A)
-        let _ = write(mut g,2,0,"$place   /   $date",tone)
+        let _ = write(mut g,2,0,"$place    $date",tone)
         let _ = write(mut g,w-18,0,time,clock)
         centered(mut g,0," $level  ${title(s)} ",text)
         let len = std.num.min(w/2-1,35)
@@ -125,7 +125,9 @@ priv fn pause_hit(mut u: Ui,w: i64,h: i64,x: i64,y: i64) -> u32 {
         if i == LAYOUT_ROW && x >= start+len-7 && x < start+len-4 { return terminal.KEY_LEFT }
         return terminal.KEY_ENTER
     }
-    if y == h/2 + (if u.layout == 0 { 6 } else { 8 }) && x > w/2 { return terminal.KEY_ESCAPE }
+    if y == h/2 + (if u.layout == 0 { 6 } else { 8 }) && shortcut_at(u,x,w,[("Enter","Select"),("Esc","Resume")]) is .Some(i) {
+        return if i == 0 { terminal.KEY_ENTER } else { terminal.KEY_ESCAPE }
+    }
     0
 }
 
@@ -141,7 +143,7 @@ priv fn layout_pause(mut g: terminal.Grid, u: Ui, items: [str]) {
     let accent = ink_on(fg,bg,true)
     let pale = ink_on(BONE,bg)
     let (left,_,len) = pause_place(w,h,style,0)
-    let head = if u.practice > 0 { "PRACTICE   /   NO SAVES" } else { "PAUSED   /   ${LAYOUTS[style].upper()}" }
+    let head = if u.practice > 0 { "PRACTICE    NO SAVES" } else { "PAUSED    ${LAYOUTS[style].upper()}" }
     let clock = "Year ${s.year}    Night ${night_of(s)}    ${night_clock(s)}"
     if style == 1 {
         for row in y-10..y+6 { strip(mut g,left-1,row,len+2,bg) }
@@ -151,8 +153,8 @@ priv fn layout_pause(mut g: terminal.Grid, u: Ui, items: [str]) {
         for row in y-9..y+7 { strip(mut g,x-34,row,68,bg) }
         centered(mut g,y-8,head,accent)
         centered(mut g,y-7,clock,pale)
-        let _ = write(mut g,x-32,y-5,"PLAY   /   VIEW",accent)
-        let _ = write(mut g,x+2,y-5,"SETTINGS   /   SESSION",accent)
+        let _ = write(mut g,x-32,y-5,"PLAY",accent)
+        let _ = write(mut g,x+2,y-5,"SETTINGS",accent)
     } else if style == 3 {
         for row in 0..h { strip(mut g,w-39,row,39,bg) }
         let _ = write(mut g,left+1,y-9,head,accent)
@@ -165,7 +167,7 @@ priv fn layout_pause(mut g: terminal.Grid, u: Ui, items: [str]) {
         let _ = write(mut g,x-31,y-8,head,accent)
         for row in y-9..y+7 { strip(mut g,x+1,row,1,BRASS) }
         at_center(mut g,x+18,y-8,"${title(s).upper()}    LV ${s.level}",accent)
-        let details = ["Year ${s.year}    Night ${night_of(s)}",night_clock(s),"","Health      ${s.hp} / ${s.max_hp}","Blood       ${s.blood} / ${s.max_blood}","Experience  ${s.vitae} / ${next_level(s)}","Coins       ${s.coins}","","Suspicion   ${s.suspicion} / 100","Houses      ${count_ruled(s)} / 4"]
+        let details = ["Year ${s.year}    Night ${night_of(s)}",night_clock(s),"","Health      ${s.hp}/${s.max_hp}","Blood       ${s.blood}/${s.max_blood}","Experience  ${s.vitae}/${next_level(s)}","Coins       ${s.coins}","","Suspicion   ${s.suspicion}/100","Houses      ${count_ruled(s)}/4"]
         for j in 0..details.len() { let _ = write(mut g,x+5,y-6+j.to_i64(),details[j],pale) }
     }
     for i in 0..items.len() {

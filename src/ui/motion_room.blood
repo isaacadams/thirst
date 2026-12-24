@@ -120,7 +120,7 @@ priv fn motion_text(mut g: terminal.Grid, u: Ui) {
     let s = room.model(tick)
     let w = g.cols.to_i64()
     let bottom = g.rows.to_i64() - 1
-    let name = if room.enemies { quarry_name(room.partner()).upper() } else if room.slot == 0 { "FLEDGLING" } else { "${s.class.name().upper()}  /  ${s.class.line_name(s.line).upper()}" }
+    let name = if room.enemies { quarry_name(room.partner()).upper() } else if room.slot == 0 { "FLEDGLING" } else { "${s.class.name().upper()}    ${s.class.line_name(s.line).upper()}" }
     let form = if room.enemies { "FOE ${room.opponent + 1}/${SPARRING.len()}" } else if room.human { "HUMAN" } else if room.slot == 0 { "TRUE FORM" } else { "RANK ${rank(s)}" }
     strip(mut g, 0, 0, w, PAPER)
     let _ = write(mut g, 1, 0, " MOTION ROOM ", ink_on(GOLD, VELVET, true))
@@ -130,9 +130,9 @@ priv fn motion_text(mut g: terminal.Grid, u: Ui) {
     let turn = if room.facing == 0 { "AUTO" } else { "WALK" }
     let hit = room.hit(tick)
     let phase = if hit < 0 { "READY" } else if hit < 2 { "WINDUP" } else if hit < 6 { "STRIKE" } else { "RECOVER" }
-    let _ = write(mut g, w / 4 - 7, bottom - 2, " $turn / $face ", ink_on(BONE, PAPER))
-    let _ = write(mut g, w * 69 / 100 - 8, bottom - 2, " BATTLE / $phase ", ink_on(if hit >= 0 { GOLD } else { BONE }, PAPER))
+    let _ = write(mut g, w / 4 - 7, bottom - 2, " $turn    $face ", ink_on(BONE, PAPER))
+    let _ = write(mut g, w * 69 / 100 - 8, bottom - 2, " BATTLE    $phase ", ink_on(if hit >= 0 { GOLD } else { BONE }, PAPER))
     strip(mut g, 0, bottom, w, VELVET)
-    let keys = if room.enemies { "Arrows foe    M hero    Tab turn    Enter strike" } else { "Left/Right line  Up/Down rank  T form  M foes  Tab turn  Enter hit" }
+    let keys = if room.enemies { "Arrows foe    M hero    Tab turn    Enter strike" } else { "Left and Right line  Up and Down rank  T form  M foes  Tab turn  Enter hit" }
     centered(mut g, bottom, prompt(u,keys), ink_on(GOLD, VELVET))
 }

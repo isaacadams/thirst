@@ -130,7 +130,7 @@ priv fn draw_banner(mut g: terminal.Grid, u: Ui, y: i64) {
     if rows.is_empty() { return }
     let x = (g.cols.to_i64() - w) / 2
     let h = rows.len().to_i64() + 2
-    panel(mut g, x, y, w, h, "TOWN NEWS    /    ${cap_for(u, 'j')}  JOURNAL")
+    panel(mut g, x, y, w, h, "TOWN NEWS    ${cap_for(u, 'j')}  JOURNAL")
     for i in 0..rows.len() { let _ = write(mut g, x + 2, y + 1 + i.to_i64(), rows[i].0, ink_on(if rows[i].1 { GOLD } else { BONE }, PAPER, rows[i].1)) }
     if more > 0 { let _ = write(mut g, x + w - 26, y + h - 1, prompt(u, " $more more. J: journal "), ink_on(FAINT, PAPER)) }
 }
@@ -139,22 +139,27 @@ priv fn draw_banner(mut g: terminal.Grid, u: Ui, y: i64) {
 struct FieldAction { at: i64, cap: str, label: str, ready: bool, active: bool, code: u32 }
 
 priv fn field_cap(u: Ui, cols: i64, code: u32) -> str {
-    if code == 'x' && u.sharp && cols >= 100 { return "${cap_for(u,'x')}/${cap_for(u,CTRL_TAP)}" }
+    if code == 'x' && u.sharp && cols >= 106 { return "${cap_for(u,'x')} or ${cap_for(u,CTRL_TAP)}" }
     cap_for(u,code)
 }
 
 priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
     let s = u.s
     let actions: Vec<FieldAction> = []
+    let (show_quests,new_job) = quest_status(s)
+    let quests = if new_job { "Quests !" } else { "Quests" }
     if u.layout != 0 {
-        let items = [(terminal.KEY_TAB,"Night Guide"), ('m',"Map"), ('c',"Character"), ('j',"Journal"), (terminal.KEY_ESCAPE,"Menu")]
+        let compact = cols < 86 && show_quests
+        let items = [(terminal.KEY_TAB,if compact { "Guide" } else { "Night Guide" }), ('m',"Map"), ('g',quests), ('c',"Character"), ('j',"Journal"), (terminal.KEY_ESCAPE,"Menu")]
         let x: i64 = 1
         for (code,label) in items {
-            if u.layout == 4 && code != 'm' && code != terminal.KEY_ESCAPE { continue }
+            if code == 'g' && !show_quests { continue }
+            if u.layout == 4 && code != 'm' && code != 'g' && code != terminal.KEY_ESCAPE { continue }
+            if compact && code == 'c' { continue }
             let key = " ${cap_for(u,code)} "
             let width = (key.len()+label.len()).to_i64()+1
-            if x+width > cols && code != terminal.KEY_ESCAPE { continue }
-            actions.push(FieldAction { at: x, cap: key.clone(), label: label.clone(), ready: true, active: (code == terminal.KEY_TAB && s.lesson == .Ring) || (code == 'j' && unread(u)>0), code })
+            if code != terminal.KEY_ESCAPE && x+width+cap_for(u,terminal.KEY_ESCAPE).len().to_i64()+9 > cols { continue }
+            actions.push(FieldAction { at: x, cap: key.clone(), label: label.clone(), ready: true, active: (code == terminal.KEY_TAB && s.lesson == .Ring) || (code == 'j' && unread(u)>0) || (code == 'g' && new_job), code })
             x += width+2
         }
         for action in mut actions {
@@ -165,11 +170,12 @@ priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
     let spend = if s.class != .Unsworn { points(s) } else { 0 }
     let fresh = unread(u)
     let shift = if !form_ready(s) { "Locked" } else if s.fanged { "Look human" } else { "True form" }
-    let items: [(u32, str, bool, bool); 7] = [
+    let items: [(u32, str, bool, bool); 8] = [
         (terminal.KEY_TAB, if cols < 90 && s.lesson != .Ring { "Guide" } else { "Night Guide" }, true, s.lesson == .Ring),
         ('m', "Map", true, false),
+        ('g', quests, show_quests, new_job),
         ('t', shift, true, false),
-        ('x', if can_mist(s) { "Mist" } else { "Mist L$MIST_LEVEL" }, cols >= 90 || spend == 0 || fresh == 0, false),
+        ('x', if can_mist(s) { "Mist" } else { "Mist L$MIST_LEVEL" }, cols >= 96 || !show_quests && (spend == 0 || fresh == 0), false),
         ('k', "Skills: $spend", spend > 0, true),
         ('j', if fresh > 0 { "Journal: $fresh" } else { "Journal" }, true, fresh > 0),
         (terminal.KEY_ESCAPE, "Menu", true, false),
@@ -180,15 +186,26 @@ priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
         let key = field_cap(u,cols,code)
         if show { total += (key.len() + what.len()).to_i64() + 3 + gap }
     }
-    // Leave room for longer custom keys when status counters are visible.
-    let skip_map = total > cols + 10
-    if skip_map { total -= cap_for(u,'m').len().to_i64() + 6 + gap }
+    // On narrow screens preserve navigation before secondary actions.
     let tight = total > cols
-    if tight { for (code, _, show, _) in items { if show && !(skip_map && code == 'm') && code != terminal.KEY_ESCAPE { total -= 2 } } }
+    if tight {
+        for (code, _, show, _) in items { if show && code != terminal.KEY_ESCAPE { total -= 2 } }
+        let secondary: [u32; 4] = ['x', 'k', 't', 'j']
+        for hide in secondary {
+            if total <= cols { break }
+            for i in 0..items.len() {
+                let (code, what, show, _) = items[i]
+                if show && code == hide {
+                    total -= (field_cap(u,cols,code).len()+what.len()).to_i64()+1+gap
+                    items[i].2 = false
+                }
+            }
+        }
+    }
     let x = (cols - total) / 2
     for (code, what, show, active) in items {
         let key = field_cap(u,cols,code)
-        if !show || (skip_map && code == 'm') { continue }
+        if !show { continue }
         let ready = (code != 't' || s.fanged || (form_ready(s) && s.blood >= SHIFT_BLOOD)) && (code != 'x' || vault(s.x,s.y) != 0 || (can_mist(s) && s.blood >= mist_cost(s)))
         let cap = if tight && code != terminal.KEY_ESCAPE { key.clone() } else { " $key " }
         actions.push(FieldAction { at: x, cap: cap.clone(), label: what.clone(), ready, active, code })
@@ -261,7 +278,7 @@ priv fn hint(s: State) -> str {
         if home > 0 {
             let family = FAMILIES[home]
             if s.homes[home - 1].silent { return "The $family' house. Nobody lives here now." }
-            if ruled(s, home) { return "${SURNAMES[home]} House   /   ${rule_of(s, home).name()}   /   O  Manage" }
+            if ruled(s, home) { return "${SURNAMES[home]} House    ${rule_of(s, home).name()}    O  Manage" }
             if trusts(s, home) { return "The $family' home. You're welcome here." }
             return if warded(s, s.x + s.dx, s.y + s.dy) { "The $family' home. Garlic keeps you out." } else { "The $family' home. Go in uninvited and you may be seen." }
         }
@@ -300,6 +317,16 @@ priv fn draw_lines(mut g: terminal.Grid, u: Ui, x: i64, y: i64, w: i64, most: u6
     }
 }
 
+priv fn villager_items(u: Ui) -> Vec<str> {
+    let items: Vec<str> = [c.label() for c in choices(u.s)]
+    if u.heard < u.s.log.len() { items[0] = if more_to_say(u.s) { "Continue" } else { "Talk again" } }
+    if faced(u.s) is .Some(i) && u.s.mobs[i].home > 0 && u.s.mobs[i].home <= 4 {
+        let home = u.s.mobs[i].home
+        items[3] = if exposed(u.s, home) { "Settle plot" } else if ruled(u.s, home) { "Manage ${SURNAMES[home]} House" } else { "Rule ${SURNAMES[home]} House" }
+    }
+    items
+}
+
 priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
@@ -311,19 +338,13 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     if u.mode == .Villager {
         let replied = u.heard < u.s.log.len()
         let more = replied && more_to_say(u.s)
-        let head = if !replied { if u.binds.is_empty() { "Arrows + Enter / 1-${choices(u.s).len()}" } else { prompt(u,"Arrows + Enter") } }
+        let head = if !replied { if u.binds.is_empty() { "Arrows + Enter or 1-${choices(u.s).len()}" } else { prompt(u,"Arrows + Enter") } }
             else if reply_typing(u) { prompt(u,"Enter to show full reply") }
-            else if more { "More to say  /  ${cap_for(u,'1')} to continue" }
-            else if u.pick + 1 == choices(u.s).len() { prompt(u,"End of conversation  /  Enter to leave") }
-            else { "End of conversation  /  Choose an action" }
+            else if more { "More to say    ${cap_for(u,'1')} to continue" }
+            else if u.pick + 1 == choices(u.s).len() { prompt(u,"End of conversation    Enter to leave") }
+            else { "End of conversation    Choose an action" }
         panel(mut g, x, rows - 5, w, 5, head)
-        let items: Vec<str> = [c.label() for c in choices(u.s)]
-        if replied { items[0] = if more { "Continue" } else { "Talk again" } }
-        if faced(u.s) is .Some(i) && u.s.mobs[i].home > 0 && u.s.mobs[i].home <= 4 {
-            let home = u.s.mobs[i].home
-            items[3] = if exposed(u.s, home) { "Settle plot" } else if ruled(u.s, home) { "Manage ${SURNAMES[home]} House" } else { "Rule ${SURNAMES[home]} House" }
-        }
-        draw_menu(mut g, u, x + 3, rows - 4, 24, items, u.pick)
+        draw_menu(mut g, u, x + 3, rows - 4, 24, villager_items(u), u.pick)
         let _ = write(mut g, x + w - 16, rows - 5, prompt(u, " Esc: leave "), ink_on(GOLD, PAPER))
         let shown = std.num.min(fresh_rows(u, w - 4).len(), 6).to_i64()
         if shown > 0 {
@@ -365,6 +386,7 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
         centered(mut g,end-2,prompt(u," Press Tab for the Night Guide and your next goal. "),ink_on(MINT,CHART,true))
     }
     draw_said(mut g, u, x, end, w)
+    draw_quest_notice(mut g,u)
 }
 
 /// What was said lately, in a box that ends above row `to`. The latest lines win if there's no room.

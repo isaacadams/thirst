@@ -114,19 +114,43 @@ priv fn directory_key(mut u: Ui, code: u32) {
     }
 }
 
+priv fn centered_hit(x: i64, w: i64, label: str) -> bool {
+    let start = (w - label.len().to_i64()) / 2
+    x >= start && x < start + label.len().to_i64()
+}
+
+/// Resolve the topmost visible control only. Space around a prompt has no action.
 priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
-    if u.mode == .World && u.waking > 0 && u.chooser is .None { return terminal.KEY_ENTER }
+    if w < 70 || h < 22 || x < 0 || x >= w || y < 0 || y >= h || u.chooser is .Some(_) { return 0 }
+    if u.mode == .Sheet && u.quests { return quest_point(u,w,h,x,y) }
+    if u.mode == .World && (u.waking > 0 || u.unseal > 0) { return 0 }
+    if u.mode is .Fight | .Pyre && u.curtain > 0 { return 0 }
     if u.mode == .Atlas { return atlas_point(mut u,w,h,x,y) }
     if showing_steps(u) {
-        if y == h/2 + 3 || (y == h/2 + 5 && shortcut_at(u,x,w,[("Enter","Find the ladder"), ("Tab","Night Guide")]) is .Some(1)) { return terminal.KEY_TAB }
-        return terminal.KEY_ENTER
+        if y == h/2 + 5 && shortcut_at(u,x,w,step_keys()) is .Some(i) {
+            return if i == 0 { terminal.KEY_ENTER } else { terminal.KEY_TAB }
+        }
+        return 0
     }
-    if u.mode == .World && u.s.lesson == .Ring && u.said.is_empty() && y == h-(if u.layout == 2 { 5 } else { 4 }) && (x-w/2).abs() <= 25 { return terminal.KEY_TAB }
     if u.controls { return controls_point(mut u,w,h,x,y) }
-    if sire_speaks(u) { return if y >= h - 4 && y < h - 1 { terminal.KEY_ENTER } else { 0 } }
+    if sire_speaks(u) {
+        let action = if u.s.sire_speech == 0 { "Listen" } else { "Face him" }
+        return if y == h-3 && shortcut_at(u,x,w,[("Enter",action)]) is .Some(_) { terminal.KEY_ENTER } else { 0 }
+    }
     if u.mode is .Pledge | .Villager | .Claim { return house_point(mut u, w, h, x, y) }
     if u.mode == .Setup && u.page != 0 { return choice_point(u, w, h, x, y) }
     if u.mode == .World && in_lesson(u.s) { return lesson_point(u, w, h, x, y) }
+    if u.mode == .World {
+        let base = h-(if u.layout == 2 { 3 } else { 2 })
+        if u.s.lesson == .Ring && u.said.is_empty() && y == base-2 && centered_hit(x,w,prompt(u," Press Tab for the Night Guide and your next goal. ")) { return terminal.KEY_TAB }
+        if y == base && u.s.lesson == .SeekBram && u.s.y < BELOW && first_warning(u.s).is_empty() {
+            let label = next_step(u)
+            if !label.is_empty() && centered_hit(x,w," $label ") {
+                if u.walk_to != 0 { return terminal.KEY_ESCAPE }
+                return if can_greet_bram(u.s) { terminal.KEY_ENTER } else { 'm' }
+            }
+        }
+    }
     if u.mode == .World && y == h - (if u.layout == 2 { 2 } else { 1 }) {
         for a in field_actions(u, w) {
             if x >= a.at && x <= a.at + (a.cap.len() + a.label.len()).to_i64() { return a.code }
@@ -163,7 +187,7 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
                 return '0'
             }
             if row == 19 && col >= 2 && col < 20 && can_change_rule(u.s, u.pick + 1) { return '4' }
-            if row == 20 && col >= 36 { return terminal.KEY_ESCAPE }
+            if row == 20 && col >= 36 && col < 49 { return terminal.KEY_ESCAPE }
         }
         if u.sheet == TREE_PAGE && u.s.class != .Unsworn {
             let row = y - (h - 22) / 2
@@ -177,14 +201,13 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
                 if col >= 35 && col < 48 { return terminal.KEY_ESCAPE }
             }
         }
-        if x < start || x >= start + 50 { return terminal.KEY_ESCAPE }
         return 0
     }
     if u.mode == .Shop {
         let col = x - (w - 68) / 2
         let row = y - (h - 18) / 2
         if col >= 2 && col < 30 && row >= 4 && row < 4 + shop_stock(u.s).len().to_i64() { return '1' + (row - 4).to_u32() }
-        if row == 12 && col >= 2 && col < 12 { return terminal.KEY_ESCAPE }
+        if row == 12 && col >= 2 && col < 10 { return terminal.KEY_ESCAPE }
         if row == 16 {
             let n = shop_stock(u.s).len()
             if shortcut_at(u, x, w, shop_keys(u, n, u.pick >= n)) is .Some(i) {
@@ -196,22 +219,60 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     }
     if u.mode == .Title {
         let row = y - h * 64 / 100
-        if x < w / 3 - 19 || x >= w / 3 + 19 || row < 0 || row > (if u.saved { 4 } else { 2 }) { return 0 }
-        u.pick = if u.saved && row >= 3 { 1 } else { 0 }
+        if y == h-1 && u.sharp && shortcut_at(u,x,w,[("Click","Choose"), ("Enter","Play"), ("N","New game"), ("Esc","Help")]) is .Some(i) {
+            return match i { 1 => terminal.KEY_ENTER, 2 => 'n', 3 => terminal.KEY_ESCAPE, _ => 0 }
+        }
+        if x < w / 3 - 17 || x >= w / 3 + 17 || (row != 1 && !(u.saved && row == 3)) { return 0 }
+        u.pick = if row == 3 { 1 } else { 0 }
+        return terminal.KEY_ENTER
     } else if u.mode == .Setup && u.page == 0 {
         let row = y - (h / 2 - 4)
-        if x < w / 2 - 31 || x >= w / 2 + 31 || row < 0 || row >= 9 { return 0 }
-        u.pick = (row / 3).to_u64()
-    } else if u.mode == .Paused && !u.help {
-        if !u.directory { return pause_hit(mut u,w,h,x,y) }
-        if u.directory && u.nights { return if y == h / 2 + 8 { terminal.KEY_ESCAPE } else { 0 } }
-        if u.directory && y == h / 2 + 5 && x >= w / 2 - 15 && x < w / 2 + 15 { return 'n' }
-        if y == h / 2 + (if u.directory { 8 } else { 6 }) && x >= w / 2 + 5 { return terminal.KEY_ESCAPE }
-        if u.directory {
-            let row = y - (h / 2 - 5)
-            if x < w / 2 - 30 || x >= w / 2 + 30 || row < 0 || row.to_u64() >= destinations(u.s) { return 0 }
-            u.pick = row.to_u64()
+        if row == 9 && shortcut_at(u,x,w,[("Arrows","Choose"), ("Enter","Begin"), ("Esc","Back")]) is .Some(i) {
+            return match i { 1 => terminal.KEY_ENTER, 2 => terminal.KEY_ESCAPE, _ => 0 }
         }
-    } else if !(u.mode is .Memory | .News | .Level | .Rise | .Paused | .Over) { return 0 }
-    terminal.KEY_ENTER
+        if x < w / 2 - 30 || x >= w / 2 + 30 || row < 0 || row >= 9 || row % 3 != 0 { return 0 }
+        u.pick = (row / 3).to_u64()
+        return terminal.KEY_ENTER
+    } else if u.mode == .Paused {
+        if u.help {
+            let campaigns = u.practice == 0 && u.sharp && u.back != .World && u.pick == 4
+            if y == h/2 + (if campaigns { 3 } else { 9 }) && shortcut_at(u,x,w,[("Esc","Back")]) is .Some(_) { return terminal.KEY_ESCAPE }
+            return 0
+        }
+        if !u.directory { return pause_hit(mut u,w,h,x,y) }
+        if u.nights { return if y == h/2+8 && shortcut_at(u,x,w,[("Esc","Night guide")]) is .Some(_) { terminal.KEY_ESCAPE } else { 0 } }
+        if y == h/2+5 && centered_hit(x,w,prompt(u," N   Your first three nights ")) { return 'n' }
+        if y == h/2+8 && shortcut_at(u,x,w,[("Arrows","Choose"), ("Enter","Open"), ("Esc","Resume")]) is .Some(i) {
+            return match i { 1 => terminal.KEY_ENTER, 2 => terminal.KEY_ESCAPE, _ => 0 }
+        }
+        let row = y - (h / 2 - 5)
+        if x < w / 2 - 30 || x >= w / 2 + 30 || row < 0 || row.to_u64() >= destinations(u.s) { return 0 }
+        u.pick = row.to_u64()
+        return terminal.KEY_ENTER
+    }
+    message_point(u,w,h,x,y)
+}
+
+priv fn message_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    if u.mode == .Memory && u.rise >= GROWN_FOR && dreaming(u.s) is .Some(i) {
+        if y == memory_row(i,h) && shortcut_at(u,x,w,[("Enter",memory_action(u))]) is .Some(_) { return terminal.KEY_ENTER }
+    }
+    if u.mode == .Level && u.rise >= GROWN_FOR {
+        if y == h-3 && shortcut_at(u,x,w,[("Enter","Continue")]) is .Some(_) { return terminal.KEY_ENTER }
+        if y == h-4 && u.s.class != .Unsworn && points(u.s) > 0 && centered_hit(x,w,level_reward(u)) { return 'k' }
+    }
+    if u.mode == .Rise && u.rise >= RISEN && y == h-1 && shortcut_at(u,x,w,[("Enter",rise_action(u))]) is .Some(_) { return terminal.KEY_ENTER }
+    if u.mode == .Over && y == h/2 + (if u.s.phase == .Won { 5 } else { 3 }) && shortcut_at(u,x,w,ending_keys(u)) is .Some(i) {
+        return if i == 0 { terminal.KEY_ENTER } else { 'q' }
+    }
+    if u.mode == .News && y == news_row(u,h) && shortcut_at(u,x,w,[("Enter","Continue")]) is .Some(_) { return terminal.KEY_ENTER }
+    if u.mode == .Story && faced(u.s) is .Some(i) && scene_with(u.s,u.s.mobs[i].who) is .Some(t) {
+        if y == h-2 && shortcut_at(u,x,w,[("Arrows","Choose"), ("Enter","Answer"), ("Esc","Another time")]) is .Some(k) {
+            return match k { 1 => terminal.KEY_ENTER, 2 => terminal.KEY_ESCAPE, _ => 0 }
+        }
+        let col = x - (w/2 - 33)
+        if y == h-4 && col >= 0 && col < t.a.len().to_i64()+3 { return '1' }
+        if y == h-3 && col >= 0 && col < t.b.len().to_i64()+3 { return '2' }
+    }
+    0
 }

@@ -4,7 +4,7 @@ namespace thirst
 priv fn draw_scenarios(mut g: terminal.Grid, u: Ui, at: u64) {
     let x = g.cols.to_i64() / 2 - 32
     let y = g.rows.to_i64() / 2 - 10
-    panel(mut g, x, y, 64, 20, "PRACTICE    /    NO SAVES")
+    panel(mut g, x, y, 64, 20, "PRACTICE    NO SAVES")
     for i in 0..SCENARIOS.len() {
         let (name, what) = SCENARIOS[i]
         let row = y + 2 + i.to_i64()

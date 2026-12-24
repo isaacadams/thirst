@@ -89,7 +89,9 @@ pub struct Ui {
     /// Ticks left of everyone else's step, and ticks since the last beat.
     pub mobs_left: i64 = 0
     pub lesson_tick: i64 = 0
-    pub lesson_pending: bool = false
+    pub quests: bool = false
+    pub quest_home: u64 = 0
+    pub quest_tick: i64 = 0
     pub beat: i64 = 0
     /// Ticks since you last did anything.
     pub idle: i64 = 0

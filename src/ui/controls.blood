@@ -5,20 +5,20 @@ namespace thirst
 const CTRL_TAP: u32 = 57442
 const SHIFT_KEY: u32 = 57441
 const ACTION_BIT: u32 = 0x1000000
-const BINDINGS: [(str, u32); 40] = [
-    ("Mist", 'x'), ("Map", 'm'), ("True form", 't'), ("Interact / confirm", terminal.KEY_ENTER),
+const BINDINGS: [(str, u32); 41] = [
+    ("Mist", 'x'), ("Map", 'm'), ("True form", 't'), ("Interact, confirm", terminal.KEY_ENTER),
     ("Move up", 'w'), ("Move left", 'a'), ("Move down", 's'), ("Move right", 'd'),
-    ("Up / scroll up", terminal.KEY_UP), ("Left / page back", terminal.KEY_LEFT),
-    ("Down / scroll down", terminal.KEY_DOWN), ("Right / page forward", terminal.KEY_RIGHT),
-    ("Interact", 'f'), ("Confirm / interact", 'e'),
-    ("Pause / back", terminal.KEY_ESCAPE), ("Guide / next tab", terminal.KEY_TAB),
+    ("Up, scroll up", terminal.KEY_UP), ("Left, page back", terminal.KEY_LEFT),
+    ("Down, scroll down", terminal.KEY_DOWN), ("Right, page forward", terminal.KEY_RIGHT),
+    ("Interact", 'f'), ("Confirm, interact", 'e'),
+    ("Pause, back", terminal.KEY_ESCAPE), ("Guide, next tab", terminal.KEY_TAB),
     ("Journal", 'j'), ("Past", 'p'), ("Town", 'o'), ("Character", 'c'), ("Skills", 'k'),
     ("Families", 'l'), ("Book of Blood", 'b'), ("Vesper", 'v'), ("Zoom", 'z'),
-    ("First nights / new game", 'n'), ("How to play", 'h'), ("Quit menu", 'q'),
-    ("Confirm / interact", ' '), ("Record (terminal)", 'r'), ("Practice list (terminal)", 'i'),
-    ("Choice 1 / claw", '1'), ("Choice 2 / drain", '2'), ("Choice 3 / mist", '3'),
-    ("Choice 4 / flee", '4'), ("Choice 5 / form", '5'), ("Choice 6", '6'),
-    ("Choice 7", '7'), ("Choice 8", '8'), ("Mist (browser alternate)", CTRL_TAP),
+    ("First nights, new game", 'n'), ("How to play", 'h'), ("Quit menu", 'q'),
+    ("Confirm, interact", ' '), ("Record (terminal)", 'r'), ("Practice list (terminal)", 'i'),
+    ("Choice 1    claw", '1'), ("Choice 2    drain", '2'), ("Choice 3    mist", '3'),
+    ("Choice 4    flee", '4'), ("Choice 5    form", '5'), ("Choice 6", '6'),
+    ("Choice 7", '7'), ("Choice 8", '8'), ("Quests", 'g'), ("Mist (browser alternate)", CTRL_TAP),
 ]
 
 priv fn bind_count(u: Ui) -> u64 { if u.sharp { BINDINGS.len() } else { BINDINGS.len() - 1 } }
@@ -59,6 +59,22 @@ priv fn logical(u: Ui, code: u32) -> u32 {
 /// the ability to open the pause menu or get back out.
 priv fn load_bindings(mut u: Ui, text: str) {
     let keys = try { std.json.decode<Vec<u32>>(text)? } catch { std.json.Bad { .. } => { return } }
+    // Older profiles ended with the browser's alternate Mist binding.
+    // Keep every assignment, even if the player already uses G.
+    if keys.len()+1 == BINDINGS.len() {
+        let spare = "guabcdefghijklmnopqrstuvwxyz1234567890,./-=[]"
+        for i in 0..spare.len() {
+            let k = spare.byte(i).to_u32()
+            let taken = false
+            for key in keys { if k == key { taken = true } }
+            if taken { continue }
+            let last = keys.len()-1
+            let alt = keys[last]
+            keys[last] = k
+            keys.push(alt)
+            break
+        }
+    }
     if keys.len() != BINDINGS.len() { return }
     for i in 0..keys.len() {
         if key_name(keys[i]).is_empty() { return }
@@ -101,13 +117,32 @@ priv fn controls_key(mut u: Ui, code: u32) {
     }
 }
 
+const CONTROL_TABS: [str; 3] = ["  Movement  ", "  Menus  ", "  Other  "]
+
 priv fn controls_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     let row = y - h / 2 + 11
     let col = x - w / 2 + 32
     if col < 1 || col > 62 { return 0 }
-    if u.capturing { return if row == 19 { 127 } else { 0 } }
-    if row == 2 { u.binding = std.num.min(col / 21, 2).to_u64() * 14; return 0 }
-    if row == 19 { return if col > 36 { terminal.KEY_ESCAPE } else if col >= 20 { 'r' } else { terminal.KEY_ENTER } }
+    if u.capturing {
+        let start = (w-control_help(u).len().to_i64())/2
+        return if row == 19 && x >= start && x < start+17 { 127 } else { 0 }
+    }
+    if row == 2 {
+        for j in 0u64..3 {
+            let d = col - 11 - j.to_i64()*21
+            let half = CONTROL_TABS[j].len().to_i64()/2
+            if d >= -half && d < half { u.binding = j*14 }
+        }
+        return 0
+    }
+    if row == 19 {
+        let start = (w-control_help(u).len().to_i64())/2
+        let d = x-start
+        if d >= 0 && d < 13 { return terminal.KEY_ENTER }
+        if d >= 20 && d < 32 { return 'r' }
+        if d >= 39 && d < 48 { return terminal.KEY_ESCAPE }
+        return 0
+    }
     if row < 4 || row >= 18 { return 0 }
     let at = u.binding / 14 * 14 + (row - 4).to_u64()
     if at >= bind_count(u) { return 0 }
@@ -115,13 +150,17 @@ priv fn controls_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     terminal.KEY_ENTER
 }
 
+priv fn control_help(u: Ui) -> str {
+    if u.capturing { "Backspace cancels     Used keys swap places" } else { "Enter  Change       R  Reset all       Esc  Back" }
+}
+
 priv fn draw_controls(mut g: terminal.Grid, u: Ui) {
     let x = g.cols.to_i64() / 2 - 32
     let y = g.rows.to_i64() / 2 - 11
     let page = u.binding / 14
-    panel(mut g, x, y, 64, 22, "CONTROLS   /   ${page + 1} OF 3")
+    panel(mut g, x, y, 64, 22, "CONTROLS    ${page + 1} OF 3")
     for j in 0..3u64 {
-        let name = ["  Movement  ", "  Menus  ", "  Other  "][j]
+        let name = CONTROL_TABS[j]
         at_center(mut g, x + 11 + j.to_i64()*21, y+2, name, if j == page { ink_on(PAPER, GOLD, true) } else { ink_on(BONE, VELVET) })
     }
     for i in page*14..std.num.min(bind_count(u),page*14+14) {
@@ -130,13 +169,13 @@ priv fn draw_controls(mut g: terminal.Grid, u: Ui) {
         let bg = if on { WINE } else { PAPER }
         if on { strip(mut g, x+2, row, 60, bg) }
         let label = if on && u.capturing { "Press a key" } else { key_name(physical(u,i)) }
-        let name = if i == 0 && u.sharp { "Mist   /   alternate ${cap_for(u, CTRL_TAP)} in Other" } else { BINDINGS[i].0.clone() }
+        let name = if i == 0 && u.sharp { "Mist    alternate ${cap_for(u, CTRL_TAP)} in Other" } else { BINDINGS[i].0.clone() }
         let _ = write(mut g,x+5,row,name,ink_on(if on { GOLD } else { BONE },bg,on))
         let _ = write(mut g,x+58-label.len().to_i64(),row,label,ink_on(if on { GOLD } else { BRASS },bg,true))
     }
-    let help = if u.capturing { "Backspace cancels     Used keys swap places" } else { "Enter  Change       R  Reset all       Esc  Back" }
+    let help = control_help(u)
     centered(mut g,y+19,help,ink_on(GOLD,PAPER,true))
-    centered(mut g,y+20,if u.changed_key.is_empty() { "Up / Down  Select       Left / Right  Switch group" } else { u.changed_key.clone() },ink_on(FAINT,PAPER))
+    centered(mut g,y+20,if u.changed_key.is_empty() { "Up and Down  Select       Left and Right  Switch group" } else { u.changed_key.clone() },ink_on(FAINT,PAPER))
 }
 
 /// Translate whole key names in control hints in a single pass. A swap

@@ -82,7 +82,7 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 |---|---|
 | `night1` | Wake in the sealed grave. Watch the fledgling rise or press Enter to skip to the first memory. Follow the ring, rat and ladder to Bram. |
 | `steps` | Start just after the first rat. Go down, then right to the square ladder. Climb up, open M and click Bram's name. |
-| `bram` | Answer Bram. Press T to reveal your fangs. Watch Wren and the villagers, then press T again to see Bram wave everyone back and hear his request. |
+| `bram` | Answer Bram. Press T to reveal your fangs. Watch Wren and the villagers. Wait for the prompt, then press T again to see Bram wave everyone back and hear his request. |
 | `favour` | Return from the hunt. Speak to Bram to collect your pay and unlock the other families’ requests. |
 | `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
 | `night3` | Press Enter and choose Rule Miller House. Compare the terms, then use O for jobs. |
@@ -104,22 +104,32 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 | Enter | Feed, talk, open, sleep or shop: whatever you face |
 | `t` | Change between your human and true form |
 | `x` or tap Ctrl in the browser | From level 4, cross obstacles and shake nearby pursuers for two seconds. The lord and his seal resist mist. |
-| `b` / `m` | Book of Blood / map of the current depth |
+| `b` | Book of Blood |
+| `m` | Map of the current depth |
+| `g` | Quests, progress and directions |
 | `v` | After the Sire, travel to Vesper or call the ferry back. Use Enter or E to interact |
-| `c` / `k` / `o` / `j` | Character sheet / skill tree / the town you rule / your journal |
+| `c` | Character sheet |
+| `k` | Skill tree |
+| `o` | The town you rule |
+| `j` | Journal |
 | `l` | The families: who lives, who you remember, and the powers you've gained |
 | `p` | Past memories, clues and the old map. Hold Up/Down to scroll or use Left/Right to page through Past and Journal. The gold marker and line count show your position. |
 | `z` | Zoom in or out |
 | `r` | Start or stop recording (needs `ffmpeg`) |
 | N | First three nights, with live progress and the costs of ruling |
-| Tab / H in the world | Night guide with your next goal / how to play |
+| Tab | Night Guide and your next goal |
+| H | How to play |
 | Esc | Menu and help |
+
+**Read at your own pace.** Use the labelled Reveal and Continue buttons or press the displayed key. Clicking the scenery or text leaves the screen open. After the first rat, the story leads into three steps. The catacombs are the tunnels below town. The crypt is the old lord’s locked dwelling in the east.
 
 **Find a villager.** After the first rat, First Steps points toward the voices by the square ladder. You can also leave through the west hut. Until you meet Bram, you can explore the village and the upper catacombs. The fledgling balks at stronger enemies' territory and those enemies keep their distance. Gold dots trace the route to the selected person. Your marker is red and the ladders are blue. Press M and click a marker or a name in Walk To. You can also select a name with the arrows and press Enter. You'll walk there one step at a time. Press a movement key to take over. When you arrive, press Enter to talk. If someone is inside a private home, the route stops outside to avoid trespassing.
 
 **Preview abilities.** Open C → Mechanics. Click a card or use arrows or 1–8 to see the ability in action, its cost and what unlocks it. Enter replays the example without spending anything.
 
 **Compare layouts.** Nocturne is the default. If you previously picked a layout, the game keeps it. Open Esc → HUD and use Left or Right to switch between Classic, Nocturne, Duet, Watchtower, Veil and Grimoire. The browser build also has a `?compare=hud` page showing all five alternatives in the village and on pause. Each link opens a practice game. A layout chosen in the menu is remembered separately from your campaign.
+
+**Village quests.** A new favour appears in the center when you finish talking. It folds into the Quests button. Click it or press G to see your progress, where to hunt or search and who to speak to when you finish. Select a quest with the arrows or click its row. New quests stay marked until you view them. Esc returns to play.
 
 **Your first three nights.** Once you regain control in the grave, press Tab or click Night Guide for your next goal and shortcuts. First Steps links directly to the guide too. N opens a checklist. Each night suggests a focus and unfinished goals stay available. Bram asks you to kill four ghouls in exchange for covering for you. He advances 10 coins from the reward. Inspect the bed in the western hut for a further 10 coins off your first claws or leather. Return to Bram for the balance, shelter with the Diggers and introductions to other families. Saves already past the conversation keep their quest access. Ask an adult about their house to compare Loyalty, Fear and Mind, then use O to assign work.
 
@@ -179,6 +189,8 @@ Where the game is going is in [VISION.md](VISION.md).
 
 Click Continue or press Enter at the title. When the browser loses focus the current screen freezes until you return. Esc opens the pause menu.
 
+**Delete a browser campaign.** Go to **All saves**, choose **Delete campaign** for the slot, then confirm **Move to Trash**. This keeps its backup with the campaign. If it was open, the game returns to the title. Under **Trash**, choose **Restore** to bring both back in a free slot. **Delete forever** requires another confirmation. Trash stays in this browser and uses storage until cleared.
+
 Choose **All saves** below the game to compare campaigns and backups by level, night, location, coins and difficulty. Export downloads that entry as it was saved. Open slot takes you to its title screen. Restore copy places a backup in a free slot. You can also open the list directly with `?saves=1`.
 
 New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
@@ -193,11 +205,12 @@ Open **Motion Room** in the practice menu or add `?demo=motion` to the game URL.
 
 | Key | Motion Room |
 |---|---|
-| Left / Right | Browse the fledgling and 12 bloodlines, or cycle through 14 foes |
-| Up / Down | Change evolution |
+| Left or Right | Browse the fledgling and 12 bloodlines, or cycle through 14 foes |
+| Up or Down | Change evolution |
 | T | Switch between human and true form |
 | M | Switch between player and enemy previews |
-| Tab / Esc | Choose a direction / resume automatic turns |
+| Tab | Choose a direction |
+| Esc | Resume automatic turns |
 | Enter | Restart the strike |
 
 Choose **Village**, **Class choice** or **Vesper** in the same menu to practice. These starts reset when reloaded and never write a campaign. You can also append `?demo=village`, `?demo=classes` or `?demo=vesper` to the game URL. The class start is level 12 for testing. It uses the same class selection as level 5.

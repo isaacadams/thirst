@@ -15,7 +15,7 @@ const SCENARIOS: [(str, str); 15] = [
     ("night1", "Wake under stone and find Bram"),
     ("night2", "Meet the peddler and find shelter"),
     ("night3", "Decide how to rule the Millers"),
-    ("steps", "Leave the dungeon and walk to Bram"),
+    ("steps", "Leave the catacombs and walk to Bram"),
     ("favour", "Report four ghouls to Bram"),
 ]
 

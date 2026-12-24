@@ -8,13 +8,13 @@ pub const FAMILIES: [str; 5] = ["", "Millers", "Weavers", "Diggers", "Smiths"]
 pub const CORNERS: [str; 5] = ["", "NW", "NE", "SW", "SE"]
 pub const FAVOURS: [str; 5] = [
     "",
-    "Drain the rats in their grain",
+    "Kill the rats eating their grain",
     "Find a locket in the far east chest below",
     "Put down ghouls in the catacombs",
     "Kill a rival vampire",
 ]
 /// The same, short enough for the character sheet.
-pub const DEEDS: [str; 5] = ["", "Drain rats", "Locket: far east chest below", "Kill ghouls", "Kill a rival vampire"]
+pub const DEEDS: [str; 5] = ["", "Kill rats", "Locket: far east chest below", "Kill ghouls", "Kill a rival vampire"]
 const NEEDED: [i64; 5] = [0, 3, 1, 4, 1]
 const LOCKET_X: i64 = 53
 const LOCKET_Y: i64 = 26
@@ -30,6 +30,7 @@ pub enum Bond { Stranger, Asked, Done, Trusted, Enemy }
 @derive(std.Json)
 pub struct Home {
     pub bond: Bond = Bond.Stranger
+    pub new_quest: bool = false
     pub count: i64 = 0
     /// They caught you today, and won't talk until tomorrow.
     pub cross: bool = false
@@ -273,6 +274,11 @@ priv fn protect_homes(mut s: State, kind: Kind) {
     }
 }
 
+priv fn ask_favour(mut s: State, home: u64) {
+    s.homes[home-1].bond = .Asked
+    s.homes[home-1].new_quest = true
+}
+
 /// Counts a deed toward whichever household asked for it.
 priv fn credit(mut s: State, home: u64) {
     if s.homes[home - 1].bond != .Asked { return }
@@ -442,7 +448,7 @@ priv fn talk(mut s: State) {
                     small_talk(mut s, "\"I can't be seen talking to you. Not now.\"")
                     return
                 }
-                s.homes[m.home - 1].bond = .Asked
+                ask_favour(mut s, m.home)
                 if m.home == 2 { s.opened.retain { at => at != LOCKET_Y * MAP_W + LOCKET_X } }
                 // There must be someone left to kill.
                 if m.home == 4 { ensure_rival(mut s) }
