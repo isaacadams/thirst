@@ -46,6 +46,9 @@ pub struct Ui {
     pub back: Mode = Mode.Title
     pub help: bool = false
     pub fps: u64 = 60
+    /// Whether whoever shows the frames can show the canvas itself, as a web page can, instead of
+    /// letters that stand for a few pixels each.
+    pub sharp: bool = false
     /// Whether the world is drawn at half size, so you see twice as far.
     pub far: bool = true
     /// Whether the frame rate or the zoom was changed, and so should be saved.
@@ -1382,7 +1385,8 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     centered(mut g, y + 11, "up/down, Enter    Esc: resume", faint)
 }
 
-/// Draws one whole frame.
+/// Draws one whole frame: the picture into `c`, and the words over it into `g`. Unless `u.sharp`,
+/// the picture goes into `g` too, as letters.
 pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
     let w = g.cols.to_i64()
     let h = g.rows.to_i64() * 2
@@ -1407,7 +1411,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         .Pyre => draw_pyre(mut c, u.s, u.tick),
         .Rise => draw_rise(mut c, u.s, u.rise, u.tick, u.gained),
         .Fight => if u.foe is .Some(m) { draw_fight(mut c, u.s, m, u.blow, u.tick, seen_fanged(u)) },
-        _ => draw_world(mut c, u.s, std.num.max(u.left * 2 - u.half, 0), std.num.max(u.mobs_left * 2 - u.half, 0), u.tick, small, u.burst, if u.shifting { u.burst } else { 0 }),
+        _ => draw_world(mut c, u.s, std.num.max(u.left * 2 - u.half, 0), std.num.max(u.mobs_left * 2 - u.half, 0), u.tick, small && !u.sharp, u.burst, if u.shifting { u.burst } else { 0 }),
     }
     if u.curtain > 0 {
         // Bars sweep in from both sides to open a fight.
@@ -1423,7 +1427,7 @@ pub fn draw(mut g: terminal.Grid, mut c: Canvas, u: Ui) {
         let tone: u32 = if u.s.phase == .Won { 0x201808 } else { 0x300008 }
         for i in 0..c.px.len() { c.px[i] = mix(c.px[i], tone, 170) }
     }
-    if fine { c.show_small(mut g) } else { c.show(mut g) }
+    if u.sharp { leave_open(mut g) } else if fine { c.show_small(mut g) } else { c.show(mut g) }
     let rows = g.rows.to_i64()
     match u.mode {
         .Paused => draw_pause(mut g, u),

@@ -1241,3 +1241,29 @@ test "a family bowing to you doesn't move the view" {
     act(mut u, .Shift)
     assert u.shifting
 }
+
+test "a page shows the picture's own pixels, with the words on top" {
+    for far in [true, false] {
+        let g = terminal.new_grid(80, 24)
+        let c = Canvas.new(1, 1)
+        let u = Ui.new(3)
+        begin_game(mut u)
+        u.sharp = true
+        u.far = far
+        draw(mut g, mut c, u)
+        let out: Vec<u32> = []
+        for _ in 0u64..640 * 384 { out.push(0) }
+        web_paint(g, c, mut out)
+        let k = 640 / c.w.to_u64()
+        assert k == (if far { 4 } else { 8 })
+        let open: u64 = 0
+        for y in 0u64..384 { for x in 0u64..640 {
+            assert out[y * 640 + x] >> 24 == 255
+            if terminal.unpack_glyph(g.next_a.get(y / 16 * 80 + x / 8)) != OPEN { continue }
+            open += 1
+            let want = c.px[y / k * c.w.to_u64() + x / k]
+            assert out[y * 640 + x] & 0xFFFFFF == ((want & 255) << 16 | (want & 0xFF00) | want >> 16)
+        } }
+        assert open > 640 * 384 / 2
+    }
+}

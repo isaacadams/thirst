@@ -29,6 +29,7 @@ pub fn web_open(now: u64, seed: u64, fps: u32, far: bool, save: [u8]) -> u64 {
     let u = Ui.new(seed)
     if fps.to_u64() >= MIN_FPS && fps.to_u64() <= MAX_FPS { u.fps = fps.to_u64() }
     u.far = far
+    u.sharp = true
     let broken = false
     if !save.is_empty() {
         match decode_save(std.text.from_utf8_slice(save) ?? "") {
@@ -88,7 +89,7 @@ pub fn web_frame(page: u64, now: u64, cols: u32, rows: u32, mut out: [u32]) -> u
     if p.grid.cols != cols.to_u64() || p.grid.rows != rows.to_u64() { p.grid = terminal.new_grid(cols.to_u64(), rows.to_u64()) }
     draw(mut p.grid, mut p.canvas, p.u)
     draw_notes(mut p.grid, p.u)
-    web_paint(p.grid, mut out)
+    web_paint(p.grid, p.canvas, mut out)
     let said = WEB_DREW
     if p.u.erase_due { said += WEB_ERASE } else if p.u.save_due { said += WEB_SAVE }
     if p.broken { said += WEB_BROKEN }
@@ -126,14 +127,32 @@ priv fn web_ink(raw: u32) -> u32 {
     0xFF000000 | (c & 255) << 16 | (c & 0xFF00) | (c >> 16)
 }
 
-/// Draws the grid's letters as pixels, like `Reel.shoot` does for a video.
-pub fn web_paint(g: terminal.Grid, mut out: [u32]) {
+/// Draws the picture, enlarged to whole blocks of pixels, and the grid's letters over it.
+pub fn web_paint(g: terminal.Grid, c: Canvas, mut out: [u32]) {
     let stride = g.cols * CELL_W
     if out.len() < stride * g.rows * CELL_H { return }
+    // How many pixels of the page each pixel of the picture covers.
+    let wide = c.w.to_u64()
+    let k = std.num.max(stride / std.num.max(wide, 1), 1)
+    let covers = wide * k == stride && c.h.to_u64() * k == g.rows * CELL_H
     for row in 0..g.rows {
         for col in 0..g.cols {
             let at = row * g.cols + col
             let ch = terminal.unpack_glyph(g.next_a.get(at))
+            if ch == OPEN && covers {
+                let across = CELL_W / k
+                for y in 0..CELL_H / k {
+                    let from = (row * CELL_H / k + y) * wide + col * across
+                    for x in 0..across {
+                        let color = 0xFF000000 | (c.px[from + x] & 255) << 16 | (c.px[from + x] & 0xFF00) | ((c.px[from + x] >> 16) & 255)
+                        for v in 0..k {
+                            let to = (row * CELL_H + y * k + v) * stride + col * CELL_W + x * k
+                            for h in 0..k { out[to + h] = color }
+                        }
+                    }
+                }
+                continue
+            }
             let fg = web_ink(terminal.unpack_fg_raw(g.next_b.get(at)))
             let bg = web_ink(terminal.unpack_bg_raw(g.next_b.get(at)))
             let letter = letter_index(ch) * 2

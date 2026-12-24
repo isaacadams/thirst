@@ -169,6 +169,15 @@ pub fn Canvas.show(c: Canvas, mut g: terminal.Grid) {
     }
 }
 
+/// The letter of a cell with nothing written on it, where the picture itself should show.
+pub const OPEN: u32 = 0x2591
+
+/// Clears every cell, for a picture that is shown on its own beneath the words.
+pub fn leave_open(mut g: terminal.Grid) {
+    let style = terminal.style_fg_bg(ink_of(0), ink_of(0))
+    for row in 0..g.rows { for col in 0..g.cols { terminal.put_char(mut g, col, row, std.text.Char(OPEN), style) } }
+}
+
 /// The quarter-block letters, by which quarters are ink: 1 top left, 2 top right, 4 bottom left
 /// and 8 bottom right.
 pub const QUARTERS: [u32; 16] = [
