@@ -25,6 +25,7 @@ priv fn bookmark_window(u: Ui, marks: [u64]) -> (u64,u64) {
 }
 
 priv fn draw_chronicle(mut g: terminal.Grid,u: Ui) {
+    if u.sheet == PAST && u.details { draw_threads(mut g, u); return }
     let w = g.cols.to_i64()
     let h = g.rows.to_i64()
     let y = sheet_top(h)
@@ -45,6 +46,8 @@ priv fn draw_chronicle(mut g: terminal.Grid,u: Ui) {
         let filled = width*n.to_i64()/TOLD.len().to_i64()
         strip(mut g,x,y+16,width,0xCFAD77)
         if filled>0 { strip(mut g,x,y+16,filled,RUBRIC) }
+        let _ = write(mut g,x-1,y+18,"${cap_for(u,terminal.KEY_ENTER)} Threads",active)
+        if blood_echo(u.s) { let _ = write(mut g,x,y+19,"Echo awake",red) }
     }
     if !past {
         if homes.is_empty() { let _ = write(mut g,x,y+5,"None active",light) }
@@ -96,6 +99,7 @@ priv fn draw_chronicle(mut g: terminal.Grid,u: Ui) {
         let next = cap_for(u,terminal.KEY_RIGHT)
         if n>LEAF { at_center(mut g,mid,y+20,"< $prev    $last of $n lines    $next >",red) }
     }
+    if past { return }
     let year = "Year ${u.s.year}"
     let _ = write(mut g,x,y+18,year,light)
     let _ = write(mut g,x,y+19,"Night ${night_of(u.s)}",light)
@@ -104,6 +108,10 @@ priv fn draw_chronicle(mut g: terminal.Grid,u: Ui) {
 priv fn chronicle_point(mut u: Ui,w:i64,h:i64,x:i64,y:i64) -> u32 {
     let row = y-sheet_top(h)
     let edge = binding(w)
+    if u.sheet == PAST {
+        if u.details { return thread_point(mut u,w,h,x,y) }
+        if row == 18 && x >= inset(w)+3 && x < edge { return terminal.KEY_ENTER }
+    }
     if x >= inset(w)+4 && x<edge-2 {
         let past = u.sheet==PAST
         if !past {

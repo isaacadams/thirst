@@ -192,7 +192,7 @@ priv fn hint(s: State) -> str {
         let kind = s.mobs[i].kind
         if person_of(s, s.mobs[i]) is .Some(p) {
             let what = if !is_grown(s, p) { "talk to" } else if has_scene(s, s.mobs[i]) { "hear" } else { "approach" }
-            let taste = if !p.tasted { "" } else if p.awake() { " ${p.power.name().upper()} IS AWAKE IN THEM." } else { " Something sleeps in their blood." }
+            let taste = if !p.tasted { echo_of(s, p) } else if p.awake() { " ${p.power.name().upper()} IS AWAKE IN THEM." } else { " Something sleeps in their blood." }
             return "Enter: $what ${p.full()}, ${age_of(s, p)}.$taste"
         }
         if kind == .Villager { return "Enter: approach" }

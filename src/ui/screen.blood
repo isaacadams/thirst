@@ -175,12 +175,14 @@ priv fn ending_keys(u: Ui) -> Vec<(str,str)> {
 
 /// After a reveal, let the complete scene settle before a second tap can close it.
 priv fn memory_ready(u: Ui) -> bool {
+    if u.echo_reveal { return u.rise >= GROWN_FOR + 24 }
     let full = memory_ticks(u.s)
     u.rise >= GROWN_FOR && (u.rise < full || u.rise >= full + 14)
 }
 
 priv fn memory_action(u: Ui) -> str {
-    if u.rise >= memory_ticks(u.s) { "Continue" } else { "Reveal" }
+    if !u.echo_reveal && u.rise < memory_ticks(u.s) { return "Reveal" }
+    if echo_pending(u) { "Awaken" } else { "Continue" }
 }
 
 priv fn memory_row(i: u64, h: i64) -> i64 {
@@ -189,6 +191,7 @@ priv fn memory_row(i: u64, h: i64) -> i64 {
 
 /// Keep instruction outside the memory. All the player has to do here is read.
 priv fn draw_memory(mut g: terminal.Grid, u: Ui) {
+    if u.echo_reveal { draw_echo(mut g, u); return }
     let .Some(i) = dreaming(u.s) else { return }
     let m = MEMORIES[i]
     let x = g.cols.to_i64() / 2 - 35

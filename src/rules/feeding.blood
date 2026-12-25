@@ -82,6 +82,7 @@ priv fn sip(mut s: State) {
     loosen(mut s)
     recall(mut s, FIRST_PERSON)
     taste(mut s, s.mobs[i].who)
+    hear_family(mut s, s.mobs[i].home)
     expose(mut s, s.mobs[i].home, "There's a secret in their blood.")
     if willing { return }
     if is_bram(s, s.mobs[i]) { s.bram_trust = false }

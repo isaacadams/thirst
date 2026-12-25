@@ -292,6 +292,7 @@ priv fn enter(mut u: Ui, fresh: bool = false) {
     u.relief = 0
     if exposed_to_sun(u.s) { refresh_refuges(mut u) }
     u.unseal = 0
+    u.echo_reveal = false
     // Only the first entrance has a moving picture. A save still holds the unread memory.
     u.waking = if fresh && u.s.lesson == .Ring && dreaming(u.s) == .Some(WAKING) { WAKING_TICKS } else { 0 }
     if fresh { u.curtain = 0 }

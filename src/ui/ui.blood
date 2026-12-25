@@ -131,6 +131,7 @@ pub struct Ui {
     pub away: i64 = 0
     /// Ticks into the scene of rising to a new form, and ticks left of the flash of changing.
     pub rise: i64 = 0
+    pub echo_reveal: bool = false
     /// The house in the takeover scene. The rule is already saved.
     pub pledge: u64 = 0
     pub burst: i64 = 0

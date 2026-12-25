@@ -53,6 +53,8 @@ This section contains spoilers. The [player guide](README.md#your-first-three-ni
 
 **How it's told.** The Chronicle records 15 memories, starting with waking under stone. Discoveries pause the game and wait for the player. The southwest ledger, for example, unlocks *A Tithe in Blood* and counts as a clue. Past tracks memories recovered separately from clues to the lord's name. Five clues lead to his name (the goat, the oldest grave, the peddler, a ledger, a guard's last words), and it takes three clues and the key from the oldest grave to open his door. He starts stiff and gets faster each time he bites you.
 
+**Echoes of Blood.** In Past, a web of threads connects discoveries. Missing fragments suggest where to look next. The first connection to awaken a power joins the pulse of the first rat to four bloody thumbprints in the tithe ledger. Blood Echo lets a fledgling sense hidden gifts. A sip carries an ancestor's memory of paying the tithe. Keep the distinction between a family's voice in the journal and the protagonist's memories in Past.
+
 ## Two forms
 
 | | Human form | True form |
@@ -169,7 +171,8 @@ Karsby is the main campaign. Vesper is a playable excursion after the Sire. Test
 - [x] **Give each family a distinctive first favour.** Follow the Millers’ seed grain, recover the Weavers’ locket, help Bram with the shrouds and graves, and hunt the Smiths’ stalker. Red cord ties the thefts together.
 - [x] **Make dawn feel urgent.** The sky warms before sunrise and the first exposed dawn pauses for a decision. Follow live directions or pick a reachable refuge on the map. Practice the escape with `dawn` or `daylight`.
 - [x] **Introduce ruling through a request for protection.** A family asks for two nights of protection and offers service in return. Other families remember your answer. The pledge remains a separate choice.
-- [ ] **Make memories a path to power.** Show connections between discoveries in the Chronicle so the player can gradually piece together their past. Let key revelations advance the story and unlock powers unique to the protagonist. Keep the source of those powers a mystery in Karsby.
+- [x] **Make memories a path to power.** Follow connections in the Chronicle and awaken Blood Echo from two memories, independent of class.
+- [ ] **Extend the web beyond Karsby.** Let later revelations unlock more of the protagonist's power and advance the story. Keep its source a mystery in Karsby.
 
 ### Later
 

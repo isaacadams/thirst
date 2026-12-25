@@ -103,7 +103,7 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 | `digger` | Take Bram's second job at level 3 and lay four ghouls to rest. |
 | `smith` | Hear Ilse's account and hunt the vampire in the eastern graveyard. |
 | `protection` | Answer Edda's request. Accept and check G, decline, or press Esc to decide later. |
-| `tithe` | Open the southwest chest with Enter. Read A Tithe in Blood, then press P to find the ledger in Past. |
+| `tithe` | Open the chest in the southwest catacombs with Enter. Read A Tithe in Blood and awaken Blood Echo. Press P, then Enter, to explore the memory threads. |
 | `shade` | Parry the wight with 6, then use 1 for Nightfall and dodge its reply. |
 | `beast` | Parry with 6 and land Mangle with 1. Try casting Mist before Mangle. |
 | `noble` | Parry with 6 and use Siphon with 1 to recover HP. |
@@ -138,7 +138,7 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 | `o` | Village → Town. Inspect a house or give orders. |
 | `l` | Village → Folk. Browse the selected family and its history. |
 | `j` | Chronicle → Journal. Review events and active quests. |
-| `p` | Chronicle → Past. Revisit memories, clues and the old map. |
+| `p` | Chronicle → Past. Revisit memories, clues and the old map. Enter opens Threads. |
 | `z` | Zoom in or out |
 | `r` | Start or stop recording (needs `ffmpeg`) |
 | N | First three nights, with live progress and the costs of ruling |
@@ -169,6 +169,10 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 **Feeding on villagers.** Draining an adult villager kills them. This requires level 3 and Bram's transformation lesson. You can take a nonlethal sip earlier.
 
 **Recovering your past.** [New memories](media/moonlit/tithe.png) pause play. Once the text appears, press Enter to continue. P opens the [memory index](media/moonlit/past.png) in the Chronicle. It tracks 15 memories separately from the three clues needed to learn the old lord's name. Clues found in older saves appear here too.
+
+**Echoes of Blood.** Press Enter in Past to see how the memories connect. Follow the threads with the arrow keys or click a memory. Dotted lines turn solid when both ends are known. A question mark offers a lead. Enter or Esc returns to your place in the book.
+
+Recover *The First Blood* and *A Tithe in Blood* to awaken **Blood Echo** with any class, even as a fledgling. Face an adult to sense a sleeping or awakened gift before you risk a sip. A sip also lets you hear a memory from their family. Look in the journal for those voices, or revisit the tithe in Threads to reread the awakening.
 
 **Ladders and Mist.** A ladder protects you from ambush on either side. When you step off, cover lasts up to three seconds within two steps. Press Enter to engage deliberately. At level 4, look for gold brackets by the square pool or near the hidden vaults below your grave and north of the southeast ladder. Stand on gold, face along the arrows and cast Mist to land on the diamond. The markers disappear once you take the treasure. X inside either vault always carries you back for free. Each treasure can be collected once.
 

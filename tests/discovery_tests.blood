@@ -22,6 +22,11 @@ test "the tithe survives a reload and a double tap cannot skip a new memory" {
     for key in unrelated { let _ = press(mut u,key) }
     assert u.s.turn==turn && u.mode==.Memory && screen(u,70,22).contains("thumbprint")
     let _ = press(mut u,terminal.KEY_ENTER)
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert u.echo_reveal && u.mode==.Memory && !memory_ready(u)
+    for _ in 0..60 { advance(mut u) }
+    assert screen(u,70,22).contains("BLOOD ECHO") && u.s.turn==turn
+    let _ = press(mut u,terminal.KEY_ENTER)
     find_clue(mut u.s,LEDGER)
     assert dreaming(u.s) is .None && memory_count(u.s)==before+1
     let _ = press(mut u,'p')

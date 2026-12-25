@@ -274,10 +274,14 @@ pub fn past_lines(s: State) -> Vec<(str, u64)> {
     for i in TOLD {
         if !remembers(s, i) { continue }
         out.push((MEMORIES[i].title.clone(), 1))
-        let all: Vec<str> = [l.clone() for l in MEMORIES[i].lines]
-        page_lines(mut out, std.text.join(all, " ").trim(), 0)
+        page_lines(mut out, memory_text(i), 0)
     }
     out
 }
 
 priv fn page_lines(mut out: Vec<(str, u64)>, what: str, look: u64) { for row in wrap(what, 45) { out.push((row.clone(), look)) } }
+
+priv fn memory_text(i: u64) -> str {
+    let all: Vec<str> = [l.clone() for l in MEMORIES[i].lines]
+    std.text.join(all, " ").trim()
+}
