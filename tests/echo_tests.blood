@@ -1,0 +1,64 @@
+namespace thirst
+
+test "Blood Echo senses a gift before tasting and never grants it" {
+    let s = meeting(1)
+    let i = at_index(s, 1)
+    s.people[i].power = .Sunblood
+    s.people[i].waited = 0
+    s.people[i].wakes = 2
+    recall(mut s, FIRST_ANIMAL)
+    assert !blood_echo(s) && !hint(s).contains("Echo")
+    find_clue(mut s, LEDGER)
+    assert blood_echo(s) && hint(s).contains("A gift sleeps") && !s.people[i].tasted
+    s.people[i].waited = 2
+    assert hint(s).contains("A gift stirs") && !hint(s).contains("Sunblood")
+    let before = memory_count(s)
+    step(mut s, .Sip)
+    assert s.people[i].tasted && logged(s,"Flour on my wrist") && gift(s,.Sunblood)==0
+    assert memory_count(s)==before+1 && remembers(s,FIRST_PERSON)
+    let child = meeting(3)
+    child.memories = s.memories
+    assert !hint(child).contains("Echo")
+    step(mut child,.Sip)
+    assert !logged(child,"Flour on my wrist")
+}
+
+test "threads explore every memory and keep the reader's place without revealing missing stories" {
+    for (w,h) in [(70i64,22i64),(120,39)] {
+        let u = a_ui()
+        sample(mut u,16)
+        let _ = press(mut u,'p')
+        let _ = press(mut u,terminal.KEY_DOWN)
+        let line = u.pick
+        let button = menu_point(mut u,w,h,inset(w)+5,sheet_top(h)+18)
+        assert button == terminal.KEY_ENTER
+        let _ = press(mut u,button)
+        assert u.details && u.sheet == PAST
+        let (x,y) = thread_pos(w,h,4)
+        assert menu_point(mut u,w,h,x,y) == '0' && u.member == 4
+        let locked = screen(u,w.to_u64(),h.to_u64())
+        assert locked.contains("A LOST MEMORY") && !locked.contains("thumbprint")
+        let _ = press(mut u,terminal.KEY_LEFT)
+        assert THREADS[u.member].id == FIRST_ANIMAL
+        let _ = press(mut u,terminal.KEY_ESCAPE)
+        assert u.sheet == PAST && !u.details && u.pick == line
+        for id in TOLD { recall(mut u.s,id) }
+        let _ = press(mut u,terminal.KEY_ENTER)
+        assert u.member == 4 && screen(u,w.to_u64(),h.to_u64()).contains("BLOOD ECHO")
+        let seen: u64 = 0
+        for _ in 0..5 {
+            for _ in 0..3 {
+                let i = THREADS[u.member].id
+                let card = screen(u,w.to_u64(),h.to_u64())
+                assert card.contains(MEMORIES[i].title)
+                assert wrap(memory_text(i),45).len() <= 8
+                seen = seen | (1u64 << i)
+                let _ = press(mut u,terminal.KEY_RIGHT)
+            }
+            let _ = press(mut u,terminal.KEY_DOWN)
+        }
+        assert seen == (1u64 << MEMORIES.len())-1
+        let _ = press(mut u,terminal.KEY_ENTER)
+        assert !u.details && u.pick == line
+    }
+}

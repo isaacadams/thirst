@@ -1,0 +1,28 @@
+/// The first connection in the protagonist's past. Older campaigns may
+/// have the ledger as a clue alone, so always go through remembers.
+namespace thirst
+
+pub fn blood_echo(s: State) -> bool {
+    remembers(s, FIRST_ANIMAL) && remembers(s, TITHE)
+}
+
+/// You can sense a gift at a glance. Tasting it still tells you more.
+priv fn echo_of(s: State, p: Person) -> str {
+    if !blood_echo(s) || p.turned || !p.lives() || !is_grown(s, p) { return "" }
+    if p.power == .Nothing { return "   Echo   Quiet blood" }
+    if p.awake() { "   Echo   A gift stirs" } else { "   Echo   A gift sleeps" }
+}
+
+/// A flash of somebody else's life, kept in the journal. This is a
+/// household's history and doesn't count as a memory of your own.
+priv fn hear_family(mut s: State, home: u64) {
+    if !blood_echo(s) { return }
+    let voice = match home {
+        1 => "Flour on my wrist. He takes the cup and gives the bread back.",
+        2 => "I stitch my sister's name into my cuff. She paid my share today.",
+        3 => "I strike out the bottom line. We owe nothing for the dead.",
+        4 => "I forged his scales. I know how much iron to file off the weights.",
+        _ => return,
+    }
+    small_talk(mut s, "Blood Echo    ${FAMILIES[home]}    $voice")
+}

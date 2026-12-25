@@ -204,6 +204,7 @@ priv fn sheet_key(mut u: Ui, code: u32) {
         return
     }
     let page = u.sheet
+    if page == PAST && thread_key(mut u, code) { return }
     if page==YOU_PAGE {
         if code=='h' || (u.details && (code==terminal.KEY_ESCAPE || is_confirm(code))) {
             u.details = !u.details && !u.mechanics
@@ -484,10 +485,17 @@ priv fn level_key(mut u: Ui, code: u32) {
 priv fn memory_key(mut u: Ui, code: u32) {
     if code != terminal.KEY_ENTER || !memory_ready(u) { return }
     let full = memory_ticks(u.s)
-    if u.rise < full {
+    if !u.echo_reveal && u.rise < full {
         u.rise = full
         return
     }
+    // Leave the pending dream intact until the player sees both pages.
+    if echo_pending(u) {
+        u.echo_reveal = true
+        u.rise = 0
+        return
+    }
+    u.echo_reveal = false
     if dreaming(u.s) is .Some(i) { u.s.dreams = u.s.dreams ^ (1u64 << i) }
     u.mode = .World
     u.save_due = true

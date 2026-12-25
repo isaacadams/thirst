@@ -1,0 +1,203 @@
+/// The two leaves of the Chronicle's memory web.
+namespace thirst
+
+priv fn echo_pending(u: Ui) -> bool {
+    !u.echo_reveal && dreaming(u.s) == .Some(TITHE) && blood_echo(u.s)
+}
+
+const ECHO_STORY: [str; 3] = [
+    "You touch a thumbprint. The ink is dry.",
+    "Four hearts beat against the page.",
+    "For a moment, one of them is yours.",
+]
+const ECHO_GIFT: [str; 2] = [
+    "Face an adult to sense a hidden gift.",
+    "Sip to hear a memory of their family.",
+]
+
+priv fn draw_echo(mut g: terminal.Grid, u: Ui) {
+    let row = memory_row(TITHE, g.rows.to_i64())
+    panel(mut g, g.cols.to_i64()/2-33, row-12, 66, 14)
+    centered(mut g,row-11,"  AWAKENING  ",ink_on(PAPER,GOLD,true))
+    for i in 0..ECHO_STORY.len() {
+        if u.rise >= i.to_i64()*8 { centered(mut g,row-9+i.to_i64(),ECHO_STORY[i],ink_on(BONE,PAPER)) }
+    }
+    if u.rise >= 24 {
+        centered(mut g,row-5,"BLOOD ECHO",ink_on(0xFFA1AF,PAPER,true))
+        for i in 0..ECHO_GIFT.len() { centered(mut g,row-4+i.to_i64(),ECHO_GIFT[i],ink_on(BONE,PAPER)) }
+    }
+    if memory_ready(u) {
+        centered(mut g,row-1,"${cap_for(u,'p')}  Past     ${cap_for(u,terminal.KEY_ENTER)}  Threads",ink_on(GOLD,PAPER))
+        shortcuts(mut g,u,row,[("Enter",memory_action(u))])
+    }
+}
+
+// The layout is independent of save IDs. Only draw lines between related
+// neighbours. A dotted thread becomes solid as both memories return.
+struct Thread {
+    id: u64
+    name: str
+    hint: str
+}
+const THREADS: [Thread; 15] = [
+    Thread { id: WAKING, name: "Stone", hint: "Open your eyes." },
+    Thread { id: FROM_INSIDE, name: "Ring", hint: "Pull the iron ring in the stone." },
+    Thread { id: THE_CRYPT, name: "Crypt", hint: "Look east of the village." },
+
+    Thread { id: FIRST_ANIMAL, name: "Blood", hint: "Drink when the first rat staggers." },
+    Thread { id: TITHE, name: "Tithe", hint: "Search the chest southwest of Karsby." },
+    Thread { id: OFFERED_GOAT, name: "Goat", hint: "Ask the villagers about the crypt." },
+
+    Thread { id: FIRST_PERSON, name: "Voice", hint: "What would a single sip bring back?" },
+    Thread { id: OLD_SILVER, name: "Coin", hint: "Ask the peddler about the old coins." },
+    Thread { id: IRON_KEY, name: "Key", hint: "Read the oldest grave in the northeast." },
+
+    Thread { id: BLOOD_WAKES, name: "Call", hint: "Reach level five." },
+    Thread { id: LAST_WORDS, name: "Guard", hint: "Who stands watch over the crypt?" },
+    Thread { id: HIS_NAME, name: "Name", hint: "Gather three clues to the lord's name." },
+
+    Thread { id: THE_MARK, name: "Mark", hint: "Follow the lord's memories." },
+    Thread { id: THE_ROAD, name: "Road", hint: "Confront the lord in his crypt." },
+    Thread { id: THE_GRAVE, name: "Grave", hint: "Follow the lord's memories." },
+]
+
+priv fn thread_key(mut u: Ui, code: u32) -> bool {
+    if is_confirm(code) || (u.details && code == terminal.KEY_ESCAPE) {
+        u.details = !u.details
+        if u.details {
+            for i in 0..THREADS.len() {
+                if remembers(u.s,THREADS[i].id) { u.member = i }
+                if THREADS[i].id == TITHE && blood_echo(u.s) { break }
+            }
+        }
+        return true
+    }
+    if !u.details { return false }
+    let .Some(.Move { dx, dy }) = direction(code) else { return false }
+    let at = u.member.to_i64()
+    u.member = ((at/3 + dy + 5)%5*3 + (at%3 + dx + 3)%3).to_u64()
+    true
+}
+
+priv fn thread_pos(w: i64, h: i64, i: u64) -> (i64,i64) {
+    let x = inset(w)+2
+    let gap = (binding(w)-x-2)/3
+    (x + gap/2 + (i%3).to_i64()*gap, sheet_top(h)+5+(i/3).to_i64()*3)
+}
+
+priv fn thread_label(s: State, w: i64, i: u64) -> str {
+    let t = THREADS[i]
+    if !remembers(s,t.id) { return "?" }
+    if binding(w)-inset(w) >= 28 { return t.name.clone() }
+    if i < 9 { "0${i+1}" } else { "${i+1}" }
+}
+
+priv fn thread_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
+    let mid = (binding(w)+w-inset(w))/2
+    let back = thread_back(u)
+    let start = mid+11-back.len().to_i64()/2
+    if y == sheet_top(h)+20 && x >= start && x < start+back.len().to_i64() { return terminal.KEY_ENTER }
+    for i in 0..THREADS.len() {
+        let (cx,cy) = thread_pos(w,h,i)
+        let n = thread_label(u.s,w,i).len().to_i64()
+        if y == cy && x >= cx-n/2 && x <= cx+(n-1)/2 {
+            u.member = i
+            return '0'
+        }
+    }
+    0
+}
+
+priv fn thread_back(u: Ui) -> str { " ${cap_for(u,terminal.KEY_ENTER)}   Back " }
+
+/// Each thought needs both halves. Never give away a name or a scene
+/// merely because the player knows the memory on the other end.
+const MEMORY_LINKS: [(u64,u64,str); 18] = [
+    (WAKING, FROM_INSIDE, "The ring was left where I could reach it."),
+    (WAKING, FIRST_ANIMAL, "I heard its pulse through solid stone."),
+    (FROM_INSIDE, THE_CRYPT, "Two sealed doors. Who shut mine?"),
+    (THE_CRYPT, OFFERED_GOAT, "A mouth to feed behind that door."),
+    (FIRST_ANIMAL, TITHE, "I can hear a pulse in the dried blood."),
+    (FIRST_ANIMAL, FIRST_PERSON, "One taste brings back a road. One a song."),
+    (TITHE, OFFERED_GOAT, "First their own blood. Then an animal's."),
+    (TITHE, OLD_SILVER, "A face for the man who kept the books?"),
+    (OFFERED_GOAT, IRON_KEY, "One knelt in service. One was tied there."),
+    (FIRST_PERSON, BLOOD_WAKES, "How old is that song inside me?"),
+    (OLD_SILVER, LAST_WORDS, "The guard spoke the name on the coin."),
+    (IRON_KEY, HIS_NAME, "The key has a mouth. I have the word."),
+    (BLOOD_WAKES, THE_MARK, "Was the clasp mine before the bite?"),
+    (LAST_WORDS, HIS_NAME, "He died asking Kars for forgiveness."),
+    (LAST_WORDS, THE_ROAD, "His guard stayed. His lord ran."),
+    (HIS_NAME, THE_GRAVE, "I know his name. Who knew mine?"),
+    (THE_MARK, THE_ROAD, "He knew the clasp. Did he know me?"),
+    (THE_ROAD, THE_GRAVE, "He fled. Someone else folded my hands."),
+]
+
+priv fn connections(s: State, id: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for (a,b,line) in MEMORY_LINKS {
+        if (id == a && remembers(s,b)) || (id == b && remembers(s,a)) { out.push(line.clone()) }
+    }
+    out
+}
+
+priv fn thread_index(id: u64) -> u64 {
+    for i in 0..THREADS.len() { if THREADS[i].id == id { return i } }
+    THREADS.len()
+}
+
+priv fn draw_link(mut g: terminal.Grid, u: Ui, i: u64, end: u64) {
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64()
+    let (x,y) = thread_pos(w,h,i)
+    let (a,b) = thread_pos(w,h,end)
+    let joined = remembers(u.s,THREADS[i].id) && remembers(u.s,THREADS[end].id)
+    let ink = ink_on(if joined { RUBRIC } else { 0xA67E50 }, VELLUM, joined)
+    for k in x+1..a { let _ = write(mut g,k,y,if joined { "-" } else { "." },ink) }
+    for k in y+1..b { let _ = write(mut g,x,k,if joined { "|" } else { "." },ink) }
+}
+
+priv fn draw_threads(mut g: terminal.Grid, u: Ui) {
+    let w = g.cols.to_i64()
+    let h = g.rows.to_i64()
+    let y = sheet_top(h)
+    let left = (inset(w)+binding(w))/2
+    let mid = (binding(w)+w-inset(w))/2
+    let red = ink_on(RUBRIC,VELLUM,true)
+    let ink = ink_on(SEPIA,VELLUM)
+    let selected = ink_on(BONE,RUBRIC,true)
+    at_center(mut g,left,y+3,"THREADS",red)
+    at_center(mut g,left,y+19,"${memory_count(u.s)} of ${THREADS.len()}",red)
+    for i in 0..MEMORY_LINKS.len() {
+        let (a,b,_) = MEMORY_LINKS[i]
+        draw_link(mut g,u,thread_index(a),thread_index(b))
+    }
+    for i in 0..THREADS.len() {
+        let (x,row) = thread_pos(w,h,i)
+        let label = thread_label(u.s,w,i)
+        at_center(mut g,x,row,label,if i == u.member { selected } else if label == "?" { ink_on(WALNUT,VELLUM) } else { red })
+    }
+    let t = THREADS[u.member]
+    if remembers(u.s,t.id) {
+        at_center(mut g,mid,y+3,MEMORIES[t.id].title,red)
+        let rows = wrap(memory_text(t.id),45)
+        for i in 0..rows.len() { let _ = write(mut g,mid-22,y+5+i.to_i64(),rows[i],ink) }
+        if t.id == TITHE && blood_echo(u.s) {
+            at_center(mut g,mid,y+12,"BLOOD ECHO",selected)
+            for i in 0..ECHO_STORY.len() { at_center(mut g,mid,y+13+i.to_i64(),ECHO_STORY[i],ink) }
+            for i in 0..ECHO_GIFT.len() { at_center(mut g,mid,y+17+i.to_i64(),ECHO_GIFT[i],red) }
+        } else if t.id == FIRST_ANIMAL && !blood_echo(u.s) {
+            at_center(mut g,mid,y+14,"BLOOD ECHO",red)
+            at_center(mut g,mid,y+16,"Find the ledger southwest of Karsby.",ink)
+        } else {
+            let links = connections(u.s,t.id)
+            if !links.is_empty() { at_center(mut g,mid,y+14,"CONNECTIONS",red) }
+            for i in 0..links.len() { at_center(mut g,mid,y+15+i.to_i64(),links[i],ink) }
+        }
+    } else {
+        at_center(mut g,mid,y+7,"A LOST MEMORY",red)
+        at_center(mut g,mid,y+9,t.hint,ink)
+    }
+    at_center(mut g,mid-9,y+20,"Arrows   Explore",red)
+    at_center(mut g,mid+11,y+20,thread_back(u),selected)
+}

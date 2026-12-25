@@ -285,6 +285,7 @@ priv fn remember(mut u: Ui, was_in: bool, fought: bool, turn: u64) {
 /// Picks up the game in `u.s`, in the middle of a fight if it was saved in one.
 priv fn enter(mut u: Ui, fresh: bool = false) {
     u.unseal = 0
+    u.echo_reveal = false
     // Only the first entrance has a moving picture. A save still holds the unread memory.
     u.waking = if fresh && u.s.lesson == .Ring && dreaming(u.s) == .Some(WAKING) { WAKING_TICKS } else { 0 }
     if fresh { u.curtain = 0 }
