@@ -1,5 +1,31 @@
 namespace thirst
 
+test "Blood Echo awakens once when First Blood comes last or both memories are unread" {
+    for together in [false,true] {
+        let u = a_ui()
+        sample(mut u,scenario_id("tithe") ?? 0)
+        u.s.memories = 1u64 << WAKING
+        act(mut u,.Open)
+        assert !blood_echo(u.s) && dreaming(u.s) == .Some(TITHE)
+        if together { recall(mut u.s,FIRST_ANIMAL) }
+        advance(mut u)
+        u.rise = 1000
+        assert u.mode == .Memory && !echo_pending(u)
+        let _ = press(mut u,terminal.KEY_ENTER)
+        if !together { recall(mut u.s,FIRST_ANIMAL) }
+        advance(mut u)
+        u.rise = 1000
+        assert u.mode == .Memory && echo_pending(u)
+        let _ = press(mut u,terminal.KEY_ENTER)
+        assert u.echo_reveal && !echo_pending(u)
+        u.rise = 1000
+        let _ = press(mut u,terminal.KEY_ENTER)
+        assert blood_echo(u.s) && dreaming(u.s) is .None && !echo_pending(u)
+        recall(mut u.s,FIRST_PERSON)
+        assert !echo_pending(u)
+    }
+}
+
 test "Blood Echo senses a gift before tasting and never grants it" {
     let s = meeting(1)
     let i = at_index(s, 1)
@@ -37,7 +63,7 @@ test "threads explore every memory and keep the reader's place without revealing
         let (x,y) = thread_pos(w,h,4)
         assert menu_point(mut u,w,h,x,y) == '0' && u.member == 4
         let locked = screen(u,w.to_u64(),h.to_u64())
-        assert locked.contains("A LOST MEMORY") && !locked.contains("thumbprint")
+        assert locked.contains("southwest catacombs") && !locked.contains("thumbprint")
         let _ = press(mut u,terminal.KEY_LEFT)
         assert THREADS[u.member].id == FIRST_ANIMAL
         assert !connections(u.s,FIRST_ANIMAL).contains("I can hear a pulse in the dried blood.")

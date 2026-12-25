@@ -2,7 +2,11 @@
 namespace thirst
 
 priv fn echo_pending(u: Ui) -> bool {
-    !u.echo_reveal && dreaming(u.s) == .Some(TITHE) && blood_echo(u.s)
+    if u.echo_reveal || !blood_echo(u.s) { return false }
+    let .Some(current) = dreaming(u.s) else { return false }
+    // Only the last unread half of the pair carries the Awakening.
+    let pair = (1u64 << FIRST_ANIMAL) | (1u64 << TITHE)
+    (u.s.dreams & pair) == (1u64 << current)
 }
 
 const ECHO_STORY: [str; 3] = [
@@ -45,7 +49,7 @@ const THREADS: [Thread; 15] = [
     Thread { id: THE_CRYPT, name: "Crypt", hint: "Look east of the village." },
 
     Thread { id: FIRST_ANIMAL, name: "Blood", hint: "Drink when the first rat staggers." },
-    Thread { id: TITHE, name: "Tithe", hint: "Search the chest southwest of Karsby." },
+    Thread { id: TITHE, name: "Tithe", hint: "Open the chest in the southwest catacombs." },
     Thread { id: OFFERED_GOAT, name: "Goat", hint: "Ask the villagers about the crypt." },
 
     Thread { id: FIRST_PERSON, name: "Voice", hint: "What would a single sip bring back?" },
@@ -164,12 +168,10 @@ priv fn draw_threads(mut g: terminal.Grid, u: Ui) {
     let left = (inset(w)+binding(w))/2
     let mid = (binding(w)+w-inset(w))/2
     let red = ink_on(RUBRIC,VELLUM,true)
-    let ink = ink_on(SEPIA,VELLUM)
     let selected = ink_on(BONE,RUBRIC,true)
     at_center(mut g,left,y+3,"THREADS",red)
     at_center(mut g,left,y+19,"${memory_count(u.s)} of ${THREADS.len()}",red)
-    for i in 0..MEMORY_LINKS.len() {
-        let (a,b,_) = MEMORY_LINKS[i]
+    for (a,b,_) in MEMORY_LINKS {
         draw_link(mut g,u,thread_index(a),thread_index(b))
     }
     for i in 0..THREADS.len() {
@@ -177,27 +179,32 @@ priv fn draw_threads(mut g: terminal.Grid, u: Ui) {
         let label = thread_label(u.s,w,i)
         at_center(mut g,x,row,label,if i == u.member { selected } else if label == "?" { ink_on(WALNUT,VELLUM) } else { red })
     }
-    let t = THREADS[u.member]
-    if remembers(u.s,t.id) {
-        at_center(mut g,mid,y+3,MEMORIES[t.id].title,red)
-        let rows = wrap(memory_text(t.id),45)
-        for i in 0..rows.len() { let _ = write(mut g,mid-22,y+5+i.to_i64(),rows[i],ink) }
-        if t.id == TITHE && blood_echo(u.s) {
-            at_center(mut g,mid,y+12,"BLOOD ECHO",selected)
-            for i in 0..ECHO_STORY.len() { at_center(mut g,mid,y+13+i.to_i64(),ECHO_STORY[i],ink) }
-            for i in 0..ECHO_GIFT.len() { at_center(mut g,mid,y+17+i.to_i64(),ECHO_GIFT[i],red) }
-        } else if t.id == FIRST_ANIMAL && !blood_echo(u.s) {
-            at_center(mut g,mid,y+14,"BLOOD ECHO",red)
-            at_center(mut g,mid,y+16,"Find the ledger southwest of Karsby.",ink)
-        } else {
-            let links = connections(u.s,t.id)
-            if !links.is_empty() { at_center(mut g,mid,y+14,"CONNECTIONS",red) }
-            for i in 0..links.len() { at_center(mut g,mid,y+15+i.to_i64(),links[i],ink) }
-        }
-    } else {
-        at_center(mut g,mid,y+7,"A LOST MEMORY",red)
-        at_center(mut g,mid,y+9,t.hint,ink)
-    }
+    draw_thread_leaf(mut g,u.s,THREADS[u.member],mid,y)
     at_center(mut g,mid-9,y+20,"Arrows   Explore",red)
     at_center(mut g,mid+11,y+20,thread_back(u),selected)
+}
+
+priv fn draw_thread_leaf(mut g: terminal.Grid, s: State, t: Thread, mid: i64, y: i64) {
+    let red = ink_on(RUBRIC,VELLUM,true)
+    let ink = ink_on(SEPIA,VELLUM)
+    if !remembers(s,t.id) {
+        at_center(mut g,mid,y+7,"A LOST MEMORY",red)
+        at_center(mut g,mid,y+9,t.hint,ink)
+        return
+    }
+    at_center(mut g,mid,y+3,MEMORIES[t.id].title,red)
+    let rows = wrap(memory_text(t.id),45)
+    for i in 0..rows.len() { let _ = write(mut g,mid-22,y+5+i.to_i64(),rows[i],ink) }
+    if t.id == TITHE && blood_echo(s) {
+        at_center(mut g,mid,y+12,"BLOOD ECHO",ink_on(BONE,RUBRIC,true))
+        for i in 0..ECHO_STORY.len() { at_center(mut g,mid,y+13+i.to_i64(),ECHO_STORY[i],ink) }
+        for i in 0..ECHO_GIFT.len() { at_center(mut g,mid,y+17+i.to_i64(),ECHO_GIFT[i],red) }
+    } else if t.id == FIRST_ANIMAL && !blood_echo(s) {
+        at_center(mut g,mid,y+14,"BLOOD ECHO",red)
+        at_center(mut g,mid,y+16,"Find the ledger in the southwest catacombs.",ink)
+    } else {
+        let links = connections(s,t.id)
+        if !links.is_empty() { at_center(mut g,mid,y+14,"CONNECTIONS",red) }
+        for i in 0..links.len() { at_center(mut g,mid,y+15+i.to_i64(),links[i],ink) }
+    }
 }

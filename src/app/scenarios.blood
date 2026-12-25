@@ -26,7 +26,7 @@ const SCENARIOS: [(str, str, Scenario); 24] = [
     ("night3", "Decide how to rule the Millers", .NightThree),
     ("steps", "Leave the catacombs and walk to Bram", .Steps),
     ("favour", "Report three rats to Bram", .Favour),
-    ("tithe", "Open the southwest ledger chest", .Tithe),
+    ("tithe", "Ledger in the southwest catacombs", .Tithe),
     ("miller", "Trace the missing grain", .Miller),
     ("weaver", "Recover the family locket", .Weaver),
     ("digger", "Take Bram's grave watch", .Digger),

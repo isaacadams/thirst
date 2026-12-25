@@ -103,7 +103,7 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 | `digger` | Take Bram's second job at level 3 and lay four ghouls to rest. |
 | `smith` | Hear Ilse's account and hunt the vampire in the eastern graveyard. |
 | `protection` | Answer Edda's request. Accept and check G, decline, or press Esc to decide later. |
-| `tithe` | Open the southwest chest with Enter. Read A Tithe in Blood and awaken Blood Echo. Press P, then Enter, to explore the memory threads. |
+| `tithe` | Open the chest in the southwest catacombs with Enter. Read A Tithe in Blood and awaken Blood Echo. Press P, then Enter, to explore the memory threads. |
 | `shade` | Parry the wight with 6, then use 1 for Nightfall and dodge its reply. |
 | `beast` | Parry with 6 and land Mangle with 1. Try casting Mist before Mangle. |
 | `noble` | Parry with 6 and use Siphon with 1 to recover HP. |
