@@ -82,6 +82,33 @@ test "Town and Folk thumbnails include the roof above every front wall" {
     }
 }
 
+test "the forge roof clears the lane tree and both chimneys meet the ridge" {
+    let s = practice_start(.Village)
+    let c = Canvas.new(168,96)
+    let lamps: Vec<Lamp> = []
+    house_roof(mut c,s,4,0,80,0,mut lamps)
+    // Each flue must have continuous masonry all the way into the roof.
+    for x in [23i64,39] {
+        for y in 32i64..48 { assert c.at(x,y) != 0 }
+    }
+    assert tile(39,15) == 'T'
+    let x = (39-HOUSES[4].x0)*CELL
+    let y = 80+(15-HOUSES[4].y1)*CELL
+    for j in y..y+CELL {
+        for i in x..x+CELL { assert c.at(i,j) == 0 }
+    }
+}
+
+test "the chapel and forge canopies rest on their posts" {
+    let s = practice_start(.Village)
+    for (home,offset) in [(DIGGERS,-20i64),(DIGGERS,-2),(4,120),(4,152)] {
+        let c = Canvas.new(208,96)
+        let lamps: Vec<Lamp> = []
+        house_roof(mut c,s,home,40,80,0,mut lamps)
+        for y in 62i64..92 { assert c.at(40+offset,y) != 0 }
+    }
+}
+
 test "a working mill turns, a silent one stops, and neither hides the interior" {
     let s = town_under(.Free)
     assert mill_at(s,0,.None).px != mill_at(s,32,.None).px

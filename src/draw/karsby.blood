@@ -78,10 +78,19 @@ priv fn sails(mut c: Canvas, x: i64, y: i64, tick: i64) {
     c.piece(CHIMNEY_TILE,x-6,y-6,0,0,Show { fit: (12,12) })
 }
 
-priv fn stack(mut c: Canvas, x: i64, y: i64, tall: bool, lit: bool, tick: i64) {
-    if tall { c.piece(CHIMNEY_TILE,x,y+7) }
+/// Seat the lower course three pixels into the ridge, regardless of height.
+priv fn stack(mut c: Canvas, x: i64, ridge: i64, extension: i64, lit: bool, tick: i64) {
+    let foot = ridge+3-TILES[CHIMNEY_TILE.first].h
+    let y = foot-extension
+    if extension > 0 { c.piece(CHIMNEY_TILE,x,foot) }
     c.piece(CHIMNEY_TILE,x,y)
     if lit { chimney(mut c,x+8,y+3,tick) }
+}
+
+/// Overlap two lengths of stone from the paving up under the eave.
+priv fn post(mut c: Canvas, x: i64, y: i64) {
+    c.piece(PILLAR_TILE,x,y-2)
+    c.piece(PILLAR_TILE,x,y-12)
 }
 
 /// A narrow bay rises above the mortuary and the flanking crypt towers.
@@ -137,18 +146,21 @@ priv fn yards(mut c: Canvas, n: u64, x: i64, y: i64, tick: i64, working: bool, m
         },
         DIGGERS => {
             // Funerals pass through the low arcade west of the chapel.
-            for i in 0i64..3 { c.piece(PILLAR_TILE,x-36+18*i,y-3) }
-            slope(mut c,ROOF_3_TILE,x-40,y-15,66,22,8)
+            for i in [-27i64,-9] { post(mut c,x+i,y) }
+            slope(mut c,ROOF_3_TILE,x-32,y-8,58,22,8)
             if working { lamps.push(lamp(x+33,y-14,17,1)) }
         },
         4 => {
             // An open forge canopy. The yard stays hot while a rival
             // prowls the cemetery, as Ilse tells you at the door.
-            for i in [110i64,145] { c.piece(PILLAR_TILE,x+i,y-9) }
-            slope(mut c,ROOF_4_TILE,x+96,y-24,68,24,8)
+            // Leave the lane tree north of the ridge, rooted in the grass.
+            for i in [113i64,145] {
+                post(mut c,x+i,y)
+                if working { c.piece(TORCH_TILE,x+i,y-7) }
+            }
+            slope(mut c,ROOF_4_TILE,x+96,y-8,68,20,8)
             if working {
-                for i in [119i64,132] { c.piece(TORCH_TILE,x+i,y-24) }
-                lamps.push(lamp(x+133,y-21,30+flicker(tick,4,4),2))
+                lamps.push(lamp(x+136,y-6,30+flicker(tick,4,4),2))
             }
         },
         _ => (),
@@ -186,12 +198,12 @@ priv fn house_roof(mut c: Canvas, s: State, n: u64, x: i64, y: i64, tick: i64, m
     match n {
         0 => {
             slope(mut c,ROOF_0_TILE,x-2,y,100,46,11)
-            stack(mut c,x+66,y-51,false,lit,tick)
+            stack(mut c,x+66,y-46,0,lit,tick)
             gable(mut c,x+25,y,22,31,false,lit)
         },
         1 => {
             slope(mut c,ROOF_1_TILE,x+19,y,95,43,12)
-            stack(mut c,x+84,y-50,false,lit,tick+13)
+            stack(mut c,x+84,y-43,0,lit,tick+13)
             for j in 1i64..4 {
                 for i in 0i64..3 { c.piece(FRONT_TILE,x+i*CELL,y-j*CELL,1,0,Show { tint: 0x170C27, tint_by: 114 }) }
             }
@@ -200,7 +212,7 @@ priv fn house_roof(mut c: Canvas, s: State, n: u64, x: i64, y: i64, tick: i64, m
         },
         2 => {
             slope(mut c,ROOF_2_TILE,x-2,y,116,49,9)
-            stack(mut c,x+44,y-55,false,lit,tick+26)
+            stack(mut c,x+44,y-49,0,lit,tick+26)
             gable(mut c,x+22,y-8,20,33,false,lit)
             gable(mut c,x+83,y,29,49,false,lit)
             // Dyed cloth over the workroom. Only the valance of the
@@ -212,12 +224,12 @@ priv fn house_roof(mut c: Canvas, s: State, n: u64, x: i64, y: i64, tick: i64, m
         DIGGERS => {
             slope(mut c,ROOF_3_TILE,x-2,y,116,35,10)
             gable(mut c,x+33,y,29,51,true,lit)
-            steeple(mut c,x+86,y,2,38,ROOF_3_TILE)
+            steeple(mut c,x+86,y,2,24,ROOF_3_TILE)
         },
         _ => {
             slope(mut c,ROOF_4_TILE,x-2,y,116,36,7)
-            stack(mut c,x+16,y-57,true,stoked,tick+9)
-            stack(mut c,x+32,y-51,true,stoked,tick+3)
+            stack(mut c,x+16,y-36,9,stoked,tick+9)
+            stack(mut c,x+32,y-36,4,stoked,tick+3)
             gable(mut c,x+87,y,23,37,true,false)
             if stoked {
                 c.piece(TORCH_TILE,x+79,y-19)
