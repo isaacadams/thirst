@@ -128,6 +128,11 @@
 <dialog id="files" aria-labelledby="fileHeading">
     <h2 id="fileHeading">Campaign files</h2>
     <p id="fileSlot"></p>
+    <div id="recovery" hidden>
+      <p role="alert">Progress is unsaved. Retry after freeing space, or export your run and check the download before discarding it.</p>
+      <button id="retry" class="primary">Retry save</button>
+      <button id="discard" class="danger">Discard unsaved progress…</button>
+    </div>
     <button id="export">Export</button><button id="import">Import</button>
     <button id="restore" hidden>Restore backup</button><button id="recover" hidden>Export backup</button>
     <input type="file" id="file" accept=".json,application/json" hidden>

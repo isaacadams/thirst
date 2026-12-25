@@ -9,6 +9,16 @@ pub fn parse_fps(text: str) -> Option<u64> {
 
 priv fn settings_dir() -> Option<str> needs { std.sys.Env } { user_dir("XDG_CONFIG_HOME", ".config") }
 
+/// A second input can quit or start over before the next frame.
+priv fn finish_nightmare(mut u: Ui, practice: bool) needs { std.sys.Env, std.sys.Fs } {
+    u.erase_due = false
+    u.save_due = false
+    if practice { return }
+    try { erase_game()? } catch { std.sys.IoError { .. } =>
+        u.tell("Couldn't remove the expired save. Check your save folder.")
+    }
+}
+
 /// The saved frame rate; without one, 60, or 30 over SSH where frames cost bandwidth.
 priv fn saved_fps() -> u64 needs { std.sys.Env, std.sys.Fs } {
     if settings_dir() is .Some(dir) {
@@ -172,14 +182,11 @@ pub fn main() -> u8 {
                     save_setting("controls.json", std.json.encode(u.binds))
                     u.binding_dirty = false
                 }
-                if !practice && u.erase_due {
-                    try { erase_game()? } catch { std.sys.IoError { .. } =>
-                        u.tell("Couldn't remove the expired save. Check your save folder.")
-                    }
+                if u.erase_due {
+                    finish_nightmare(mut u, practice)
                 } else if !practice && u.save_due && !store_game(if u.s.phase == .Playing { .Some(u.s.clone()) } else { .None }, u.safe) {
                     u.tell("The game couldn't be saved. Is the disk full?")
                 }
-                u.erase_due = false
                 u.save_due = false
                 frame += 1
             }
@@ -192,6 +199,7 @@ pub fn main() -> u8 {
                 let ev = scr.read_event(input[0..got])
                 if ev is terminal.Event.None { break }
                 if on_event(mut u, ev) { quit = true }
+                if u.erase_due { finish_nightmare(mut u, practice) }
             }
         }
         let _ = terminal.Host.close(move h)

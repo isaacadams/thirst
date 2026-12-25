@@ -7,13 +7,17 @@ const ACTION_BIT = 0x1000000, CTRL_TAP = 57442, BINDINGS = 'thirst.controls'
 const slot = document.getElementById('slot')
 const query = new URLSearchParams(location.search)
 const choice = query.get('demo') || query.get('slot') || '1'
-const keyFor = id => id === '1' ? 'thirst.save' : 'thirst.save.' + id
+// Keep existing production and local saves. Shared-host previews get their own campaigns.
+const directory = new URL('.', location.href).pathname
+const prefix = directory === '/' || directory === '/thirst/' ? 'thirst.' : 'thirst.preview.' + encodeURIComponent(directory) + '.'
+const keyFor = id => prefix + (id === '1' ? 'save' : 'save.' + id)
 function addSlot(id) {
   slot.querySelector('optgroup').append(new Option('Slot ' + id, id))
 }
 try {
   for (const key of Object.keys(localStorage).sort()) {
-    const id = key.match(/^thirst\.save\.([1-9]\d*)(?:\.previous)?$/)?.[1]
+    if (!key.startsWith(prefix)) continue
+    const id = key.slice(prefix.length).match(/^save\.([1-9]\d*)(?:\.previous)?$/)?.[1]
     if (Number(id) > 3 && !Array.from(slot.options).some(o => o.value === id)) addSlot(id)
   }
 } catch { /* store.get reports blocked storage */ }
@@ -22,20 +26,20 @@ let selected = slot.value
 // Even a mistyped practice URL must never drop into a real save slot.
 if (query.has('demo') && Number(selected)) selected = slot.value = 'village'
 const sample = !Number(selected)
-let GAME = keyFor(selected)
 const SETTINGS = 'thirst.settings'
 // Only an explicit Open slot in this tab may bypass the title on navigation.
 const RESUME = 'thirst.resume.' + location.pathname
-let backup = GAME + '.previous'
 const restore = document.getElementById('restore')
 const recover = document.getElementById('recover')
 const saves = document.getElementById('saves')
 const files = document.getElementById('files')
 const confirmSave = document.getElementById('confirmSave')
-const TRASH = 'thirst.trash.'
+const TRASH = prefix + 'trash.'
 const status = document.getElementById('status')
 let unreadable = false
-let lastRead = '', revision = '', pending = '', blocked = false
+let loaded, pending = '', blocked = false
+const recovery = document.getElementById('recovery')
+const unsaved = 'Unsaved progress. Open Files to retry, export or discard.'
 
 function report(text, error = false) {
   status.textContent = text
@@ -61,7 +65,7 @@ let stopped = false
 const store = {
   get(key) {
     try { return localStorage.getItem(key) ?? '' }
-    catch { blocked = true; report('Storage unavailable. Export before closing.', true); return '' }
+    catch { blocked = true; report('Storage unavailable. Open Files to export.', true); return '' }
   },
   set(key, value) {
     try { localStorage.setItem(key, value); return localStorage.getItem(key) === value }
@@ -69,37 +73,88 @@ const store = {
   },
 }
 
-// A restored copy can be byte-for-byte identical to a deleted save.
-// Don't let a tab from before the deletion write to, or erase, the new one.
-function unchanged(current) {
-  return current === lastRead && store.get(GAME + '.revision') === revision && !blocked
+// The two generations and a unique identity live under one key. Even a restore
+// with byte-identical saves must invalidate tabs from before the deletion.
+const FORMAT = 'thirst-slot-v1:'
+function readSlot(id) {
+  const key = keyFor(id), current = store.get(key)
+  if (current.startsWith(FORMAT)) {
+    try {
+      const record = JSON.parse(current.slice(FORMAT.length))
+      if (typeof record.current === 'string' && typeof record.previous === 'string' &&
+          typeof record.revision === 'string') return record
+    } catch { /* Preserve corrupt records as unreadable originals. */ }
+  }
+  return {current, previous: store.get(key + '.previous'), revision: store.get(key + '.revision'), legacy: true}
+}
+
+function sameSlot(a, b) {
+  return a.current === b.current && a.previous === b.previous && a.revision === b.revision
+}
+
+function unchanged(id, snapshot) {
+  return sameSlot(readSlot(id), snapshot) && !blocked
+}
+
+function removeLegacyKeys(key) {
+  localStorage.removeItem(key + '.previous')
+  localStorage.removeItem(key + '.revision')
+}
+
+function removeSlot(id) {
+  const key = keyFor(id)
+  removeLegacyKeys(key)
+  localStorage.removeItem(key)
+}
+
+function storeSlot(id, current, previous = '') {
+  const revision = crypto.getRandomValues(new Uint32Array(4)).join('.')
+  const record = {current, previous, revision}
+  const key = keyFor(id)
+  if (!store.set(key, FORMAT + JSON.stringify(record))) return
+  return record
+}
+
+function copySlot(id, current, previous = '') {
+  const target = readSlot(id)
+  if (blocked || target.current || target.previous) return false
+  return !!storeSlot(id, current, previous)
 }
 
 function writeSave(text) {
-  if (sample) return
+  if (sample || unreadable) return
   pending = text
-  if (blocked) return
-  const current = store.get(GAME)
-  if (blocked) return
-  if (!unchanged(current)) {
-    blocked = true
-    report('Slot changed in another tab. Export this run.', true)
+  if (blocked) return report(unsaved, true)
+  if (!unchanged(selected, loaded)) {
+    if (!blocked) report('Slot changed in another tab. Open Files to export or discard.', true)
     return
   }
-  if (current === text) { pending = ''; return }
-  if (current && !store.set(backup, current)) {
-    report('Backup failed. Old save kept. Export this run.', true)
-    return
+  if (loaded.current !== text) {
+    const saved = storeSlot(selected, text, loaded.current)
+    if (!saved) return report(unsaved, true)
+    if (loaded.legacy) {
+      // Once committed, the record takes precedence even if cleanup fails.
+      try { removeLegacyKeys(keyFor(selected)) } catch { /* No recovery needed. */ }
+    }
+    loaded = saved
+    restore.hidden = recover.hidden = !loaded.previous
+    labelSlot(slot.selectedOptions[0], text)
   }
-  restore.hidden = recover.hidden = !current && !store.get(backup)
-  if (!store.set(GAME, text)) {
-    report('Save failed. Export before closing.', true)
-    return
-  }
-  labelSlot(slot.selectedOptions[0], text)
-  lastRead = text
   pending = ''
   report('Saved in this browser')
+}
+
+function eraseCampaign() {
+  if (sample) return
+  pending = ''
+  if (!unchanged(selected, loaded)) return report('Expired slot changed or unavailable. No save removed.', true)
+  try {
+    removeSlot(selected)
+    loaded = readSlot(selected)
+    labelSlots()
+    restore.hidden = recover.hidden = true
+    report('Campaign ended')
+  } catch { report('Could not remove the expired save.', true) }
 }
 
 function download(text, name) {
@@ -122,20 +177,20 @@ function freeSlot(except = '') {
 
 function prepareNewGame() {
   keep(true)
-  if (pending) { report('Export unsaved progress before starting over.', true); return false }
-  if (!lastRead && !store.get(backup) && !store.get(GAME)) return true
+  if (pending) { report(unsaved, true); return false }
+  // With storage disabled an empty campaign can still be played and exported.
+  if (!loaded.current && !loaded.previous && (blocked || unchanged(selected, loaded))) return true
+  if (blocked) { report('Storage unavailable. Reload before switching slots.', true); return false }
   const id = freeSlot()
-  if (blocked && !unreadable) { report('Reload before switching slots.', true); return false }
+  const empty = readSlot(id)
+  if (blocked || empty.current || empty.previous) return false
   if (!Array.from(slot.options).some(o => o.value === id)) addSlot(id)
   const url = new URL(location.href)
   url.search = '?slot=' + id
   history.replaceState(null, '', url)
   selected = slot.value = id
-  GAME = keyFor(id)
-  backup = GAME + '.previous'
-  revision = store.get(GAME + '.revision')
-  lastRead = ''
-  blocked = unreadable = false
+  loaded = empty
+  unreadable = false
   restore.hidden = recover.hidden = true
   report('New game in slot ' + id)
   return true
@@ -153,7 +208,7 @@ function labelSlot(option, text) {
 }
 
 function labelSlots() {
-  for (const option of slot.querySelector('optgroup').children) labelSlot(option, store.get(keyFor(option.value)))
+  for (const option of slot.querySelector('optgroup').children) labelSlot(option, readSlot(option.value).current)
 }
 
 function confirmRemoval(title, body, action, proceed) {
@@ -201,32 +256,29 @@ function renderSaves(notice = '') {
     else if (title !== 'Export') item.className = 'primary'
     row.append(item)
   }
-  function remove(id, current, previous, stamp) {
+  function remove(id, snapshot) {
     const active = id === selected
-    const key = keyFor(id)
+    const {current, previous} = snapshot
     let description = 'The campaign'
     if (!current) description = 'The remaining backup'
     else if (previous) description = 'The campaign and its backup'
     confirmRemoval('Delete campaign in slot ' + id + '?',
       (active ? 'This closes your selected campaign. ' : '') + description + ' will move to Trash in this browser. You can restore it later.',
       'Move to Trash', () => {
-        if (active && pending) return warn('Progress has not been saved. Export it before deleting this campaign.')
-        if (active && (current !== lastRead || revision !== stamp)) return warn(changed)
-        const matches = () => (localStorage.getItem(key) ?? '') === current &&
-          (localStorage.getItem(key + '.previous') ?? '') === previous
+        if (active && pending) return warn(unsaved)
+        if (active && !sameSlot(loaded, snapshot)) return warn(changed)
         try {
-          if (!matches() || (localStorage.getItem(key + '.revision') ?? '') !== stamp) return warn(changed)
+          if (!unchanged(id, snapshot)) return warn(changed)
           // Never remove either file without a verified, recoverable copy of both.
           const ticket = TRASH + Date.now() + '.' + crypto.getRandomValues(new Uint32Array(1))[0]
           const record = JSON.stringify({id, current, previous})
           if (localStorage.getItem(ticket) !== null || !store.set(ticket, record)) return warn('Not enough storage for Trash. Both files kept.')
-          if (!matches() || !store.set(key + '.revision', ticket)) {
+          if (!unchanged(id, snapshot)) {
             localStorage.removeItem(ticket)
             return warn('Could not move this campaign. Check storage and reopen All saves.')
           }
           if (active) stopped = true
-          localStorage.removeItem(key + '.previous')
-          localStorage.removeItem(key)
+          removeSlot(id)
           if (active) {
             // No pagehide save from the suspended game, even when this URL is already open.
             const url = new URL(location.href)
@@ -236,9 +288,9 @@ function renderSaves(notice = '') {
         } catch { warn('Could not finish moving this campaign. Check All saves and Trash before continuing.') }
       })
   }
-  function entry(id, previous, current, copy, stamp) {
-    const key = keyFor(id) + (previous ? '.previous' : '')
-    const text = previous ? copy : current
+  function entry(id, previous, snapshot) {
+    const {current} = snapshot
+    const text = previous ? snapshot.previous : current
     if (!text) return
     const row = document.createElement('article')
     const info = document.createElement('div')
@@ -255,16 +307,16 @@ function renderSaves(notice = '') {
     info.append(heading, details ? progress.join(' · ') : 'Unreadable save · original kept')
     row.append(info)
     if (details) button(row, previous ? 'Restore copy' : 'Open slot', () => {
-      if (store.get(key) !== text) { error.textContent = 'This save changed. Reopen All saves to refresh.'; return }
-      if (!previous && id === selected && !stopped && unchanged(text)) {
+      if (!unchanged(id, snapshot)) return warn(changed)
+      if (!previous && id === selected && !stopped && sameSlot(loaded, snapshot)) {
         if (game.web_continue(page)) report('Playing slot ' + id)
         saves.close()
         return
       }
       if (!sample && !stopped) keep(true)
-      if (pending) { error.textContent = 'Export your unsaved progress before switching.'; return }
+      if (pending) return warn(unsaved)
       const target = previous ? freeSlot() : id
-      if (previous && !store.set(keyFor(target), text)) { error.textContent = 'Could not copy backup. Original kept.'; return }
+      if (previous && !copySlot(target, text)) return warn('Could not copy backup. Original kept.')
       if (!previous) {
         try { sessionStorage.setItem(RESUME, target) } catch { /* The title still offers Continue. */ }
       }
@@ -272,7 +324,7 @@ function renderSaves(notice = '') {
       changeSlot(target)
     })
     button(row, 'Export', () => download(text, id + (previous ? '-backup' : '')))
-    if (!previous || !current) button(row, 'Delete campaign', () => remove(id, current, copy, stamp), true)
+    if (!previous || !current) button(row, 'Delete campaign', () => remove(id, snapshot), true)
     if (previous && current) {
       const fold = document.createElement('details')
       const label = document.createElement('summary')
@@ -282,10 +334,9 @@ function renderSaves(notice = '') {
     } else list.append(row)
   }
   for (const option of slot.querySelector('optgroup').children) {
-    const id = option.value, key = keyFor(id)
-    const current = store.get(key), copy = store.get(key + '.previous'), stamp = store.get(key + '.revision')
-    entry(id, false, current, copy, stamp)
-    entry(id, true, current, copy, stamp)
+    const id = option.value, snapshot = readSlot(id)
+    entry(id, false, snapshot)
+    entry(id, true, snapshot)
   }
   if (!list.children.length) list.textContent = 'No saved campaigns found in this browser.'
   function trashed(ticket) {
@@ -306,12 +357,8 @@ function renderSaves(notice = '') {
       try {
         if (localStorage.getItem(ticket) !== record) return warn(changed)
         // Leave the current game alone, even if it hasn't made its first save.
-        const target = freeSlot(selected), key = keyFor(target)
-        if (localStorage.getItem(key) !== null || localStorage.getItem(key + '.previous') !== null) return warn(changed)
-        if ((current && !store.set(key, current)) || (previous && !store.set(key + '.previous', previous))) {
-          if (current && localStorage.getItem(key) === current) localStorage.removeItem(key)
-          return warn('Restore failed. Campaign kept in Trash. Check browser storage.')
-        }
+        const target = freeSlot(selected)
+        if (!copySlot(target, current, previous)) return warn('Restore failed. Campaign kept in Trash. Check browser storage.')
         if (!Array.from(slot.options).some(o => o.value === target)) addSlot(target)
         localStorage.removeItem(ticket)
         renderSaves('Restored to slot ' + target + '.')
@@ -339,11 +386,12 @@ function saveControls() {
   labelSlots()
   document.getElementById('browseFiles').onclick = () => {
     if (!stopped) guard(() => game.web_blur(page))
+    recovery.hidden = !pending
     document.getElementById('fileSlot').textContent = slot.selectedOptions[0].textContent
     files.showModal()
   }
   files.addEventListener('click', event => {
-    if (event.target.closest('button')) files.close()
+    if (event.target.closest('button') && !confirmSave.open) files.close()
   })
   document.getElementById('browse').onclick = browseSaves
   document.getElementById('closeSaves').onclick = () => saves.close()
@@ -355,7 +403,7 @@ function saveControls() {
     const next = slot.value
     slot.value = selected
     if (!sample && !stopped) keep(true)
-    if (pending && !confirm('Unsaved progress will be lost. Switch anyway?')) return
+    if (pending) return report(unsaved, true)
     changeSlot(next)
   }
   if (sample) {
@@ -365,21 +413,33 @@ function saveControls() {
     for (const id of ['export','import']) document.getElementById(id).hidden = true
     return
   }
-  restore.hidden = recover.hidden = !store.get(backup)
+  document.getElementById('retry').onclick = () => {
+    blocked = false
+    if (pending) writeSave(pending)
+  }
+  document.getElementById('discard').onclick = () => {
+    confirmRemoval('Discard unsaved progress?',
+      'This closes your run and returns to the title. Saved campaigns stay intact. Check your download first if you exported.',
+      'Discard and close', () => {
+        stopped = true
+        pending = ''
+        location.reload()
+      })
+  }
   restore.onclick = () => {
-    const text = store.get(backup)
+    const text = readSlot(selected).previous
     if (!text || !validSave(text)) return report('Backup unreadable. Original kept.', true)
     if (!stopped) keep(true)
-    if (pending) return report('Export unsaved progress first.', true)
+    if (pending) return report(unsaved, true)
     const id = freeSlot()
-    if (!store.set(keyFor(id), text)) return report('Could not restore. Original kept.', true)
+    if (!copySlot(id, text)) return report('Could not restore. Original kept.', true)
     stopped = true
     changeSlot(id)
   }
-  recover.onclick = () => download(store.get(backup), selected + '-backup')
+  recover.onclick = () => download(readSlot(selected).previous, selected + '-backup')
   document.getElementById('export').onclick = () => {
     if (!stopped) keep(true)
-    download(pending || lastRead, selected)
+    download(pending || loaded.current, selected)
     canvas.focus()
   }
   const input = document.getElementById('file')
@@ -393,9 +453,9 @@ function saveControls() {
       const text = await file.text()
       if (!validSave(text)) return report('Invalid or incompatible save.', true)
       if (!stopped) keep(true)
-      if (pending || (blocked && !unreadable)) return report('Export this run before switching slots.', true)
+      if (pending) return report(unsaved, true)
       const target = freeSlot()
-      if (!store.set(keyFor(target), text)) throw Error()
+      if (!copySlot(target, text)) throw Error()
       stopped = true
       if (target === selected) location.reload()
       else changeSlot(target)
@@ -421,9 +481,11 @@ function summary(text) {
 function validSave(text) { return !!summary(text) }
 
 function open() {
-  revision = sample ? '' : store.get(GAME + '.revision')
-  lastRead = sample ? '' : store.get(GAME)
-  const save = new TextEncoder().encode(sample ? selected : lastRead)
+  if (!sample) {
+    loaded = readSlot(selected)
+    restore.hidden = recover.hidden = !loaded.previous
+  }
+  const save = new TextEncoder().encode(sample ? selected : loaded.current)
   const [fps, view] = store.get(SETTINGS).split(' ')
   let at = 0
   if (save.length) {
@@ -434,7 +496,7 @@ function open() {
     page = game.web_open(nanoseconds(), BigInt(Date.now()), Number(fps) || 60, view !== 'close', at, sample ? 0 : save.length)
     if (sample) {
       if (!game.web_scenario(page, at, save.length)) throw new Error('Unknown practice start')
-    } else if (!blocked) report(lastRead ? 'Continue available' : 'New campaign')
+    } else if (!blocked) report(loaded.current ? 'Continue available' : 'New campaign')
   } finally { if (at) game.blood_free(at, save.length) }
   const layout = query.get('hud') ?? store.get('thirst.layout')
   if (/^[0-5]$/.test(layout)) game.web_layout(page, Number(layout))
@@ -505,23 +567,14 @@ function frame() {
   guard(() => {
     const said = game.web_frame(page, nanoseconds(), BigInt(Math.floor(Date.now() / 1000)), cols, rows, picture, pictureSize / 4)
     if (said & NEWER) {
-      blocked = unreadable = true
+      unreadable = true
       report('This campaign needs a newer build. Your save is unchanged.', true)
     } else if (said & BROKEN) {
-      blocked = unreadable = true
+      unreadable = true
       report('Unreadable save kept. ' + (restore.hidden ? 'Choose New game.' : 'Try Restore backup.'), true)
     }
-    if ((said & ERASE) && !sample && unchanged(store.get(GAME))) {
-      try {
-        localStorage.removeItem(backup)
-        localStorage.removeItem(GAME)
-        pending = lastRead = ''
-        labelSlots()
-        restore.hidden = recover.hidden = true
-        report('Campaign ended')
-      } catch { report('Could not remove the expired save.', true) }
-    }
-    if (said & SAVE) keep(false)
+    if (said & ERASE) eraseCampaign()
+    else if (said & SAVE) keep(false)
     if (said & DREW) {
       const pixels = new Uint8ClampedArray(game.memory.buffer, picture, pictureSize)
       ctx.putImageData(new ImageData(pixels, canvas.width, canvas.height), 0, 0)
@@ -534,6 +587,7 @@ function key(code, kind) {
   guard(() => {
     if (!sample && kind === PRESS && game.web_starting(page, code) && !prepareNewGame()) return
     const said = game.web_key(page, code, kind)
+    if (said & ERASE) eraseCampaign()
     if (said & BROWSE) { browseSaves(); return }
     if (kind === PRESS) keepSettings()
     if (said & QUIT) {
@@ -558,7 +612,7 @@ function fail(text) {
   message.textContent = text
   message.hidden = false
   canvas.hidden = true
-  if (!sample && lastRead) {
+  if (loaded?.current) {
     const fresh = document.createElement('button')
     fresh.textContent = 'New game in a free slot'
     fresh.onclick = () => changeSlot(freeSlot())
@@ -645,6 +699,9 @@ function listen() {
   }
   addEventListener('blur', loseFocus)
   const leave = () => { if (!stopped) guard(() => keep(true)) }
+  addEventListener('beforeunload', event => {
+    if (pending) { event.preventDefault(); event.returnValue = true }
+  })
   addEventListener('pagehide', leave)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { loseFocus(); leave() }
@@ -714,5 +771,5 @@ try {
 } catch (error) {
   stopped = true
   console.error(error)
-  fail(lastRead ? 'This slot could not open. Export a copy below or try another slot.' : 'The game couldn’t start. It needs an up-to-date browser with WebAssembly.')
+  fail(loaded?.current ? 'This slot could not open. Export a copy below or try another slot.' : 'The game couldn’t start. It needs an up-to-date browser with WebAssembly.')
 }
