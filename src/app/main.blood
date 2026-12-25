@@ -40,11 +40,12 @@ priv fn wrap_up(move pipe: std.sys.PipeChild, reel: Reel) -> str needs { std.sys
 }
 
 const NO_FFMPEG: str = "Recording needs ffmpeg. On Ubuntu: sudo apt install ffmpeg"
-const USAGE: str = "usage: thirst [--record] [--fps N] [--dev | --scenario NAME]\n\n  --dev              open the practice menu (I to switch scenes)\n  --list-scenarios   print the available practice starts\n  --scenario NAME    play without loading, saving or erasing campaigns\n\n  --record  start recording a video right away. Press r in the game to stop.\n  --fps N   frames drawn per second, 10 to 120. You can also set it in the Esc menu,\n            which remembers it. 60 is as smooth as it gets; 15 or 30 suit slow links."
+const USAGE: str = "usage: thirst [--record] [--fps N] [--dev | --scenario NAME]\n\n  --runs COUNT [ODD_SEED] [compare|hunt|claws|village] [easy|hard|nightmare] [--csv]\n                     simulate fresh campaigns without drawing or saving\n  --dev              open the practice menu (I to switch scenes)\n  --list-scenarios   print the available practice starts\n  --scenario NAME    play without loading, saving or erasing campaigns\n\n  --record  start recording a video right away. Press r in the game to stop.\n  --fps N   frames drawn per second, 10 to 120. You can also set it in the Esc menu,\n            which remembers it. 60 is as smooth as it gets; 15 or 30 suit slow links."
 
 pub fn main() -> u8 {
     provide { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys } {
         let args = std.os.args()
+        if !args.is_empty() && args[0] == "--runs" { return run_campaigns(args) }
         let fps = saved_fps()
         let record = false
         let scenario: u32 = 0

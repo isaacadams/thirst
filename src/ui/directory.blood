@@ -40,6 +40,7 @@ priv fn objective(s: State) -> str {
         if h.silent || h.rule == .Blood || h.rule == .Loyal || h.was != .Free { continue }
         if h.bond == .Asked {
             let left = favour(s, home).goal() - h.count
+            if h.grain_trail { return grain_hint(s) }
             if home == 1 { return "Millers need $left more rat${if left == 1 { "" } else { "s" }}. Try the woods or catacombs." }
             if home == 2 { return "Weavers' locket. Open the far east chest below." }
             if home == 3 { return "Diggers need $left more ghoul${if left == 1 { "" } else { "s" }}. Search the catacombs." }

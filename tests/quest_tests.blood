@@ -1,13 +1,13 @@
 namespace thirst
 
-test "a new quest flies into a visible HUD control and the card tracks actual kills" {
+test "a new quest flies into a visible HUD control and the card tracks inspected lamps" {
     let u = chat()
     let _ = press(mut u,terminal.KEY_ENTER)
     let _ = press(mut u,terminal.KEY_ENTER)
     assert u.quest_home == 1 && quest_status(u.s).1
     assert !screen(u,70,22).contains("NEW QUEST")
     let _ = press(mut u,terminal.KEY_ESCAPE)
-    assert screen(u,70,22).contains("Defeat 3 rats")
+    assert screen(u,70,22).contains("The missing grain")
     assert u.mode == .World
     for _ in 0..QUEST_END {
         let _ = screen(u,70,22)
@@ -18,6 +18,8 @@ test "a new quest flies into a visible HUD control and the card tracks actual ki
     let .Some(saved) = file.now else { assert false; return }
     assert quest_status(saved).1
     count_death(mut u.s,new_mob(.Rat,1,1))
+    assert u.s.homes[0].count == 0
+    inspect_lamp(mut u.s, 0)
     for a in field_actions(u,70) {
         if a.code != 'g' { continue }
         let key = menu_point(mut u,70,22,a.at,21)
@@ -26,12 +28,12 @@ test "a new quest flies into a visible HUD control and the card tracks actual ki
     }
     assert u.mode == .Sheet && u.quests && !quest_status(u.s).1
     let page = screen(u,70,22)
-    assert page.contains("1 of 3") && page.contains("lower tunnels")
+    assert page.contains("1 of 2") && page.contains("northeast")
     assert menu_point(mut u,70,22,0,0) == 0
     let leave = menu_point(mut u,70,22,65,0)
     assert leave == terminal.KEY_ESCAPE
     let _ = press(mut u,leave)
-    for _ in 0..2 { count_death(mut u.s,new_mob(.Rat,1,1)) }
+    inspect_lamp(mut u.s, 1)
     let _ = press(mut u,'g')
     assert screen(u,70,22).contains("READY TO REPORT")
     let _ = press(mut u,'g')
@@ -48,7 +50,7 @@ test "each active quest has its own destination and unread marker" {
         let k = menu_point(mut u,70,22,6,5+i.to_i64())
         let _ = press(mut u,k)
         let text = screen(u,70,22)
-        assert text.contains(["woods","chest","square ladder","Graveyard"][i])
+        assert text.contains(["northwest","chest","square ladder","Graveyard"][i])
         assert u.pick == i && !u.s.homes[i].new_quest
     }
     assert !quest_status(u.s).1

@@ -3,11 +3,11 @@
 namespace thirst
 
 @derive(Copy, Eq)
-pub enum Favour { Grain, BurialCloth, Locket, Graves, Rival }
+pub enum Favour { Trail, Grain, BurialCloth, Locket, Graves, Rival }
 
 priv fn favour(s: State, home: u64) -> Favour {
     match home {
-        1 => .Grain,
+        1 => if s.homes[0].grain_trail { .Trail } else { .Grain },
         2 => .Locket,
         DIGGERS => if rat_errand(s) { .BurialCloth } else { .Graves },
         _ => .Rival,
@@ -15,11 +15,12 @@ priv fn favour(s: State, home: u64) -> Favour {
 }
 
 pub fn Favour.goal(f: Favour) -> i64 {
-    match f { .Grain | .BurialCloth => 3, .Graves => 4, .Locket | .Rival => 1 }
+    match f { .Trail => 2, .Grain | .BurialCloth => 3, .Graves => 4, .Locket | .Rival => 1 }
 }
 
 pub fn Favour.deed(f: Favour) -> str {
     match f {
+        .Trail => "Inspect the north lamps",
         .Grain => "Kill rats",
         .BurialCloth => "Hunt rats near the west hut",
         .Locket => "Locket in the far east chest below",
@@ -30,6 +31,7 @@ pub fn Favour.deed(f: Favour) -> str {
 
 pub fn Favour.reminder(f: Favour) -> str {
     match f {
+        .Trail => "Look under the lamps north of the pool.",
         .Grain => "The rats are still eating my grain.",
         .BurialCloth => "Look for rats around the west hut.",
         .Locket => "Try the chest at the far east end of the tunnels.",
@@ -63,16 +65,11 @@ priv fn finish_favour(mut s: State, m: Mob) {
         note(mut s, "\"Ask around. Others need a hand too. Try the Millers up northwest.\"")
         announce(mut s, "Village favours unlocked. Talk to the other families. The Diggers now offer shelter.")
     } else {
-        let thanks = if ruled(s, home) { "You kept your word, my lord." } else { "You're one of us now. Our door is always open." }
-        note(mut s, "\"$thanks\" (+$coins coins, +$xp XP)")
+        note(mut s, discovery(s, home))
+        note(mut s, "The ${FAMILIES[home]} offer shelter.    +$coins coins    +$xp XP")
     }
     change_humanity(mut s, 5)
     calm(mut s, 15)
     gain(mut s, xp)
-    if !bargain && rule_of(s, home) != .Loyal && rule_of(s, home) != .Blood {
-        let family = FAMILIES[home]
-        let one = patrol_quarry(home, false).name()
-        let two = patrol_quarry(home, true).name()
-        note(mut s, "The $family offer shelter. For loyalty, hunt a $one next night and a $two on another. O tracks their request.")
-    }
+    if !bargain { ask_for_watch(mut s, home) }
 }

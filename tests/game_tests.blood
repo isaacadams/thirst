@@ -317,7 +317,8 @@ test "a favour done opens a home, and sleeping there is best" {
     s.mobs[0].home = 1
     step(mut s, .Talk)
     assert s.homes[0].bond == .Asked
-    for _ in 0..3 { credit(mut s, 1) }
+    inspect_lamp(mut s, 0)
+    inspect_lamp(mut s, 1)
     assert s.homes[0].bond == .Done
     step(mut s, .Talk)
     assert trusts(s, 1) && s.coins == 25

@@ -10,8 +10,10 @@ priv fn quest_card(u: Ui) -> bool {
 }
 
 priv fn quest_title(s: State, home: u64) -> str {
+    if on_watch(s.homes[home-1]) { return "Protect the ${FAMILIES[home]}" }
     let work = favour(s, home)
     match work {
+        .Trail => "The missing grain",
         .Grain => "Defeat ${work.goal()} rats",
         .BurialCloth => "Bram    Defeat ${work.goal()} rats",
         .Locket => "Recover the stolen locket",
@@ -30,7 +32,7 @@ priv fn offered_home(s: State) -> u64 {
 }
 
 priv fn active_quest(h: Home) -> bool {
-    !h.silent && h.rule != .Blood && (h.bond is .Asked | .Done || h.bond==.Trusted && h.bram==.Ghouls)
+    on_watch(h) || !h.silent && h.rule != .Blood && (h.bond is .Asked | .Done || h.bond==.Trusted && h.bram==.Ghouls)
 }
 
 priv fn quest_received(mut u: Ui, home: u64) {
@@ -108,9 +110,28 @@ priv fn quest_page(mut g: terminal.Grid,u: Ui,mid: i64,y: i64,homes:[u64]) {
     let work = favour(u.s, home)
     let done = a.bond==.Done || (home==DIGGERS && watch_done(u.s))
     at_center(mut g,mid,y+3,quest_title(u.s,home),red)
+    if on_watch(a) {
+        let price = price_of(.Loyal)
+        at_center(mut g,mid,y+10,"${a.patrols} of 2 nights",red)
+        if a.patrols < 2 {
+            let kind = patrol_quarry(home,a.patrols == 1)
+            at_center(mut g,mid,y+12,watch_task(u.s,home),plain)
+            at_center(mut g,mid,y+13,match kind {
+                .Rat => "Search around the west hut.",
+                .Ghoul => "Take the ladder in the square.",
+                _ => "Search the southwest woods.",
+            },plain)
+        }
+        at_center(mut g,mid,y+15,"To receive their pledge",red)
+        at_center(mut g,mid,y+16,"Speak to an adult in the family.",plain)
+        at_center(mut g,mid,y+17,"Choose Rule, then Loyalty.",plain)
+        at_center(mut g,mid,y+18,"${price.humanity} humanity and ${price.coins} coins",plain)
+        return
+    }
     at_center(mut g,mid,y+10,if done { "READY TO REPORT" } else { "${FAMILIES[home]}    ${a.count} of ${work.goal()}" },red)
     let (where, what) = match work {
         .BurialCloth => ("West of the square", "Hunt around the west hut. Claw a rat, then drain it when it staggers."),
+        .Trail => ("Village square", grain_hint(u.s)),
         .Grain => ("West of the square", "Try the western woods or lower tunnels."),
         .Locket => ("Eastern catacombs", "Open the chest at the far east end of the tunnels."),
         .Graves => ("Catacombs beneath the square", if living(u.s, .Ghoul) == 0 { "More ghouls rise at dawn." } else { "Take the square ladder. Hunt south or east." }),

@@ -191,7 +191,8 @@ test "a family first claimed by fear or mind can still earn trust and pledge loy
         s.fanged = false
         step(mut s, .Talk)
         assert s.homes[0].bond == .Asked
-        for _ in 0..3 { count_death(mut s, new_mob(.Rat, 12, 15)) }
+        inspect_lamp(mut s, 0)
+        inspect_lamp(mut s, 1)
         step(mut s, .Talk)
         assert s.homes[0].bond == .Trusted && rule_of(s, 1) == rule
         s.turn += DAY_LENGTH

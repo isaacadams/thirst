@@ -24,6 +24,8 @@ priv fn house_task(s: State, home: u64) -> str {
     let h = s.homes[home-1]
     if h.silent { return "Nobody lives here." }
     if h.was != .Free && h.rule == .Free { return "Defeat their champion." }
+    if wants_watch(h) { return "They want to ask for protection." }
+    if on_watch(h) { return patrol_hint(s, home) }
     if home==DIGGERS {
         if watch_done(s) { return "Report to the Diggers." }
         if grave_watch(s) { return "Ghouls below the square. ${h.count} of 4" }
@@ -32,6 +34,7 @@ priv fn house_task(s: State, home: u64) -> str {
     match h.bond {
         .Stranger => if before_favours(s) { "Help Bram Digger first." } else { "Ask the ${FAMILIES[home]} for work." },
         .Asked => {
+            if h.grain_trail { return grain_hint(s) }
             let work = favour(s, home)
             if work.goal() > 1 { "${work.deed()}    ${h.count} of ${work.goal()}" } else { work.deed() }
         },
