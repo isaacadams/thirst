@@ -91,6 +91,10 @@ priv fn survey(s: State, place: Place) -> Canvas {
             } else { draw_ground(mut map,x,y,mx,my,0) }
         }
     }
+    if !place.under {
+        let lamps: Vec<Lamp> = []
+        rooftops(mut map,s,.None,0,0,0,mut lamps)
+    }
     for my in place.from..place.to {
         for mx in 0..MAP_W {
             if house_at(mx,my) is .Some(_) { continue }

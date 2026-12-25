@@ -34,3 +34,32 @@ test "what the mill window reveals changes with the family" {
     s.homes[0].silent = true
     assert window_story(s,1).contains("spider")
 }
+
+test "every flower box stays reachable under every town mood" {
+    for rule in [Rule.Free,.Loyal,.Fear,.Mind,.Blood] {
+        let s = town_under(rule)
+        s.mobs.clear()
+        for i in 0..WINDOWS.len() {
+            let x = window_column(i)
+            let y = HOUSES[i].y1+1
+            assert walkable(x,y) && !blocked(s,x,y)
+            assert route(s,x,y,0) is .Some(_)
+        }
+    }
+}
+
+/// Crop the attic so a chimney puff cannot be confused with a turning sail.
+priv fn mill_at(s: State, tick: i64, inside: Option<u64>) -> Canvas {
+    let c = Canvas.new(48,48)
+    let lamps: Vec<Lamp> = []
+    rooftops(mut c,s,inside,HOUSES[1].x0*CELL,HOUSES[1].y1*CELL-57,tick,mut lamps)
+    c
+}
+
+test "a working mill turns, a silent one stops, and neither hides the interior" {
+    let s = town_under(.Free)
+    assert mill_at(s,0,.None).px != mill_at(s,32,.None).px
+    s.homes[0].silent = true
+    assert mill_at(s,0,.None).px == mill_at(s,32,.None).px
+    assert mill_at(s,0,.Some(1)).px == Canvas.new(48,48).px
+}
