@@ -27,7 +27,7 @@ priv fn draw_echo(mut g: terminal.Grid, u: Ui) {
         for i in 0..ECHO_GIFT.len() { centered(mut g,row-4+i.to_i64(),ECHO_GIFT[i],ink_on(BONE,PAPER)) }
     }
     if memory_ready(u) {
-        centered(mut g,row-1,"${cap_for(u,'p')}  Past     ${cap_for(u,terminal.KEY_ENTER)}  Threads",ink_on(GOLD,PAPER))
+        centered(mut g,row-1,"Explore Threads in the Chronicle under Past.",ink_on(GOLD,PAPER))
         shortcuts(mut g,u,row,[("Enter",memory_action(u))])
     }
 }
