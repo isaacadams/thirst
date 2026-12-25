@@ -119,7 +119,8 @@ pub struct Ui {
     pub details: bool = false
     pub compare_true: bool = false
     pub member: u64 = 0
-    pub petition: bool = false
+    /// The household index and the exact letter the player opened.
+    pub petition: Option<(u64, Petition)> = .None
     /// The Mechanics index is part of You. Its examples only run on the UI clock.
     pub mechanics: bool = false
     pub demo_start: i64 = 0
@@ -141,6 +142,8 @@ pub struct Ui {
     pub half: i64 = 0
     /// What the pause menu covers, and whether it is showing the help page.
     pub back: Mode = Mode.Title
+    /// The covered screen still draws with its own pick.
+    pub pause_pick: u64 = 0
     pub help: bool = false
     pub directory: bool = false
     pub nights: bool = false

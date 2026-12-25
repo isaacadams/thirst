@@ -5,7 +5,7 @@ namespace thirst
 @derive(Copy, Eq, std.Json)
 pub enum Matter { None, Tithe, LooseBoard, Watchfire, Names, Shift, Hunger, Vigil }
 
-@derive(Copy, std.Json)
+@derive(Copy, Eq, std.Json)
 pub struct Petition {
     pub matter: Matter = Matter.None
     pub author: u64 = 0
@@ -159,7 +159,8 @@ priv fn decide(mut s: State, home: u64, grant: bool) {
     if r.leave { s.homes[home-1].rest = std.num.max(s.homes[home-1].rest,1) }
     if !grant { wrong_them(mut s,home,if letter.matter==.Hunger { .Hunger } else { .Cruelty }) }
     s.coins += r.coins
-    drink(mut s,r.blood)
+    if r.blood < 0 { spend_blood(mut s, 0 - r.blood) }
+    else { drink(mut s, r.blood) }
     change_humanity(mut s,r.humanity)
     if r.quiet>0 { calm(mut s,r.quiet) }
     note(mut s,"${petitioner(s,home)} sent ${letter.matter.title()}. Your ruling was to ${r.action.lower()}.")

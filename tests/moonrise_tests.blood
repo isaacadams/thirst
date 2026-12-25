@@ -1,5 +1,27 @@
 namespace thirst
 
+test "Quit paints over every fledgling sheet without changing its selection" {
+    for page in 0..PAGES.len() {
+        let u = a_ui()
+        u.sharp = true
+        sample(mut u, scenario_id("village") ?? 0)
+        let _ = press(mut u, PAGES[page].0.to_u32())
+        assert u.mode == .Sheet && u.sheet == page && u.s.class == .Unsworn
+        if page == TREE_PAGE { let _ = press(mut u, '5') }
+        let selected = u.pick
+        let _ = press(mut u, 'q')
+        assert u.mode == .Paused && u.pause_pick == QUIT_ITEM
+        for row in 0..PAUSE_ITEMS {
+            assert u.pause_pick == (QUIT_ITEM + row) % PAUSE_ITEMS && u.pick == selected
+            let _ = screen(u, 70, 22)
+            let _ = screen(u, 120, 39)
+            let _ = press(mut u, terminal.KEY_DOWN)
+        }
+        let _ = press(mut u, terminal.KEY_ESCAPE)
+        assert u.mode == .Sheet && u.sheet == page && u.pick == selected
+    }
+}
+
 test "Moonrise compares forms without transforming and keeps the selected house across village tabs" {
     for (w,h) in [(70i64,22i64),(75,25),(94,27),(120,39),(180,60)] {
         let u = a_ui()

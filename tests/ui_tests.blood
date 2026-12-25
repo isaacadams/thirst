@@ -276,7 +276,9 @@ test "backing out of a new game keeps the old one" {
     begin_game(mut u)
     u.s.coins = 77
     let _ = press(mut u, terminal.KEY_ESCAPE)
-    u.pick = 7
+    // From Resume, wrap past Quit to New game.
+    let _ = press(mut u, terminal.KEY_UP)
+    let _ = press(mut u, terminal.KEY_UP)
     let _ = press(mut u, terminal.KEY_ENTER)
     assert u.mode == .Setup
     let _ = press(mut u, terminal.KEY_ESCAPE)

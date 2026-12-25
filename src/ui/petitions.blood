@@ -2,17 +2,28 @@
 /// letter stays available to read until the next one arrives from this house.
 namespace thirst
 
-priv fn petition_open(u: Ui) -> bool { u.sheet==TOWN_PAGE && u.petition && u.pick<u.s.homes.len() }
+priv fn open_petition(mut u: Ui) {
+    u.petition = .Some((u.pick, u.s.homes[u.pick].petition))
+    u.member = 0
+}
+
+priv fn petition_open(u: Ui) -> bool {
+    let .Some((index, letter)) = u.petition else { return false }
+    u.sheet == TOWN_PAGE && u.pick == index && index < u.s.homes.len() && u.s.homes[index].petition == letter
+}
 
 priv fn petition_available(h: Home) -> bool { awaits_ruling(h) || h.petition.answered>0 }
 
 priv fn petition_key(mut u: Ui, code: u32) {
-    let h = u.s.homes[u.pick]
-    if code==terminal.KEY_ESCAPE || h.petition.answered>0 && is_confirm(code) {
-        u.petition=false
-        u.member=0
+    // A stale confirmation must never fall through to the house's next action.
+    let current = petition_open(u)
+    let sealed = current && u.s.homes[u.pick].petition.answered > 0
+    if !current || code == terminal.KEY_ESCAPE || (sealed && is_confirm(code)) {
+        u.petition = .None
+        u.member = 0
         return
     }
+    let h = u.s.homes[u.pick]
     if !awaits_ruling(h) { return }
     if direction(code) is .Some(_) { u.member = u.member ^ 1 }
     else if code=='1' || code=='2' { u.member=(code-'1').to_u64() }
@@ -20,6 +31,7 @@ priv fn petition_key(mut u: Ui, code: u32) {
         let grant = u.member == 0
         if !affordable(u.s,ruling(h.petition.matter,grant)) { return }
         act(mut u,.Decide { home:u.pick+1, grant })
+        open_petition(mut u)
         u.save_due = true
     }
 }

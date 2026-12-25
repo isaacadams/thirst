@@ -1,6 +1,44 @@
 /// Tests for the rules.
 namespace thirst
 
+test "field Mist spends the last blood and still allows a free vault exit" {
+    let s = practice_start(.Mist)
+    s.blood = mist_cost(s)
+    s.fanged = true
+    let x = s.x
+    let y = s.y
+    step(mut s, .Mist)
+    assert vault(s.x, s.y) == WEST_VAULT && s.blood == 0 && !s.fanged
+    step(mut s, .Mist)
+    assert s.x == x && s.y == y && s.blood == 0 && !s.fanged
+}
+
+test "hunger ends true form on the beat that spends the last blood" {
+    let s = practice_start(.Village)
+    s.turn = s.grade.hunger() - 1
+    s.blood = 1
+    s.fanged = true
+    step(mut s, .Beat)
+    assert s.blood == 0 && !s.fanged
+}
+
+test "paying the last blood to a house ends true form immediately" {
+    let s = practice_start(.Village)
+    s.homes[0].rule = .Mind
+    s.homes[0].job = .Guard
+    s.blood = upkeep(s, .Mind)
+    s.fanged = true
+    collect(mut s)
+    assert s.homes[0].rule == .Mind && s.blood == 0 && !s.fanged
+
+    let t = practice_start(.Market)
+    t.homes[0].petition.matter = .Hunger
+    t.blood = 10
+    t.fanged = true
+    step(mut t, .Decide { home: 1, grant: true })
+    assert t.homes[0].petition.granted && t.blood == 0 && !t.fanged
+}
+
 test "the map is a full rectangle and buildings match it" {
     for rows in [GROUND, THINGS, FOLK] { for row in rows { assert row.len() == MAP_W.to_u64() } }
     for h in HOUSES {

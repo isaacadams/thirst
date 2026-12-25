@@ -46,7 +46,7 @@ priv fn pause(mut u: Ui, item: u64) {
     u.help = false
     u.directory = false
     u.nights = false
-    u.pick = item
+    u.pause_pick = item
     halt(mut u)
 }
 
@@ -66,20 +66,20 @@ priv fn pause_key(mut u: Ui, code: u32) -> bool {
         return false
     }
     if direction(code) is .Some(.Move { dx, dy }) {
-        if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { PAUSE_ITEMS - 1 })) % PAUSE_ITEMS }
-        if dx != 0 && u.pick == 1 { change_fps(mut u) }
-        if dx != 0 && u.pick == 2 { change_zoom(mut u) }
-        if dx != 0 && u.pick == LAYOUT_ROW { cycle_layout(mut u, dx) }
+        u.pause_pick = next_pick(u.pause_pick, dy, PAUSE_ITEMS)
+        if dx != 0 && u.pause_pick == 1 { change_fps(mut u) }
+        if dx != 0 && u.pause_pick == 2 { change_zoom(mut u) }
+        if dx != 0 && u.pause_pick == LAYOUT_ROW { cycle_layout(mut u, dx) }
         return false
     }
     if !is_confirm(code) { return false }
-    match u.pick {
+    match u.pause_pick {
         0 => resume(mut u),
         1 => change_fps(mut u),
         2 => change_zoom(mut u),
         3 => if u.back == .World {
             u.directory = true
-            u.pick = 0
+            u.pause_pick = 0
         } else if u.sharp {
             u.help = true
         } else {
@@ -95,10 +95,7 @@ priv fn pause_key(mut u: Ui, code: u32) -> bool {
     false
 }
 
-priv fn resume(mut u: Ui) {
-    u.mode = u.back
-    u.pick = 0
-}
+priv fn resume(mut u: Ui) { u.mode = u.back }
 
 priv fn change_fps(mut u: Ui) {
     u.fps = next_fps(u.fps)
@@ -138,7 +135,7 @@ priv fn setup_key(mut u: Ui, code: u32) {
 }
 
 priv fn open_page(mut u: Ui, page: u64, quests: bool = false) {
-    u.petition = false
+    u.petition = .None
     let carry = u.mode == .Sheet && (u.sheet==TOWN_PAGE || u.sheet==FOLK_PAGE) && u.pick<u.s.homes.len()
     let last = u.pick
     u.reading = 0
@@ -191,7 +188,7 @@ priv fn page_key(code: u32) -> Option<u64> {
 /// Handles a key on the sheet. In the tree the arrows move around it, and Enter learns. On the
 /// town's page they pick a family and change its job.
 priv fn sheet_key(mut u: Ui, code: u32) {
-    if petition_open(u) { petition_key(mut u,code); return }
+    if u.petition is .Some(_) { petition_key(mut u,code); return }
     u.reading = 0
     if u.quests {
         if code==terminal.KEY_TAB || code=='\t' { open_page(mut u,PAST) }
@@ -266,8 +263,7 @@ priv fn sheet_key(mut u: Ui, code: u32) {
             if dx != 0 { act(mut u, .Assign { home: u.pick + 1, by: dx }) }
         } else if is_confirm(code) {
             if u.pick<u.s.homes.len() && petition_available(u.s.homes[u.pick]) {
-                u.petition = true
-                u.member = 0
+                open_petition(mut u)
                 return
             }
             act(mut u, .Assign { home: u.pick + 1, by: 1 })
@@ -306,7 +302,12 @@ priv fn sheet_key(mut u: Ui, code: u32) {
 }
 
 /// Moves up or down a list of `n`, around its ends.
-priv fn move_pick(mut u: Ui, dy: i64, n: u64) { if dy != 0 { u.pick = (u.pick + (if dy > 0 { 1 } else { n - 1 })) % n } }
+priv fn next_pick(pick: u64, dy: i64, n: u64) -> u64 {
+    if dy == 0 { return pick }
+    (pick + (if dy > 0 { 1 } else { n - 1 })) % n
+}
+
+priv fn move_pick(mut u: Ui, dy: i64, n: u64) { u.pick = next_pick(u.pick, dy, n) }
 
 priv fn open_shop(mut u: Ui) {
     u.mode = .Shop

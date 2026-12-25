@@ -159,7 +159,7 @@ priv fn drift(mut s: State) {
     s.x = x
     s.y = y
     s.landing = 0
-    s.blood -= mist_cost(s)
+    spend_blood(mut s, mist_cost(s))
     // Break pursuit on landing. A wolf or hunter can't immediately start another fight.
     let escaped = lose_pursuit(mut s)
     if crossing && far >= 3 && s.relics & OFFERING == 0 { open_relic(mut s, OFFERING) }

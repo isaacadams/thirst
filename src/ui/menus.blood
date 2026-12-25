@@ -136,7 +136,7 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     let rows = g.rows.to_i64()
     let faint = ink_on(FAINT, PAPER)
     if u.controls { draw_controls(mut g, u); return }
-    if u.practice == 0 && u.help && u.sharp && u.back != .World && u.pick == 4 {
+    if u.practice == 0 && u.help && u.sharp && u.back != .World && u.pause_pick == 4 {
         panel(mut g, w / 2 - 30, rows / 2 - 5, 60, 10, "CAMPAIGNS")
         centered(mut g, rows / 2 - 3, "Pick a slot below the game to load its title screen.", ink_on(BONE, PAPER))
         centered(mut g, rows / 2 - 1, "New game keeps your old slot. Open Files to export.", ink_on(BONE, PAPER))
@@ -201,7 +201,7 @@ priv fn draw_pause(mut g: terminal.Grid, u: Ui) {
     panel(mut g, x, y, 48, 15, "THIRST")
     centered(mut g, y + 1, if u.practice != 0 { "PRACTICE      NO SAVES" } else { "PAUSED" }, ink_on(GOLD, PAPER, true))
     for i in 0..items.len() {
-        let on = i == u.pick
+        let on = i == u.pause_pick
         let at = y + 3 + i.to_i64()
         if on { strip(mut g, x + 4, at, 40, WINE) }
         entry(mut g, x + 5, at, prompt(u, items[i]), on)

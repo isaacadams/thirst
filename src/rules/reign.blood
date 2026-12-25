@@ -181,7 +181,7 @@ priv fn claim(mut s: State, rule: Rule) {
     if s.homes[at].job == .Idle { s.homes[at].job = .Tithe }
     let price = price_of(rule)
     s.coins -= price.coins
-    s.blood -= price.blood
+    spend_blood(mut s, price.blood)
     face_you(mut s, i)
     for k in 0..s.mobs.len() { if s.mobs[k].home == m.home { hush(mut s.mobs[k]) } }
     match rule {
@@ -309,7 +309,7 @@ priv fn collect(mut s: State) {
         let cost = upkeep(s, r)
         if cost > 0 {
             if s.blood >= cost {
-                s.blood -= cost
+                spend_blood(mut s, cost)
                 paid += cost
             } else if r == .Mind {
                 free_family(mut s, home)
