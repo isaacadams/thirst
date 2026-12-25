@@ -100,7 +100,10 @@ priv fn search_roads(s: State, gx: i64, gy: i64, meeting: bool, shelters: bool) 
         seen[((gy-1)*MAP_W+gx).to_u64()] = true
     }
     let queue: Vec<(i64,i64,u64)> = [(s.x,s.y,0)]
-    seen[(s.y * MAP_W + s.x).to_u64()] = true
+    // Climbing leaves us on the ladder. The shortest escape can be one
+    // step off and one back. The ladder ends the route, so it cannot loop.
+    let return_ladder = shelters && tile(s.x,s.y) == '>' && !sheltered(s.x,s.y)
+    if !return_ladder { seen[(s.y * MAP_W + s.x).to_u64()] = true }
     let head: u64 = 0
     while head < queue.len() {
         let (x,y,_) = queue[head]
@@ -117,6 +120,8 @@ priv fn search_roads(s: State, gx: i64, gy: i64, meeting: bool, shelters: bool) 
             if (!bed && !walkable(a,b)) || !same_layer(s.y,b) { continue }
             let idx = (b * MAP_W + a).to_u64()
             if seen[idx] { continue }
+            // Passing a villager could move them onto our only way back.
+            if return_ladder && a == s.x && b == s.y && mob_at(s,x,y) is .Some(_) { continue }
             if first_boundary(s,x,y,a,b) { continue }
             seen[idx] = true
             if blocked(s,a,b) || sealed(s,a,b) || warded(s,a,b) { continue }

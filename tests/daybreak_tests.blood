@@ -46,6 +46,37 @@ test "emergency shelter uses the square ladder and never leads back into sunligh
     for r in u.refuges { assert r.y >= BELOW && tile(r.x,r.y) == 'c' }
 }
 
+test "daylight shelter takes two steps back down either outdoor ladder" {
+    for l in LADDERS {
+        if sheltered(l.x,l.y) { continue }
+        let u = a_ui()
+        sample(mut u,scenario_id("daylight") ?? 0)
+        u.s.mobs.clear()
+        u.s.x = l.x
+        u.s.y = l.y
+        let _ = press(mut u,'m')
+        assert u.cover_map && !u.refuges.is_empty()
+        let r = u.refuges[0]
+        assert r.x == l.x && r.y == l.y && r.path.len() == 2
+        let _ = press(mut u,terminal.KEY_ENTER)
+        follow_shelter(mut u)
+        assert u.s.x == l.to_x && u.s.y == l.to_y && u.s.foe is .None
+    }
+}
+
+test "the return ladder needs a clear first step" {
+    let u = a_ui()
+    sample(mut u,scenario_id("daylight") ?? 0)
+    u.s.x = 25
+    u.s.y = 12
+    u.s.mobs = [new_mob(.Wolf,26,12),new_mob(.Wolf,25,11),new_mob(.Wolf,25,13)]
+    refresh_refuges(mut u)
+    assert u.refuges[0].path[1] == (24,12)
+    u.s.mobs.push(new_mob(.Wolf,24,12))
+    refresh_refuges(mut u)
+    assert u.refuges.is_empty()
+}
+
 test "a blocked hut and a warded house never appear as free shelter" {
     let u = a_ui()
     sample(mut u,scenario_id("dawn") ?? 0)

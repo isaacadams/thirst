@@ -123,6 +123,12 @@ priv fn atlas_dot(mut c: Canvas, x: i64, y: i64, r: i64, color: u32) {
     c.disc(x,y,r,color)
 }
 
+priv fn atlas_target(mut c: Canvas, x: i64, y: i64, radius: i64) {
+    atlas_dot(mut c,x,y,radius,GOLD)
+    c.disc(x,y,radius-2,CHART)
+    c.disc(x,y,1,GOLD)
+}
+
 priv fn draw_atlas(mut c: Canvas, u: Ui, z: i64) {
     let w = c.w/z
     let h = c.h/(2*z)
@@ -181,10 +187,13 @@ priv fn draw_atlas(mut c: Canvas, u: Ui, z: i64) {
         c.rect(ax-1,ay-1,d+2,d+2,0x392634)
         c.rect(ax,ay,d,d,0xFFE1A4)
     }
-    for i in 0..list.len() {
-        let m = s.mobs[list[i]]
-        let (px,py) = locate(a,m.x,m.y,z)
-        if !u.cover_map && i != u.contact { atlas_dot(mut c,px,py,z/2,MINT) }
+    if !u.cover_map {
+        for i in 0..list.len() {
+            if i == u.contact { continue }
+            let m = s.mobs[list[i]]
+            let (px,py) = locate(a,m.x,m.y,z)
+            atlas_dot(mut c,px,py,z/2,MINT)
+        }
     }
     if u.cover_map || u.contact < list.len() {
         let side = (w-25)*z
@@ -195,18 +204,13 @@ priv fn draw_atlas(mut c: Canvas, u: Ui, z: i64) {
         for i in 0..u.refuges.len() {
             let r = u.refuges[i]
             let (px,py) = locate(a,r.x,r.y,z)
-            if i == u.contact {
-                atlas_dot(mut c,px,py,z+2,GOLD)
-                c.disc(px,py,z,CHART)
-                c.disc(px,py,1,GOLD)
-            } else { atlas_dot(mut c,px,py,z/2+1,MINT) }
+            if i == u.contact { atlas_target(mut c,px,py,z+2) }
+            else { atlas_dot(mut c,px,py,z/2+1,MINT) }
         }
     } else if u.contact < list.len() {
         let m = s.mobs[list[u.contact]]
         let (px,py) = locate(a,m.x,m.y,z)
-        atlas_dot(mut c,px,py,z+1,GOLD)
-        c.disc(px,py,z-1,CHART)
-        c.disc(px,py,1,GOLD)
+        atlas_target(mut c,px,py,z+1)
         // A portrait makes the selection recognizable even with overlapping pins.
         let floor = (h-6)*2*z
         let room = floor - (6+list.len().to_i64())*2*z
