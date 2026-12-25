@@ -509,7 +509,7 @@ function frame() {
       report('This campaign needs a newer build. Your save is unchanged.', true)
     } else if (said & BROKEN) {
       blocked = unreadable = true
-      report('Unreadable save kept. ' + (restore.hidden ? 'Choose New game.' : 'Try Files → Restore backup.'), true)
+      report('Unreadable save kept. ' + (restore.hidden ? 'Choose New game.' : 'Try Restore backup.'), true)
     }
     if ((said & ERASE) && !sample && unchanged(store.get(GAME))) {
       try {
