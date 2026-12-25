@@ -1,0 +1,94 @@
+/// A letter in Village. Inspect either answer before sealing it. A sealed
+/// letter stays available to read until the next one arrives from this house.
+namespace thirst
+
+priv fn petition_open(u: Ui) -> bool { u.sheet==TOWN_PAGE && u.petition && u.pick<u.s.homes.len() }
+
+priv fn petition_available(h: Home) -> bool { awaits_ruling(h) || h.petition.answered>0 }
+
+priv fn petition_key(mut u: Ui, code: u32) {
+    let h = u.s.homes[u.pick]
+    if code==terminal.KEY_ESCAPE || h.petition.answered>0 && is_confirm(code) {
+        u.petition=false
+        u.member=0
+        return
+    }
+    if !awaits_ruling(h) { return }
+    if direction(code) is .Some(_) { u.member = u.member ^ 1 }
+    else if code=='1' || code=='2' { u.member=(code-'1').to_u64() }
+    else if is_confirm(code) {
+        let grant = u.member == 0
+        if !affordable(u.s,ruling(h.petition.matter,grant)) { return }
+        act(mut u,.Decide { home:u.pick+1, grant })
+        u.save_due = true
+    }
+}
+
+priv fn petition_controls(answered: bool) -> Vec<(str,str)> {
+    if answered { [("Enter","Back to house")] }
+    else { [("Arrows","Choose"),("Enter","Seal ruling"),("Esc","Later")] }
+}
+
+priv fn petition_point(u: Ui,w:i64,h:i64,x:i64,y:i64) -> u32 {
+    let row = y-h/2
+    let done = u.s.homes[u.pick].petition.answered>0
+    if row==7 && shortcut_at(u,x,w,petition_controls(done)) is .Some(i) {
+        if done || i==1 { return terminal.KEY_ENTER }
+        if i==2 { return terminal.KEY_ESCAPE }
+    }
+    if !done && (x-w/2).abs()<=29 {
+        if row>=0 && row<=1 { return '1' }
+        if row>=3 && row<=4 { return '2' }
+    }
+    0
+}
+
+priv fn signed_amount(n:i64) -> str { if n>0 { "+$n" } else { "$n" } }
+
+priv fn decree_effects(r: Ruling) -> str {
+    let effects: Vec<str> = []
+    if r.coins!=0 { effects.push("${signed_amount(r.coins)} coins") }
+    if r.blood!=0 { effects.push("${signed_amount(r.blood)} blood") }
+    if r.leave { effects.push("1 dusk off") }
+    if r.quiet>0 { effects.push("-${r.quiet} suspicion") }
+    if r.humanity!=0 { effects.push("${signed_amount(r.humanity)} humanity") }
+    effects.push("${signed_amount(r.unrest)} unrest")
+    std.text.join(effects, "    ")
+}
+
+priv fn draw_petition(mut g: terminal.Grid,u: Ui) {
+    let mid = g.cols.to_i64()/2
+    let y = g.rows.to_i64()/2
+    let home = u.pick+1
+    let h = u.s.homes[u.pick]
+    let letter = h.petition
+    let matter = letter.matter
+    let done = letter.answered>0
+    panel(mut g,mid-33,y-9,66,18,"HOUSE PETITION")
+    centered(mut g,y-8,matter.title().upper(),ink_on(GOLD,PAPER,true))
+    centered(mut g,y-7,"${petitioner(u.s,home)}    Night ${letter.sent}",ink_on(LILAC,PAPER))
+    let lines = wrap(matter.letter(),56)
+    for i in 0..lines.len() { let _ = write(mut g,mid-28,y-5+i.to_i64(),lines[i],ink_on(BONE,PAPER)) }
+    if done {
+        let r = ruling(matter,letter.granted)
+        centered(mut g,y,"SEALED    Night ${letter.answered}",ink_on(AMBER,PAPER,true))
+        centered(mut g,y+1,r.action,ink_on(BONE,PAPER))
+        centered(mut g,y+3,"Word from the ${FAMILIES[home]}",ink_on(LILAC,PAPER))
+        centered(mut g,y+4,r.reply,ink_on(MINT,PAPER))
+    } else {
+        centered(mut g,y-1,"${u.s.coins} coins    ${u.s.blood} blood    ${h.unrest} unrest",ink_on(LILAC,PAPER))
+        for i in 0u64..2 {
+            let r = ruling(matter,i==0)
+            let line = y+i.to_i64()*3
+            let on = i==u.member
+            let cap = cap_for(u,'1'+i.to_u32())
+            let text = " $cap   ${r.action} "
+            centered(mut g,line,text,if on { ink_on(PAPER,AMBER,true) } else { ink_on(BONE,VELVET) })
+            centered(mut g,line+1,decree_effects(r),ink_on(if affordable(u.s,r) { BONE } else { ROSE },PAPER))
+            if on && !affordable(u.s,r) {
+                centered(mut g,y+5,if r.coins<0 { "Not enough coins." } else { "Not enough blood." },ink_on(ROSE,PAPER))
+            }
+        }
+    }
+    shortcuts(mut g,u,y+7,petition_controls(done))
+}

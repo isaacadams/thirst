@@ -69,6 +69,7 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
 }
 /// Draw the shared navigation last, above the illustrations.
 priv fn draw_sheet_text(mut g: terminal.Grid, u: Ui) {
+    if petition_open(u) { draw_petition(mut g,u); return }
     let (x,left) = sheet_split(g.cols.to_i64())
     let y = sheet_top(g.rows.to_i64())
     if u.sheet >= JOURNAL || u.quests { draw_chronicle(mut g,u) }

@@ -1,0 +1,161 @@
+/// A household can send a letter at dusk. Its signature and subject stay put
+/// while you think, even if the author dies. The house remembers your ruling.
+namespace thirst
+
+@derive(Copy, Eq, std.Json)
+pub enum Matter { None, Tithe, LooseBoard, Watchfire, Names, Shift, Hunger, Vigil }
+
+@derive(Copy, std.Json)
+pub struct Petition {
+    pub matter: Matter = Matter.None
+    pub author: u64 = 0
+    pub sent: u64 = 0
+    pub answered: u64 = 0
+    pub granted: bool = false
+    /// Each story can be decided once per family, even after changing rulers.
+    pub heard: u64 = 0
+}
+
+priv fn Matter.bit(m: Matter) -> u64 {
+    match m { .None => 0, .Tithe => 1, .LooseBoard => 2, .Watchfire => 4, .Names => 8, .Shift => 16, .Hunger => 32, .Vigil => 64 }
+}
+
+pub fn Matter.title(m: Matter) -> str {
+    match m {
+        .Tithe => "The last cup", .LooseBoard => "A loose floorboard",
+        .Watchfire => "A light in the orchard", .Names => "The names we keep",
+        .Shift => "A pair of hands", .Hunger => "The other thirst",
+        .Vigil => "One chair by the fire", .None => "",
+    }
+}
+
+pub fn Matter.letter(m: Matter) -> str {
+    match m {
+        .Tithe => "I dropped a bowl today. Couldn't feel it in my hands. Will you leave us the next cup of blood?",
+        .LooseBoard => "I know which boards creak above your bed. So do the men asking questions at the tavern. Give me silver and I'll lay a false trail.",
+        .Watchfire => "Someone keeps lighting a fire beyond the last row of trees. Our watch is down to one good lantern. Can you spare the coin for another?",
+        .Names => "We sing our own names at supper now. Some nights we need help remembering them. May we have one evening to ourselves?",
+        .Shift => "I sent my good gloves to be mended. They came back full of my own skin. Give us a night off the work.",
+        .Hunger => "We no longer share bread. We sit around the table anyway. Will you fill a cup for us from your own veins?",
+        .Vigil => "Someone here is at the end of their days. We keep a chair by the fire for whoever can spare an hour. Let us all sit together.",
+        .None => "",
+    }
+}
+
+struct Ruling {
+    action: str
+    reply: str
+    coins: i64 = 0
+    blood: i64 = 0
+    humanity: i64 = 0
+    quiet: i64 = 0
+    unrest: i64
+    leave: bool = false
+}
+
+priv fn ruling(m: Matter, grant: bool) -> Ruling {
+    match m {
+        .Tithe => if grant {
+            Ruling { action: "Forgive the next collection", reply: "I carried the soup myself tonight. Didn't spill a drop.", leave: true, humanity: 2, unrest: -16 }
+        } else {
+            Ruling { action: "Demand one more cup", reply: "We use wooden bowls now.", blood: 8, humanity: -3, unrest: 22 }
+        },
+        .LooseBoard => if grant {
+            Ruling { action: "Pay for a false trail", reply: "They spent two nights digging up an empty field.", coins: -14, quiet: 18, unrest: -8 }
+        } else {
+            Ruling { action: "Send the household as decoys", reply: "I still look behind me when I go out.", quiet: 10, humanity: -4, unrest: 24 }
+        },
+        .Watchfire => if grant {
+            Ruling { action: "Buy a second lantern", reply: "I can see the other watchman waving from here.", coins: -8, unrest: -18 }
+        } else {
+            Ruling { action: "Sell the light and patrol in darkness", reply: "Last night I followed the ditch home by touch.", coins: 6, unrest: 15 }
+        },
+        .Names => if grant {
+            Ruling { action: "Let the family eat together", reply: "We remembered every verse.", leave: true, humanity: 3, unrest: -12 }
+        } else {
+            Ruling { action: "Fine the house for singing", reply: "We hum it now. Under our breath.", coins: 10, humanity: -5, unrest: 20 }
+        },
+        .Hunger => if grant {
+            Ruling { action: "Share your own blood", reply: "I had forgotten what it meant to pass a cup around.", blood: -10, unrest: -28 }
+        } else {
+            Ruling { action: "Send them away hungry", reply: "Nobody sets the table anymore.", humanity: -2, unrest: 14 }
+        },
+        .Vigil => if grant {
+            Ruling { action: "Release them from duty", reply: "We sat together until the fire went cold.", leave: true, humanity: 4, unrest: -20 }
+        } else {
+            Ruling { action: "Collect a fee for leave", reply: "We sold the chair to pay you.", leave: true, coins: 12, humanity: -4, unrest: 18 }
+        },
+        .Shift => if grant {
+            Ruling { action: "Let the tools lie still", reply: "The first time I slept through the night in years.", leave: true, humanity: 2, unrest: -15 }
+        } else {
+            Ruling { action: "Order a second shift", reply: "Our tools have outlasted our hands.", coins: 12, humanity: -2, unrest: 17 }
+        },
+        .None => Ruling { action: "", reply: "", unrest: 0 },
+    }
+}
+
+priv fn awaits_ruling(h: Home) -> bool {
+    h.rule != .Free && !h.silent && h.plot == 0 && h.petition.matter != .None && h.petition.answered == 0
+}
+
+priv fn fresh_matter(s: State, home: u64) -> Matter {
+    let h = s.homes[home-1]
+    let heard = h.petition.heard
+    if h.rule == .Blood { return if heard & Matter.Hunger.bit()==0 { .Hunger } else { .None } }
+    if heard & Matter.Vigil.bit()==0 {
+        for p in s.people { if p.home==home && p.lives() && p.vigil>0 { return .Vigil } }
+    }
+    if heard & Matter.LooseBoard.bit()==0 && !s.crown && (s.suspicion>=50 || living(s,.Hunter)>0) { return .LooseBoard }
+    if heard & Matter.Names.bit()==0 && h.rule is .Mind | .Fear { return .Names }
+    let topic: Matter = match h.job {
+        .Tithe => .Tithe, .Guard | .Spy => .Watchfire, .Mine | .Smith => .Shift, .Idle => .None,
+    }
+    if heard & topic.bit()==0 { topic } else { .None }
+}
+
+priv fn petitioner(s: State, home: u64) -> str {
+    if find(s,s.homes[home-1].petition.author) is .Some(i) { s.people[i].full() }
+    else { "The ${FAMILIES[home]}" }
+}
+
+/// One new letter per dusk. Give a different household a turn before
+/// returning to the same family. No random draws or timers while offline.
+priv fn send_petition(mut s: State) {
+    let night = night_of(s)
+    for i in 0..s.homes.len() {
+        let home = (night-1+i)%s.homes.len()+1
+        let h = s.homes[home-1]
+        if h.rule == .Free || h.silent || h.rest>0 || h.plot>0 || awaits_ruling(h) { continue }
+        if h.petition.answered>0 && night<h.petition.answered+3 { continue }
+        let matter = fresh_matter(s,home)
+        if matter == .None { continue }
+        for p in s.people {
+            if p.home != home || !p.lives() || !is_grown(s,p) || p.vigil>0 { continue }
+            s.homes[home-1].petition = Petition { matter, author:p.id, sent:night, heard:h.petition.heard }
+            announce(mut s,"${p.full()} has sent a petition. Read ${matter.title()} in Village.")
+            return
+        }
+    }
+}
+
+priv fn affordable(s: State, r: Ruling) -> bool { s.coins + r.coins >= 0 && s.blood + r.blood >= 0 }
+
+priv fn decide(mut s: State, home: u64, grant: bool) {
+    if home<1 || home>s.homes.len() || !awaits_ruling(s.homes[home-1]) { return }
+    let letter = s.homes[home-1].petition
+    let r = ruling(letter.matter,grant)
+    if !affordable(s,r) { return }
+    letter.answered = night_of(s)
+    letter.heard = letter.heard | letter.matter.bit()
+    letter.granted = grant
+    s.homes[home-1].petition = letter
+    let before = s.homes[home-1].unrest
+    s.homes[home-1].unrest = std.num.clamp(before+r.unrest,0,100)
+    if r.leave { s.homes[home-1].rest = std.num.max(s.homes[home-1].rest,1) }
+    if !grant { wrong_them(mut s,home,if letter.matter==.Hunger { .Hunger } else { .Cruelty }) }
+    s.coins += r.coins
+    drink(mut s,r.blood)
+    change_humanity(mut s,r.humanity)
+    if r.quiet>0 { calm(mut s,r.quiet) }
+    note(mut s,"${petitioner(s,home)} sent ${letter.matter.title()}. Your ruling was to ${r.action.lower()}.")
+}

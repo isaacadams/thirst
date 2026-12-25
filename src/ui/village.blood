@@ -68,6 +68,7 @@ priv fn village_text(mut g: terminal.Grid,u: Ui) {
         let (cx,cy) = plot(w,h,i)
         at_center(mut g,cx,cy," ${SURNAMES[i+1]} ",if i==u.pick { ink_on(NIGHT_INK,AMBER,true) } else { soft })
         let rule = rule_of(s,i+1)
+        if awaits_ruling(s.homes[i]) { at_center(mut g,cx,cy+2,"! Petition",ink_on(AMBER,VELVET,true)) }
         if rule != .Free { at_center(mut g,cx,cy+1,rule.name(),ink_on(rule_color(rule),NIGHT_INK)) }
     }
     at_center(mut g,left,y+19,prompt(u,"Up and Down  House"),soft)
@@ -117,7 +118,11 @@ priv fn village_text(mut g: terminal.Grid,u: Ui) {
         let sign = if delta>0 { "+" } else { "" }
         sheet_vital(mut g,mid-15,y+10,30,"Unrest  ($sign$delta)",a.unrest,100,health_color(100-a.unrest,100))
         if a.unrest>=50 { at_center(mut g,mid,y+12,"Revolt possible at 70",ink_on(RED,NIGHT_INK)) }
-        if a.rule is .Fear | .Mind { moon_lines(mut g,mid,y+13,house_task(s,home),LILAC) }
+        if petition_available(a) {
+            let label = if awaits_ruling(a) { "Read petition" } else { "Last ruling" }
+            at_center(mut g,mid,y+13,a.petition.matter.title(),soft)
+            at_center(mut g,mid,y+14," ${cap_for(u,terminal.KEY_ENTER)}  $label ",ink_on(AMBER,VELVET,true))
+        } else if a.rule is .Fear | .Mind { moon_lines(mut g,mid,y+13,house_task(s,home),LILAC) }
     }
     let (coins,blood,cost) = forecast(s)
     if count_ruled(s)>0 {

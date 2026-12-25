@@ -114,6 +114,7 @@ pub struct Ui {
     pub details: bool = false
     pub compare_true: bool = false
     pub member: u64 = 0
+    pub petition: bool = false
     /// The Mechanics index is part of You. Its examples only run on the UI clock.
     pub mechanics: bool = false
     pub demo_start: i64 = 0
