@@ -123,3 +123,26 @@ test "a promise is remembered by the next family without consuming a chapter" {
     step(mut u.s,.Talk)
     assert u.s.homes[1].bond == .Asked && logged(u.s, "took the night watch")
 }
+
+test "a farewell takes priority and another adult can still ask for protection" {
+    let u = Ui { s: practice_start(.Protection) }
+    let .Some(m) = faced(u.s) else { assert false; return }
+    let .Some(i) = find(u.s,u.s.mobs[m].who) else { assert false; return }
+    u.s.people[i].vigil = 2
+    assert available_scene(u.s,u.s.mobs[m]) is .Some(scene) && scene.beat == .Farewell
+    assert villager_items(u)[0] != "Hear request"
+    run_stride(mut u.s,"village")
+    assert !u.s.people[i].parted && wants_watch(u.s.homes[0])
+    for other in u.s.mobs {
+        if other.home == 1 && protection_request(u.s,other) {
+            u.s.x = other.x + 1
+            u.s.y = other.y
+            u.s.dx = -1
+            u.s.dy = 0
+            break
+        }
+    }
+    assert villager_items(u)[0] == "Hear request"
+    run_stride(mut u.s,"village")
+    assert on_watch(u.s.homes[0])
+}

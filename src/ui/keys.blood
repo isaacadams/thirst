@@ -499,7 +499,7 @@ priv fn story_key(mut u: Ui, code: u32) {
         u.pick = 0
         let lines = u.s.log.len()
         let home = family_faced(u.s)
-        let promise = home > 0 && wants_watch(u.s.homes[home-1])
+        let promise = home > 0 && faced(u.s) is .Some(i) && protection_request(u.s, u.s.mobs[i])
         act(mut u, .Answer { pick })
         if promise && on_watch(u.s.homes[home-1]) { quest_received(mut u, home) }
         after_reply(mut u)

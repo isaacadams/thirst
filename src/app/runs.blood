@@ -137,7 +137,7 @@ priv fn run_stride(mut s: State, route: str) {
     // Keep hunting if the whole family has gone inside. Never trespass.
     if !rats && route == "village" && !below {
         if s.homes[0].bond != .Trusted && miller_visit(mut s) { return }
-        if wants_watch(s.homes[0]) && faced(s) is .Some(i) && s.mobs[i].home == 1 {
+        if faced(s) is .Some(i) && s.mobs[i].home == 1 && protection_request(s,s.mobs[i]) {
             step(mut s,.Answer { pick: 0 })
             return
         }
