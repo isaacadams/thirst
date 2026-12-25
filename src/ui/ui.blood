@@ -165,6 +165,8 @@ pub struct Ui {
     /// Set when the main loop should write the game to disk, or remove it.
     pub save_due: bool = false
     pub erase_due: bool = false
+    /// Walking in Vesper doesn't advance the normal world autosave clock.
+    pub vesper_save_in: i64 = 0
     /// Whether you want to be recording, and for how many seconds you have been.
     pub record: bool = false
     /// Ticks until `r` works again, so holding it down doesn't start and stop over and over.

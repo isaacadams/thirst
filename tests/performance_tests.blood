@@ -1,0 +1,143 @@
+namespace thirst
+
+test "browser map skips idle frames and repaints new selections, overlays, size and focus" {
+    let page = web_open(0, 27, 60, true, [])
+    assert web_scenario(page, std.bytes.of_str("village"))
+    let down = terminal.KEY_PRESS.to_u32()
+    let out: Vec<u32> = []
+    for _ in 0u64..640 * 384 { out.push(0) }
+    let _ = web_key(page, 'm', down)
+    assert web_frame(page, 0, 0, 80, 24, mut out) == WEB_DREW
+    let first = out.clone()
+    for i in 1u64..121 {
+        assert web_frame(page, i * (TICK_NS / 2), 0, 80, 24, mut out) == 0
+    }
+    assert out == first
+    let _ = web_key(page, terminal.KEY_DOWN, down)
+    assert web_frame(page, 61 * TICK_NS, 0, 80, 24, mut out) == WEB_DREW
+    assert out != first
+    let _ = web_key(page, terminal.KEY_UP, down)
+    assert web_frame(page, 62 * TICK_NS, 0, 80, 24, mut out) == WEB_DREW
+    assert out == first
+    let _ = web_key(page, terminal.KEY_TAB, down)
+    assert web_frame(page, 63 * TICK_NS, 0, 80, 24, mut out) == WEB_DREW
+    assert out != first
+    assert web_frame(page, 64 * TICK_NS, 0, 70, 22, mut out) == WEB_DREW
+    web_blur(page)
+    web_focus(page, 65 * TICK_NS)
+    assert web_frame(page, 65 * TICK_NS, 0, 70, 22, mut out) == WEB_DREW
+    assert web_close(page)
+}
+
+test "browser delivers pending work without painting and repaints when a note disappears" {
+    let page = web_open(0, 27, 30, true, [])
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { assert false; return }
+    p.u.mode = .Paused
+    p.u.tell("A short note")
+    p.u.note_left = 3
+    std.hot.box_put<Page>(page, move p)
+    let out: Vec<u32> = []
+    assert web_frame(page, 0, 0, 70, 22, mut out) == WEB_DREW
+    let .Some(q) = std.hot.try_box_take<Page>(page) else { assert false; return }
+    q.u.save_due = true
+    q.warning = WEB_NEWER
+    std.hot.box_put<Page>(page, move q)
+    assert web_frame(page, 1, 0, 70, 22, mut out) == WEB_SAVE + WEB_NEWER
+    assert web_frame(page, TICK_NS, 0, 70, 22, mut out) == 0
+    assert web_frame(page, 2 * TICK_NS, 0, 70, 22, mut out) == WEB_DREW
+    let .Some(r) = std.hot.try_box_take<Page>(page) else { assert false; return }
+    r.u.save_due = true
+    r.u.erase_due = true
+    std.hot.box_put<Page>(page, move r)
+    assert web_frame(page, 3 * TICK_NS, 0, 70, 22, mut out) == WEB_ERASE
+    assert web_frame(page, 4 * TICK_NS, 0, 70, 22, mut out) == 0
+    assert web_close(page)
+}
+
+test "browser preferences report only the changed storage entries" {
+    let page = web_open(0, 27, 60, true, [])
+    web_layout(page, 2)
+    assert web_scenario(page, std.bytes.of_str("village"))
+    let down = terminal.KEY_PRESS.to_u32()
+    for key in [terminal.KEY_ESCAPE, terminal.KEY_DOWN] {
+        let _ = web_key(page, key, down)
+        assert web_pending_settings(page) == 0
+    }
+    let _ = web_key(page, terminal.KEY_RIGHT, down)
+    assert web_pending_settings(page) == 1
+    assert web_settings(page) == 15 + 256
+    assert web_pending_settings(page) == 0
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { assert false; return }
+    change_zoom(mut p.u)
+    bind_key(mut p.u, 'z')
+    cycle_layout(mut p.u, 1)
+    std.hot.box_put<Page>(page, move p)
+    assert web_pending_settings(page) == 7
+    assert web_settings(page) == 15 + (4 << 9)
+    assert web_pending_settings(page) == 4
+    let buf = [0u8; 512]
+    assert web_bindings(page, mut buf) > 0
+    assert web_pending_settings(page) == 0
+    assert web_close(page)
+}
+
+test "Vesper batches ordinary steps for at most one second and checkpoints decisions at once" {
+    let u = a_ui()
+    u.s = at_ferry()
+    u.mode = .Vesper
+    let keys: Vec<u32> = ['w', 'w', 's', 's', 'w']
+    for key in keys {
+        vesper_key(mut u, key)
+        for _ in 0..6 {
+            assert !u.save_due
+            advance(mut u)
+        }
+    }
+    assert u.save_due && u.s.vesper.y == 10
+    u.save_due = false
+    vesper_key(mut u, 'w')
+    assert !u.save_due
+    vesper_key(mut u, 'e')
+    assert u.save_due && u.s.vesper.cuff
+    u.save_due = false
+    vesper_key(mut u, terminal.KEY_ENTER)
+    assert u.save_due && u.s.vesper.dialogue == .Quiet
+    u.save_due = false
+    for _ in 0..31 { advance(mut u) }
+    assert !u.save_due
+    vesper_key(mut u, 'v')
+    u.save_due = false
+    vesper_key(mut u, terminal.KEY_ENTER)
+    assert u.save_due && u.mode == .World && !u.s.vesper.away
+}
+
+test "Vesper saves gate events and marble blood costs on the step itself" {
+    let u = a_ui()
+    u.s = at_ferry()
+    u.mode = .Vesper
+    u.s.vesper.cuff = true
+    bell_walk(mut u.s, 0, -1, 5)
+    vesper_key(mut u, 'w')
+    assert u.save_due && u.s.vesper.dialogue == .Gate
+    vesper_key(mut u, terminal.KEY_ENTER)
+    for _ in 0..6 { advance(mut u) }
+    u.save_due = false
+    u.s.fanged = true
+    u.s.blood = 4
+    vesper_key(mut u, 'w')
+    assert u.save_due && u.s.blood == 2
+}
+
+test "Vesper flushes pending steps on blur even while the scene is suspended" {
+    let page = web_open(0, 27, 60, true, [])
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { assert false; return }
+    p.u.s = at_ferry()
+    enter(mut p.u)
+    std.hot.box_put<Page>(page, move p)
+    let out: Vec<u32> = []
+    let _ = web_key(page, 'w', terminal.KEY_PRESS.to_u32())
+    assert web_frame(page, 0, 0, 70, 22, mut out) == WEB_DREW
+    web_blur(page)
+    assert web_frame(page, TICK_NS, 0, 70, 22, mut out) == WEB_SAVE
+    assert web_close(page)
+}

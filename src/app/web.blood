@@ -123,6 +123,18 @@ pub fn web_focus(page: u64, now: u64) {
     p.stale = true
 }
 
+/// A pending checkpoint or warning must reach the browser even on a skipped frame.
+priv fn frame_flags(mut p: Page) -> u32 {
+    let said = p.warning
+    if !p.practice {
+        if p.u.erase_due { said += WEB_ERASE } else if p.u.save_due { said += WEB_SAVE }
+    }
+    p.warning = 0
+    p.u.erase_due = false
+    p.u.save_due = false
+    said
+}
+
 /// Plays up to `now`, in nanoseconds, and draws if a frame is due and would look different. `wall`
 /// is the real time in seconds, or 0 if it's unknown. `out` gets one number a pixel,
 /// red in the low byte, for `cols` by `rows` letters of 8 by 16 pixels.
@@ -130,11 +142,11 @@ pub fn web_focus(page: u64, now: u64) {
 pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: [u32]) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
-    if now < p.pace.due { return 0 }
+    if now < p.pace.due { return frame_flags(mut p) }
     let (ticks, half) = if p.suspended { (0u64, false) } else { p.pace.frame(now, p.u.fps) }
     p.u.wall = wall
-    // While it's paused, only a note about the program can come or go.
-    let paused = p.u.mode == .Paused
+    // The map and pause menu stay still between inputs. A note can expire over either.
+    let still = p.u.mode == .Paused || (p.u.mode == .Atlas && p.u.curtain == 0)
     let noted = p.u.note_left > 0
     for _ in 0..ticks { advance(mut p.u) }
     p.u.half = if half { 1 } else { 0 }
@@ -143,21 +155,15 @@ pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: 
         p.stale = true
     }
     // Between ticks, only someone halfway through a step moves.
-    let moved = if p.suspended { false } else if paused && p.u.mode == .Paused { ticks > 0 && noted } else { ticks > 0 || p.u.left > 0 || p.u.mobs_left > 0 }
-    if !p.stale && !moved { return 0 }
+    let walking = p.u.left > 0 || p.u.mobs_left > 0
+    let animated = !still && !p.suspended && (ticks > 0 || walking)
+    let expired = noted && p.u.note_left == 0
+    if !p.stale && !animated && !expired { return frame_flags(mut p) }
     p.stale = false
     draw(mut p.grid, mut p.canvas, p.u)
     draw_notes(mut p.grid, p.u)
     web_paint(p.grid, p.canvas, mut out)
-    let said = WEB_DREW
-    if !p.practice {
-        if p.u.erase_due { said += WEB_ERASE } else if p.u.save_due { said += WEB_SAVE }
-    }
-    said += p.warning
-    p.warning = 0
-    p.u.erase_due = false
-    p.u.save_due = false
-    said
+    WEB_DREW | frame_flags(mut p)
 }
 
 /// Writes the game to store into `out` and returns its length: 0 if there is nothing to store, or
@@ -202,13 +208,29 @@ pub fn web_layout(page: u64, layout: u32) {
     if layout.to_u64() < LAYOUTS.len() { p.u.layout = layout.to_u64() }
 }
 
+/// Which entries need writing? Reading an entry clears its pending changes.
+@export("web_pending_settings")
+pub fn web_pending_settings(page: u64) -> u32 {
+    let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
+    defer { std.hot.box_put<Page>(page, move p) }
+    let changed: u32 = 0
+    if p.u.fps_changed || p.u.far_changed { changed += 1 }
+    if p.u.layout_changed { changed += 2 }
+    if p.u.binding_dirty { changed += 4 }
+    changed
+}
+
 /// Frame rate in the low byte, far view in bit 8. The upper bits carry
 /// a one-based layout only after the player has explicitly changed it.
 @export("web_settings")
 pub fn web_settings(page: u64) -> u32 {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return 0 }
     defer { std.hot.box_put<Page>(page, move p) }
-    p.u.fps.to_u32() + (if p.u.far { 256 } else { 0 }) + (if p.u.layout_changed { (1 + p.u.layout.to_u32()) * 512 } else { 0 })
+    let layout = if p.u.layout_changed { 1 + p.u.layout.to_u32() } else { 0 }
+    p.u.fps_changed = false
+    p.u.far_changed = false
+    p.u.layout_changed = false
+    p.u.fps.to_u32() + (if p.u.far { 256 } else { 0 }) + (layout << 9)
 }
 
 /// A colour the way a web page wants it.

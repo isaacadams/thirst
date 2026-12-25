@@ -34,6 +34,8 @@ priv fn is_confirm(code: u32) -> bool { code == terminal.KEY_ENTER || code == ' 
 
 /// Stops you walking, whatever keys are down.
 priv fn halt(mut u: Ui) {
+    // Pausing or losing focus can stop the clock before a walking save is due.
+    if u.vesper_save_in > 0 { save_vesper(mut u) }
     u.walk_to = 0
     u.reading = 0
     u.held.clear()
