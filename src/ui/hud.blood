@@ -73,66 +73,7 @@ priv fn draw_hud(mut g: terminal.Grid, u: Ui) -> i64 {
         let at = write(mut g, w - edge - status.len().to_i64(), 1, "${s.coins} coins", ink_on(GOLD, VELVET))
         let _ = write(mut g, at + 3, 1, state, if changed { ink_on(PAPER, if u.suspicion_delta > 0 { ROSE } else { GOLD }, true) } else { ink_on(if alert(s) > 0 && !s.crown { alert_color(s) } else { BONE }, VELVET) })
     }
-    // Things that need you now, under the bars.
-    if s.fanged && !in_lesson(s) {
-        let _ = write(mut g, 1, y, if in_town(s.x, s.y) { " Witnesses can report you. ${cap_for(u, 't')} to look human " } else { " Burning blood   ${cap_for(u, 't')} to look human " }, lit_up())
-        y += 1
-    } else if starving(s) && !in_lesson(s) {
-        let _ = write(mut g, 1, y, if s.crown { " YOU'RE STARVING. Feed soon " } else { " YOUR EYES GLOW. Feed before people notice " }, ink_on(0xFFFFFF, 0xB01020, true))
-        y += 1
-    }
-
-    if !in_lesson(s) && (on_ladder(s) || landing_safe(s)) {
-        let text = if on_ladder(s) { " Ladder safe   3s of cover within two steps " } else { " Landing cover   ${clock_text(s.landing)}   Stay near the ladder " }
-        let _ = write(mut g, 1, y, text, ink_on(0xA0F0D0, PAPER, true))
-        y += 1
-    }
-    if s.stiff > 0 {
-        let _ = write(mut g, 1, y, " STIFF FROM YEARS WITHOUT BLOOD. -${s.stiff * 10}% damage until you feed ", ink_on(PAPER, 0xC8C0D8, true))
-        y += 1
-    }
-
-    if s.alarm > 0 {
-        let to = write(mut g, 1, y, " BEING WATCHED ", ink_on(0xFFFFFF, 0xB01020, true))
-        let _ = bar(mut g, to, y, 9, s.alarm, CAUGHT, RED)
-        y += 1
-    }
-    let soon: i64 = 0
-    let who = ""
-    let n: i64 = 0
-    for m in s.mobs {
-        if m.tale <= 0 || m.hp <= 0 { continue }
-        n += 1
-        if soon == 0 || m.tell < soon { soon = m.tell; who = witness_name(s, m) }
-    }
-    if soon > 0 {
-        let more = if n > 1 { " +${n - 1}" } else { "" }
-        let _ = write(mut g, 1, y, " FLEEING FROM YOU   $who$more   Reports in ${clock_text(soon.to_u64())} ", ink_on(0xFFFFFF, 0xB01020, true))
-        y += 1
-    }
     y
-}
-
-/// The news you haven't had time to read, oldest first, from row `y`.
-priv fn draw_banner(mut g: terminal.Grid, u: Ui, y: i64) {
-    let w = std.num.min(g.cols.to_i64() - 4, 72)
-    let rows: Vec<(str, bool)> = []
-    let more: i64 = 0
-    for i in std.num.min(u.told, u.s.journal.len())..u.s.journal.len() {
-        if !u.s.journal[i].news { continue }
-        let part = wrap(u.s.journal[i].what, (w - 6).to_u64())
-        if rows.len() + part.len() > 4 || more > 0 {
-            more += 1
-            continue
-        }
-        for k in 0..part.len() { rows.push(("${if k == 0 { "* " } else { "  " }}${part[k]}", i == u.told)) }
-    }
-    if rows.is_empty() { return }
-    let x = (g.cols.to_i64() - w) / 2
-    let h = rows.len().to_i64() + 2
-    panel(mut g, x, y, w, h, "TOWN NEWS    ${cap_for(u, 'j')}  JOURNAL")
-    for i in 0..rows.len() { let _ = write(mut g, x + 2, y + 1 + i.to_i64(), rows[i].0, ink_on(if rows[i].1 { GOLD } else { BONE }, PAPER, rows[i].1)) }
-    if more > 0 { let _ = write(mut g, x + w - 26, y + h - 1, prompt(u, " $more more. J: journal "), ink_on(FAINT, PAPER)) }
 }
 
 /// Keep the next action visible. The guide holds the rest of the shortcuts.
@@ -215,7 +156,7 @@ priv fn field_actions(u: Ui, cols: i64) -> Vec<FieldAction> {
 
 priv fn draw_actions(mut g: terminal.Grid, u: Ui) {
     let row = g.rows.to_i64() - (if u.layout == 2 { 2 } else { 1 })
-    if u.layout == 0 || u.layout == 5 { clear_rows(mut g, row, 1) }
+    clear_rows(mut g, row, 1)
     for action in field_actions(u, g.cols.to_i64()) {
         let x = write(mut g, action.at, row, action.cap, if action.active { ink_on(PAPER, GOLD, true) } else { ink_on(if action.ready { GOLD } else { FAINT }, VELVET, true) })
         let _ = write(mut g, x + 1, row, action.label, ink_on(if action.active { GOLD } else if action.ready { BONE } else { FAINT }, PAPER))
@@ -346,7 +287,6 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     let rows = g.rows.to_i64()
     if showing_steps(u) { draw_steps(mut g,u); return }
     if u.mode == .World && in_lesson(u.s) { draw_lesson(mut g, u); return }
-    let free = draw_hud(mut g, u)
     let w = std.num.min(cols - 4, 76)
     let x = (cols - w) / 2
     if u.mode == .Villager {
@@ -357,15 +297,17 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
             else if more { "More to say    ${cap_for(u,'1')} to continue" }
             else if u.pick + 1 == choices(u.s).len() { prompt(u,"End of conversation    Enter to leave") }
             else { "End of conversation    Choose an action" }
-        panel(mut g, x, rows - 5, w, 5, head)
-        draw_menu(mut g, u, x + 3, rows - 4, 24, villager_items(u), u.pick)
-        let _ = write(mut g, x + w - 16, rows - 5, prompt(u, " Esc: leave "), ink_on(GOLD, PAPER))
+        // One window. The speaker stays above the reply while the controls
+        // stay on the same rows even when a longer reply changes the height.
         let shown = std.num.min(fresh_rows(u, w - 4).len(), 8).to_i64()
-        if shown > 0 {
-            let speaker = if faced(u.s) is .Some(i) { villager_name(u.s,u.s.mobs[i]) } else { "" }
-            panel(mut g, x, rows - 7 - shown, w, shown + 2, speaker)
-            draw_lines(mut g, u, x + 2, rows - 6 - shown, w - 4, 8)
-        }
+        let speaker = if faced(u.s) is .Some(i) { villager_name(u.s,u.s.mobs[i]) } else { "Karsby" }
+        let height = 7 + shown
+        panel(mut g, x, rows - height, w, height, speaker)
+        if shown > 0 { draw_lines(mut g, u, x + 2, rows - height + 1, w - 4, 8) }
+        strip(mut g,x+1,rows-5,w-2,VELVET)
+        let _ = write(mut g,x+3,rows-5," $head ",ink_on(MINT,VELVET,true))
+        draw_menu(mut g, u, x + 3, rows - 4, 24, villager_items(u), u.pick)
+        let _ = write(mut g, x + w - 16, rows - 5, prompt(u, " Esc: leave "), ink_on(GOLD, VELVET,true))
         return
     }
     if u.mode == .Shop {
@@ -376,51 +318,8 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
         if faced(u.s) is .Some(i) && exposed(u.s, u.s.mobs[i].home) { draw_plot(mut g, u, u.s.mobs[i].home) } else { draw_claim(mut g, u) }
         return
     }
-    draw_banner(mut g, u, free)
+    let _ = draw_hud(mut g, u)
     draw_actions(mut g, u)
-    let line = prompt(u, hint(u.s))
-    let next = next_step(u)
-    if !next.is_empty() && (mist_route(u.s) is .None || u.s.lesson != .Done) { line = next.clone() }
-    let warning = first_warning(u.s)
-    if !warning.is_empty() { line = warning.clone() }
-    let end = rows - (if u.layout == 2 { 3 } else { 2 })
-    if (u.left == 0 || !next.is_empty()) && !line.is_empty() {
-        let hints = wrap(line, (cols - 2).to_u64())
-        end -= hints.len().to_i64() - 1
-        let color = if faced(u.s) is .Some(i) && u.s.mobs[i].kind.hostile() { ink_on(threat_color(u.s, u.s.mobs[i].kind), PAPER, true) } else { lit_up() }
-        for i in 0..hints.len() { centered(mut g, end + i.to_i64(), " ${hints[i]} ", color) }
-    } else if !guide(u.s).is_empty() {
-        centered(mut g, end, " ${prompt(u, guide(u.s))} ", ink_on(PAPER, GOLD, true))
-    }
-    let fighting = u.left == 0 && faced(u.s) is .Some(i) && u.s.mobs[i].kind.hostile()
-    if !fighting && danger_cue(u.s) is .Some((warning, color)) {
-        end -= 1
-        centered(mut g, end, "  $warning  ", ink_on(color, PAPER, true))
-    }
-    if u.s.lesson == .Ring && u.said.is_empty() {
-        centered(mut g,end-2,prompt(u," Press Tab for the Night Guide and your next goal. "),ink_on(MINT,CHART,true))
-    }
-    draw_said(mut g, u, x, end, w)
+    draw_dispatch(mut g, u)
     draw_quest_notice(mut g,u)
-}
-
-/// What was said lately, in a box that ends above row `to`. The latest lines win if there's no room.
-priv fn draw_said(mut g: terminal.Grid, u: Ui, x: i64, to: i64, w: i64) {
-    let shown: Vec<(str, i64)> = []
-    for i in 0..u.said.len() {
-        let typed = u.said[i].1 * 3
-        for row in wrap(u.said[i].0, (w - 4).to_u64()) {
-            let n = row.len().to_i64()
-            shown.push((row.clone(), typed))
-            typed -= n
-        }
-    }
-    if shown.is_empty() { return }
-    let n = std.num.min(shown.len(), 4)
-    let y = to - n.to_i64() - 2
-    panel(mut g, x, y, w, n.to_i64() + 2)
-    for i in 0..n {
-        let (row, typed) = shown[shown.len() - n + i].clone()
-        type_row(mut g, x + 2, y + 1 + i.to_i64(), row, typed)
-    }
 }

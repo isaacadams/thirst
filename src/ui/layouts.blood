@@ -5,7 +5,7 @@ namespace thirst
 const LAYOUTS: [str; 6] = ["Classic", "Nocturne", "Duet", "Watchtower", "Veil", "Grimoire"]
 const LAYOUT_ROW: u64 = 6
 const TINTS: [u32; 6] = [GOLD, 0xAEE3CC, 0xFFA2A2, 0xF5BD68, 0xC8BEFF, 0xF7D49B]
-const PANELS: [u32; 6] = [PAPER, 0x101F24, 0x290F20, 0x221916, 0x17152A, 0x251821]
+const PANELS: [u32; 6] = [PAPER, PAPER, 0x290F20, 0x221916, 0x17152A, 0x251821]
 
 priv fn cycle_layout(mut u: Ui, dx: i64) {
     u.layout = (u.layout + (if dx < 0 { LAYOUTS.len()-1 } else { 1 })) % LAYOUTS.len()
@@ -51,10 +51,12 @@ priv fn quiet_hud(mut g: terminal.Grid, u: Ui) -> i64 {
     let xp = "${s.vitae}/${next_level(s)}"
     let y: i64 = 2
     if style == 1 {
+        for row in 1i64..4 { strip(mut g,w-19,row,18,bg) }
         tiny_meter(mut g,u,1,1,29,true)
         tiny_meter(mut g,u,1,2,29,false)
         let _ = write(mut g,w-19,1," $date   $level ",tone)
         let _ = write(mut g,w-19,2," $time ",clock)
+        let _ = write(mut g,w-19,3,if s.crown { " Crowned" } else if s.fanged { " True form" } else { " Human" },if s.fanged { ink_on(ROSE,bg,true) } else { tone })
         if nearby_house(s) != 0 {
             let label = " ${CORNERS[nearby_house(s)]} $place "
             at_center(mut g,(w+11)/2,1,label,tone)
@@ -150,10 +152,10 @@ priv fn layout_pause(mut g: terminal.Grid, u: Ui, items: [str]) {
     let accent = ink_on(fg,bg,true)
     let pale = ink_on(BONE,bg)
     let (left,_,len) = pause_place(w,h,style,0)
-    let head = if u.practice > 0 { "PRACTICE    NO SAVES" } else { "PAUSED    ${LAYOUTS[style].upper()}" }
+    let head = if u.practice > 0 { "PRACTICE    NO SAVES" } else { "PAUSED" }
     let clock = "Year ${s.year}    Night ${night_of(s)}    ${night_clock(s)}"
     if style == 1 {
-        for row in y-10..y+6 { strip(mut g,left-1,row,len+2,bg) }
+        panel(mut g,left-1,y-10,len+2,16)
         let _ = write(mut g,left+1,y-9,head,accent)
         at_center(mut g,(left+len+w)/2,y+6,"  ${title(s).upper()}    LV ${s.level}  ",accent)
     } else if style == 2 {
@@ -180,8 +182,8 @@ priv fn layout_pause(mut g: terminal.Grid, u: Ui, items: [str]) {
     for i in 0..items.len() {
         let (a,b,size) = pause_place(w,h,style,i)
         let on = i == u.pick
-        let color = if on { fg } else { bg }
-        let ink = if on { bg } else if i == 7 || i == 8 { ROSE } else { BONE }
+        let color = if on { if style==1 { WINE } else { fg } } else { bg }
+        let ink = if on { if style==1 { BONE } else { bg } } else if i == 7 || i == 8 { ROSE } else { BONE }
         let st = ink_on(ink,color,on)
         strip(mut g,a,b,size,color)
         let name = prompt(u,items[i])

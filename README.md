@@ -153,6 +153,8 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 
 **Preview abilities.** Open C → Mechanics. Click a card or use arrows or 1–8 to see the ability in action, its cost and what unlocks it. Enter replays the example without spending anything.
 
+**Reading the screen.** In Nocturne, health, blood and XP stay at the top left. The clock, level and current form stay at the top right. Look just above the bottom shortcuts for what to do, recent results and urgent warnings. Town news appears there one story at a time. Press J to read it again. A new quest, memory or level takes center stage. Conversations keep the speaker, reply and actions in one window.
+
 **Compare layouts.** Nocturne is the default. If you previously picked a layout, the game keeps it. Open Esc → HUD and use Left or Right to switch between Classic, Nocturne, Duet, Watchtower, Veil and Grimoire. The browser build also has a `?compare=hud` page showing all five alternatives in the village and on pause. Each link opens a practice game. A layout chosen in the menu is remembered separately from your campaign.
 
 **Village quests.** A new favour appears in the center when you finish talking. It folds into the Quests button. Click it or press G to see your progress, where to hunt or search and who to speak to when you finish. Select a quest with the arrows or click its row. New quests stay marked until you view them. Esc returns to play.
@@ -251,9 +253,9 @@ Click Continue or press Enter at the title. When the browser loses focus the cur
 
 **Delete a browser campaign.** Go to **All saves**, choose **Delete campaign** for the slot, then confirm **Move to Trash**. This keeps its backup with the campaign. If it was open, the game returns to the title. Under **Trash**, choose **Restore** to bring both back in a free slot. **Delete forever** requires another confirmation. Trash stays in this browser and uses storage until cleared.
 
-Choose **All saves** below the game to compare campaigns and backups by level, night, location, coins and difficulty. Export downloads that entry as it was saved. Open slot takes you to its title screen. Restore copy places a backup in a free slot. You can also open the list directly with `?saves=1`.
+Choose **Saved campaigns** on the title screen or **All saves** below the game to compare campaigns by level, night, location, coins and difficulty. **Open slot** continues the campaign. Selecting your active game keeps your place. Expand **Backup for slot** to inspect or export that earlier save. **Restore copy** puts it in a free slot. You can also open the list directly with `?saves=1`.
 
-New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Export downloads a copy and Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
+New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Open **Files** below the game for Export, Import and backup actions. Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
 
 The [21 practice starts](#practice-a-scene) are available under **Practice · no saves**. Append `?demo=tithe` to the game URL to check the memory screen or `?demo=motion` to open the Motion Room. The left side loops a walk and the right shows an attack at half speed. Both use the gameplay sheets.
 

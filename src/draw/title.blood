@@ -1,0 +1,77 @@
+/// The view over the river. Fit the art without stretching the moon.
+namespace thirst
+
+const DUSK: u32 = 0x0A0918
+
+/// The sheet anchors pieces to map cells. Position a title illustration
+/// by its visible top left instead, using the same scale as paint.
+priv fn illustration(mut c: Canvas, f: Form, x: i64, y: i64, scale: i64) {
+    let d = Show { scale: scale / 256 + 1, fit: ((f.w * scale + 255) / 256, (f.h * scale + 255) / 256) }
+    paint(mut c, f, TILE_INKS[f.ink], x - f.ox * scale / 256, y - f.oy * scale / 256, d)
+}
+
+priv fn river(mut c: Canvas, tick: i64) {
+    let f = TILES[BLOOD_MOON_TILE.first]
+    // Crop from the shadows on the left first. On especially wide or
+    // tall windows, fade the edge into the dark behind the lettering.
+    let scale = std.num.min((c.h * 256 + f.h - 1) / f.h, c.w * 360 / f.w)
+    let w = f.w * scale / 256
+    let h = f.h * scale / 256
+    let left = if w > c.w { (c.w - w) * 2 / 3 } else { c.w - w }
+    let top = (c.h - h) / 2
+    if left > 0 || top > 0 { c.rect(0, 0, c.w, c.h, DUSK) }
+    illustration(mut c, f, left, top, scale)
+    // Nudge short strips of reflected moonlight. Keep the dock and skiff still.
+    for y in top + h * 73 / 100..std.num.min(c.h, top + h) {
+        let wave = RING[((tick / 4 + y * 7 + y / 3) % 8).to_u64()].0
+        let step = wave * w / 4500
+        let a = std.num.max(0, left + w * 41 / 100)
+        let b = std.num.min(c.w, left + w * 71 / 100)
+        if step != 0 && b > a {
+            let start = y * c.w + a
+            c.px.copy_within((start + step).to_u64(), start.to_u64(), (b - a).to_u64())
+        }
+    }
+    for y in 0..c.h {
+        let edge = if top > 0 { std.num.clamp(std.num.min(y - top, top + h - y) * 2560 / h, 0, 256) } else { 256 }
+        for x in 0..(if edge < 256 { c.w } else { std.num.max(c.w / 2, left + w / 8) }) {
+            let side = if left > 0 { std.num.clamp((x - left) * 2304 / w, 0, 256) } else { 256 }
+            let keep = std.num.min(std.num.min(edge, side), std.num.clamp(x * 800 / c.w - 128, 48, 256))
+            c.put(x, y, mix(DUSK, c.at(x, y), keep.to_u32()))
+        }
+    }
+}
+
+priv fn draw_title(mut c: Canvas, u: Ui, w: i64, h: i64) {
+    river(mut c, u.tick)
+    if u.mode != .Title { return }
+    let menu = title_layout(w, h)
+    let unit = c.w / w
+    let mark = TILES[WORDMARK_TILE.first]
+    let room = std.num.max(menu.width + 2, w * 37 / 100) * unit
+    let scale = std.num.min(room * 256 / mark.w, c.h * 63 / mark.h)
+    let x = menu.mid * unit - mark.w * scale / 512
+    let y = (menu.first - 1) * unit - mark.h * scale / 512
+    illustration(mut c, mark, x, y, scale)
+    if u.sharp {
+        for i in 0..title_actions(u).len() {
+            let row = menu.first + i.to_i64() * menu.gap
+            let l = (menu.mid - menu.width / 2) * unit
+            let t = row * 2 * unit
+            let pad = (menu.height - 1) * unit + 2
+            let wide = menu.width * unit
+            let tall = 2 * (unit + pad)
+            let edge: u32 = if i == u.pick { 0xF1BE72 } else { 0x5D5161 }
+            c.rect(l, t - pad, wide, tall, edge)
+            c.rect(l + 1, t - pad + 1, wide - 2, tall - 2, title_fill(i == u.pick))
+            if i == u.pick {
+                for side in [l, l + wide - 1] {
+                    for p in 0i64..5 {
+                        c.rect(side - p, t + unit - 4 + p, p * 2 + 1, 9 - p * 2, edge)
+                    }
+                    c.rect(side - 1, t + unit - 1, 3, 3, 0xA62237)
+                }
+            }
+        }
+    }
+}
