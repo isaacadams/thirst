@@ -1,0 +1,36 @@
+namespace thirst
+
+test "five flower boxes tell stories from the lane and never from inside" {
+    let u = a_ui()
+    u.s = practice_start(.Village)
+    u.s.mobs.clear()
+    u.mode = .World
+    u.s.dy = -1
+    u.s.dx = 0
+    for i in 0..WINDOWS.len() {
+        u.s.x = [4i64,21,32,25,36][i]
+        u.s.y = HOUSES[i].y1+1
+        assert walkable(u.s.x,u.s.y) && window_ahead(u.s) == .Some(i)
+        assert hint(u.s).contains(WINDOWS[i])
+        let before = u.s.journal.len()
+        let _ = press(mut u,terminal.KEY_ENTER)
+        let _ = press(mut u,terminal.KEY_ENTER)
+        assert u.s.journal.len() == before+1
+        assert u.s.journal[before].what == window_story(u.s,i)
+        u.s.y -= 2
+        u.s.dy = 1
+        assert window_ahead(u.s) is .None
+        u.s.dy = -1
+    }
+}
+
+test "what the mill window reveals changes with the family" {
+    let s = practice_start(.Village)
+    assert window_story(s,1).contains("collector")
+    s.homes[0].bond = .Trusted
+    assert window_story(s,1).contains("flour")
+    s.homes[0].rule = .Mind
+    assert window_story(s,1).contains("handwriting")
+    s.homes[0].silent = true
+    assert window_story(s,1).contains("spider")
+}

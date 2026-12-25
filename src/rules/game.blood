@@ -56,7 +56,7 @@ pub fn step(mut s: State, cmd: Cmd) {
                 .Claim { rule } => claim(mut s, rule),
                 .Settle { answer } => settle_plot(mut s, answer),
                 .Answer { pick } => answer(mut s, pick),
-                .Read => if faces_grain(s) { inspect_grain(mut s) } else { read_grave(mut s) },
+                .Read => inspect_place(mut s),
                 _ => (),
             }
             if s.foe is .None { s.mobs.retain { m => m.hp > 0 } }
