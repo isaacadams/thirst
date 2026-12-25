@@ -28,12 +28,32 @@ priv fn field_status(u: Ui) -> (str, u32) {
     ("", BONE)
 }
 
-/// One story at a time, in journal order. The same timer drives listen().
+/// The panel and the reading timer must agree on which story is next.
+priv fn next_news(u: Ui) -> u64 {
+    let i = u.told
+    while i < u.s.journal.len() && !u.s.journal[i].news { i += 1 }
+    i
+}
+
 priv fn dispatch_news(u: Ui) -> str {
-    for i in std.num.min(u.told,u.s.journal.len())..u.s.journal.len() {
-        if u.s.journal[i].news { return u.s.journal[i].what.clone() }
+    let i = next_news(u)
+    if i < u.s.journal.len() { u.s.journal[i].what.clone() } else { "" }
+}
+
+/// Reserve complete messages in arrival order. Use the narrowest supported
+/// panel (70 columns less margins and padding) so resizing never hides a
+/// message while its reading timer runs.
+priv fn visible_feedback(u: Ui, news: str) -> u64 {
+    let rows: u64 = if news.is_empty() { 0 } else { wrap(news,62).len() }
+    for i in 0..u.said.len() {
+        let line = u.said[i].0
+        if line == news { continue }
+        let height = wrap(line,62).len()
+        // Give a long message the panel to itself, even if it needs a fifth row.
+        if rows > 0 && rows + height > 4 { return i }
+        rows += height
     }
-    ""
+    u.said.len()
 }
 
 priv fn draw_dispatch(mut g: terminal.Grid, u: Ui) {
@@ -79,7 +99,8 @@ priv fn draw_dispatch(mut g: terminal.Grid, u: Ui) {
     // Keep short-lived feedback and the current story in a single frame.
     let rows: Vec<str> = if news.is_empty() { [] } else { wrap(news,(right-6).to_u64()) }
     let feedback: Vec<(str,i64)> = []
-    for msg in u.said {
+    for i in 0..visible_feedback(u,news) {
+        let msg = u.said[i]
         if msg.0 == news || msg.0 == line { continue }
         let typed = msg.1 * 3
         for part in wrap(msg.0,(right-6).to_u64()) {
@@ -87,9 +108,7 @@ priv fn draw_dispatch(mut g: terminal.Grid, u: Ui) {
             typed -= part.len().to_i64()
         }
     }
-    let room = std.num.max(4-rows.len().to_i64(),0).to_u64()
-    let count = std.num.min(room,feedback.len())
-    let height = (count+rows.len()).to_i64()
+    let height = (feedback.len()+rows.len()).to_i64()
     if height == 0 { return }
     let top = y-height-1
     panel(mut g,x,top,right,height+2,if news.is_empty() { "" } else { "TOWN NEWS" })
@@ -100,8 +119,8 @@ priv fn draw_dispatch(mut g: terminal.Grid, u: Ui) {
     for i in 0..rows.len() {
         let _ = write(mut g,x+3,top+1+i.to_i64(),rows[i],ink_on(AMBER,PAPER,true))
     }
-    for i in 0..count {
-        let (row, typed) = feedback[feedback.len()-count+i]
+    for i in 0..feedback.len() {
+        let (row, typed) = feedback[i]
         type_row(mut g,x+3,top+1+(rows.len()+i).to_i64(),row,typed)
     }
 }

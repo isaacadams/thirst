@@ -108,6 +108,11 @@ pub fn main() -> u8 {
             } }
             match move loaded {
                 .Found(save) => u.offer(move save),
+                .Newer => {
+                    let _ = terminal.Host.close(move h)
+                    std.sys.Stdio.eprintln("This campaign needs a newer build of Thirst. Your save is unchanged.")
+                    return 1
+                },
                 .Broken => u.tell("Unreadable game kept in the save folder as save-unreadable*.json."),
                 .Nothing => (),
             }

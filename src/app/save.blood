@@ -20,7 +20,9 @@ pub struct SaveFile {
 pub enum Loaded {
     Nothing
     Found { save: SaveFile }
-    /// There was a file, but this version can't use it.
+    /// Leave a newer campaign in place so the right build can resume it.
+    Newer
+    /// The file could not be decoded or failed validation.
     Broken
 }
 
@@ -105,7 +107,14 @@ priv fn renew(from: Option<State>, version: u64, luck: u64) -> Option<State> {
 
 pub fn decode_save(text: str) -> Loaded {
     let save = try { std.json.decode<SaveFile>(text)? } catch { std.json.Bad { .. } => { return .Broken } }
-    if save.version < 1 || save.version > SAVE_VERSION { return .Broken }
+    if save.version < 1 { return .Broken }
+    if save.version > SAVE_VERSION { return .Newer }
+    // Early village and battle previews both wrote version 7. Their encoders
+    // always included these keys, even when only the shelter snapshot survived.
+    if save.version == 7 {
+        if SAVE_VERSION < 8 && text.contains("\"grain_trail\"") { return .Newer }
+        if SAVE_VERSION < 9 && text.contains("\"riposte\"") { return .Newer }
+    }
     let homes: u64 = if save.version < SETTLED { 0 } else { 4 }
     if save.now is .Some(s) && (s.homes.len() != homes || !sound(s)) { return .Broken }
     if save.safe is .Some(s) && (s.homes.len() != homes || !sound(s)) { return .Broken }

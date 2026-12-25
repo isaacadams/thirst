@@ -10,6 +10,8 @@ pub const WEB_SAVE: u32 = 2
 pub const WEB_ERASE: u32 = 4
 /// The player quit, so store the game if there is one and start over at the title.
 pub const WEB_QUIT: u32 = 8
+/// This campaign needs a more recent build.
+pub const WEB_NEWER: u32 = 64
 /// The stored game could not be read. Keep it intact and warn the player.
 pub const WEB_BROKEN: u32 = 16
 /// Open the browser campaign picker without starting or leaving a game.
@@ -20,7 +22,7 @@ struct Page {
     grid: terminal.Grid
     canvas: Canvas
     pace: Pace
-    broken: bool
+    warning: u32
     practice: bool = false
     /// An embedded game can lose focus without the player opening a menu.
     suspended: bool = false
@@ -35,13 +37,17 @@ pub fn web_open(now: u64, seed: u64, fps: u32, far: bool, save: [u8]) -> u64 {
     if fps.to_u64() >= MIN_FPS && fps.to_u64() <= MAX_FPS { u.fps = fps.to_u64() }
     u.far = far
     u.sharp = true
-    let broken = false
+    let warning: u32 = 0
     if !save.is_empty() {
         let loaded = decode_save(std.text.from_utf8_slice(save) ?? "")
         match move loaded {
             .Found(s) => u.offer(move s),
+            .Newer => {
+                warning = WEB_NEWER
+                u.tell("This campaign needs a newer build. Your save is unchanged.")
+            },
             .Broken => {
-                broken = true
+                warning = WEB_BROKEN
                 u.tell("Unreadable save kept. Export it or choose another slot.")
             },
             .Nothing => (),
@@ -49,7 +55,7 @@ pub fn web_open(now: u64, seed: u64, fps: u32, far: bool, save: [u8]) -> u64 {
     }
     std.hot.box_new<Page>(Page {
         u: move u, grid: terminal.new_grid(1, 1), canvas: Canvas.new(1, 1),
-        pace: Pace { due: now, tick_due: now }, broken, stale: true,
+        pace: Pace { due: now, tick_due: now }, warning, stale: true,
     })
 }
 
@@ -62,7 +68,7 @@ pub fn web_close(page: u64) -> bool { std.hot.try_box_drop<Page>(page) }
 pub fn web_continue(page: u64) -> bool {
     let .Some(p) = std.hot.try_box_take<Page>(page) else { return false }
     defer { std.hot.box_put<Page>(page, move p) }
-    if p.practice || p.broken || !p.u.saved || p.u.playing || p.u.mode != .Title { return false }
+    if p.practice || p.warning != 0 || !p.u.saved || p.u.playing || p.u.mode != .Title { return false }
     enter(mut p.u)
     p.stale = true
     true
@@ -140,8 +146,8 @@ pub fn web_frame(page: u64, now: u64, wall: i64, cols: u32, rows: u32, mut out: 
     if !p.practice {
         if p.u.erase_due { said += WEB_ERASE } else if p.u.save_due { said += WEB_SAVE }
     }
-    if p.broken { said += WEB_BROKEN }
-    p.broken = false
+    said += p.warning
+    p.warning = 0
     p.u.erase_due = false
     p.u.save_due = false
     said

@@ -48,3 +48,34 @@ test "conversation and shops keep field notices off the page" {
     u.mode = .World
     assert screen(u,70,22).contains("A stranger arrived.")
 }
+
+test "overflow waits for space and gets its full reading time" {
+    let u = chat()
+    u.seen = u.s.log.len()
+    u.told = u.s.journal.len()
+    announce(mut u.s, "The mill is open.")
+    for msg in ["A missing reward","Second","Third","Fourth","Fourth"] { say(mut u.s,msg) }
+    for _ in 0..100 { listen(mut u) }
+    let frame = screen(u,70,22)
+    assert frame.contains("A missing reward") && !frame.contains("Fourth")
+    assert u.said.len() == 4
+    for _ in 0..100 { listen(mut u) }
+    assert screen(u,70,22).contains("Fourth") && u.said.len() == 1
+    for _ in 0..150 { listen(mut u) }
+    assert u.said.is_empty()
+}
+
+test "a wrapped reward waits until both rows fit" {
+    let u = chat()
+    u.seen = u.s.log.len()
+    u.told = u.s.journal.len()
+    announce(mut u.s, "The mill is open.")
+    say(mut u.s,"First")
+    say(mut u.s,"Second")
+    say(mut u.s,"Ten coins for the grain. Come back to the mill before the sun rises again.")
+    for _ in 0..100 { listen(mut u) }
+    assert u.said[2].1 == 0 && !screen(u,70,22).contains("rises again.")
+    for _ in 0..100 { listen(mut u) }
+    let frame = screen(u,70,22)
+    assert frame.contains("Ten coins") && frame.contains("rises again.")
+}
