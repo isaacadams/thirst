@@ -492,6 +492,7 @@ pub fn reading(line: str) -> i64 { std.num.max(90 + line.len().to_i64() * 2, 165
 /// Puts what was just said on screen, and takes away what you've had time to read. This only runs
 /// out in the world, so a fight or a menu never costs you a line.
 priv fn listen(mut u: Ui) {
+    if quest_card(u) { return }
     if u.curtain > 0 { return }
     for i in std.num.min(u.seen, u.s.log.len())..u.s.log.len() {
         // The sun burning you again and again takes one line, not all of them.
@@ -502,16 +503,17 @@ priv fn listen(mut u: Ui) {
         u.said.push((move line, age))
     }
     u.seen = u.s.log.len()
-    for message in mut u.said { message.1 += 1 }
+    let visible = visible_feedback(u,dispatch_news(u))
+    for i in 0..visible { u.said[i].1 += 1 }
     u.said.retain { old => old.1 < reading(old.0) }
-    while u.told < u.s.journal.len() && !u.s.journal[u.told].news { u.told += 1 }
+    u.told = next_news(u)
     if u.told >= u.s.journal.len() { return }
     u.told_for += 1
     if u.told_for < reading(u.s.journal[u.told].what) { return }
     u.told += 1
     u.told_for = 0
     // Each queued story gets its own full reading time.
-    while u.told < u.s.journal.len() && !u.s.journal[u.told].news { u.told += 1 }
+    u.told = next_news(u)
 }
 
 /// The most lines of the log and the journal kept while you play. Every save copies them.

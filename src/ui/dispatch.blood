@@ -1,0 +1,126 @@
+/// One reading area just above the field shortcuts. Keep the action on
+/// the same row as events arrive, with urgent warnings nearest the action.
+namespace thirst
+
+priv fn field_status(u: Ui) -> (str, u32) {
+    let s = u.s
+    let soon: i64 = 0
+    let who = ""
+    let witnesses: i64 = 0
+    for m in s.mobs {
+        if m.tale <= 0 || m.hp <= 0 { continue }
+        witnesses += 1
+        if soon == 0 || m.tell < soon { soon = m.tell; who = witness_name(s, m) }
+    }
+    if soon > 0 {
+        let more = if witnesses > 1 { " +${witnesses - 1}" } else { "" }
+        return ("$who$more fled from you    Reports in ${clock_text(soon.to_u64())}", ROSE)
+    }
+    if s.alarm > 0 { return ("Being watched    ${s.alarm * 100 / CAUGHT}% noticed", ROSE) }
+    if starving(s) { return (if s.crown { "Starving    Feed soon" } else { "Your eyes glow    Feed before people notice" }, ROSE) }
+    if s.fanged {
+        let risk = if in_town(s.x,s.y) { "Witnesses can report you" } else { "Burning blood" }
+        return ("$risk    ${cap_for(u,'t')}  Look human", ROSE)
+    }
+    if on_ladder(s) { return ("Ladder safe    3s of cover within two steps", MINT) }
+    if landing_safe(s) { return ("Landing cover    ${clock_text(s.landing)}    Stay near the ladder", MINT) }
+    if s.stiff > 0 { return ("Stiff from years without blood    -${s.stiff * 10}% damage until you feed", LILAC) }
+    ("", BONE)
+}
+
+/// The panel and the reading timer must agree on which story is next.
+priv fn next_news(u: Ui) -> u64 {
+    let i = u.told
+    while i < u.s.journal.len() && !u.s.journal[i].news { i += 1 }
+    i
+}
+
+priv fn dispatch_news(u: Ui) -> str {
+    let i = next_news(u)
+    if i < u.s.journal.len() { u.s.journal[i].what.clone() } else { "" }
+}
+
+/// Reserve complete messages in arrival order. Use the narrowest supported
+/// panel (70 columns less margins and padding) so resizing never hides a
+/// message while its reading timer runs.
+priv fn visible_feedback(u: Ui, news: str) -> u64 {
+    let rows: u64 = if news.is_empty() { 0 } else { wrap(news,62).len() }
+    for i in 0..u.said.len() {
+        let line = u.said[i].0
+        if line == news { continue }
+        let height = wrap(line,62).len()
+        // Give a long message the panel to itself, even if it needs a fifth row.
+        if rows > 0 && rows + height > 4 { return i }
+        rows += height
+    }
+    u.said.len()
+}
+
+priv fn draw_dispatch(mut g: terminal.Grid, u: Ui) {
+    let s = u.s
+    let w = g.cols.to_i64()
+    let right = std.num.min(76,w-2)
+    let x = (w-right)/2
+    let y = g.rows.to_i64() - (if u.layout == 2 { 3 } else { 2 })
+    if quest_card(u) { return }
+
+    let next = next_step(u)
+    let line = if u.left == 0 { prompt(u,hint(s)) } else { "" }
+    if !next.is_empty() && (mist_route(s) is .None || s.lesson != .Done) { line = next.clone() }
+    let caution = first_warning(s)
+    if !caution.is_empty() { line = caution.clone() }
+    let facing = u.left == 0 && faced(s) is .Some(i) && s.mobs[i].kind.hostile()
+    let (status, tone) = field_status(u)
+    let warning: Option<(str, u32)> = if !facing { danger_cue(s) } else { .None }
+    let news = dispatch_news(u)
+    // Routine advice yields to a result or warning. Direct actions stay visible.
+    if line.is_empty() && (s.lesson != .Done || (status.is_empty() && warning is .None && news.is_empty() && u.said.is_empty())) {
+        line = prompt(u,guide(s))
+    }
+    if !line.is_empty() {
+        let color = if !caution.is_empty() { ROSE }
+            else if facing && faced(s) is .Some(i) { threat_color(s,s.mobs[i].kind) }
+            else { GOLD }
+        let lines = wrap(line,(w-2).to_u64())
+        y -= lines.len().to_i64()
+        for i in 0..lines.len() {
+            centered(mut g,y+1+i.to_i64()," ${lines[i]} ",ink_on(color,VELVET,true))
+        }
+    }
+    if warning is .Some((danger, color)) {
+        centered(mut g,y," $danger ",ink_on(color,PAPER,true))
+        y -= 1
+    }
+    if !status.is_empty() && (tone == ROSE || warning is .None) {
+        centered(mut g,y," $status ",ink_on(tone,PAPER,true))
+        y -= 1
+    }
+
+    // Keep short-lived feedback and the current story in a single frame.
+    let rows: Vec<str> = if news.is_empty() { [] } else { wrap(news,(right-6).to_u64()) }
+    let feedback: Vec<(str,i64)> = []
+    for i in 0..visible_feedback(u,news) {
+        let msg = u.said[i]
+        if msg.0 == news || msg.0 == line { continue }
+        let typed = msg.1 * 3
+        for part in wrap(msg.0,(right-6).to_u64()) {
+            feedback.push((part.clone(),typed))
+            typed -= part.len().to_i64()
+        }
+    }
+    let height = (feedback.len()+rows.len()).to_i64()
+    if height == 0 { return }
+    let top = y-height-1
+    panel(mut g,x,top,right,height+2,if news.is_empty() { "" } else { "TOWN NEWS" })
+    if !news.is_empty() {
+        let read = " ${cap_for(u,'j')}  Journal "
+        let _ = write(mut g,x+right-read.len().to_i64()-3,top,read,ink_on(MINT,PAPER,true))
+    }
+    for i in 0..rows.len() {
+        let _ = write(mut g,x+3,top+1+i.to_i64(),rows[i],ink_on(AMBER,PAPER,true))
+    }
+    for i in 0..feedback.len() {
+        let (row, typed) = feedback[i]
+        type_row(mut g,x+3,top+1+(rows.len()+i).to_i64(),row,typed)
+    }
+}

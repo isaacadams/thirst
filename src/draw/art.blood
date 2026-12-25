@@ -1,4 +1,4 @@
-/// The title, drawn as text. One letter is one pixel; `ink` turns letters into colours, and `.` is
+/// Small sprites drawn as text. One letter is one pixel; `ink` turns letters into colours, and `.` is
 /// see-through. Terrain and animals come from the sheets in `art`, people and monsters from `forms.blood`.
 namespace thirst
 
@@ -49,10 +49,3 @@ pub const BAT_B: [str; 5] = [
     "kk..kkk..kk",
     "k....k....k",
 ]
-
-// The title, five letters used: T H I R S.
-pub const LETTER_T: [str; 7] = ["#####", "#####", "..#..", "..#..", "..#..", "..#..", "..#.."]
-pub const LETTER_H: [str; 7] = ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"]
-pub const LETTER_I: [str; 7] = [".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."]
-pub const LETTER_R: [str; 7] = ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"]
-pub const LETTER_S: [str; 7] = [".####", "#....", "#....", ".###.", "....#", "....#", "####."]
