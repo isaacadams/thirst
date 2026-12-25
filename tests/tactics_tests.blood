@@ -151,3 +151,17 @@ test "a long form binding leaves Parry clickable and the wildlife slot empty" {
     let _ = press(mut u,logical(u,action | ACTION_BIT))
     assert u.s.fanged && u.s.riposte
 }
+
+test "battle saves preserve both the village and a prepared counter from preview seven" {
+    let s = practice_start(.BeastDuel)
+    s.homes[0].grain_trail = true
+    s.homes[1].bond = .Trusted
+    s.homes[1].watch = .Promised
+    step(mut s,.Parry)
+    let text = encode_save(.Some(s.clone()),.Some(s))
+    let old = text.replace("\"version\":$SAVE_VERSION", "\"version\":7")
+    let .Found(file) = decode_save(old) else { assert false; return }
+    assert file.version == 9
+    assert file.now is .Some(now) && now.riposte && now.exchange == 1
+    assert file.safe is .Some(safe) && safe.homes[0].grain_trail && on_watch(safe.homes[1])
+}
