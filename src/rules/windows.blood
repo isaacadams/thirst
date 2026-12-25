@@ -8,11 +8,14 @@ priv fn window_column(i: u64) -> i64 {
     if i < DIGGERS { HOUSES[i].x0+1 } else { HOUSES[i].x1-1 }
 }
 
+priv fn flower_box(home: u64, x: i64, y: i64) -> bool {
+    home < WINDOWS.len() && y == HOUSES[home].y1 && x == window_column(home)
+}
+
 priv fn window_ahead(s: State) -> Option<u64> {
     if s.dy != -1 || ahead(s) != '#' { return .None }
     let .Some(i) = house_at(s.x,s.y-1) else { return .None }
-    if i >= WINDOWS.len() { return .None }
-    if s.y == HOUSES[i].y1+1 && s.x == window_column(i) { .Some(i) } else { .None }
+    if flower_box(i,s.x,s.y-1) { .Some(i) } else { .None }
 }
 
 priv fn inspect_place(mut s: State) {

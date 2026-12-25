@@ -82,7 +82,7 @@ priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n:
     let masonry = n == CRYPT || (n == DIGGERS && !door) || (n == 4 && part != 2 && !door)
     c.piece(if masonry { CRYPT_FRONT_TILE } else { FRONT_TILE }, x, y, part, 0, pane)
     if part == 2 && rule != .Free { c.piece(WINDOW_TILE, x, y, sort_of(rule), 0, pane) }
-    if n < WINDOWS.len() && mx == window_column(n) {
+    if flower_box(n,mx,my) {
         c.piece(FLOWERS_TILE,x+1,y+7,0,0,Show { fit: (14,10), tint: 0xFC9AB3, tint_by: 47 })
     }
     if !door || rule != .Free { return }

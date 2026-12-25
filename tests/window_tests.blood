@@ -56,6 +56,32 @@ priv fn mill_at(s: State, tick: i64, inside: Option<u64>) -> Canvas {
     c
 }
 
+test "Town and Folk thumbnails include the roof above every front wall" {
+    let u = a_ui()
+    u.s = practice_start(.Village)
+    for page in [TOWN_PAGE,FOLK_PAGE] {
+        u.sheet = page
+        for (w,h) in [(70i64,22i64),(120,39)] {
+            let c = Canvas.new(w*2,h*4)
+            village_picture(mut c,u)
+            for i in 0u64..4 {
+                let (x,y) = plot(w,h,i)
+                let roof = house_thumbnail(u.s,i+1)
+                let width = std.num.min(30,right_page(w)-6)-4
+                let seen = false
+                for j in 0i64..8 {
+                    for a in 0..width {
+                        let pixel = c.at(x*2-width/2+a,y*4-17+j)
+                        assert pixel == roof.at((2*a+1)*roof.w/(2*width),(2*j+1)*roof.h/32)
+                        if pixel != NIGHT_INK { seen = true }
+                    }
+                }
+                assert seen
+            }
+        }
+    }
+}
+
 test "a working mill turns, a silent one stops, and neither hides the interior" {
     let s = town_under(.Free)
     assert mill_at(s,0,.None).px != mill_at(s,32,.None).px

@@ -113,6 +113,23 @@ priv fn sheet_picture(mut c: Canvas, u: Ui) {
     else { village_picture(mut c,u) }
 }
 
+/// Leave room above the wall for the tallest steeple and beside it for
+/// the chapel arcade and forge. Use a fixed pose so the tiny sails stay clear.
+priv fn house_thumbnail(s: State, home: u64) -> Canvas {
+    let b = HOUSES[home]
+    let left: i64 = if home == DIGGERS { 40 } else { 4 }
+    let right: i64 = if home == 4 { 52 } else { 10 }
+    let base = CELL*5
+    let tile = Canvas.new(left+(b.x1-b.x0+1)*CELL+right,base+CELL)
+    tile.rect(0,0,tile.w,tile.h,NIGHT_INK)
+    for mx in b.x0..b.x1+1 {
+        draw_house(mut tile,s,left+(mx-b.x0)*CELL,base,mx,b.y1,home,1,true)
+    }
+    let lamps: Vec<Lamp> = []
+    house_roof(mut tile,s,home,left,base,24,mut lamps)
+    tile
+}
+
 priv fn village_picture(mut c: Canvas,u: Ui) {
     let w = c.w/2
     let h = c.h/4
@@ -122,14 +139,7 @@ priv fn village_picture(mut c: Canvas,u: Ui) {
     let side = std.num.min(30,edge-6)
     for i in 0u64..4 {
         let (x,y) = plot(w,h,i)
-        let home = i+1
-        let b = HOUSES[home]
-        let tile = Canvas.new(CELL*7,CELL*5)
-        for my in b.y0..b.y1+1 {
-            for mx in b.x0..b.x1+1 {
-                draw_house(mut tile,s,(mx-b.x0)*CELL,(my-b.y0)*CELL,mx,my,home,1,true)
-            }
-        }
+        let tile = house_thumbnail(s,i+1)
         let width = side-4
         let height: i64 = 16
         if i==u.pick {
@@ -137,7 +147,9 @@ priv fn village_picture(mut c: Canvas,u: Ui) {
             c.rect(x*2-side/2+1,y*4-18,side-2,22,0x492039)
         }
         for a in 0..width { for j in 0..height {
-            c.put(x*2-width/2+a,y*4-height-1+j,tile.at(a*tile.w/width,j*tile.h/height))
+            let sx = (2*a+1)*tile.w/(2*width)
+            let sy = (2*j+1)*tile.h/(2*height)
+            c.put(x*2-width/2+a,y*4-height-1+j,tile.at(sx,sy))
         } }
     }
     if u.sheet != FOLK_PAGE { return }

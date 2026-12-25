@@ -172,51 +172,57 @@ priv fn rooftops(mut c: Canvas, s: State, inside: Option<u64>, cam_x: i64, cam_y
             }
             continue
         }
-        let lit = firelight(s,n,h.x1-1,tick) > 0
-        let working = n == 0 || (!s.homes[n-1].silent && rule_of(s,n) != .Blood)
-        let stoked = working && (s.rivals > 0 || lit)
-        yards(mut c,n,x,y,tick,if n == 4 { stoked } else { working },mut lamps)
-        match n {
-            0 => {
-                slope(mut c,ROOF_0_TILE,x-2,y,100,46,11)
-                stack(mut c,x+66,y-51,false,lit,tick)
-                gable(mut c,x+25,y,22,31,false,lit)
-            },
-            1 => {
-                slope(mut c,ROOF_1_TILE,x+19,y,95,43,12)
-                stack(mut c,x+84,y-50,false,lit,tick+13)
-                for j in 1i64..4 {
-                    for i in 0i64..3 { c.piece(FRONT_TILE,x+i*CELL,y-j*CELL,1,0,Show { tint: 0x170C27, tint_by: 114 }) }
-                }
-                slope(mut c,ROOF_1_TILE,x-4,y-43,56,26,23)
-                sails(mut c,x+24,y-33,if working { tick } else { 24 })
-            },
-            2 => {
-                slope(mut c,ROOF_2_TILE,x-2,y,116,49,9)
-                stack(mut c,x+44,y-55,false,lit,tick+26)
-                gable(mut c,x+22,y-8,20,33,false,lit)
-                gable(mut c,x+83,y,29,49,false,lit)
-                // Dyed cloth over the workroom. Only the valance of the
-                // stall is visible, so this can't be mistaken for a shop.
-                for i in 0i64..2 {
-                    c.piece(STALL_TILE,x+8+i*30,y+7,1,0,Show { reveal: 14, lean: wind(h.x0,h.y0,tick) })
-                }
-            },
-            DIGGERS => {
-                slope(mut c,ROOF_3_TILE,x-2,y,116,35,10)
-                gable(mut c,x+33,y,29,51,true,lit)
-                steeple(mut c,x+86,y,2,38,ROOF_3_TILE)
-            },
-            _ => {
-                slope(mut c,ROOF_4_TILE,x-2,y,116,36,7)
-                stack(mut c,x+16,y-57,true,stoked,tick+9)
-                stack(mut c,x+32,y-51,true,stoked,tick+3)
-                gable(mut c,x+87,y,23,37,true,false)
-                if stoked {
-                    c.piece(TORCH_TILE,x+79,y-19)
-                    lamps.push(lamp(x+87,y-13,31+flicker(tick,h.x0,h.y1),2))
-                }
-            },
-        }
+        house_roof(mut c,s,n,x,y,tick,mut lamps)
+    }
+}
+
+/// Both the world and the Village menu use the front wall as the roof's origin.
+priv fn house_roof(mut c: Canvas, s: State, n: u64, x: i64, y: i64, tick: i64, mut lamps: Vec<Lamp>) {
+    let h = HOUSES[n]
+    let lit = firelight(s,n,h.x1-1,tick) > 0
+    let working = n == 0 || (!s.homes[n-1].silent && rule_of(s,n) != .Blood)
+    let stoked = working && (s.rivals > 0 || lit)
+    yards(mut c,n,x,y,tick,if n == 4 { stoked } else { working },mut lamps)
+    match n {
+        0 => {
+            slope(mut c,ROOF_0_TILE,x-2,y,100,46,11)
+            stack(mut c,x+66,y-51,false,lit,tick)
+            gable(mut c,x+25,y,22,31,false,lit)
+        },
+        1 => {
+            slope(mut c,ROOF_1_TILE,x+19,y,95,43,12)
+            stack(mut c,x+84,y-50,false,lit,tick+13)
+            for j in 1i64..4 {
+                for i in 0i64..3 { c.piece(FRONT_TILE,x+i*CELL,y-j*CELL,1,0,Show { tint: 0x170C27, tint_by: 114 }) }
+            }
+            slope(mut c,ROOF_1_TILE,x-4,y-43,56,26,23)
+            sails(mut c,x+24,y-33,if working { tick } else { 24 })
+        },
+        2 => {
+            slope(mut c,ROOF_2_TILE,x-2,y,116,49,9)
+            stack(mut c,x+44,y-55,false,lit,tick+26)
+            gable(mut c,x+22,y-8,20,33,false,lit)
+            gable(mut c,x+83,y,29,49,false,lit)
+            // Dyed cloth over the workroom. Only the valance of the
+            // stall is visible, so this can't be mistaken for a shop.
+            for i in 0i64..2 {
+                c.piece(STALL_TILE,x+8+i*30,y+7,1,0,Show { reveal: 14, lean: wind(h.x0,h.y0,tick) })
+            }
+        },
+        DIGGERS => {
+            slope(mut c,ROOF_3_TILE,x-2,y,116,35,10)
+            gable(mut c,x+33,y,29,51,true,lit)
+            steeple(mut c,x+86,y,2,38,ROOF_3_TILE)
+        },
+        _ => {
+            slope(mut c,ROOF_4_TILE,x-2,y,116,36,7)
+            stack(mut c,x+16,y-57,true,stoked,tick+9)
+            stack(mut c,x+32,y-51,true,stoked,tick+3)
+            gable(mut c,x+87,y,23,37,true,false)
+            if stoked {
+                c.piece(TORCH_TILE,x+79,y-19)
+                lamps.push(lamp(x+87,y-13,31+flicker(tick,h.x0,h.y1),2))
+            }
+        },
     }
 }
