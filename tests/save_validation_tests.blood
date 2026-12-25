@@ -1,0 +1,40 @@
+namespace thirst
+
+test "both save snapshots need distinct residents in the right households" {
+    let s = new_game(27)
+    let safe = s.clone()
+    assert decode_save(encode_save(.Some(s.clone()), .Some(safe.clone()))) is .Found(_)
+    s.people[0].id = s.people[1].id
+    assert decode_save(encode_save(.Some(s), .Some(safe.clone()))) is .Broken
+    for m in mut safe.mobs {
+        if m.kind == .Villager {
+            m.home = m.home % 4 + 1
+            break
+        }
+    }
+    assert decode_save(encode_save(.Some(new_game(27)), .Some(safe))) is .Broken
+}
+
+test "save rejects missing and repeated villager references" {
+    let s = new_game(27)
+    for i in 0..s.mobs.len() {
+        let m = s.mobs[i]
+        if m.kind != .Villager { continue }
+        s.mobs[i].who = 0
+        assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
+        s.mobs[i].who = m.who
+        s.mobs.push(m)
+        assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
+        return
+    }
+    assert false
+}
+
+test "save rejects unknown champions and oversized collections" {
+    let s = new_game(27)
+    s.mobs.push(Mob { home: 5, ..new_mob(.Vampire, s.x, s.y) })
+    assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
+    s.mobs.clear()
+    s.opened = [0i64 for _ in 0..(MAP_W * MAP_H + 1)]
+    assert decode_save(encode_save(.Some(s), .None)) is .Broken
+}

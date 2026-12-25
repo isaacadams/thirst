@@ -2,6 +2,8 @@ namespace thirst
 
 test "a new quest flies into a visible HUD control and the card tracks inspected lamps" {
     let u = chat()
+    // Give the stand-in villager a resident record for the save round trip.
+    found(mut u.s)
     let _ = press(mut u,terminal.KEY_ENTER)
     let _ = press(mut u,terminal.KEY_ENTER)
     assert u.quest_home == 1 && quest_status(u.s).1

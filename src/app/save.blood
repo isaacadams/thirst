@@ -55,6 +55,35 @@ pub fn sound(s: State) -> bool {
     true
 }
 
+/// Bound work before migrating either snapshot. Even a crowded map has fewer
+/// actors, opened chests and witnesses than tiles.
+priv fn sound_snapshot(s: State, homes: u64) -> bool {
+    let tiles = (MAP_W * MAP_H).to_u64()
+    if s.mobs.len() > tiles || s.square.len() > tiles || s.opened.len() > tiles { return false }
+    if s.news.len() > tiles || s.log.len() > SAVED_LOG || s.journal.len() > REMEMBERED { return false }
+    s.homes.len() == homes && sound(s)
+}
+
+/// Check after migration, when even the oldest saves have named villagers.
+/// Ancestors can be forgotten, and some living residents may be off the map.
+priv fn sound_residents(s: State) -> bool {
+    let homes = Map.new<u64, u64>()
+    for p in s.people {
+        if homes.contains(p.id) { return false }
+        for relative in [p.ma, p.pa, p.wed] {
+            if relative == p.id || relative > s.births { return false }
+        }
+        homes.insert(p.id, if p.lives() { p.home } else { 0 })
+    }
+    for m in s.mobs {
+        if m.home > s.homes.len() { return false }
+        if m.kind != .Villager || m.hp <= 0 { continue }
+        // Each living resident can appear on the map only once.
+        if m.home == 0 || homes.remove(m.who) != .Some(m.home) { return false }
+    }
+    true
+}
+
 /// Brings a game from before the old lord had a name up to date. You keep what you've earned, and
 /// get the years that go with it.
 priv fn grow_up(mut s: State) {
@@ -77,12 +106,13 @@ priv fn grow_up(mut s: State) {
 
 /// How much of the journal is saved.
 pub const REMEMBERED: u64 = 200
+const SAVED_LOG: u64 = 10
 
 /// A copy to save, with only the end of the message log and of the journal.
 priv fn trimmed(s: State) -> State {
     let t = s.clone()
     let n = t.log.len()
-    if n > 10 { t.log = t.log.slice(n - 10, n) }
+    if n > SAVED_LOG { t.log = t.log.slice(n - SAVED_LOG, n) }
     let m = t.journal.len()
     if m > REMEMBERED { t.journal = t.journal.slice(m - REMEMBERED, m) }
     t
@@ -107,6 +137,8 @@ priv fn renew(from: Option<State>, version: u64, luck: u64) -> Option<State> {
 }
 
 pub fn decode_save(text: str) -> Loaded {
+    // Same 4 MiB limit as the browser file picker.
+    if text.len() > 4 * 1024 * 1024 { return .Broken }
     let save = try { std.json.decode<SaveFile>(text)? } catch { std.json.Bad { .. } => { return .Broken } }
     if save.version < 1 { return .Broken }
     if save.version > SAVE_VERSION { return .Newer }
@@ -117,8 +149,8 @@ pub fn decode_save(text: str) -> Loaded {
         if SAVE_VERSION < 9 && text.contains("\"riposte\"") { return .Newer }
     }
     let homes: u64 = if save.version < SETTLED { 0 } else { 4 }
-    if save.now is .Some(s) && (s.homes.len() != homes || !sound(s)) { return .Broken }
-    if save.safe is .Some(s) && (s.homes.len() != homes || !sound(s)) { return .Broken }
+    if save.now is .Some(s) && !sound_snapshot(s, homes) { return .Broken }
+    if save.safe is .Some(s) && !sound_snapshot(s, homes) { return .Broken }
     if save.now is .None && save.safe is .None { return .Nothing }
     if save.version < NAMED {
         let luck = 0x9E3779B97F4A7C15 ^ ((if save.now is .Some(s) { s.rng } else if save.safe is .Some(s) { s.rng } else { 0 }) | 1)
@@ -137,6 +169,8 @@ pub fn decode_save(text: str) -> Loaded {
             save.safe = .Some(move t)
         }
     }
+    if save.now is .Some(s) && !sound_residents(s) { return .Broken }
+    if save.safe is .Some(s) && !sound_residents(s) { return .Broken }
     save.version = SAVE_VERSION
     .Found(move save)
 }
