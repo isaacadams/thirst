@@ -1,6 +1,13 @@
 /// One selection serves the map and the household directory.
 namespace thirst
 
+const PETITION_BADGE: str = "! Petition"
+
+/// The row below each name is the last row belonging to that house.
+priv fn show_petition_badge(u: Ui, i: u64) -> bool {
+    u.sheet == TOWN_PAGE && i < u.s.homes.len() && awaits_ruling(u.s.homes[i])
+}
+
 priv fn plot(w: i64,h: i64,i: u64) -> (i64,i64) {
     let half = right_page(w)/2
     (half + (if i%2==0 { -half/2 } else { half/2 }),sheet_top(h)+9+(i/2).to_i64()*7)
@@ -68,7 +75,8 @@ priv fn village_text(mut g: terminal.Grid,u: Ui) {
         let (cx,cy) = plot(w,h,i)
         at_center(mut g,cx,cy," ${SURNAMES[i+1]} ",if i==u.pick { ink_on(NIGHT_INK,AMBER,true) } else { soft })
         let rule = rule_of(s,i+1)
-        if rule != .Free { at_center(mut g,cx,cy+1,rule.name(),ink_on(rule_color(rule),NIGHT_INK)) }
+        if show_petition_badge(u,i) { at_center(mut g,cx,cy+1,PETITION_BADGE,ink_on(AMBER,VELVET,true)) }
+        else if rule != .Free { at_center(mut g,cx,cy+1,rule.name(),ink_on(rule_color(rule),NIGHT_INK)) }
     }
     at_center(mut g,left,y+19,prompt(u,"Up and Down  House"),soft)
     if u.sheet == FOLK_PAGE {
@@ -117,7 +125,11 @@ priv fn village_text(mut g: terminal.Grid,u: Ui) {
         let sign = if delta>0 { "+" } else { "" }
         sheet_vital(mut g,mid-15,y+10,30,"Unrest  ($sign$delta)",a.unrest,100,health_color(100-a.unrest,100))
         if a.unrest>=50 { at_center(mut g,mid,y+12,"Revolt possible at 70",ink_on(RED,NIGHT_INK)) }
-        if a.rule is .Fear | .Mind { moon_lines(mut g,mid,y+13,house_task(s,home),LILAC) }
+        if petition_available(a) {
+            let label = if awaits_ruling(a) { "Read petition" } else { "Last ruling" }
+            at_center(mut g,mid,y+13,a.petition.matter.title(),soft)
+            at_center(mut g,mid,y+14," ${cap_for(u,terminal.KEY_ENTER)}  $label ",ink_on(AMBER,VELVET,true))
+        } else if a.rule is .Fear | .Mind { moon_lines(mut g,mid,y+13,house_task(s,home),LILAC) }
     }
     let (coins,blood,cost) = forecast(s)
     if count_ruled(s)>0 {

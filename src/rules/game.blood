@@ -10,6 +10,10 @@ pub fn step(mut s: State, cmd: Cmd) {
         learn(mut s, skill)
         return
     }
+    if cmd is .Decide { home, grant } {
+        if s.foe is .None && s.pyre == 0 { decide(mut s,home,grant) }
+        return
+    }
     if cmd is .Assign { home, by } {
         assign(mut s, home, by)
         return

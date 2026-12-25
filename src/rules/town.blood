@@ -23,6 +23,7 @@ pub enum BramWork { None, Rats, Invited, Ghouls, Finished }
 
 @derive(std.Json)
 pub struct Home {
+    pub petition: Petition = Petition {}
     /// Older campaigns may already be partway through the Millers' rat hunt.
     pub grain_trail: bool = false
     pub watch: Watch = Watch.None
@@ -415,6 +416,9 @@ priv fn talk(mut s: State) {
     }
     let owed = m.home >= 1 && m.home <= 4 && s.homes[m.home - 1].bond == .Done && s.humanity > DREADED
     if ruled(s, m.home) && !owed && !seeking_trust(s, m.home) {
+        let h = s.homes[m.home-1]
+        if awaits_ruling(h) { small_talk(mut s,"We sent you a letter. Have you read it yet?"); return }
+        if h.petition.answered>0 { small_talk(mut s,ruling(h.petition.matter,h.petition.granted).reply); return }
         small_talk(mut s, match rule_of(s, m.home) {
             .Loyal => "\"Good evening, my lord. All is well in your town.\"",
             .Fear => "\"P-please. We did everything you asked. Everything!\"",
@@ -594,6 +598,7 @@ priv fn town_dusk(mut s: State) {
     collect(mut s)
     vesper_dusk(mut s)
     feel_mood(mut s)
+    send_petition(mut s)
     rivals_come(mut s)
     if s.crown {
         raid(mut s)

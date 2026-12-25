@@ -138,6 +138,7 @@ priv fn setup_key(mut u: Ui, code: u32) {
 }
 
 priv fn open_page(mut u: Ui, page: u64, quests: bool = false) {
+    u.petition = false
     let carry = u.mode == .Sheet && (u.sheet==TOWN_PAGE || u.sheet==FOLK_PAGE) && u.pick<u.s.homes.len()
     let last = u.pick
     u.reading = 0
@@ -190,6 +191,7 @@ priv fn page_key(code: u32) -> Option<u64> {
 /// Handles a key on the sheet. In the tree the arrows move around it, and Enter learns. On the
 /// town's page they pick a family and change its job.
 priv fn sheet_key(mut u: Ui, code: u32) {
+    if petition_open(u) { petition_key(mut u,code); return }
     u.reading = 0
     if u.quests {
         if code==terminal.KEY_TAB || code=='\t' { open_page(mut u,PAST) }
@@ -262,6 +264,11 @@ priv fn sheet_key(mut u: Ui, code: u32) {
             move_pick(mut u, dy, u.s.homes.len())
             if dx != 0 { act(mut u, .Assign { home: u.pick + 1, by: dx }) }
         } else if is_confirm(code) {
+            if u.pick<u.s.homes.len() && petition_available(u.s.homes[u.pick]) {
+                u.petition = true
+                u.member = 0
+                return
+            }
             act(mut u, .Assign { home: u.pick + 1, by: 1 })
         }
         return

@@ -161,7 +161,7 @@ test "battle saves preserve both the village and a prepared counter from preview
     let text = encode_save(.Some(s.clone()),.Some(s))
     let old = text.replace("\"version\":$SAVE_VERSION", "\"version\":7")
     let .Found(file) = decode_save(old) else { assert false; return }
-    assert file.version == 9
+    assert file.version == SAVE_VERSION
     assert file.now is .Some(now) && now.riposte && now.exchange == 1
     assert file.safe is .Some(safe) && safe.homes[0].grain_trail && on_watch(safe.homes[1])
 }

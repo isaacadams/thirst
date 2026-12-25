@@ -174,6 +174,7 @@ priv fn claim(mut s: State, rule: Rule) {
     let family = FAMILIES[m.home]
     let fresh = s.homes[at].rule == .Free
     let unrest = s.homes[at].unrest
+    s.homes[at].petition = Petition { heard: s.homes[at].petition.heard }
     s.homes[at].rule = rule
     s.homes[at].unrest = 0
     s.homes[at].cross = false
@@ -345,6 +346,7 @@ priv fn collect(mut s: State) {
 /// Ends your hold on a family, and whatever they did for you.
 priv fn release(mut s: State, home: u64) {
     s.homes[home - 1].rule = .Free
+    s.homes[home - 1].petition = Petition { heard: s.homes[home - 1].petition.heard }
     s.homes[home - 1].unrest = 0
     s.homes[home - 1].job = .Idle
     s.homes[home - 1].wrong = .Nothing

@@ -2,7 +2,7 @@
 /// you reached shelter, which is where you wake up if you die.
 namespace thirst
 
-const SAVE_VERSION: u64 = 9
+const SAVE_VERSION: u64 = 10
 /// The first version in which the town had households.
 const SETTLED: u64 = 3
 /// The first in which the people had names and years.

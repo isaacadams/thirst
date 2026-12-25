@@ -152,6 +152,7 @@ priv fn profile_text(mut g: terminal.Grid, u: Ui) {
 
 /// All pointer coordinates are in the same cells as the captions.
 priv fn page_point(mut u: Ui,w:i64,h:i64,x:i64,y:i64) -> u32 {
+    if petition_open(u) { return petition_point(u,w,h,x,y) }
     if y == first_row(h) || y == pair_row(h) { return sheet_header_point(u,w,h,x,y) }
     if u.sheet>=JOURNAL { return chronicle_point(mut u,w,h,x,y) }
     let row = y-sheet_top(h)
@@ -198,6 +199,10 @@ priv fn page_point(mut u: Ui,w:i64,h:i64,x:i64,y:i64) -> u32 {
     }
     for i in 0u64..4 {
         let (px,py)=plot(w,h,i)
+        if y == py+1 && show_petition_badge(u,i) && centered_hit(x,2*px,PETITION_BADGE) {
+            u.pick = i
+            return terminal.KEY_ENTER
+        }
         if x>=px-lx/2 && x<px+lx/2 && y>=py-5 && y<=py {
             u.pick=i
             u.member=0
@@ -210,6 +215,7 @@ priv fn page_point(mut u: Ui,w:i64,h:i64,x:i64,y:i64) -> u32 {
         if row==20 && (x-mid).abs()<=10 { return 'b' }
     } else if u.pick<u.s.homes.len() {
         let a=u.s.homes[u.pick]
+        if row==14 && (x-mid).abs()<=12 && petition_available(a) { return terminal.KEY_ENTER }
         if row==6 && ruled(u.s,u.pick+1) && a.rule!=.Blood && a.rest==0 && !exposed(u.s,u.pick+1) && (x-mid).abs()<=a.job.name().len().to_i64()/2+3 {
             return if x<mid { terminal.KEY_LEFT } else { terminal.KEY_RIGHT }
         }

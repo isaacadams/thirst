@@ -1,0 +1,132 @@
+namespace thirst
+
+test "a first dusk letter has an adult signature and costs a real collection" {
+    let s = practice_start(.Village)
+    let home = 1u64
+    s.homes[0].rule = .Loyal
+    s.homes[0].job = .Tithe
+    s.homes[0].unrest = 48
+    s.humanity = 70
+    s.turn = DAY_LENGTH
+    town_dusk(mut s)
+    let letter = s.homes[0].petition
+    assert letter.matter == .Tithe && letter.sent == 2 && awaits_ruling(s.homes[0])
+    let .Some(i) = find(s,letter.author) else { assert false; return }
+    assert is_grown(s,s.people[i]) && s.people[i].home==home && s.people[i].lives()
+    let unrest = s.homes[0].unrest
+    let (coins,blood,cost) = forecast(s)
+    assert blood==10
+    step(mut s,.Decide { home, grant:true })
+    assert s.homes[0].rest == 1 && s.homes[0].unrest == unrest-16 && s.humanity == 72
+    let (_,due,_) = forecast(s)
+    assert due==0
+    let reserve = s.blood
+    step(mut s,.Decide { home, grant:false })
+    assert s.blood==reserve && s.humanity==72
+    collect(mut s)
+    assert forecast(s)==(coins,blood,cost) && s.homes[0].rest==0
+}
+
+test "duty, pressure, rule and family history determine who writes" {
+    let s = practice_start(.Village)
+    s.homes[0].rule = .Loyal
+    s.homes[0].job = .Guard
+    assert fresh_matter(s,1)==.Watchfire
+    s.homes[0].job = .Mine
+    assert fresh_matter(s,1)==.Shift
+    s.homes[0].rule = .Mind
+    assert fresh_matter(s,1)==.Names
+    s.suspicion=60
+    assert fresh_matter(s,1)==.LooseBoard
+    s.people[0].vigil=1
+    assert fresh_matter(s,1)==.Vigil
+    send_petition(mut s)
+    assert s.homes[0].petition.author!=s.people[0].id
+    s.homes[0].rule = .Blood
+    assert fresh_matter(s,1)==.Hunger
+}
+
+test "a letter waits for payment and a refusal follows the house" {
+    let s = practice_start(.Market)
+    assert s.homes[1].petition.matter==.Watchfire
+    s.coins=0
+    step(mut s,.Decide { home:2, grant:true })
+    assert s.coins==0 && awaits_ruling(s.homes[1])
+    step(mut s,.Decide { home:2, grant:false })
+    assert s.coins==6 && s.homes[1].wrong==.Cruelty && s.homes[1].unrest==45
+    let .Found(save)=decode_save(encode_save(.Some(s.clone()),.Some(s))) else { assert false; return }
+    let .Some(t)=save.now else { assert false; return }
+    assert save.safe is .Some(safe) && awaits_ruling(safe.homes[0])
+    assert awaits_ruling(t.homes[0]) && !awaits_ruling(t.homes[1])
+    assert t.homes[1].petition.answered==1 && !t.homes[1].petition.granted
+    t.homes[1].job=.Mine
+    send_petition(mut t)
+    assert !awaits_ruling(t.homes[1])
+    t.turn=DAY_LENGTH*3
+    send_petition(mut t)
+    assert awaits_ruling(t.homes[1]) && t.homes[1].petition.matter==.Shift
+    release(mut t,2)
+    assert !petition_available(t.homes[1])
+    t.homes[1].rule=.Loyal
+    t.homes[1].job=.Guard
+    assert fresh_matter(t,2)==.None
+}
+
+test "petition choices are previewed, postponed, sealed and read again" {
+    let u=a_ui()
+    sample(mut u,scenario_id("market") ?? 0)
+    let _ = press(mut u,terminal.KEY_ESCAPE)
+    let _ = press(mut u,'o')
+    u.pick=0
+    assert screen(u,70,22).contains("Read petition")
+    assert menu_point(mut u,70,22,52,14)==terminal.KEY_ENTER
+    let _ = press(mut u,terminal.KEY_ENTER)
+    let frame = screen(u,70,22)
+    assert frame.contains("THE LAST CUP") && frame.contains("Forgive the next collection")
+    assert menu_point(mut u,70,22,35,7)==0
+    assert menu_point(mut u,70,22,35,14)=='2'
+    let _ = press(mut u,'2')
+    assert u.member==1 && awaits_ruling(u.s.homes[0])
+    let _ = press(mut u,terminal.KEY_ESCAPE)
+    assert awaits_ruling(u.s.homes[0]) && !petition_open(u)
+    let _ = press(mut u,terminal.KEY_ENTER)
+    let _ = press(mut u,terminal.KEY_DOWN)
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert u.save_due && screen(u,70,22).contains("We use wooden bowls now.")
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert screen(u,70,22).contains("Last ruling")
+    let _ = press(mut u,terminal.KEY_ENTER)
+    assert screen(u,110,36).contains("We use wooden bowls now.")
+}
+
+test "each petition badge opens its own letter without sealing a ruling" {
+    for (w,h) in [(70i64,22i64),(120,39)] {
+        let u = a_ui()
+        sample(mut u,scenario_id("market") ?? 0)
+        let _ = press(mut u,terminal.KEY_ESCAPE)
+        let _ = press(mut u,'o')
+        for i in 0u64..4 {
+            u.s.homes[i].rule = .Loyal
+            u.s.homes[i].petition = u.s.homes[0].petition
+            let (x,y) = plot(w,h,i)
+            for dx in [-5i64,0,4] {
+                u.pick = (i+1)%4
+                let key = menu_point(mut u,w,h,x+dx,y+1)
+                let _ = press(mut u,key)
+                assert petition_open(u) && u.pick == i && awaits_ruling(u.s.homes[i])
+                let _ = press(mut u,terminal.KEY_ESCAPE)
+            }
+        }
+        let (x,y) = plot(w,h,0)
+        assert menu_point(mut u,w,h,x,y+2) == '0' && u.pick == 2
+    }
+}
+
+test "old saves have no pending letters" {
+    let old = encode_save(.Some(new_game(3)),.None).replace("\"version\":$SAVE_VERSION","\"version\":9")
+    let empty = std.json.encode(Petition {})
+    let field = "\"petition\":$empty,"
+    assert old.contains(field)
+    let .Found(file)=decode_save(old.replace(field,"")) else { assert false; return }
+    assert file.version==SAVE_VERSION && file.now is .Some(s) && !petition_available(s.homes[0])
+}

@@ -192,6 +192,8 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 
 **Managing a home.** Choose Manage when facing the family, or press O to see the town. Use left and right to change jobs. To replace the current arrangement, face an adult in the family, open Manage and press 4 for Change rule. Esc keeps the current arrangement. If you rule by Fear or Mind Control you can still talk in human form to earn the family's trust, do their hunts and switch to Loyalty. Turning the family into vampires is permanent.
 
+**[The Price of Rule](docs/rule.md).** At dusk an adult in a ruled household may send a petition. Press O, select the marked house and open the letter with Enter. Preview either answer and seal your ruling, or return later with Esc. Try the Millers and Weavers in the market practice scene.
+
 ### Terminal saves and recording
 
 Saves live in `$XDG_DATA_HOME/thirst` or `~/.local/share/thirst`. The game keeps an unreadable file as `save-unreadable.json` with a numbered suffix if needed. If it cannot read or back up the file, it stops before starting a new campaign.

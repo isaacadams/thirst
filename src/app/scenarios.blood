@@ -215,6 +215,10 @@ priv fn market_start(mut s: State) {
         s.homes[i].patrols = 2
         s.homes[i].unrest = 30
     }
+    s.homes[0].job = .Tithe
+    s.homes[1].job = .Guard
+    send_petition(mut s)
+    send_petition(mut s)
 }
 
 priv fn crypt_start(mut s: State, scene: Scenario) {
