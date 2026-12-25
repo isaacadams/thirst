@@ -100,6 +100,14 @@ priv fn entry(mut g: terminal.Grid, x: i64, y: i64, what: str, on: bool, color: 
     let _ = write(mut g, x, y, "${if on { ">" } else { " " }} $what ", if on { lit_up() } else { ink_on(color, PAPER, bold) })
 }
 
+/// The drawn button and its pointer target share the same padding.
+priv fn menu_parts(u: Ui, i: u64, item: str, gap: i64) -> (str,str) {
+    let cap = cap_for(u, '1' + i.to_u32())
+    let key = if cap.len() == 1 { " $cap " } else { cap }
+    let label = if (key.len()+item.len()+2).to_i64() <= gap { " $item " } else { " $item" }
+    (move key, move label)
+}
+
 priv fn draw_menu(mut g: terminal.Grid, u: Ui, x: i64, y: i64, gap: i64, items: [str], pick: u64, hot: Option<u64> = Option<u64>.None) {
     for i in 0..items.len() {
         let at_x = x + (i % 2).to_i64() * gap
@@ -108,9 +116,9 @@ priv fn draw_menu(mut g: terminal.Grid, u: Ui, x: i64, y: i64, gap: i64, items: 
         let ready = hot is .Some(h) && h == i
         let bg = if on { WINE } else if ready { GOLD } else { PAPER }
         let key = if on || ready { ink_on(PAPER, GOLD, true) } else { ink_on(GOLD, VELVET) }
-        let cap = cap_for(u, '1' + i.to_u32())
-        let end = write(mut g, at_x, at_y, if cap.len() == 1 { " $cap " } else { cap }, key)
-        let _ = write(mut g, end, at_y, " ${items[i]} ", ink_on(if ready && !on { PAPER } else { BONE }, bg, on || ready))
+        let (cap,label) = menu_parts(u,i,items[i],gap)
+        let end = write(mut g, at_x, at_y, cap, key)
+        let _ = write(mut g, end, at_y, label, ink_on(if ready && !on { PAPER } else { BONE }, bg, on || ready))
     }
 }
 

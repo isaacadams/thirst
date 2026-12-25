@@ -65,7 +65,8 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
     panel(mut g, 0, rows - 5, split, 5, "BATTLE LOG")
     draw_lines(mut g, u, 2, rows - 4, split - 4, 3)
     panel(mut g, split, rows - 5, choices, 5, "ACTIONS")
-    let items = [move_name(u.s, MOVES[i]) for i in 0..battle_moves(u)]
+    let gap = (choices - 4) / 2
+    let items = [battle_label(u,i,gap) for i in 0..battle_moves(u)]
     // Until you've won a few fights, point out what wins them.
     let green = form_ready(u.s) && !u.s.fanged && u.s.blood >= SHIFT_BLOOD && u.foe is .Some(m) && threat(u.s, m.kind) == .Higher
     let ripe = u.foe is .Some(m) && m.hp > 0 && drainable(u.s, m)
@@ -74,10 +75,10 @@ priv fn draw_fight_text(mut g: terminal.Grid, u: Ui) {
         if m.kind.hostile() {
             draw_intent(mut g, u, m)
             if !ripe && (u.s.riposte || u.s.veiled) { hot = .Some(0) }
-            else if can_parry(u.s, m) && u.s.blood >= parry_cost(u.s, m) { hot = .Some(5) }
+            else if parry_ready(u.s, m) { hot = .Some(5) }
         } else if is_green(u.s) || u.pick == 4 || green { draw_coach(mut g, u, m) }
     }
-    draw_menu(mut g, u, split + 2, rows - 4, (choices - 4) / 2, items, u.pick, hot)
+    draw_menu(mut g, u, split + 2, rows - 4, gap, items, u.pick, hot)
     let _ = write(mut g, split + 3, rows - 1, " Arrows + ${cap_for(u, terminal.KEY_ENTER)} ", ink_on(GOLD, PAPER))
 }
 

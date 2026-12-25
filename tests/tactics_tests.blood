@@ -126,3 +126,28 @@ test "a shrouded riposte stacks both bonuses and spends both once" {
     step(mut s, .Claw)
     assert !s.riposte && !s.veiled && s.dealt >= usual + low
 }
+
+test "a long form binding leaves Parry clickable and the wildlife slot empty" {
+    let u = a_ui()
+    sample(mut u, scenario_id("beast") ?? 0)
+    for _ in 0..20 { advance(mut u) }
+    for i in 0..BINDINGS.len() { if BINDINGS[i].1 == '5' { u.binding = i } }
+    bind_key(mut u,' ')
+    assert cap_for(u,'5') == "Space"
+    for fanged in [false,true] {
+        u.s.fanged = fanged
+        let rows = screen(u,70,22).lines()
+        assert rows[20][54..55] == "6"
+        assert menu_point(mut u,70,22,38,20) == '5'
+        assert menu_point(mut u,70,22,54,20) == '6'
+        let prey = a_ui()
+        sample(mut prey, scenario_id("beast") ?? 0)
+        for _ in 0..20 { advance(mut prey) }
+        prey.s.fanged = fanged
+        prey.foe = .Some(new_mob(.Deer,8,11))
+        assert menu_point(mut prey,70,22,54,20) == 0
+    }
+    let action = menu_point(mut u,70,22,54,20)
+    let _ = press(mut u,logical(u,action | ACTION_BIT))
+    assert u.s.fanged && u.s.riposte
+}

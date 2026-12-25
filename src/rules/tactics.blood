@@ -29,6 +29,18 @@ priv fn can_parry(s: State, m: Mob) -> bool {
     !drainable(s, m) && intent(s, m.kind) != .Strike && !s.riposte && !s.veiled
 }
 
+priv fn parry_ready(s: State, m: Mob) -> bool {
+    can_parry(s, m) && s.blood >= parry_cost(s, m)
+}
+
+priv fn parry_damage(m: Mob) -> i64 {
+    std.num.min(m.kind.tier(), m.hp - 1)
+}
+
+priv fn advance_exchange(mut s: State) {
+    s.exchange = (s.exchange + 1) % PATTERN
+}
+
 priv fn parry(mut s: State, i: u64) {
     let m = s.mobs[i]
     if !can_parry(s, m) { say(mut s, "No opening. Choose another move."); return }
@@ -36,8 +48,8 @@ priv fn parry(mut s: State, i: u64) {
     if s.blood < cost { say(mut s, "Parry needs $cost blood."); return }
     s.blood -= cost
     if s.blood == 0 { s.fanged = false }
-    s.exchange = (s.exchange + 1) % PATTERN
-    s.dealt = std.num.min(m.kind.tier(), m.hp - 1)
+    advance_exchange(mut s)
+    s.dealt = parry_damage(m)
     s.mobs[i].hp -= s.dealt
     s.riposte = true
     say(mut s, "Parried! You turn ${s.dealt} damage back on the ${m.kind.name()}.")

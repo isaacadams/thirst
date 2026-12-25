@@ -160,7 +160,7 @@ priv fn run_stride(mut s: State, route: str) {
 priv fn hunter_move(s: State, m: Mob) -> Cmd {
     if drainable(s,m) { return .Feed }
     if m.kind.hostile() && (threat(s,m.kind) == .Higher || (m.kind == .Bear && s.class == .Unsworn)) { return .Flee }
-    if can_parry(s,m) && s.blood >= parry_cost(s,m) { return .Parry }
+    if parry_ready(s,m) { return .Parry }
     if m.kind.hostile() && s.hp*3 < s.max_hp && !s.riposte { return .Flee }
     if !s.fanged && form_ready(s) && s.blood >= SHIFT_BLOOD && !m.kind.small() { return .Shift }
     if s.fanged && can_mist(s) && !s.veiled && s.blood >= mist_cost(s) + SHIFT_BLOOD {

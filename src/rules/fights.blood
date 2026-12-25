@@ -98,7 +98,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                 }
             }
             if special == .Shade {
-                s.exchange = (s.exchange + 1) % PATTERN
+                advance_exchange(mut s)
                 return
             }
         },
@@ -125,7 +125,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             if s.blood == 0 { s.fanged = false }
             if knows(s, .Cocoon) { mend(mut s, 3) }
             s.veiled = true
-            s.exchange = (s.exchange + 1) % PATTERN
+            advance_exchange(mut s)
             say(mut s, "You melt into mist. The $name strikes at nothing.")
             return
         },
@@ -141,7 +141,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
         },
         _ => return,
     }
-    s.exchange = (s.exchange + 1) % PATTERN
+    advance_exchange(mut s)
     // Skittish prey can lose a counterattack, never end an encounter.
     if m.kind == .Deer && roll(mut s,4)==0 {
         say(mut s,"The deer shies away and misses its kick.")

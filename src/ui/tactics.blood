@@ -7,15 +7,23 @@ priv fn battle_moves(u: Ui) -> u64 {
     if u.foe is .Some(m) && m.kind.hostile() { MOVES.len() } else { MOVES.len() - 1 }
 }
 
+priv fn battle_label(u: Ui, i: u64, gap: i64) -> str {
+    let name = move_name(u.s, MOVES[i])
+    if MOVES[i] == .Shift && (cap_for(u,'1'+i.to_u32()).len()+name.len()+1).to_i64() > gap {
+        return if u.s.fanged { "Human" } else { "True form" }
+    }
+    name
+}
+
 priv fn battle_point(u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     let width = battle_width(w)
+    let gap = (width - 4) / 2
     for i in 0..battle_moves(u) {
         if y != h - 4 + (i / 2).to_i64() { continue }
-        let left = w - width + 2 + (i % 2).to_i64() * ((width - 4) / 2)
-        let key = '1' + i.to_u32()
-        let cap = cap_for(u, key).len().to_i64()
-        let size = (if cap == 1 { 3 } else { cap }) + move_name(u.s, MOVES[i]).len().to_i64() + 2
-        if x >= left && x < left + size { return key }
+        let left = w - width + 2 + (i % 2).to_i64() * gap
+        if x < left || x >= left + gap { continue }
+        let (cap,label) = menu_parts(u,i,battle_label(u,i,gap),gap)
+        if x < left + (cap.len()+label.len()).to_i64() { return '1' + i.to_u32() }
     }
     0
 }
@@ -49,6 +57,21 @@ priv fn tell_hint(u: Ui, m: Mob) -> str {
     "$name    ${cap_for(u, '6')}  Parry    $price"
 }
 
+priv fn claw_hint(u: Ui) -> str {
+    let s = u.s
+    if !s.riposte {
+        if s.veiled { return "From mist" }
+        if !s.fanged && form_ready(s) { return "${cap_for(u,'t')}  True form" }
+        return ""
+    }
+    match riposte_class(s) {
+        .Shade => "Dodge the next blow",
+        .Beast => "Extra blow",
+        .Noble => "Heal up to ${siphon_heal(s)} HP",
+        .Unsworn => if !s.fanged && s.skills != 0 { "${cap_for(u,'t')}  Unleash ${signature(s.class)}" } else { "Counter ready" },
+    }
+}
+
 priv fn move_preview(u: Ui, m: Mob) -> str {
     let s = u.s
     let cmd = MOVES[std.num.min(u.pick, MOVES.len() - 1)]
@@ -57,7 +80,7 @@ priv fn move_preview(u: Ui, m: Mob) -> str {
         return "Mist   ${mist_cost(s)} blood    Dodge and double your base hit"
     }
     if cmd == .Parry && can_parry(s, m) {
-        return "Block and return ${std.num.min(m.kind.tier(),m.hp-1)} damage. Empower your next strike."
+        return "Block and return ${parry_damage(m)} damage. Empower your next strike."
     }
     if cmd != .Claw { return move_help(s, cmd) }
     let (low, high) = claw_power(s, s.fanged)
@@ -65,13 +88,7 @@ priv fn move_preview(u: Ui, m: Mob) -> str {
     let a = std.num.min(cap, strike_damage(s, m, low))
     let b = std.num.min(cap, strike_damage(s, m, high))
     let damage = if a == b { "$a" } else { "$a-$b" }
-    let extra = if s.riposte { match riposte_class(s) {
-        .Shade => "Dodge the next blow",
-        .Beast => "Extra blow",
-        .Noble => "Heal up to ${siphon_heal(s)} HP",
-        .Unsworn => if !s.fanged && s.skills != 0 { "${cap_for(u,'t')}  Unleash ${signature(s.class)}" } else { "Counter ready" },
-    } } else if s.veiled { "From mist" } else if !s.fanged && form_ready(s) { "${cap_for(u,'t')}  True form" } else { "" }
-    "${cap_for(u,'1')}  ${move_name(s,cmd)}    $damage damage    $extra"
+    "${cap_for(u,'1')}  ${move_name(s,cmd)}    $damage damage    ${claw_hint(u)}"
 }
 
 priv fn draw_intent(mut g: terminal.Grid, u: Ui, m: Mob) {
