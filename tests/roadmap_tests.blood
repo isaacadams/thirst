@@ -3,7 +3,7 @@ namespace thirst
 test "version six keeps skills and uses the original class line" {
     let s = begin(27, .Beast, .Hard)
     s.skills = 37
-    let data = encode_save(.Some(s.clone()), .Some(s.clone())).replace("\"version\":7", "\"version\":6")
+    let data = encode_save(.Some(s.clone()), .Some(s.clone())).replace("\"version\":$SAVE_VERSION", "\"version\":6")
     let original = data.replace("\"line\":0,", "").replace("\"vesper\":${std.json.encode(s.vesper)},", "")
     assert !original.contains("\"vesper\"") && !original.contains("\"line\"")
     let .Found(save) = decode_save(original) else { assert false; return }

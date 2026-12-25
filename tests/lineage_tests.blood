@@ -429,7 +429,7 @@ test "an old save gets its people" {
     s.mobs.retain { m => m.who != 3 }
     for m in mut s.mobs { m.who = 0 }
     s.mobs.retain { m => m.home != 3 }
-    let .Found(save) = decode_save(encode_save(.Some(s), .None).replace("\"version\":7", "\"version\":4")) else { assert false; return }
+    let .Found(save) = decode_save(encode_save(.Some(s), .None).replace("\"version\":$SAVE_VERSION", "\"version\":4")) else { assert false; return }
     let .Some(t) = save.now else { assert false; return }
     assert t.people.len() == 7 && t.homes[1].bond == .Trusted && sound(t)
     for m in t.mobs { if m.kind == .Villager && m.hp > 0 { assert person_of(t, m) is .Some(_) } }

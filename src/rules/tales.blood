@@ -277,7 +277,16 @@ priv fn fill(s: State, p: Person, line: str) -> str {
 }
 
 /// Whether someone has more to say to you than a few words. Not while they're running to tell on you.
-pub fn has_scene(s: State, m: Mob) -> bool { m.kind == .Villager && m.tale == 0 && !offer_watch(s,m) && !(m.home==DIGGERS && watch_done(s)) && scene_with(s, m.who) is .Some(_) }
+priv fn available_scene(s: State, m: Mob) -> Option<Shown> {
+    if m.kind != .Villager || m.tale != 0 || offer_watch(s,m) || (m.home == DIGGERS && watch_done(s)) { return .None }
+    scene_with(s, m.who)
+}
+
+pub fn has_scene(s: State, m: Mob) -> bool { available_scene(s,m) is .Some(_) }
+
+priv fn protection_request(s: State, m: Mob) -> bool {
+    available_scene(s,m) is .Some(scene) && scene.beat == .Protection
+}
 
 /// The chapter someone would tell now, if they would.
 priv fn next_chapter(s: State, p: Person) -> Option<Scene> {
@@ -333,8 +342,7 @@ pub fn scene_with(s: State, id: u64) -> Option<Shown> {
 priv fn answer(mut s: State, pick: u64) {
     let .Some(m) = faced(s) else { return }
     let who = s.mobs[m].who
-    if !has_scene(s, s.mobs[m]) { return }
-    let .Some(shown) = scene_with(s, who) else { return }
+    let .Some(shown) = available_scene(s, s.mobs[m]) else { return }
     let .Some(i) = find(s, who) else { return }
     let p = s.people[i]
     match shown.beat {

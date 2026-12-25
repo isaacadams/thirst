@@ -12,12 +12,16 @@ priv fn ask_for_watch(mut s: State, home: u64) {
     note(mut s, "Wait. Will you hear us out before you go?")
 }
 
+priv fn free_and_trusted(h: Home) -> bool {
+    h.bond == .Trusted && !h.silent && h.rule == .Free && h.was == .Free
+}
+
 priv fn wants_watch(h: Home) -> bool {
-    h.bond == .Trusted && !h.silent && h.rule == .Free && h.was == .Free && h.watch == .Asking && h.patrols < 2
+    h.watch == .Asking && h.patrols < 2 && free_and_trusted(h)
 }
 
 priv fn on_watch(h: Home) -> bool {
-    h.watch == .Promised && h.rule == .Free && h.bond == .Trusted && !h.silent && h.was == .Free
+    h.watch == .Promised && free_and_trusted(h)
 }
 
 priv fn protection(s: State, p: Person) -> Shown {
@@ -58,7 +62,7 @@ priv fn answer_watch(mut s: State, home: u64, agree: bool) {
 priv fn watch_task(s: State, home: u64) -> str {
     let h = s.homes[home-1]
     if h.patrols == 2 { return "Both hunts complete." }
-    let when = if h.last_patrol >= night_of(s) || is_day(s) { "next night" } else { "tonight" }
+    let when = if patrol_tonight(s,h) { "tonight" } else { "next night" }
     "Hunt a ${patrol_quarry(home,h.patrols==1).name()} $when."
 }
 
