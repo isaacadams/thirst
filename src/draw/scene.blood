@@ -299,10 +299,13 @@ priv fn sky(s: State) -> u32 {
     if s.y >= BELOW { return 0x8E82B4 }
     let hour = s.turn % DAY_LENGTH
     let night: u32 = 0x5A68B0
-    let dawn: u32 = 0xF0B090
+    let blush: u32 = 0xAD7A9A
+    let dawn: u32 = 0xFFB46F
     let day: u32 = 0xFFFFFF
-    if hour < DAWN - PALING { return night }
-    if hour < DAWN { return mix(night, dawn, ((hour - (DAWN - PALING)) * 256 / PALING).to_u32()) }
+    let first = DAWN - PALING - 30
+    if hour < first { return night }
+    if hour < DAWN - PALING { return mix(night, blush, ((hour-first)*256/30).to_u32()) }
+    if hour < DAWN { return mix(blush, dawn, ((hour - (DAWN - PALING)) * 256 / PALING).to_u32()) }
     if hour < DAWN + 32 { return mix(dawn, day, ((hour - DAWN) * 8).to_u32()) }
     if hour >= DAY_LENGTH - 32 { return mix(day, night, ((hour - (DAY_LENGTH - 32)) * 8).to_u32()) }
     day
@@ -538,6 +541,7 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
             house_banner(mut c, dominant(s), CRYPT_X * CELL + CELL / 2 - cam_x, CRYPT_Y * CELL - cam_y, wind(CRYPT_X, CRYPT_Y, tick), PLEDGE_TICKS)
         }
     }
+    if first == 0 { morning_light(mut c,s,cam_x,cam_y,inside) }
     if unsealing { reveal_passage(mut c, SLAB_X * CELL - cam_x, SLAB_Y * CELL - cam_y, elapsed) }
     if focus > 0 || unsealing { return (cam_x, cam_y) }
     if !waking && square_pan == 0 && !in_lesson(s) { draw_mist_route(mut c, s, cam_x, cam_y, tick) }

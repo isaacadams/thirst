@@ -1,4 +1,4 @@
-/// A map selection is a person, never a position or an index into a changing crowd.
+/// A moving person is tracked by identity. A fixed refuge is tracked by its tile.
 namespace thirst
 
 const MERCHANT_ID: u64 = 0xFFFFFFFF
@@ -66,10 +66,33 @@ priv fn road_route(s: State, goal: Mob) -> Vec<(i64,i64)> {
 }
 
 priv fn route_to(s: State, gx: i64, gy: i64, meeting: bool = false) -> Vec<(i64,i64)> {
+    let roads = search_roads(s,gx,gy,meeting,false)
+    if roads.is_empty() { [] } else { roads[0].path.clone() }
+}
+
+struct Road { x: i64, y: i64, path: Vec<(i64,i64)> }
+
+priv fn retrace(queue: [(i64,i64,u64)], at: u64, last: Option<(i64,i64)> = Option<(i64,i64)>.None) -> Vec<(i64,i64)> {
+    let path: Vec<(i64,i64)> = []
+    if last is .Some(cell) { path.push(cell) }
+    let k = at
+    while k > 0 {
+        let (a,b,back) = queue[k]
+        path.push((a,b))
+        k = back
+    }
+    path
+}
+
+/// One breadth-first search finds either a single person or every usable
+/// refuge, nearest first. Only an explicit shelter trip may end on a ladder.
+priv fn search_roads(s: State, gx: i64, gy: i64, meeting: bool, shelters: bool) -> Vec<Road> {
+    let roads: Vec<Road> = []
     let seen: Vec<bool> = []
     for _ in 0..(MAP_W * MAP_H).to_u64() { seen.push(false) }
     for m in s.mobs {
         if m.hp <= 0 || !same_layer(m.y,s.y) { continue }
+        if shelters && yields(m) && !is_ladder(tile(m.x,m.y)) { continue }
         seen[(m.y * MAP_W + m.x).to_u64()] = true
     }
     // Prefer a side view of the first transformation when the path is free.
@@ -77,37 +100,47 @@ priv fn route_to(s: State, gx: i64, gy: i64, meeting: bool = false) -> Vec<(i64,
         seen[((gy-1)*MAP_W+gx).to_u64()] = true
     }
     let queue: Vec<(i64,i64,u64)> = [(s.x,s.y,0)]
-    seen[(s.y * MAP_W + s.x).to_u64()] = true
+    // Climbing leaves us on the ladder. The shortest escape can be one
+    // step off and one back. The ladder ends the route, so it cannot loop.
+    let return_ladder = shelters && tile(s.x,s.y) == '>' && !sheltered(s.x,s.y)
+    if !return_ladder { seen[(s.y * MAP_W + s.x).to_u64()] = true }
     let head: u64 = 0
     while head < queue.len() {
         let (x,y,_) = queue[head]
         head += 1
-        if dist(x,y,gx,gy) == 1 {
-            let path: Vec<(i64,i64)> = []
-            let k = head-1
-            while k > 0 {
-                let (a,b,back) = queue[k]
-                path.push((a,b))
-                k = back
-            }
-            return path
+        if !shelters && dist(x,y,gx,gy) == 1 {
+            roads.push(Road { x: gx, y: gy, path: retrace(queue,head-1) })
+            return roads
         }
         for (dx,dy) in [(1i64,0i64),(-1,0),(0,1),(0,-1)] {
             let a = x + dx
             let b = y + dy
-            if !walkable(a,b) || !same_layer(s.y,b) { continue }
+            let t = tile(a,b)
+            let bed = shelters && (t == 'b' || t == 'c')
+            if (!bed && !walkable(a,b)) || !same_layer(s.y,b) { continue }
             let idx = (b * MAP_W + a).to_u64()
             if seen[idx] { continue }
+            // Passing a villager could move them onto our only way back.
+            if return_ladder && a == s.x && b == s.y && mob_at(s,x,y) is .Some(_) { continue }
             if first_boundary(s,x,y,a,b) { continue }
             seen[idx] = true
-            if is_ladder(tile(a,b)) || blocked(s,a,b) || sealed(s,a,b) || warded(s,a,b) { continue }
-            if is_day(s) && !sheltered(a,b) { continue }
+            if blocked(s,a,b) || sealed(s,a,b) || warded(s,a,b) { continue }
+            // Never lead someone out into sunlight. If already burning, allow
+            // only a rescue trip to cross uncovered ground.
+            if is_day(s) && !sheltered(a,b) && (!shelters || sheltered(x,y)) { continue }
             let home = home_at(a,b)
-            if home > 0 && home != home_at(s.x,s.y) && !s.crown && !trusts(s,home) { continue }
+            if home > 0 && !trusts(s,home) && (shelters || (!s.crown && home != home_at(s.x,s.y))) { continue }
+            if bed || is_ladder(t) {
+                if shelters && (bed || (t == '>' && house_at(a,b) is .None)) {
+                    let path = retrace(queue,head-1,if bed { .None } else { .Some((a,b)) })
+                    roads.push(Road { x: a, y: b, path: move path })
+                }
+                continue
+            }
             queue.push((a,b,head-1))
         }
     }
-    []
+    roads
 }
 
 priv fn finish_walk(mut u: Ui, m: Mob) {
@@ -118,6 +151,7 @@ priv fn finish_walk(mut u: Ui, m: Mob) {
 }
 
 priv fn travel_tick(mut u: Ui) {
+    if u.walk_to == REFUGE { refuge_tick(mut u); return }
     let .Some(i) = destination(u.s,u.walk_to) else { u.walk_to = 0; u.tell("They've left the area."); return }
     let m = u.s.mobs[i]
     if dist(u.s.x,u.s.y,m.x,m.y) == 1 { finish_walk(mut u,m); return }
@@ -142,17 +176,26 @@ priv fn travel_tick(mut u: Ui) {
 
 priv fn atlas_key(mut u: Ui, code: u32) {
     if code == terminal.KEY_ESCAPE || code == 'm' { u.mode = .World; return }
+    if code == terminal.KEY_TAB && !u.refuges.is_empty() && !contacts(u.s).is_empty() {
+        u.cover_map = !u.cover_map
+        u.contact = 0
+        return
+    }
     let list = contacts(u.s)
-    if list.is_empty() { if is_confirm(code) { u.mode = .World }; return }
+    let n = if u.cover_map { u.refuges.len() } else { list.len() }
+    if n == 0 { if is_confirm(code) { u.mode = .World }; return }
     if direction(code) is .Some(.Move { dx, dy }) {
-        u.contact = (u.contact + (if dx+dy > 0 { 1 } else { list.len()-1 })) % list.len()
-    } else if is_confirm(code) && u.contact < list.len() {
-        let m = u.s.mobs[list[u.contact]]
+        u.contact = (u.contact + (if dx+dy > 0 { 1 } else { n-1 })) % n
+    } else if is_confirm(code) && u.contact < n {
         halt(mut u)
         u.passing = false
         u.met = .None
         u.mode = .World
-        u.walk_to = travel_id(m)
+        if u.cover_map {
+            let r = u.refuges[u.contact]
+            u.cover_goal = r.y*MAP_W+r.x
+            u.walk_to = REFUGE
+        } else { u.walk_to = travel_id(u.s.mobs[list[u.contact]]) }
         u.walk_left = 96
     }
 }

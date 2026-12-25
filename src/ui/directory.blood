@@ -131,6 +131,12 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     if u.mode == .World && (u.waking > 0 || u.unseal > 0) { return 0 }
     if u.mode is .Fight | .Pyre && u.curtain > 0 { return 0 }
     if u.mode == .Atlas { return atlas_point(mut u,w,h,x,y) }
+    if dawn_prompt(u) {
+        if y == h/2+3 && shortcut_at(u,x,w,dawn_keys()) is .Some(i) {
+            return if i == 0 { 'm' } else { terminal.KEY_ESCAPE }
+        }
+        return 0
+    }
     if showing_steps(u) {
         if y == h/2 + 5 && shortcut_at(u,x,w,step_keys()) is .Some(i) {
             return if i == 0 { terminal.KEY_ENTER } else { terminal.KEY_TAB }
@@ -148,6 +154,9 @@ priv fn menu_point(mut u: Ui, w: i64, h: i64, x: i64, y: i64) -> u32 {
     if u.mode == .World && in_lesson(u.s) { return lesson_point(u, w, h, x, y) }
     if u.mode == .World {
         let base = h-(if u.layout == 2 { 3 } else { 2 })
+        if y == base && !quest_card(u) && (exposed_to_sun(u.s) || u.walk_to == REFUGE) {
+            if centered_hit(x,w," ${sun_sign(u)} ") { return if u.walk_to == REFUGE { terminal.KEY_ESCAPE } else { 'm' } }
+        }
         if y == base && u.s.lesson == .SeekBram && u.s.y < BELOW && first_warning(u.s).is_empty() && !quest_card(u) {
             let label = next_step(u)
             if !label.is_empty() && centered_hit(x,w," $label ") {

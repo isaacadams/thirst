@@ -228,7 +228,7 @@ priv fn hint(s: State) -> str {
     if ahead(s) == 'N' { return "Enter: read the oldest grave" }
     if ahead(s) == '+' && sealed(s, s.x + s.dx, s.y + s.dy) { return lock_hint(s) }
     if ahead(s) == 'n' { return epitaph(s, grave_at(s.x + s.dx, s.y + s.dy)) }
-    if bram_bed(s) { return "Enter  Check the note under the pillow" }
+    if bram_bed(s) { return if is_bedtime(s) { "Enter   Read Bram's note and sleep" } else { "Enter  Check the note under the pillow" } }
     if faces_bed(s) { return if is_bedtime(s) { "Enter: sleep until nightfall" } else { "You can sleep here once dawn is near" } }
     if mist_route(s) is .Some(p) { return crossing_hint(s, p) }
     ""
@@ -286,6 +286,7 @@ priv fn draw_world_text(mut g: terminal.Grid, u: Ui) {
     let cols = g.cols.to_i64()
     let rows = g.rows.to_i64()
     if showing_steps(u) { draw_steps(mut g,u); return }
+    if dawn_prompt(u) { draw_dawn(mut g,u); return }
     if u.mode == .World && in_lesson(u.s) { draw_lesson(mut g, u); return }
     let w = std.num.min(cols - 4, 76)
     let x = (cols - w) / 2

@@ -50,6 +50,11 @@ pub struct Ui {
     pub contact: u64 = 0
     pub walk_to: u64 = 0
     pub walk_left: u64 = 0
+    pub refuges: Vec<Road> = []
+    pub cover_map: bool = false
+    pub cover_goal: i64 = 0
+    pub dawn_seen: bool = false
+    pub relief: i64 = 0
     pub layout: u64 = 1
     pub layout_changed: bool = false
     pub s: State

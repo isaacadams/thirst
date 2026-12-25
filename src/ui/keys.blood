@@ -403,6 +403,13 @@ pub fn press(mut u: Ui, code: u32) -> bool {
         if is_confirm(code) { return false }
     }
     if u.chooser is .Some(at) { return scenario_key(mut u, at, code) }
+    if dawn_prompt(u) {
+        if code != 'm' && code != terminal.KEY_ESCAPE { return false }
+        u.dawn_seen = true
+        halt(mut u)
+        if code == 'm' { open_atlas(mut u) }
+        return false
+    }
     if u.practice != 0 && !u.sharp && code == 'i' {
         halt(mut u)
         u.chooser = .Some(u.practice.to_u64() - 1)
@@ -622,7 +629,7 @@ priv fn world_key(mut u: Ui, code: u32) {
         return
     }
     if code == 'x' && u.lunge == 0 { act(mut u, .Mist); return }
-    if code == 'm' { halt(mut u); u.contact = 0; u.mode = .Atlas; return }
+    if code == 'm' { open_atlas(mut u); return }
     if u.left > 0 { return }
     if is_confirm(code) || code == 'f' {
         interact(mut u)

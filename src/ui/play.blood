@@ -206,6 +206,10 @@ pub fn act(mut u: Ui, cmd: Cmd) {
         u.curtain = 14
         halt(mut u)
     }
+    if !was_in && sheltered(u.s.x,u.s.y) && is_bedtime(u.s) { u.relief = 100 }
+    if u.mode == .World && (exposed_to_sun(u.s) || u.walk_to == REFUGE) {
+        refresh_refuges(mut u)
+    }
 }
 
 /// Shows what you gained as words floating up from your head.
@@ -284,6 +288,9 @@ priv fn remember(mut u: Ui, was_in: bool, fought: bool, turn: u64) {
 
 /// Picks up the game in `u.s`, in the middle of a fight if it was saved in one.
 priv fn enter(mut u: Ui, fresh: bool = false) {
+    u.dawn_seen = false
+    u.relief = 0
+    if exposed_to_sun(u.s) { refresh_refuges(mut u) }
     u.unseal = 0
     // Only the first entrance has a moving picture. A save still holds the unread memory.
     u.waking = if fresh && u.s.lesson == .Ring && dreaming(u.s) == .Some(WAKING) { WAKING_TICKS } else { 0 }
@@ -434,6 +441,8 @@ pub fn advance(mut u: Ui) {
         if u.blow.fall > FALL || u.blow.drink > DRINK { leave_fight(mut u) }
     }
     if u.left > 0 { u.left -= 1 }
+    if u.mode == .World && dawn_prompt(u) { halt(mut u); return }
+    if u.relief > 0 { u.relief -= 1 }
     if u.mode == .World && in_lesson(u.s) {
         advance_lesson(mut u)
         return
