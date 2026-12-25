@@ -1,0 +1,87 @@
+/// A promise is a personal commitment. Only a successful claim changes
+/// who rules the house. The same nightly hunts count on either path.
+namespace thirst
+
+@derive(Copy, Eq, std.Json)
+pub enum Watch { None, Asking, Promised, Declined }
+
+priv fn ask_for_watch(mut s: State, home: u64) {
+    let h = s.homes[home-1]
+    if h.rule != .Free || h.silent || h.watch != .None || h.patrols >= 2 { return }
+    s.homes[home-1].watch = .Asking
+    note(mut s, "Wait. Will you hear us out before you go?")
+}
+
+priv fn free_and_trusted(h: Home) -> bool {
+    h.bond == .Trusted && !h.silent && h.rule == .Free && h.was == .Free
+}
+
+priv fn wants_watch(h: Home) -> bool {
+    h.watch == .Asking && h.patrols < 2 && free_and_trusted(h)
+}
+
+priv fn on_watch(h: Home) -> bool {
+    h.watch == .Promised && free_and_trusted(h)
+}
+
+priv fn protection(s: State, p: Person) -> Shown {
+    let home = p.home
+    let fear = match home {
+        1 => "A rat can eat a sack. A wolf can take a child.",
+        2 => "I sit up all night with the shears across my knees.",
+        DIGGERS => "We bury the dead. Who watches us on the walk home?",
+        _ => "We make half the blades in town. We're still afraid.",
+    }
+    let first = patrol_quarry(home, false).name()
+    let last = patrol_quarry(home, true).name()
+    let task = if s.homes[home-1].patrols == 1 { "One hunt left. Kill a $last on a later night." }
+        else { "Hunt a $first one night, then a $last on a later night." }
+    let price = price_of(.Loyal)
+    Shown {
+        beat: .Protection, title: "${p.full().upper()}    A REQUEST FOR PROTECTION",
+        lines: [fear, task, "Keep us safe and we'll swear to serve you.", "Loyalty requires ${price.humanity} humanity and ${price.coins} coins at the pledge."],
+        a: "I'll keep watch. You have my word.",
+        b: "I can't promise you that.",
+    }
+}
+
+priv fn answer_watch(mut s: State, home: u64, agree: bool) {
+    let family = FAMILIES[home]
+    s.homes[home-1].watch = if agree { .Promised } else { .Declined }
+    s.homes[home-1].new_quest = agree
+    if agree {
+        note(mut s, "I'll tell the others. Tonight we can sleep in our beds.")
+        note(mut s, "You promised to protect the $family. ${watch_task(s,home)}")
+        note(mut s, "After both hunts, choose Rule and then Loyalty. Until then the house stays free.")
+    } else {
+        note(mut s, "Then we'll take turns at the door. Your bed is still yours.")
+        note(mut s, "You turned down the $family. You can still earn loyalty or choose another way to rule.")
+    }
+}
+
+priv fn watch_task(s: State, home: u64) -> str {
+    let h = s.homes[home-1]
+    if h.patrols == 2 { return "Both hunts complete." }
+    let when = if patrol_tonight(s,h) { "tonight" } else { "next night" }
+    "Hunt a ${patrol_quarry(home,h.patrols==1).name()} $when."
+}
+
+/// The next family to ask for help has heard how you treated their neighbours.
+priv fn word_of_you(s: State, home: u64) -> str {
+    for i in 0..s.homes.len() {
+        let h = s.homes[i]
+        if i+1 == home || h.silent { continue }
+        let family = FAMILIES[i+1]
+        match h.rule {
+            .Fear => return "The $family bolt the door when you pass. Must we do the same?",
+            .Mind => return "The $family all gave me the same answer. Word for word.",
+            .Loyal => return "The $family say you kept them safe. That's why I'm asking.",
+            .Blood => return "Nobody sees the $family by daylight anymore.",
+            .Free => if h.bond == .Trusted {
+                if h.watch == .Declined { return "The $family are keeping their own watch. We can do that too." }
+                if h.watch == .Promised { return "The $family say you took the night watch. We could use a hand." }
+            },
+        }
+    }
+    ""
+}

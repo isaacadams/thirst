@@ -467,12 +467,17 @@ function fit() {
   canvas.height = rows * 16
 }
 
+const NEWER = 64
+
 function frame() {
   if (stopped) return
   requestAnimationFrame(frame)
   guard(() => {
     const said = game.web_frame(page, nanoseconds(), BigInt(Math.floor(Date.now() / 1000)), cols, rows, picture, pictureSize / 4)
-    if (said & BROKEN) {
+    if (said & NEWER) {
+      blocked = unreadable = true
+      report('This campaign needs a newer build. Your save is unchanged.', true)
+    } else if (said & BROKEN) {
       blocked = unreadable = true
       report('Unreadable save kept. ' + (restore.hidden ? 'Choose New game.' : 'Try Restore backup.'), true)
     }

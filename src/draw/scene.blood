@@ -446,6 +446,9 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
             }
             match t {
                 'l' => {
+                    if grain_lamp(s, mx, my) {
+                        mark(mut c, QUERY, x + CELL / 2 - 4, y - 12 - tick / 12 % 3, 0xFFD840)
+                    }
                     if lamp_lit(s, mx) { lamps.push(lamp(x + CELL / 2, y - CELL / 6, 34 + flicker(tick, mx, my), hue_of(air))) }
                 },
                 'i' => if my >= BELOW {

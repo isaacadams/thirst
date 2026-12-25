@@ -1,0 +1,64 @@
+namespace thirst
+
+/// Keep the player at the west hut and let residents take their normal steps.
+priv fn walk_until(mut s: State, turn: u64) {
+    while s.turn < turn {
+        s.turn += 1
+        move_mobs(mut s)
+    }
+}
+
+test "free families take turns outside, sleep at home and walk to work" {
+    let s = town_under(.Free)
+    walk_until(mut s, 120)
+    let first = evening_host(s, 1)
+    assert first > 0
+    for m in s.mobs {
+        if m.who == evening_host(s, m.home) {
+            assert in_town(m.x, m.y) && !is_child(s, m)
+        } else { assert asleep(s, m) }
+    }
+    walk_until(mut s, 240)
+    for m in s.mobs { assert asleep(s, m) && tile(m.x, m.y) != '+' }
+    walk_until(mut s, DAWN + 30)
+    for m in s.mobs {
+        let to = if is_child(s, m) { (28i64, 12i64) } else { WORKPLACES[m.home - 1] }
+        assert dist(m.x, m.y, to.0, to.1) <= 2 && home_at(m.x,m.y) == 0
+    }
+    walk_until(mut s, DAY_LENGTH + 120)
+    assert first != evening_host(s, 1)
+    for m in s.mobs {
+        if m.who == evening_host(s, m.home) { assert in_town(m.x, m.y) }
+        else { assert asleep(s, m) }
+    }
+}
+
+test "families come back out even when the player sleeps through their workday" {
+    let s = town_under(.Free)
+    walk_until(mut s, DAWN - PALING)
+    s.dx = 0
+    s.dy = -1
+    step(mut s, .Sleep)
+    assert night_of(s) == 2
+    walk_until(mut s, DAY_LENGTH + 120)
+    for home in 1u64..5 {
+        let host = evening_host(s, home)
+        let outside = false
+        for m in s.mobs { if m.who == host && in_town(m.x, m.y) { outside = true } }
+        assert outside
+    }
+}
+
+test "a household can send someone else when the usual visitor is keeping vigil" {
+    let s = town_under(.Free)
+    let first = evening_host(s, 1)
+    let .Some(i) = find(s, first) else { assert false; return }
+    s.people[i].vigil = 2
+    let next = evening_host(s, 1)
+    assert next > 0 && next != first
+    walk_until(mut s, 120)
+    for m in s.mobs {
+        if m.who == next { assert in_town(m.x, m.y) && !is_child(s, m) }
+        if m.who == first { assert errand(s, m) is .None }
+    }
+}

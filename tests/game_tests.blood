@@ -174,7 +174,7 @@ test "a save that makes no sense is refused" {
     assert decode_save(encode_save(.Some(s.clone()), .None)) is .Broken
     let good = encode_save(.Some(new_game(3)), .None)
     assert decode_save(good) is .Found { .. }
-    assert decode_save(good.replace("\"version\":7", "\"version\":8")) is .Broken
+    assert decode_save(good.replace("\"version\":$SAVE_VERSION", "\"version\":${SAVE_VERSION+1}")) is .Newer
     assert decode_save(encode_save(.None, .None)) is .Nothing
 }
 
@@ -317,7 +317,8 @@ test "a favour done opens a home, and sleeping there is best" {
     s.mobs[0].home = 1
     step(mut s, .Talk)
     assert s.homes[0].bond == .Asked
-    for _ in 0..3 { credit(mut s, 1) }
+    inspect_lamp(mut s, 0)
+    inspect_lamp(mut s, 1)
     assert s.homes[0].bond == .Done
     step(mut s, .Talk)
     assert trusts(s, 1) && s.coins == 25
@@ -658,14 +659,14 @@ test "a save from before you could rule still works" {
     // There were no children then.
     s.mobs.retain { m => m.who != 3 }
     s.homes[1].bond = .Trusted
-    let text = encode_save(.Some(s), .None).replace("\"version\":7", "\"version\":3")
+    let text = encode_save(.Some(s), .None).replace("\"version\":$SAVE_VERSION", "\"version\":3")
     for gone in ["\"fanged\":false,", "\"masked\":false,", "\"crown\":false,", "\"sire_dead\":false,", ",\"rule\":\"Free\",\"job\":\"Idle\",\"unrest\":0,\"awed\":false"] {
         assert text.contains(gone)
         text = text.replace(gone, "")
     }
     let .Found(save) = decode_save(text) else { assert false; return }
     let .Some(t) = save.now else { assert false; return }
-    assert t.homes[1].bond == .Trusted && !t.fanged && count_ruled(t) == 0 && save.version == 7 && t.people.len() == 9
+    assert t.homes[1].bond == .Trusted && !t.fanged && count_ruled(t) == 0 && save.version == SAVE_VERSION && t.people.len() == 9
 }
 
 test "every figure is well formed" {
@@ -850,4 +851,16 @@ test "Deathless is told in the fight it saves you from" {
     let told = false
     for l in s.log { if l.contains("Then you don't") { told = true } }
     assert told && s.phase == .Playing && s.hp > 0
+}
+
+test "version seven previews only open where their progress can be preserved" {
+    let text = encode_save(.None, .Some(new_game(3)))
+    let old = text.replace("\"version\":$SAVE_VERSION", "\"version\":7")
+    assert decode_save(old) is .Found(_)
+    if SAVE_VERSION < 8 {
+        assert decode_save(old.replace("\"safe\":{", "\"safe\":{\"grain_trail\":true,")) is .Newer
+    }
+    if SAVE_VERSION < 9 {
+        assert decode_save(old.replace("\"safe\":{", "\"safe\":{\"riposte\":true,")) is .Newer
+    }
 }

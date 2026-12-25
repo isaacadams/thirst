@@ -62,6 +62,10 @@ priv fn walk_goal(s: State, m: Mob) -> Mob {
 /// map and the walk show the same route. Re-plan each stride. A moving villager can turn a corner or block a
 /// doorway while the player walks. Never cross a ladder or spend Mist.
 priv fn road_route(s: State, goal: Mob) -> Vec<(i64,i64)> {
+    route_to(s, goal.x, goal.y, s.lesson == .SeekBram && is_bram(s,goal))
+}
+
+priv fn route_to(s: State, gx: i64, gy: i64, meeting: bool = false) -> Vec<(i64,i64)> {
     let seen: Vec<bool> = []
     for _ in 0..(MAP_W * MAP_H).to_u64() { seen.push(false) }
     for m in s.mobs {
@@ -69,8 +73,8 @@ priv fn road_route(s: State, goal: Mob) -> Vec<(i64,i64)> {
         seen[(m.y * MAP_W + m.x).to_u64()] = true
     }
     // Prefer a side view of the first transformation when the path is free.
-    if s.lesson == .SeekBram && goal.y > 0 && is_bram(s,goal) && dist(s.x,s.y,goal.x,goal.y)>1 && free(s,goal.x-1,goal.y) {
-        seen[((goal.y-1)*MAP_W+goal.x).to_u64()] = true
+    if meeting && gy > 0 && dist(s.x,s.y,gx,gy)>1 && free(s,gx-1,gy) {
+        seen[((gy-1)*MAP_W+gx).to_u64()] = true
     }
     let queue: Vec<(i64,i64,u64)> = [(s.x,s.y,0)]
     seen[(s.y * MAP_W + s.x).to_u64()] = true
@@ -78,7 +82,7 @@ priv fn road_route(s: State, goal: Mob) -> Vec<(i64,i64)> {
     while head < queue.len() {
         let (x,y,_) = queue[head]
         head += 1
-        if dist(x,y,goal.x,goal.y) == 1 {
+        if dist(x,y,gx,gy) == 1 {
             let path: Vec<(i64,i64)> = []
             let k = head-1
             while k > 0 {

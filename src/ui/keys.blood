@@ -498,7 +498,10 @@ priv fn story_key(mut u: Ui, code: u32) {
         u.mode = .Villager
         u.pick = 0
         let lines = u.s.log.len()
+        let home = family_faced(u.s)
+        let promise = home > 0 && faced(u.s) is .Some(i) && protection_request(u.s, u.s.mobs[i])
         act(mut u, .Answer { pick })
+        if promise && on_watch(u.s.homes[home-1]) { quest_received(mut u, home) }
         after_reply(mut u)
         if u.mode == .Villager && !(faced(u.s) is .Some(k) && u.s.mobs[k].hp > 0) {
             // Nobody is left to talk to, so the world tells the rest.
@@ -652,7 +655,7 @@ priv fn interact(mut u: Ui) {
         act(mut u, .Open)
     } else if faces_bed(u.s) {
         act(mut u, .Sleep)
-    } else if ahead(u.s) == 'n' || ahead(u.s) == 'N' {
+    } else if faces_grain(u.s) || ahead(u.s) == 'n' || ahead(u.s) == 'N' {
         act(mut u, .Read)
     }
 }

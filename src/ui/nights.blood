@@ -27,7 +27,7 @@ priv fn draw_nights(mut g: terminal.Grid, u: Ui) {
         (s.found_bed || willing, if s.bram_trust { "Check the bed in the west hut. Sleep near dawn." } else { "Find a bed or coffin. Sleep near dawn." }),
         (gear, if bram_discount(s) { "Peddler below west hut. Bram pays 10 toward gear." } else { "Buy claws or leather below the west hut." }),
         (willing, shelter_task(s)),
-        (ruled_one, "Ask a villager to Rule their house. Compare terms."),
+        (ruled_one, "Hear a family out. Choose Rule to compare terms."),
         (s.gave_order, "Press O for Town. Give orders with Left and Right."),
     ]
     for i in 0..3u64 {

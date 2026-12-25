@@ -1,0 +1,68 @@
+namespace thirst
+
+test "headless routes repeat the same opening and use the advertised stops" {
+    let hunt = campaign(1,.Easy,"hunt")
+    let claws = campaign(1,.Easy,"claws")
+    let village = campaign(1,.Easy,"village")
+    assert hunt.bram > 0 && hunt.bram == claws.bram && claws.bram == village.bram
+    assert hunt.gear == 0 && hunt.grain == 0
+    assert claws.gear > claws.bram && claws.grain == 0
+    assert village.grain > village.bram && village.gear > village.grain
+    assert village.outcome == "level5" && village.level == AWAKENING
+    assert village.mist > village.gear && village.mist < village.turn
+    let replay = campaign(1,.Easy,"village")
+    assert replay.turn == village.turn && replay.beats == village.beats && replay.rounds == village.rounds
+    assert replay.turn <= RUN_LIMIT && replay.beats < replay.turn && replay.rounds > 0
+}
+
+test "a hunter checks the other floor before leaving the hut" {
+    let s = new_game(11)
+    s.x = 4
+    s.y = 5
+    s.found_bed = true
+    s.level = 3
+    s.mobs = [new_mob(.Ghoul,41,28)]
+    run_stride(mut s,"hunt")
+    assert s.x == 4 && s.y == 5
+    s.level = 4
+    s.max_hp += (s.level - 1) * LEVEL_HP
+    s.hp = s.max_hp
+    run_stride(mut s,"hunt")
+    assert s.x != 4 || s.y != 5
+    s.x = 23
+    s.y = 27
+    assert closest_prey(s,false) == .Some(0)
+    s.mobs[0].dazed = 8
+    assert closest_prey(s,false) is .None
+    s.mobs[0].dazed = 0
+    s.hp = 16
+    assert closest_prey(s,false) is .None
+}
+
+test "the hunter uses Mist when a normal hit cannot stagger its prey" {
+    let s = new_game(11)
+    let ghoul = new_mob(.Ghoul,23,27)
+    s.level = MIST_LEVEL
+    s.fanged = true
+    s.blood = mist_cost(s) + SHIFT_BLOOD
+    assert hunter_move(s,ghoul) is .Mist
+    s.veiled = true
+    assert hunter_move(s,ghoul) is .Claw
+    s.veiled = false
+    s.blood -= 1
+    assert hunter_move(s,ghoul) is .Claw
+    s.blood += 1
+    assert hunter_move(s,new_mob(.Vampire,23,27)) is .Flee
+    ghoul.hp = drain_mark(s,ghoul) + 1
+    assert hunter_move(s,ghoul) is .Claw
+    ghoul.hp -= 1
+    assert hunter_move(s,ghoul) is .Feed
+}
+
+test "the village route can collect the grain reward even on the three missing seeds" {
+    for seed in [3u64,59,107] {
+        let r = campaign(seed,.Easy,"village")
+        assert r.grain_asked > r.bram && r.grain_ready > r.grain_asked && r.grain > r.grain_ready
+        assert r.outcome == "level5" && r.crossings < 20
+    }
+}

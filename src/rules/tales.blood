@@ -244,7 +244,7 @@ const HEIR: Scene = Scene {
 
 /// What a scene is for.
 @derive(Copy, Eq)
-pub enum Moment { Chapter, Farewell, Offer }
+pub enum Moment { Chapter, Farewell, Offer, Protection }
 
 /// A scene with its words filled in, ready to show.
 pub struct Shown { pub beat: Moment, pub title: str, pub lines: Vec<str>, pub a: str, pub b: str }
@@ -277,7 +277,16 @@ priv fn fill(s: State, p: Person, line: str) -> str {
 }
 
 /// Whether someone has more to say to you than a few words. Not while they're running to tell on you.
-pub fn has_scene(s: State, m: Mob) -> bool { m.kind == .Villager && m.tale == 0 && !offer_watch(s,m) && !(m.home==DIGGERS && watch_done(s)) && scene_with(s, m.who) is .Some(_) }
+priv fn available_scene(s: State, m: Mob) -> Option<Shown> {
+    if m.kind != .Villager || m.tale != 0 || offer_watch(s,m) || (m.home == DIGGERS && watch_done(s)) { return .None }
+    scene_with(s, m.who)
+}
+
+pub fn has_scene(s: State, m: Mob) -> bool { available_scene(s,m) is .Some(_) }
+
+priv fn protection_request(s: State, m: Mob) -> bool {
+    available_scene(s,m) is .Some(scene) && scene.beat == .Protection
+}
 
 /// The chapter someone would tell now, if they would.
 priv fn next_chapter(s: State, p: Person) -> Option<Scene> {
@@ -319,6 +328,12 @@ pub fn scene_with(s: State, id: u64) -> Option<Shown> {
         let lines: Vec<str> = ["${p.called()} is very small in the bed, and very old.", "\"You came. Look at you. You haven't changed at all.", if mem.is_empty() { "I wish I'd known you better.\"" } else { "Do you remember? ${upper_first(mem)}.\"" }]
         return .Some(Shown { beat: .Farewell, title: "${p.full().upper()}, AGED ${age_of(s, p)}", lines: move lines, a: "Hold ${p.hers()} hand until it's over.", b: "\"I'll remember you when nobody else does.\"" })
     }
+    let h = s.homes[p.home-1]
+    // Hand in the family's work before beginning a personal chapter.
+    if h.bond == .Done { return .None }
+    if wants_watch(h) && !h.cross && is_grown(s,p) && !before_favours(s) && s.humanity > DREADED {
+        return .Some(protection(s, p))
+    }
     let .Some(c) = next_chapter(s, p) else { return .None }
     .Some(Shown { beat: .Chapter, title: "${p.full().upper()}, AGED ${age_of(s, p)}", lines: [fill(s, p, l) for l in c.lines], a: fill(s, p, c.a), b: fill(s, p, c.b) })
 }
@@ -327,11 +342,11 @@ pub fn scene_with(s: State, id: u64) -> Option<Shown> {
 priv fn answer(mut s: State, pick: u64) {
     let .Some(m) = faced(s) else { return }
     let who = s.mobs[m].who
-    if !has_scene(s, s.mobs[m]) { return }
-    let .Some(shown) = scene_with(s, who) else { return }
+    let .Some(shown) = available_scene(s, s.mobs[m]) else { return }
     let .Some(i) = find(s, who) else { return }
     let p = s.people[i]
     match shown.beat {
+        .Protection => answer_watch(mut s, p.home, pick == 0),
         .Chapter => {
             let .Some(c) = next_chapter(s, p) else { return }
             s.people[i].choices = p.choices | (pick + 1) << (p.chapter * 2)

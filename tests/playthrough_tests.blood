@@ -24,7 +24,7 @@ priv fn route(s: State, gx: i64, gy: i64, reach: i64) -> Option<Cmd> {
         for (dx, dy) in dirs {
             let nx = x + dx
             let ny = y + dy
-            if !walkable(nx, ny) || blocked(s, nx, ny) || is_ladder(tile(nx, ny)) || mob_at(s, nx, ny) is .Some(_) { continue }
+            if !walkable(nx, ny) || blocked(s, nx, ny) || warded(s, nx, ny) || is_ladder(tile(nx, ny)) || mob_at(s, nx, ny) is .Some(_) { continue }
             let at = (ny * MAP_W + nx).to_u64()
             if seen[at] { continue }
             seen[at] = true
@@ -65,31 +65,6 @@ priv fn back_away(s: State) -> Option<Cmd> {
         if walkable(x, y) && !is_ladder(tile(x, y)) && mob_at(s, x, y) is .None && dist(x, y, m.x, m.y) > dist(s.x, s.y, m.x, m.y) { return .Some(.Move { dx, dy }) }
     }
     .None
-}
-
-/// Whether the simple player would take this on now.
-priv fn dares(s: State, m: Mob, evil: bool) -> bool {
-    let well = s.hp * 100 / s.max_hp
-    let needy = s.blood * 10 < s.max_blood * 7 || well < 70
-    let harder: i64 = if s.grade == .Easy { 0 } else { 1 }
-    match m.kind {
-        .Villager => evil && lethal_lock(s).is_empty() && !is_child(s, m) && !is_turned(s, m),
-        .Rat | .Deer => (m.y < BELOW || haven(m.x, m.y) || s.level >= 4) && (needy || worth(s, m.kind) > 0),
-        .Wolf => s.level >= 2 + harder && well >= 60 && (needy || worth(s, m.kind) > 0),
-        .Ghoul => s.level >= 3 + harder && well >= 60 && worth(s, m.kind) > 0,
-        .Bear => s.level >= 5 + harder && well >= 80,
-        .Vampire | .Hunter => s.level >= 5 && well >= 80,
-        .Wight => s.level >= 6 && well >= 90,
-        .Sire => s.level >= 8 && (s.grade != .Nightmare || (sold_out(s, 0) && sold_out(s, 1))) && well >= 90 && s.blood * 10 >= s.max_blood * 7,
-        .Priest => s.level >= 7 && well >= 90 && s.blood * 10 >= s.max_blood * 7,
-        .Peddler => false,
-    }
-}
-
-/// Whether something the simple player wouldn't fight is close to its prey.
-priv fn risky(s: State, prey: Mob) -> bool {
-    for m in s.mobs { if m.hp > 0 && m.kind.hostile() && dist(m.x, m.y, prey.x, prey.y) <= 5 && !dares(s, m, false) { return true } }
-    false
 }
 
 /// A simple player: sleep by day in the hut, hunt what it dares to, and go for the old lord once
@@ -256,6 +231,8 @@ priv fn conquer(s: State) -> Cmd {
     let pick: Option<Mob> = .None
     for m in s.mobs {
         if !((m.kind == .Priest && dares(s, m, false)) || (m.kind == .Villager && !ruled(s, m.home) && m.tale == 0 && !is_child(s, m))) || m.hp <= 0 { continue }
+        // Use Fear in private. Transforming in a crowded street scatters witnesses.
+        if s.class == .Beast && m.kind == .Villager && !asleep(s, m) { continue }
         let d = dist(m.x, m.y, s.x, s.y)
         if d < best && (route(s, m.x, m.y, 1) is .Some(_) || d == 1) {
             best = d
