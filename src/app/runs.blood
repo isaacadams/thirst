@@ -20,6 +20,19 @@ struct Run {
     x: i64 = 0
     y: i64 = 0
     outcome: str = "limit"
+    parries: u64 = 0
+    counters: u64 = 0
+    taken: i64 = 0
+    veils: u64 = 0
+    evolved: u64 = 0
+    wights: u64 = 0
+    wight_taken: i64 = 0
+    wight_low: i64 = 100
+    siphoned: i64 = 0
+    wight_moves: u64 = 0
+    wight_counters: u64 = 0
+    hp: i64 = 0
+    blood: i64 = 0
 }
 
 /// Pick one legal stride. Facing a target costs no game time, like the map.
@@ -57,13 +70,22 @@ priv fn closest_prey(s: State, rats: bool) -> Option<u64> {
         if m.hp <= 0 || m.dazed > 0 { continue }
         let local = same_layer(m.y,s.y)
         if rats && (!local || m.kind != .Rat) { continue }
-        // Stay clear of the eastern graveyard. Below it, the far galleries
-        // have fresh ghouls each dawn and are worth exploring after Mist.
-        if m.x > 36 && !(m.kind == .Ghoul && can_mist(s)) { continue }
+        // Save the graveyard for after the class choice. Below it, the far
+        // galleries have fresh ghouls each dawn and are worth exploring after Mist.
+        if s.class == .Unsworn && m.x > 36 && !(m.kind == .Ghoul && can_mist(s)) { continue }
         if s.lesson == .Rat && !is_bold(s,m) { continue }
         if owes_bram(s) && m.y >= DEEP { continue }
         if !rats && m.kind.small() && risky(s,m) { continue }
-        if !m.kind.small() && (!(m.kind is .Wolf | .Ghoul) || !dares(s,m,false)) { continue }
+        if s.class != .Unsworn {
+            if !(m.kind is .Wolf | .Ghoul | .Vampire | .Bear | .Wight | .Rat | .Deer) { continue }
+            if m.kind == .Wight {
+                // The third wight is behind the old lord's locked door.
+                if house_at(m.x,m.y) == .Some(CRYPT) { continue }
+                if s.level >= EVOLVES && s.hp*2 >= s.max_hp { return .Some(i) }
+                continue
+            }
+            if !dares(s,m,false) { continue }
+        } else if !m.kind.small() && (!(m.kind is .Wolf | .Ghoul) || !dares(s,m,false)) { continue }
         let d = if local { dist(s.x,s.y,m.x,m.y) } else { other_floor }
         if d < best { best = d; target = .Some(i) }
     }
@@ -72,6 +94,13 @@ priv fn closest_prey(s: State, rats: bool) -> Option<u64> {
 
 priv fn back_to_hut(mut s: State) {
     if s.y >= BELOW { to_ladder(mut s, if s.x < 13 { 0 } else { 1 }); return }
+    // A deer fleeing north can stop on the only approach to the hut.
+    // The map avoids occupied tiles, so walk up to it and ask it to move.
+    let entry = HOUSES[0].y1 + 1
+    if house_at(s.x,s.y) != .Some(0) && mob_at(s,6,entry) is .Some(i) && yields(s.mobs[i]) {
+        probe_toward(mut s,6,entry,.Pass)
+        return
+    }
     if is_bedtime(s) || dist(s.x,s.y,4,4)>1 || !s.found_bed { probe_toward(mut s,4,4,.Sleep) }
 }
 
@@ -126,23 +155,47 @@ priv fn run_stride(mut s: State, route: str) {
     } else { back_to_hut(mut s) }
 }
 
-/// Save Mist for a fight where even the best ordinary hit would leave
-/// the prey too strong to drain. Keep enough blood to hold true form.
+/// Protect a counter until we can spend it in true form. Skip Mist if
+/// the prepared strike already has enough power to stagger the target.
 priv fn hunter_move(s: State, m: Mob) -> Cmd {
     if drainable(s,m) { return .Feed }
-    if m.kind.hostile() && (s.hp*3 < s.max_hp || threat(s,m.kind) == .Higher || m.kind == .Bear) { return .Flee }
+    if m.kind.hostile() && (threat(s,m.kind) == .Higher || (m.kind == .Bear && s.class == .Unsworn)) { return .Flee }
+    if parry_ready(s,m) { return .Parry }
+    if m.kind.hostile() && s.hp*3 < s.max_hp && !s.riposte { return .Flee }
     if !s.fanged && form_ready(s) && s.blood >= SHIFT_BLOOD && !m.kind.small() { return .Shift }
     if s.fanged && can_mist(s) && !s.veiled && s.blood >= mist_cost(s) + SHIFT_BLOOD {
         let (_, high) = claw_power(s,true)
-        if m.hp - high > drain_mark(s,m) { return .Mist }
+        if m.hp - strike_damage(s,m,high) > drain_mark(s,m) { return .Mist }
     }
     .Claw
 }
 
-priv fn campaign(seed: u64, grade: Grade, route: str) -> Run {
-    let u = Ui { s: begin(seed,.Unsworn,grade) }
-    seal_in(mut u.s)
+priv fn exchange_move(mut s: State, mut r: Run, i: u64) {
+    let m = s.mobs[i]
+    let cmd = hunter_move(s,m)
+    let counter = if cmd == .Claw && s.riposte { riposte_class(s) } else { Class.Unsworn }
+    let before = s.hp
+    r.siphoned += siphon_recovery(s,counter)
+    step(mut s,cmd)
+    r.rounds += 1
+    r.taken += s.taken
+    if cmd == .Parry && s.riposte { r.parries += 1 }
+    if cmd == .Mist && s.veiled { r.veils += 1 }
+    if counter != .Unsworn { r.counters += 1 }
+    if m.kind == .Wight {
+        r.wight_moves += 1
+        r.wight_taken += s.taken
+        let low = std.num.max(0,std.num.min(before,s.hp))
+        r.wight_low = std.num.min(r.wight_low,100*low/s.max_hp)
+        if counter != .Unsworn { r.wight_counters += 1 }
+        if s.mobs[i].hp <= 0 { r.wights += 1 }
+    }
+}
+
+priv fn play_route(mut u: Ui, route: str) -> Run {
     let r = Run {}
+    let opening = u.s.class == .Unsworn
+    let deadline = u.s.turn + RUN_LIMIT
     // Bound even fights and scenes that do not advance the world clock.
     for _ in 0..RUN_LIMIT*2 {
         if u.s.phase != .Playing || u.s.pyre > 0 { r.outcome = "lost"; break }
@@ -153,23 +206,26 @@ priv fn campaign(seed: u64, grade: Grade, route: str) -> Run {
         if r.grain_ready == 0 && bond == .Done { r.grain_ready = u.s.turn }
         if r.grain == 0 && bond == .Trusted { r.grain = u.s.turn }
         if r.mist == 0 && can_mist(u.s) { r.mist = u.s.turn }
-        if u.s.level >= AWAKENING { r.outcome = "level5"; break }
-        if u.s.turn >= RUN_LIMIT { break }
+        if opening && awakening(u.s) { r.outcome = "level5"; break }
+        if !opening && u.s.level >= EVOLVES && r.evolved == 0 {
+            step(mut u.s,.Learn { skill: RANK_TWO })
+            if learned(u.s,RANK_TWO) { r.evolved = u.s.turn }
+        }
+        if !opening && r.evolved != 0 && r.wights == 2 { r.outcome = "cleared"; break }
+        if u.s.turn >= deadline { break }
         if in_lesson(u.s) {
             if crossing_square(u) { advance_lesson(mut u); continue }
             lesson_key(mut u, if u.s.lesson is .Prove | .Seen { 't' } else { terminal.KEY_ENTER })
         } else if u.s.foe is .Some(i) {
-            let cmd = hunter_move(u.s,u.s.mobs[i])
-            step(mut u.s,cmd)
-            r.rounds += 1
+            exchange_move(mut u.s,mut r,i)
         } else {
             let (x,y) = (u.s.x,u.s.y)
             let before = u.s.turn
             run_stride(mut u.s,route)
-            if can_mist(u.s) && !same_layer(y,u.s.y) { r.crossings += 1 }
+            if opening && can_mist(u.s) && !same_layer(y,u.s.y) { r.crossings += 1 }
             // Match the playthrough tests. Two walking strides to a beat.
             if (x != u.s.x || y != u.s.y) && (u.s.x + u.s.y) % 2 == 0 { continue }
-            if u.s.turn == before && u.s.foe is .None && !in_lesson(u.s) && u.s.level < AWAKENING {
+            if u.s.turn == before && u.s.foe is .None && !in_lesson(u.s) && !awakening(u.s) {
                 step(mut u.s,.Beat)
                 r.beats += 1
             }
@@ -179,24 +235,36 @@ priv fn campaign(seed: u64, grade: Grade, route: str) -> Run {
     r.turn = u.s.turn
     r.x = u.s.x
     r.y = u.s.y
+    r.hp = u.s.hp
+    r.blood = u.s.blood
     r
+}
+
+priv fn opening_run(seed: u64, grade: Grade, route: str) -> (Run, State) {
+    let u = Ui { s: begin(seed,.Unsworn,grade) }
+    seal_in(mut u.s)
+    let r = play_route(mut u,route)
+    (r,u.s)
 }
 
 priv fn run_campaigns(args: [str]) -> u8 needs { std.sys.Stdio } {
     let csv = args[args.len()-1] == "--csv"
     let n = args.len() - (if csv { 1 } else { 0 })
+    let classes = n > 1 && args[n-1] == "--classes"
+    if classes { n -= 1 }
     let count = if n > 1 { std.num.parse_u64(args[1]) ?? 0 } else { 0 }
     let start = if n > 2 { std.num.parse_u64(args[2]) ?? 0 } else { 1 }
     let route = if n > 3 { args[3] } else { "compare" }
     let difficulty = if n > 4 { args[4] } else { "easy" }
     if count == 0 || count > 10000 || start % 2 == 0 || start > 18446744073709551615u64 - 2*count ||
         n > 5 || (route != "compare" && route != "hunt" && route != "claws" && route != "village") || (difficulty != "easy" && difficulty != "hard" && difficulty != "nightmare") {
-        std.sys.Stdio.eprintln("Use --runs COUNT [ODD_SEED] [compare|hunt|claws|village] [easy|hard|nightmare] [--csv]. Count must be 1 to 10000.")
+        std.sys.Stdio.eprintln("Use --runs COUNT [ODD_SEED] [compare|hunt|claws|village] [easy|hard|nightmare] [--classes] [--csv]. Count must be 1 to 10000.")
         return 2
     }
     let grade: Grade = match difficulty { "easy" => .Easy, "hard" => .Hard, _ => .Nightmare }
+    if classes { return compare_classes(count,start,route,grade,csv) }
     let out = std.bytes.Bytes.new()
-    if csv { out.push_str("route,grade,seed,result,level,turn,beats,rounds,bram,gear,grain,mist,x,y,grain_asked,grain_ready,level4_crossings\n") }
+    if csv { out.push_str("route,grade,seed,result,level,turn,beats,rounds,bram,gear,grain,mist,x,y,grain_asked,grain_ready,level4_crossings,parries\n") }
     for name in ROUTES {
         if route != "compare" && route != name { continue }
         let times: Vec<u64> = []
@@ -204,10 +272,10 @@ priv fn run_campaigns(args: [str]) -> u8 needs { std.sys.Stdio } {
         let lost: u64 = 0
         for i in 0..count {
             let seed = start + i*2
-            let r = campaign(seed,grade,name)
+            let (r,_) = opening_run(seed,grade,name)
             if r.outcome == "level5" { times.push(r.turn); active.push(r.beats) }
             if r.outcome == "lost" { lost += 1 }
-            if csv { out.push_str("$name,$difficulty,$seed,${r.outcome},${r.level},${r.turn},${r.beats},${r.rounds},${r.bram},${r.gear},${r.grain},${r.mist},${r.x},${r.y},${r.grain_asked},${r.grain_ready},${r.crossings}\n") }
+            if csv { out.push_str("$name,$difficulty,$seed,${r.outcome},${r.level},${r.turn},${r.beats},${r.rounds},${r.bram},${r.gear},${r.grain},${r.mist},${r.x},${r.y},${r.grain_asked},${r.grain_ready},${r.crossings},${r.parries}\n") }
         }
         if csv { continue }
         times.sort()

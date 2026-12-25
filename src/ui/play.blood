@@ -49,6 +49,7 @@ priv fn let_by(u: Ui, x: i64, y: i64) -> bool { free(u.s, x, y) && !warded(u.s, 
 pub fn act(mut u: Ui, cmd: Cmd) {
     let hp = u.s.hp
     let fighting = u.s.foe
+    let follow = u.s.riposte
     let x = u.s.x
     let y = u.s.y
     let turn = u.s.turn
@@ -130,8 +131,9 @@ pub fn act(mut u: Ui, cmd: Cmd) {
             u.blow.taken_for = 0
             u.blow.dealt = u.s.dealt
             u.blow.taken = u.s.taken
-            u.blow.heavy = u.s.doubled
-            if cmd == .Claw && u.s.dealt > 0 { u.blow.foe = 10 }
+            u.blow.heavy = u.s.doubled || cmd == .Parry || (follow && cmd == .Claw)
+            if cmd is .Claw | .Parry && u.s.dealt > 0 { u.blow.foe = 10 }
+            if cmd == .Parry && u.s.dealt > 0 && !drainable(u.s, now) { u.pick = 0 }
             u.foe = .Some(now)
             if now.hp <= 0 {
                 if cmd == .Feed { u.blow.drink = 1 } else { u.blow.fall = 1 }

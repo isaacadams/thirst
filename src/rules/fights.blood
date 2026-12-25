@@ -7,6 +7,8 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
     s.foe = .Some(i)
     s.landing = 0
     s.veiled = false
+    s.riposte = false
+    s.exchange = 0
     s.fresh = true
     s.masked = !s.fanged
     s.dealt = 0
@@ -36,21 +38,26 @@ priv fn start_fight(mut s: State, i: u64, how: str) {
 priv fn fight(mut s: State, i: u64, cmd: Cmd) {
     let m = s.mobs[i]
     let name = m.kind.name()
+    let tell = intent(s, m.kind)
     match cmd {
+        .Parry => { parry(mut s, i); return },
         .Claw => {
             // One blow never spills blood you had no chance to drink. The old lord won't be clawed to
             // death at all, nor will the rat you learn to drink from.
-            let least: i64 = if m.kind == .Sire || !drainable(s, m) || s.lesson == .Rat { 1 } else { 0 }
+            let least = strike_floor(s, m)
             let (low, high) = claw_power(s, s.fanged)
-            let hit = low + roll(mut s, (high - low + 1).to_u64()).to_i64() + line_hit(s, m)
-            if s.veiled || (s.fresh && s.fanged && has(s, .Shade, 2)) {
-                hit *= 2
-                s.doubled = true
-            }
+            let power = low + roll(mut s, (high - low + 1).to_u64()).to_i64()
+            let hit = std.num.min(m.hp - least, strike_damage(s, m, power))
+            let follow = s.riposte
+            let special = if follow { riposte_class(s) } else { Class.Unsworn }
+            s.doubled = doubled_claw(s)
+            s.riposte = false
             s.dealt = hit
             s.fresh = false
             if s.fanged && has(s, .Noble, 6) && s.blood >= 2 { s.blood -= 2 }
             s.mobs[i].hp = std.num.max(m.hp - hit, least)
+            let healed = siphon_recovery(s, special)
+            if healed > 0 { mend(mut s, healed) }
             let stagger = !drainable(s, m) && drainable(s, s.mobs[i])
             after_hit(mut s, stagger)
             if s.fanged && has(s, .Noble, 2) { mend(mut s, 2) }
@@ -70,7 +77,10 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                 count_death(mut s, m)
                 return
             }
-            if stagger {
+            if follow {
+                let extra = if healed > 0 { "   +$healed HP" } else if special == .Shade { "   Evaded!" } else { "" }
+                say(mut s, "${signature(special)}   $hit damage$extra")
+            } else if stagger {
                 say(mut s, "You hit for $hit. The $name staggers! Drain it now!")
             } else {
                 say(mut s, "You ${strike(s).lower()} the $name for $hit.")
@@ -87,6 +97,10 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                     say(mut s, "One of your turned leaps from the dark and bites the $name for $bite!")
                 }
             }
+            if special == .Shade {
+                advance_exchange(mut s)
+                return
+            }
         },
         .Feed => {
             if drainable(s, m) {
@@ -98,6 +112,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             tire(mut s)
         },
         .Mist => {
+            if s.veiled { say(mut s, "Already mist. Strike from cover."); return }
             if !can_mist(s) {
                 say(mut s, "You can't become mist until level $MIST_LEVEL.")
                 return
@@ -107,8 +122,10 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                 return
             }
             s.blood -= mist_cost(s)
+            if s.blood == 0 { s.fanged = false }
             if knows(s, .Cocoon) { mend(mut s, 3) }
             s.veiled = true
+            advance_exchange(mut s)
             say(mut s, "You melt into mist. The $name strikes at nothing.")
             return
         },
@@ -124,22 +141,28 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
         },
         _ => return,
     }
+    advance_exchange(mut s)
     // Skittish prey can lose a counterattack, never end an encounter.
     if m.kind == .Deer && roll(mut s,4)==0 {
         say(mut s,"The deer shies away and misses its kick.")
         return
     }
-    let more = if m.kind == .Sire { RUSTED - m.rust } else { 0 }
+    let more = if m.kind == .Sire { RUSTED - m.rust } else if tell == .Maul { 3 } else { 0 }
     let hit = std.num.max(m.kind.attack() + more + roll(mut s, 3).to_i64() + std.num.min(s.grade.bite(), std.num.max(m.kind.tier() - 1, 0)) - armor(s, s.fanged), 1)
     s.hp -= hit
     s.taken = hit
-    if m.kind == .Sire && roll(mut s, 2) == 0 {
+    if tell == .Smite {
+        let burn = std.num.min(s.blood, 4)
+        s.blood -= burn
+        if s.blood == 0 { s.fanged = false }
+        say(mut s, "Holy fire! -$hit HP   -$burn blood")
+    } else if m.kind == .Sire && tell == .Bite {
         // Your blood is what he has been missing.
-        s.mobs[i].hp = std.num.min(s.mobs[i].hp + 4, m.max_hp)
+        if !drainable(s, s.mobs[i]) { s.mobs[i].hp = std.num.min(s.mobs[i].hp + 4, m.max_hp) }
         s.mobs[i].rust = std.num.max(m.rust - 1, 0)
         say(mut s, if m.rust > 0 { "He bites you for $hit and drinks. The years fall off him. He's getting faster!" } else { "He bites you for $hit and drinks." })
-    } else if m.kind is .Vampire | .Ghoul && roll(mut s, 4) == 0 {
-        s.mobs[i].hp = std.num.min(s.mobs[i].hp + 3, m.max_hp)
+    } else if tell == .Bite || (m.kind == .Ghoul && roll(mut s, 4) == 0) {
+        if m.kind == .Ghoul || !drainable(s, s.mobs[i]) { s.mobs[i].hp = std.num.min(s.mobs[i].hp + 3, m.max_hp) }
         say(mut s, "The $name bites you for $hit and drinks.")
     } else {
         say(mut s, "The $name hits you for $hit.")

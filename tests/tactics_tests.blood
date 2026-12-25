@@ -1,0 +1,167 @@
+namespace thirst
+
+test "the wight's crush can be parried and the opening survives a save" {
+    let s = practice_start(.BeastDuel)
+    let .Some(i) = s.foe else { assert false; return }
+    let hp = s.hp
+    let reserve = s.blood
+    let foe = s.mobs[i].hp
+    assert intent(s, .Wight) == .Maul && can_parry(s, s.mobs[i])
+    step(mut s, .Parry)
+    assert s.riposte && s.hp == hp && s.taken == 0 && s.blood == reserve - 2
+    assert s.dealt == 6 && s.mobs[i].hp == foe - 6 && intent(s, .Wight) == .Strike
+    step(mut s, .Parry)
+    assert s.blood == reserve - 2 && s.exchange == 1 && s.mobs[i].hp == foe - 6
+    let .Found(save) = decode_save(encode_save(.Some(s.clone()), .None)) else { assert false; return }
+    let .Some(t) = save.now else { assert false; return }
+    assert t.riposte && t.exchange == s.exchange
+    step(mut s, .Claw)
+    step(mut t, .Claw)
+    assert !s.riposte && s.dealt == t.dealt && s.taken == t.taken && s.exchange == 2
+}
+
+test "all roots unlock the class technique and every bloodline strengthens it" {
+    for c in CLASSES { for line in 0..LINES { for root in 0u64..3 {
+        let s = facing(.Wight)
+        s.class = c
+        s.line = line
+        s.level = 6
+        s.hp = 9
+        s.fanged = true
+        start_fight(mut s, 0, "")
+        step(mut s, .Parry)
+        assert move_name(s, .Claw) == "Riposte"
+        step(mut s, .Learn { skill: root })
+        assert move_name(s, .Claw) == signature(c)
+        let first = strike_damage(s, s.mobs[0], 6)
+        for i in 0u64..4 { step(mut s, .Learn { skill: i }) }
+        assert strike_damage(s, s.mobs[0], 6) >= first + 3
+        let before = s.hp
+        step(mut s, .Claw)
+        assert !s.riposte
+        if c == .Shade { assert s.hp == before && s.taken == 0 }
+        if c == .Beast { assert s.dealt >= 24 }
+        if c == .Noble { assert s.hp + s.taken >= before + 7 }
+    } } }
+}
+
+test "a pounce can be turned for free and a costly parry can exhaust true form" {
+    let s = facing(.Wolf)
+    s.blood = 0
+    start_fight(mut s, 0, "")
+    step(mut s, .Parry)
+    assert s.riposte && s.hp == s.max_hp && s.blood == 0
+    let t = practice_start(.NobleDuel)
+    t.blood = 1
+    step(mut t, .Parry)
+    assert !t.riposte && t.blood == 1 && t.exchange == 0
+    t.blood = 2
+    step(mut t, .Parry)
+    assert t.riposte && t.blood == 0 && !t.fanged
+}
+
+test "a veil avoids the old lord's bite and cannot stall his next move" {
+    let s = facing(.Sire)
+    s.level = 8
+    start_fight(mut s, 0, "")
+    let rust = s.mobs[0].rust
+    step(mut s, .Mist)
+    let reserve = s.blood
+    step(mut s, .Mist)
+    assert s.blood == reserve && s.exchange == 1 && s.mobs[0].rust == rust
+    step(mut s, .Claw)
+    assert s.doubled && s.mobs[0].rust == rust && intent(s, .Sire) == .Bite
+    step(mut s, .Claw)
+    assert s.mobs[0].rust == rust - 1
+}
+
+test "battle practice offers the counter by click and key and highlights the follow up" {
+    for name in ["shade", "beast", "noble"] {
+        let u = a_ui()
+        sample(mut u, scenario_id(name) ?? 0)
+        for _ in 0..20 { advance(mut u) }
+        let before = screen(u, 70, 22)
+        assert before.contains("CRUSH") && before.contains("Parry") && before.contains("2 blood")
+        assert menu_point(mut u, 70, 22, 54, 20) == '6'
+        assert menu_point(mut u, 70, 22, 54, 14) == 0
+        let _ = press(mut u, '6')
+        assert u.blow.foe > 0 && u.pick == 0 && u.s.riposte
+        for _ in 0..20 { advance(mut u) }
+        assert screen(u, 70, 22).contains(signature(u.s.class))
+        let _ = press(mut u, terminal.KEY_ENTER)
+        assert !u.s.riposte && u.s.dealt > 0
+    }
+}
+
+test "a priest burns blood on the announced blow and mist can dodge it" {
+    let s = facing(.Priest)
+    s.level = 6
+    s.max_hp = 80
+    s.hp = s.max_hp
+    start_fight(mut s, 0, "")
+    assert intent(s, .Priest) == .Strike
+    step(mut s, .Parry)
+    assert s.exchange == 0 && !s.riposte
+    step(mut s, .Claw)
+    assert intent(s, .Priest) == .Smite
+    let blocked = s.clone()
+    let mist = s.clone()
+    let before = s.blood
+    step(mut s, .Claw)
+    step(mut blocked, .Parry)
+    step(mut mist, .Mist)
+    assert s.blood == before - 4 && blocked.blood == before - 2
+    assert s.taken > 0 && blocked.taken == 0 && mist.taken == 0
+    assert mist.veiled && mist.blood == before - mist_cost(mist)
+}
+
+test "a shrouded riposte stacks both bonuses and spends both once" {
+    let s = practice_start(.NobleDuel)
+    let .Some(i) = s.foe else { assert false; return }
+    step(mut s, .Parry)
+    let low = claw_power(s, true).0
+    let usual = strike_damage(s, s.mobs[i], low)
+    step(mut s, .Mist)
+    assert s.riposte && s.veiled && strike_damage(s, s.mobs[i], low) == usual + low
+    step(mut s, .Claw)
+    assert !s.riposte && !s.veiled && s.dealt >= usual + low
+}
+
+test "a long form binding leaves Parry clickable and the wildlife slot empty" {
+    let u = a_ui()
+    sample(mut u, scenario_id("beast") ?? 0)
+    for _ in 0..20 { advance(mut u) }
+    for i in 0..BINDINGS.len() { if BINDINGS[i].1 == '5' { u.binding = i } }
+    bind_key(mut u,' ')
+    assert cap_for(u,'5') == "Space"
+    for fanged in [false,true] {
+        u.s.fanged = fanged
+        let rows = screen(u,70,22).lines()
+        assert rows[20][54..55] == "6"
+        assert menu_point(mut u,70,22,38,20) == '5'
+        assert menu_point(mut u,70,22,54,20) == '6'
+        let prey = a_ui()
+        sample(mut prey, scenario_id("beast") ?? 0)
+        for _ in 0..20 { advance(mut prey) }
+        prey.s.fanged = fanged
+        prey.foe = .Some(new_mob(.Deer,8,11))
+        assert menu_point(mut prey,70,22,54,20) == 0
+    }
+    let action = menu_point(mut u,70,22,54,20)
+    let _ = press(mut u,logical(u,action | ACTION_BIT))
+    assert u.s.fanged && u.s.riposte
+}
+
+test "battle saves preserve both the village and a prepared counter from preview seven" {
+    let s = practice_start(.BeastDuel)
+    s.homes[0].grain_trail = true
+    s.homes[1].bond = .Trusted
+    s.homes[1].watch = .Promised
+    step(mut s,.Parry)
+    let text = encode_save(.Some(s.clone()),.Some(s))
+    let old = text.replace("\"version\":$SAVE_VERSION", "\"version\":7")
+    let .Found(file) = decode_save(old) else { assert false; return }
+    assert file.version == 9
+    assert file.now is .Some(now) && now.riposte && now.exchange == 1
+    assert file.safe is .Some(safe) && safe.homes[0].grain_trail && on_watch(safe.homes[1])
+}

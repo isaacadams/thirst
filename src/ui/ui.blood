@@ -229,7 +229,7 @@ pub fn Choice.label(c: Choice) -> str {
 pub fn choices(s: State) -> Vec<Choice> { if has(s, .Noble, 1) { [.Talk, .Sip, .Drain, .Rule, .Mesmerize, .Leave] } else { [.Talk, .Sip, .Drain, .Rule, .Leave] } }
 
 /// What you can do in a fight, in the order of its menu, and where draining is in it.
-pub const MOVES: [Cmd; 5] = [.Claw, .Feed, .Mist, .Flee, .Shift]
+pub const MOVES: [Cmd; 6] = [.Claw, .Feed, .Mist, .Flee, .Shift, .Parry]
 pub const DRAIN_MOVE: u64 = 1
 
 /// What you can do at the stake.

@@ -571,7 +571,7 @@ priv fn fight_key(mut u: Ui, code: u32) {
     } else if code == 'x' {
         u.pick = 2
         act(mut u, .Mist)
-    } else if menu_key(mut u, code, MOVES.len()) is .Some(i) {
+    } else if menu_key(mut u, code, battle_moves(u)) is .Some(i) {
         u.pick = i
         act(mut u, MOVES[i])
     }

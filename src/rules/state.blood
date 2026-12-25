@@ -34,6 +34,7 @@ pub enum Cmd {
     Feed
     Mist
     Claw
+    Parry
     Flee
     /// Opens the chest you're facing.
     Open
@@ -114,6 +115,9 @@ pub struct State {
     pub foe: Option<u64> = Option<u64>.None
     /// Mist hides you: the next blow misses, and your next claw hits twice as hard.
     pub veiled: bool = false
+    /// Position in the enemy attack pattern and an earned follow-up.
+    pub exchange: u64 = 0
+    pub riposte: bool = false
     pub coins: i64 = 0
     pub grade: Grade = Grade.Easy
     pub class: Class = Class.Unsworn

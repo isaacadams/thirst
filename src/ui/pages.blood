@@ -57,6 +57,7 @@ priv fn draw_tree(mut g: terminal.Grid, u: Ui, x: i64, y: i64) {
         let _ = write(mut g, x + col - text.len().to_i64() / 2, y + row, text, st)
     }
     let pick = u.pick % SKILLS
+    at_center(mut g, x + 25, y + 17, technique_hint(s), ink_on(GOLD, VELVET, true))
     let _ = write(mut g, x + 2, y + 18, s.class.skill(pick, s.line).what, ink_on(BONE, PAPER, true))
     let need = barred(s, pick)
     let fresh = learned(s, pick) && pick == u.lit && !u.change.is_empty()

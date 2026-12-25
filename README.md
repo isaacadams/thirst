@@ -104,6 +104,9 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 | `smith` | Hear Ilse's account and hunt the vampire in the eastern graveyard. |
 | `protection` | Answer Edda's request. Accept and check G, decline, or press Esc to decide later. |
 | `tithe` | Open the southwest chest with Enter. Read A Tithe in Blood, then press P to find the ledger in Past. |
+| `shade` | Parry the wight with 6, then use 1 for Nightfall and dodge its reply. |
+| `beast` | Parry with 6 and land Mangle with 1. Try casting Mist before Mangle. |
+| `noble` | Parry with 6 and use Siphon with 1 to recover HP. |
 | `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
 | `night3` | Press Enter and choose Rule Miller House. Compare the terms, then use O for jobs. |
 | `mist` | Press X, face right, press Enter, then X again for a free return. |
@@ -169,6 +172,10 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 
 **At level 5**, use Left and Right to compare [Shade, Beast and Noble](media/moonlit/choice.png). Portraits stay still until you change them. Use Up and Down or tap a small portrait to bring a bloodline forward. Press Enter to see its evolution. Use the same arrows to compare forms, or Tab to compare skills. Esc goes back and remembers your last preview for each class. Enter opens the review. Only confirming there makes your choice permanent. In the browser you can also click or tap portraits, bloodlines and buttons. After confirmation, select a skill to inspect it and use Learn to spend a point.
 
+**Reading a fight.** Watch the warning above the actions. Quick strikes cannot be parried. A wolf’s pounce or a ghoul’s lunge gives you a free parry. Against a heavier foe, weigh the cost of 2 blood against a crushing blow, a healing bite or the priest’s holy fire. Press 6 to block, reflect damage and prepare a riposte. Press 1 to use it, or spend blood on Mist first to dodge again and double the base hit. The preview includes both bonuses. Drain with 2 once the enemy staggers. In the browser you can also click the actions.
+
+**True-form counters.** Learn any skill to unlock the class technique. Parry in either form, then strike in true form. A Shade’s Nightfall dodges the answer. A Beast’s Mangle adds another full blow. A Noble’s Siphon restores 3 HP plus 1 per learned skill. Each skill also adds 1 damage to the technique, across all twelve bloodlines.
+
 **Human or true form?** Meet Bram and follow his prompts to transform and change back. Click the highlighted action or use the key shown on it. Wren screams and the square empties. Bram covers for you this once, so the lesson costs no suspicion. Older saves past the opening retain the ability. Stay human to approach villagers. With at least three blood, press T to move faster and hit harder. This burns blood and risks witnesses. If you start a fight human, you can switch during combat and automatically return to human when it ends. Press C to compare damage.
 
 **Reports and unrest.** A red exclamation mark means a witness is fleeing you. The timer names the next person to report. Changing back stops new sightings. Existing witnesses can still raise town suspicion. Watch for whispers at 25, wards and hunters at 50, a manhunt at 75 and a reckoning at 100. Fear is a way of ruling a house. Each ruled house tracks its own unrest in O. At 70 the family is near revolt.
@@ -209,16 +216,18 @@ For a quick review, run `blood test --release -k "practice"`. Exercise the [prac
 
 ### Fast campaign runs
 
-Build once, then compare the same seeds through the game rules. The runner starts in the sealed grave and stops at the level 5 choice, defeat or eight nights. It never opens a terminal UI, reads a campaign or writes a save.
+Build once, then compare the same seeds through the game rules. By default, the runner starts in the sealed grave and stops at the level 5 choice, defeat or eight nights. It never opens a terminal UI, reads a campaign or writes a save.
 
 ```sh
 blood build --release -o ./thirst
 ./thirst --runs 100
 ./thirst --runs 200 1 compare easy --csv > runs.csv
 ./thirst --runs 1 27 village easy --csv
+./thirst --runs 1 27 village easy --classes
+./thirst --runs 200 1 compare easy --classes --csv > bloodlines.csv
 ```
 
-The first command after the build runs 100 campaigns per route and prints three summary lines. The second exports all 600 benchmark campaigns. The last reproduces one run. See [campaign benchmarks](docs/progression.md) for routes, limits and results. Use the browser for input, dialogue, layout and animation checks.
+The hunter parries incoming specials and uses its class counter in true form. Add `--classes` to play every earned level 5 choice through all twelve bloodlines. Each starts with the same gear, health, world and random state. The goal is to evolve at level 6 and drain the two wights outside the crypt. Use `--csv` last for the individual results. See [campaign benchmarks](docs/progression.md) for routes, limits and results. Use the browser for input, dialogue, layout and animation checks.
 
 ### Code map
 
@@ -257,7 +266,7 @@ Choose **Saved campaigns** on the title screen or **All saves** below the game t
 
 New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Open **Files** below the game for Export, Import and backup actions. Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
 
-The [21 practice starts](#practice-a-scene) are available under **Practice · no saves**. Append `?demo=tithe` to the game URL to check the memory screen or `?demo=motion` to open the Motion Room. The left side loops a walk and the right shows an attack at half speed. Both use the gameplay sheets.
+The [24 practice starts](#practice-a-scene) are available under **Practice · no saves**. Append `?demo=tithe` to the game URL to check the memory screen or `?demo=motion` to open the Motion Room. The left side loops a walk and the right shows an attack at half speed. Both use the gameplay sheets.
 
 | Key | Motion Room |
 |---|---|
