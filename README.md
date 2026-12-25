@@ -225,6 +225,16 @@ blood test --release
 
 For a quick review, run `blood test --release -k "practice"`. Exercise the [practice starts](#practice-a-scene) on a 70 by 22 terminal as well as the browser. After touching saves, check both Continue and restoration from the last shelter.
 
+### Visual regression checks
+
+Install ImageMagick with the `convert` command (`sudo apt install imagemagick` on Ubuntu). From the project root, run `blood run --release -- --visuals`. A built terminal executable also accepts `./thirst --visuals`. The check uses fixed seeds and game ticks without loading a campaign. It renders every practice start, the title, the atlas and six menu pages at two sizes, building interiors, the catacombs, and full village views.
+
+GitHub Actions runs the same check on pull requests and before publishing. Download **visual-review** from the workflow run or open `visual-report/` locally. The `actual` folder holds the current frames. Each image in `changes` shows the reference, current frame and changed pixels in pink, from left to right. A single changed pixel, a missing reference or a skipped scene fails the check. The ordinary release tests also check roof connections and tree placement independently of the reference images.
+
+For an intentional change, inspect the affected frames first. Copy only the reviewed PNGs from `visual-report/actual/` to `tests/visuals/`, rerun the check, and commit those images with the change. New practice scenarios automatically request a reference. Remove a reference only when retiring its scene.
+
+These frames use the same compositor as the browser. Check timing, transitions, browser controls and the saved-campaign picker in a browser as well.
+
 ### Fast campaign runs
 
 Build once, then compare the same seeds through the game rules. By default, the runner starts in the sealed grave and stops at the level 5 choice, defeat or eight nights. It never opens a terminal UI, reads a campaign or writes a save.

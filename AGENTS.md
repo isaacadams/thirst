@@ -9,6 +9,10 @@ Release build (static, runs on any x86-64 Linux; needs `musl-dev`):
 
 Use headless Blood tests and [seeded runs](docs/progression.md) for progression, quests and combat. Build once with `blood build --release -o ./thirst` and use `./thirst --runs 10` for a quick comparison. Add `--classes` to compare all twelve bloodlines after level 5. Reserve browser playthroughs for browser behaviour, menus, controls, layout and animation timing.
 
+## Reviewing visual changes
+
+Run `blood run --release -- --visuals` for rendering changes. Inspect affected scenes and the comparisons in `visual-report/changes/` before updating individual references. Add a focused test for the underlying mistake when practical. Check new art and animation in context, including what happens as the player walks behind it. See the README for setup and coverage.
+
 ## Always write Blood
 
 Write all code in this repo in Blood, whether it is part of the game, a script, a tool, a generator or a test. Don't add Python, shell, JavaScript or anything else, even for a small helper or because another language has a handy library.
