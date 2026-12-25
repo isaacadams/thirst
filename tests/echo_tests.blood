@@ -40,6 +40,7 @@ test "threads explore every memory and keep the reader's place without revealing
         assert locked.contains("A LOST MEMORY") && !locked.contains("thumbprint")
         let _ = press(mut u,terminal.KEY_LEFT)
         assert THREADS[u.member].id == FIRST_ANIMAL
+        assert !connections(u.s,FIRST_ANIMAL).contains("I can hear a pulse in the dried blood.")
         let _ = press(mut u,terminal.KEY_ESCAPE)
         assert u.sheet == PAST && !u.details && u.pick == line
         for id in TOLD { recall(mut u.s,id) }
@@ -58,7 +59,24 @@ test "threads explore every memory and keep the reader's place without revealing
             let _ = press(mut u,terminal.KEY_DOWN)
         }
         assert seen == (1u64 << MEMORIES.len())-1
-        let _ = press(mut u,terminal.KEY_ENTER)
+        let mid = (binding(w)+w-inset(w))/2
+        let back = menu_point(mut u,w,h,mid+11,sheet_top(h)+20)
+        assert back == terminal.KEY_ENTER
+        let _ = press(mut u,back)
         assert !u.details && u.pick == line
+    }
+}
+
+test "each thread joins neighbouring memories and only appears with both ends known" {
+    for (a,b,line) in MEMORY_LINKS {
+        let i = thread_index(a)
+        let j = thread_index(b)
+        assert j < THREADS.len() && (j == i+3 || (j == i+1 && i/3 == j/3))
+        let s = new_game(7)
+        s.memories = 1u64 << a
+        assert !connections(s,a).contains(line)
+        recall(mut s,b)
+        assert connections(s,a).contains(line) && connections(s,b).contains(line)
+        assert line.len() <= 45
     }
 }
