@@ -194,7 +194,9 @@ test "a rival takes a family if you let him, and killing him keeps it" {
 }
 
 test "a plot on the screen, and in a save" {
-    let u = Ui { s: tyrant(), mode: .Claim }
+    let town = tyrant()
+    found(mut town)
+    let u = Ui { s: town.clone(), mode: .Claim }
     begin_plot(mut u.s, 1)
     expose(mut u.s, 1, "")
     let c = Canvas.new(1, 1)
@@ -208,7 +210,7 @@ test "a plot on the screen, and in a save" {
     let .Some(t) = save.now else { assert false; return }
     assert exposed(t, 1) && t.homes[0].wrong == .Hunger
     // An old save knows nothing of plots.
-    let text = encode_save(.Some(tyrant()), .None)
+    let text = encode_save(.Some(town), .None)
     let gone = ",\"wrong\":\"Nothing\",\"plot\":0,\"known\":false,\"rest\":0,\"was\":\"Free\""
     assert text.contains(gone) && decode_save(text.replace(gone, "")) is .Found(_)
     let _ = press(mut u, terminal.KEY_ENTER)

@@ -17,8 +17,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Keep this the same as the version package.lock was made with.
+  # Update both values with package.lock. Digest of the Linux x86_64 release archive.
   BLOOD_VERSION: 0.0.20
+  BLOOD_SHA256: 84c56ebaf9043debfb346ecb1e1463bfe58f95ad533884f2b26b890d7d7d91c7
 
 jobs:
   build:
@@ -35,9 +36,13 @@ jobs:
           # Older versions can't read what Blood writes for WebAssembly.
           sudo apt-get install -qy clang-19 lld-19 imagemagick
           echo "/usr/lib/llvm-19/bin" >> "$GITHUB_PATH"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/install.sh" "https://raw.githubusercontent.com/anomalyco/blood/v$BLOOD_VERSION/tools/install/install.sh"
-          sh "$RUNNER_TEMP/install.sh" --version "$BLOOD_VERSION"
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          cd "$RUNNER_TEMP"
+          archive="blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$archive"
+          echo "$BLOOD_SHA256  $archive" | sha256sum --check --strict -
+          mkdir toolchain
+          tar -xzf "$archive" -C toolchain
+          echo "$RUNNER_TEMP/toolchain" >> "$GITHUB_PATH"
       - run: blood pkg fetch
       - id: check
         run: blood check

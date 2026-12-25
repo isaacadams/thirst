@@ -88,8 +88,15 @@ pub fn web_key(page: u64, code: u32, kind: u32) -> u32 {
         p.u.record = false
         p.u.tell("Recording videos only works in the terminal version.")
     }
-    if p.u.browse_saves { p.u.browse_saves = false; return WEB_BROWSE }
-    if quit { WEB_QUIT } else { 0 }
+    let said: u32 = if quit { WEB_QUIT } else { 0 }
+    // A lethal action can be the last input before the page closes.
+    if p.u.erase_due {
+        p.u.erase_due = false
+        p.u.save_due = false
+        if !p.practice { said += WEB_ERASE }
+    }
+    if p.u.browse_saves { p.u.browse_saves = false; said += WEB_BROWSE }
+    said
 }
 
 /// Freeze the current screen in place. In particular a focus bounce just after

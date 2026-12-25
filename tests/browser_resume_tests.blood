@@ -102,3 +102,30 @@ test "title reflections stay on the canvas across narrow and wide resizes" {
         for label in ["Continue", "Saved campaigns", "New game in a free slot"] { assert view.contains(label) }
     }
 }
+
+test "Nightmare death reaches storage before immediate quit or pagehide" {
+    for practice in [false, true] {
+        let s = practice_start(.BeastDuel)
+        s.grade = .Nightmare
+        s.hp = 1
+        let stored = encode_save(.Some(move s), .None)
+        let page = web_open(0, 27, 60, true, std.bytes.of_str(stored))
+        assert web_continue(page)
+        let pixels: Vec<u32> = []
+        for i in 0u64..24 { let _ = web_frame(page, i * TICK_NS, 0, 70, 22, mut pixels) }
+        let .Some(p) = std.hot.try_box_take<Page>(page) else { assert false; return }
+        p.practice = practice
+        std.hot.box_put<Page>(page, move p)
+
+        let strike = web_key(page, '2', terminal.KEY_PRESS.to_u32())
+        assert strike == (if practice { 0 } else { WEB_ERASE })
+        let .Some(dead) = std.hot.try_box_take<Page>(page) else { assert false; return }
+        assert dead.u.mode == .Over && dead.u.s.phase == .Dead
+        assert !dead.u.erase_due && !dead.u.save_due
+        std.hot.box_put<Page>(page, move dead)
+        let buf = [0u8; 256]
+        assert web_save(page, true, mut buf) == 0
+        assert web_key(page, 'q', terminal.KEY_PRESS.to_u32()) == WEB_QUIT
+        assert web_close(page)
+    }
+}
