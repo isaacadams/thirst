@@ -3,6 +3,7 @@
 namespace thirst
 
 const SHOTS: str = "visual-report"
+const REFERENCES: str = "tests/visuals"
 
 priv fn visual_ui() -> Ui {
     let u = Ui.new(27)
@@ -15,46 +16,8 @@ priv fn check_visuals() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio
         std.sys.Fs.make_dir_all("$SHOTS/actual")?
         std.sys.Fs.make_dir_all("$SHOTS/changes")?
         let shots = VisualChecks {}
-        shots.capture("title",visual_ui())?
-        for i in 0..SCENARIOS.len() {
-            let u = visual_ui()
-            sample(mut u,(i+1).to_u32())
-            // Let the battle curtain open. Identical tick counts on every host.
-            for _ in 0..20 { advance(mut u) }
-            shots.capture(SCENARIOS[i].0,u)?
-        }
-
-        let u = visual_ui()
-        u.s = practice_start(.Market)
-        enter(mut u)
-        for (name,page) in [("character",YOU_PAGE),("skills",TREE_PAGE),("town",TOWN_PAGE),
-                            ("folk",FOLK_PAGE),("journal",JOURNAL),("past",PAST)] {
-            open_page(mut u,page)
-            shots.layouts(name,u)?
-        }
-        open_atlas(mut u)
-        shots.layouts("atlas",u)?
-
-        // Include all roofs and their surroundings, even far outside the camera.
-        let s = practice_start(.Village)
-        shots.world("karsby-night",s)?
-        s.turn = DAWN+4
-        shots.world("karsby-sunrise",s)?
-        s.x = 38
-        s.y = 16
-        shots.world("forge-walker",s)?
-        shots.world("catacombs",practice_start(.Tithe))?
-        let names = ["hut","mill","weaver","chapel","forge","crypt"]
-        for i in 0..HOUSES.len() {
-            let room = visual_ui()
-            room.s = practice_start(.Village)
-            let h = HOUSES[i]
-            room.s.x = h.x0+2
-            room.s.y = h.y0+2
-            enter(mut room)
-            shots.capture("inside-${names[i]}",room)?
-        }
-        for entry in std.sys.Fs.list("tests/visuals")? {
+        shots.capture_scenes()?
+        for entry in std.sys.Fs.list(REFERENCES)? {
             if entry.name.ends_with(".png") && !shots.files.contains(entry.name) {
                 std.sys.Stdio.eprintln("Unrendered reference ${entry.name}. Check scene coverage.")
                 shots.changed += 1
@@ -74,27 +37,75 @@ priv fn check_visuals() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio
     }
 }
 
-priv struct VisualChecks { files: Vec<str> = [], changed: u64 = 0 }
+priv struct VisualChecks {
+    files: Set<str> = Set.new<str>(),
+    changed: u64 = 0,
+}
 
-priv fn VisualChecks.layouts(mut v: VisualChecks, name: str, u: Ui) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
+priv fn VisualChecks.capture_scenes(mut shots: VisualChecks)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
+    shots.capture("title",visual_ui())?
+    for i in 0..SCENARIOS.len() {
+        let u = visual_ui()
+        sample(mut u,(i+1).to_u32())
+        // Let the battle curtain open. Identical tick counts on every host.
+        for _ in 0..20 { advance(mut u) }
+        shots.capture(SCENARIOS[i].0,u)?
+    }
+
+    let u = visual_ui()
+    u.s = practice_start(.Market)
+    enter(mut u)
+    for (name,page) in [("character",YOU_PAGE),("skills",TREE_PAGE),("town",TOWN_PAGE),
+                        ("folk",FOLK_PAGE),("journal",JOURNAL),("past",PAST)] {
+        open_page(mut u,page)
+        shots.layouts(name,u)?
+    }
+    open_atlas(mut u)
+    shots.layouts("atlas",u)?
+
+    // Include all roofs and their surroundings, even far outside the camera.
+    let s = practice_start(.Village)
+    shots.world("karsby-night",s)?
+    s.turn = DAWN+4
+    shots.world("karsby-sunrise",s)?
+    s.x = 38
+    s.y = 16
+    shots.world("forge-walker",s)?
+    shots.world("catacombs",practice_start(.Tithe))?
+    let names = ["hut","mill","weaver","chapel","forge","crypt"]
+    for i in 0..HOUSES.len() {
+        let room = visual_ui()
+        room.s = practice_start(.Village)
+        let h = HOUSES[i]
+        room.s.x = h.x0+2
+        room.s.y = h.y0+2
+        enter(mut room)
+        shots.capture("inside-${names[i]}",room)?
+    }
+}
+
+priv fn VisualChecks.layouts(mut v: VisualChecks, name: str, u: Ui)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
     v.capture(name,u)?
     v.capture("$name-small",u,70,22)?
 }
 
-priv fn VisualChecks.capture(mut v: VisualChecks, name: str, u: Ui, cols: u64 = 120, rows: u64 = 39) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
+priv fn VisualChecks.capture(mut v: VisualChecks, name: str, u: Ui, cols: u64 = 120, rows: u64 = 39)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
     let g = terminal.new_grid(cols,rows)
     let c = Canvas.new(1,1)
     draw(mut g,mut c,u)
     draw_notes(mut g,u)
     let width = cols*CELL_W
     let height = rows*CELL_H
-    let out: Vec<u32> = Vec.with_capacity(width*height)
-    for _ in 0..width*height { out.push(0) }
+    let out = [0u32 for _ in 0..width*height]
     web_paint(g,c,mut out)
     v.check(name,width,height,out)?
 }
 
-priv fn VisualChecks.world(mut v: VisualChecks, name: str, s: State) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
+priv fn VisualChecks.world(mut v: VisualChecks, name: str, s: State)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
     let place = place_at(s.y)
     let c = Canvas.new(MAP_W*CELL,(place.to-place.from)*CELL)
     let _ = draw_world(mut c,s,24,Motion {},[])
@@ -108,13 +119,8 @@ priv fn convert_image(move args: Vec<str>) -> str needs { std.sys.Process } fail
     std.sys.Process.run(cmd)?.stdout
 }
 
-/// Compare decoded pixels, ignoring PNG timestamps and compression differences.
-/// Always emit candidates separately. This command never updates a reference.
-priv fn VisualChecks.check(mut v: VisualChecks, name: str, w: u64, h: u64, pixels: [u32]) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
-    let size = "${w}x$h"
-    let actual = "$SHOTS/actual/$name.png"
-    let changed = "$SHOTS/changes/$name.png"
-    let reference = "tests/visuals/$name.png"
+priv fn write_frame(actual: str, size: str, pixels: [u32])
+    needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
     let raw = "$SHOTS/frame.rgb"
     let rgb: Vec<u8> = Vec.with_capacity(pixels.len()*3)
     for pixel in pixels {
@@ -125,15 +131,23 @@ priv fn VisualChecks.check(mut v: VisualChecks, name: str, w: u64, h: u64, pixel
     std.sys.Fs.write(raw,rgb)?
     let _ = convert_image(["-size",size.clone(),"-depth","8","rgb:$raw","-strip","PNG24:$actual"])?
     std.sys.Fs.remove(raw)?
-    if std.sys.Fs.exists(changed)? { std.sys.Fs.remove(changed)? }
+}
+
+/// Compare decoded pixels, ignoring PNG timestamps and compression differences.
+/// Always emit candidates separately. This command never updates a reference.
+priv fn VisualChecks.check(mut v: VisualChecks, name: str, w: u64, h: u64, pixels: [u32])
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.sys.Nonzero } {
+    let size = "${w}x$h"
     let file = "$name.png"
-    if v.files.contains(file) {
+    let actual = "$SHOTS/actual/$file"
+    let changed = "$SHOTS/changes/$file"
+    let reference = "$REFERENCES/$file"
+    write_frame(actual,size,pixels)?
+    if std.sys.Fs.exists(changed)? { std.sys.Fs.remove(changed)? }
+
+    if !v.files.insert(file.clone()) {
         std.sys.Stdio.eprintln("Duplicate visual check $file")
-        v.changed += 1
-        return
-    }
-    v.files.push(move file)
-    if !std.sys.Fs.exists(reference)? {
+    } else if !std.sys.Fs.exists(reference)? {
         std.sys.Stdio.eprintln("Missing $reference. Inspect $actual.")
     } else {
         let result = convert_image([reference.clone(),"-format","%wx%h ","-write","info:",actual.clone(),

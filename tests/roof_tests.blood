@@ -25,33 +25,33 @@ test "lane trees are rooted on ground clear of every roof" {
     }
 }
 
+// Erase each pixel as it joins the search so it can only be visited once.
+priv fn visit_roof(mut c: Canvas, mut pending: Vec<(i64,i64)>, x: i64, y: i64) {
+    if c.at(x,y) == 0 { return }
+    c.put(x,y,0)
+    pending.push((x,y))
+}
+
 test "every roof detail connects to a front wall" {
     for tick in [0i64,32] {
         let c = roof_layer(tick)
-        let queue: Vec<(i64,i64)> = []
+        let pending: Vec<(i64,i64)> = []
         for h in HOUSES {
-            let before = queue.len()
+            let before = pending.len()
             // Include the valance mounted directly on the Weaver facade.
             for y in h.y1*CELL-1..(h.y1+1)*CELL {
                 for x in h.x0*CELL..(h.x1+1)*CELL {
-                    if c.at(x,y) == 0 { continue }
-                    c.put(x,y,0)
-                    queue.push((x,y))
+                    visit_roof(mut c,mut pending,x,y)
                 }
             }
-            assert queue.len() > before
+            assert pending.len() > before
         }
         // Erase every connected component that reaches a wall. Diagonals
         // count for one-pixel spires, rotating mill sails and roof trim.
-        let i: u64 = 0
-        while i < queue.len() {
-            let (x,y) = queue[i]
-            i += 1
+        while (try pending.pop()).ok() is .Some((x,y)) {
             for a in x-1..x+2 {
                 for b in y-1..y+2 {
-                    if c.at(a,b) == 0 { continue }
-                    c.put(a,b,0)
-                    queue.push((a,b))
+                    visit_roof(mut c,mut pending,a,b)
                 }
             }
         }
