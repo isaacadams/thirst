@@ -99,6 +99,29 @@ test "petition choices are previewed, postponed, sealed and read again" {
     assert screen(u,110,36).contains("We use wooden bowls now.")
 }
 
+test "each petition badge opens its own letter without sealing a ruling" {
+    for (w,h) in [(70i64,22i64),(120,39)] {
+        let u = a_ui()
+        sample(mut u,scenario_id("market") ?? 0)
+        let _ = press(mut u,terminal.KEY_ESCAPE)
+        let _ = press(mut u,'o')
+        for i in 0u64..4 {
+            u.s.homes[i].rule = .Loyal
+            u.s.homes[i].petition = u.s.homes[0].petition
+            let (x,y) = plot(w,h,i)
+            for dx in [-5i64,0,4] {
+                u.pick = (i+1)%4
+                let key = menu_point(mut u,w,h,x+dx,y+1)
+                let _ = press(mut u,key)
+                assert petition_open(u) && u.pick == i && awaits_ruling(u.s.homes[i])
+                let _ = press(mut u,terminal.KEY_ESCAPE)
+            }
+        }
+        let (x,y) = plot(w,h,0)
+        assert menu_point(mut u,w,h,x,y+2) == '0' && u.pick == 2
+    }
+}
+
 test "old saves have no pending letters" {
     let old = encode_save(.Some(new_game(3)),.None).replace("\"version\":$SAVE_VERSION","\"version\":9")
     let empty = std.json.encode(Petition {})

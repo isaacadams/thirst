@@ -118,6 +118,13 @@ priv fn petitioner(s: State, home: u64) -> str {
     else { "The ${FAMILIES[home]}" }
 }
 
+priv fn signer(s: State, home: u64) -> Option<Person> {
+    for p in s.people {
+        if p.home == home && p.lives() && is_grown(s,p) && p.vigil <= 0 { return .Some(p) }
+    }
+    .None
+}
+
 /// One new letter per dusk. Give a different household a turn before
 /// returning to the same family. No random draws or timers while offline.
 priv fn send_petition(mut s: State) {
@@ -129,12 +136,10 @@ priv fn send_petition(mut s: State) {
         if h.petition.answered>0 && night<h.petition.answered+3 { continue }
         let matter = fresh_matter(s,home)
         if matter == .None { continue }
-        for p in s.people {
-            if p.home != home || !p.lives() || !is_grown(s,p) || p.vigil>0 { continue }
-            s.homes[home-1].petition = Petition { matter, author:p.id, sent:night, heard:h.petition.heard }
-            announce(mut s,"${p.full()} has sent a petition. Read ${matter.title()} in Village.")
-            return
-        }
+        let .Some(p) = signer(s,home) else { continue }
+        s.homes[home-1].petition = Petition { matter, author:p.id, sent:night, heard:h.petition.heard }
+        announce(mut s,"${p.full()} has sent a petition. Read ${matter.title()} in Village.")
+        return
     }
 }
 

@@ -199,6 +199,10 @@ priv fn page_point(mut u: Ui,w:i64,h:i64,x:i64,y:i64) -> u32 {
     }
     for i in 0u64..4 {
         let (px,py)=plot(w,h,i)
+        if y == py+1 && show_petition_badge(u,i) && centered_hit(x,2*px,PETITION_BADGE) {
+            u.pick = i
+            return terminal.KEY_ENTER
+        }
         if x>=px-lx/2 && x<px+lx/2 && y>=py-5 && y<=py {
             u.pick=i
             u.member=0
