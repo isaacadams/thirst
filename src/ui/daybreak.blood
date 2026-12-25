@@ -1,0 +1,103 @@
+/// A place to hide from sunlight is not necessarily a safe bed. Only
+/// consenting households and the empty west hut appear as destinations.
+namespace thirst
+
+const REFUGE: u64 = 0x100000000
+
+priv fn exposed_to_sun(s: State) -> bool { is_bedtime(s) && !sheltered(s.x,s.y) }
+
+priv fn dawn_prompt(u: Ui) -> bool {
+    u.mode == .World && !u.dawn_seen && u.left == 0 && u.curtain == 0 && u.walk_to != REFUGE &&
+        night_of(u.s) == 1 && !is_day(u.s) && exposed_to_sun(u.s) && !in_lesson(u.s)
+}
+
+priv fn dawn_keys() -> Vec<(str,str)> { [("M","Find shelter"),("Esc","Stay outside")] }
+
+priv fn draw_dawn(mut g: terminal.Grid, u: Ui) {
+    let y = g.rows.to_i64()/2
+    let remaining = clock_text(DAWN-hour_of(u.s))
+    panel(mut g,g.cols.to_i64()/2-28,y-4,56,9,"FIRST LIGHT")
+    centered(mut g,y-2,"Dawn in $remaining",ink_on(GOLD,PAPER,true))
+    centered(mut g,y,"Sunlight burns through your skin.",ink_on(BONE,PAPER))
+    centered(mut g,y+1,"Get under a roof or take a ladder below.",ink_on(BONE,PAPER))
+    shortcuts(mut g,u,y+3,dawn_keys())
+}
+
+priv fn refuge_name(r: Road) -> str {
+    if tile(r.x,r.y) == '>' {
+        return if r.x > 40 { "Graveyard ladder" } else { "Square ladder" }
+    }
+    let home = home_at(r.x,r.y)
+    if home > 0 { "${SURNAMES[home]} House" } else if r.y >= BELOW { "Coffin" } else { "West hut" }
+}
+
+/// Recalculate on a step or world beat, never on animation frames.
+priv fn refresh_refuges(mut u: Ui) {
+    u.refuges = search_roads(u.s,0,0,false,true)
+}
+
+priv fn open_atlas(mut u: Ui) {
+    halt(mut u)
+    u.contact = 0
+    u.mode = .Atlas
+    if u.s.lesson == .Ring { u.refuges.clear() } else { refresh_refuges(mut u) }
+    u.cover_map = !u.refuges.is_empty() && (exposed_to_sun(u.s) || contacts(u.s).is_empty())
+}
+
+/// The order can change as people move, but a selected bed must never turn
+/// into a ladder or disappear into somebody else's house.
+priv fn refuge_index(u: Ui) -> Option<u64> {
+    for i in 0..u.refuges.len() {
+        if u.refuges[i].y*MAP_W+u.refuges[i].x == u.cover_goal { return .Some(i) }
+    }
+    .None
+}
+
+priv fn sun_sign(u: Ui) -> str {
+    let map = cap_for(u,'m')
+    if u.walk_to == REFUGE && refuge_index(u) is .Some(i) {
+        return "Seeking cover    ${refuge_name(u.refuges[i])}    ${cap_for(u,terminal.KEY_ESCAPE)}  Stop"
+    }
+    let when = if is_day(u.s) { "SUNBURN" } else { "DAWN IN ${clock_text(DAWN-hour_of(u.s))}" }
+    if u.refuges.is_empty() { return "$when    Path blocked    $map  Map" }
+    let r = u.refuges[0]
+    if r.path.is_empty() { return "$when    $map  Shelter" }
+    let (x,y) = r.path[r.path.len()-1]
+    let way = if x > u.s.x { "East" } else if x < u.s.x { "West" } else if y > u.s.y { "South" } else { "North" }
+    "$when    $way to ${refuge_name(r)}    $map  Shelter"
+}
+
+priv fn refuge_tick(mut u: Ui) {
+    let .Some(i) = refuge_index(u) else {
+        halt(mut u)
+        u.tell("Route blocked. Open the map for another shelter.")
+        return
+    }
+    let r = u.refuges[i]
+    if r.path.is_empty() {
+        u.s.dx = r.x-u.s.x
+        u.s.dy = r.y-u.s.y
+        u.save_due = true
+        halt(mut u)
+        return
+    }
+    let (x,y) = r.path[r.path.len()-1]
+    let dx = x-u.s.x
+    let dy = y-u.s.y
+    if u.walk_left == 0 || dx.abs()+dy.abs() != 1 {
+        halt(mut u)
+        u.tell("The way has changed. Check the map again.")
+        return
+    }
+    u.walk_left -= 1
+    if mob_at(u.s,x,y) is .Some(j) {
+        if yields(u.s.mobs[j]) {
+            u.s.dx = dx
+            u.s.dy = dy
+            act(mut u,.Pass)
+            if u.s.x == x && u.s.y == y { return }
+        }
+        halt(mut u)
+        u.tell("Someone blocks the way. Check the map again.")
+    } else { stride(mut u,.Move { dx,dy },false) }
+}

@@ -116,3 +116,37 @@ priv fn floating_lights(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i6
         spark(mut c, x + CELL / 2 + age / 9, top - age / 2, 0xFFBD61, (38 - age).to_u32() * 5)
     }
 }
+
+/// The sun rises to the east. Trace each diagonal once, from right to left.
+/// Roofs and trees interrupt the amber light. The shadows shorten after dawn.
+/// The beam is anchored to the world, so a moving camera never shifts its edge.
+priv fn morning_light(mut c: Canvas, s: State, cam_x: i64, cam_y: i64, inside: Option<u64>) {
+    let hour = hour_of(s)
+    if hour <= DAWN-PALING || hour >= DAWN+PALING { return }
+    let strength = if hour < DAWN { hour-(DAWN-PALING) } else { DAWN+PALING-hour }
+    let length = CELL*4 - ((hour-(DAWN-PALING))*3*CELL.to_u64()/(2*PALING)).to_i64()
+    let east = std.num.min(cam_x+c.w+length,MAP_W*CELL)-1
+    let west = std.num.max(0,cam_x)
+    for line in 0..c.h+c.w/3+2 {
+        let ray = line+cam_y+cam_x/3
+        let reach = east+1
+        for i in 0..east-west+1 {
+            let x = east-i
+            let y = ray-x/3
+            if y < 0 || y >= BELOW*CELL { continue }
+            let mx = x/CELL
+            let my = y/CELL
+            let t = tile(mx,my)
+            if t == 'T' || ground(mx,my) == '_' {
+                reach = x-length
+                if t == 'T' || (inside is .Some(n) && house_at(mx,my) == .Some(n)) { continue }
+            }
+            if x < cam_x || x >= cam_x+c.w || y < cam_y || y >= cam_y+c.h { continue }
+            let at = ((y-cam_y)*c.w+x-cam_x).to_u64()
+            let shadow = x >= reach && ground(mx,my) != '_'
+            let tint: u32 = if shadow { 0x35294E } else { 0xFFD583 }
+            let power: u64 = if shadow { 93 } else { 28 + (x%CELL).to_u64()/2 }
+            c.px[at] = mix(c.px[at],tint,(strength*power/PALING).to_u32())
+        }
+    }
+}

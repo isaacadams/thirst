@@ -107,6 +107,8 @@ For quick retries, build once and use `./thirst --scenario mist`. Each command s
 | `shade` | Parry the wight with 6, then use 1 for Nightfall and dodge its reply. |
 | `beast` | Parry with 6 and land Mangle with 1. Try casting Mist before Mangle. |
 | `noble` | Parry with 6 and use Siphon with 1 to recover HP. |
+| `dawn` | Wait two seconds for first light. Press M, then Enter to walk to the west hut. Press Enter by the bed to sleep. |
+| `daylight` | Caught in the sun near the square? Press M and choose the ladder to slip into the catacombs. |
 | `night2` | Press Enter at the peddler. Use Bram's credit on claws or leather. |
 | `night3` | Press Enter and choose Rule Miller House. Compare the terms, then use O for jobs. |
 | `mist` | Press X, face right, press Enter, then X again for a free return. |
@@ -128,7 +130,7 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 | `t` | Change between your human and true form |
 | `x` or tap Ctrl in the browser | From level 4, cross obstacles and shake nearby pursuers for two seconds. The lord and his seal resist mist. |
 | `b` | Book of Blood |
-| `m` | Map of the current depth |
+| `m` | Map of the current depth. Use Tab to switch between people and reachable shelter. |
 | `g` | Quests, progress and directions |
 | `v` | After the Sire, travel to Vesper or call the ferry back. Use Enter or E to interact |
 | `c` | Character → You. Preview your other form with T or open Details with H. |
@@ -181,6 +183,8 @@ Tap Ctrl by itself in the browser to cast Mist. It fires on release so browser s
 **Reports and unrest.** A red exclamation mark means a witness is fleeing you. The timer names the next person to report. Changing back stops new sightings. Existing witnesses can still raise town suspicion. Watch for whispers at 25, wards and hunters at 50, a manhunt at 75 and a reckoning at 100. Fear is a way of ruling a house. Each ruled house tracks its own unrest in O. At 70 the family is near revolt.
 
 **Reading the clock.** Character → You → Details shows how far you are through the current eight-hour year. The night count and time to dawn or dusk track play separately. Open Tab for your current objective and upcoming unlocks.
+
+**Beating the sunrise.** Watch the eastern light warm and the shadows stretch. If you're outside with 20 seconds left on the first night, the game pauses. Press M for shelter or Esc to keep exploring. The map puts the nearest reachable refuge first and shows the route. Select a marker or press Enter to walk there. You can interrupt the walk with a direction or Esc. A ladder takes you straight below ground. At a bed or coffin, press Enter to sleep until dusk. The west hut is open to everyone. Family beds require trust.
 
 **Finding villagers.** Try the road outside a family's door at dusk. In free households, adults take turns staying out after supper so you can report a favour without trespassing. Later they head inside to sleep. As the sky pales, adults head to work and children play by the pool. Frightened villagers, vigils and your rule can change those plans.
 
@@ -266,7 +270,7 @@ Choose **Saved campaigns** on the title screen or **All saves** below the game t
 
 New game (N) reserves an empty slot only after you pick a difficulty. If all three starting slots are occupied, the browser adds another. Slot 1 keeps the original save key. Open **Files** below the game for Export, Import and backup actions. Import validates a file and opens it in a free slot. Restore backup copies the previous save to a separate slot. Export backup downloads that save. If storage is unavailable, export before closing. Nightmare death clears that campaign and its backup.
 
-The [24 practice starts](#practice-a-scene) are available under **Practice · no saves**. Append `?demo=tithe` to the game URL to check the memory screen or `?demo=motion` to open the Motion Room. The left side loops a walk and the right shows an attack at half speed. Both use the gameplay sheets.
+The [practice starts](#practice-a-scene) are available under **Practice · no saves**. Append `?demo=dawn` to try the shelter map, `?demo=tithe` to check the memory screen or `?demo=motion` to open the Motion Room. The left side loops a walk and the right shows an attack at half speed. Both use the gameplay sheets.
 
 | Key | Motion Room |
 |---|---|

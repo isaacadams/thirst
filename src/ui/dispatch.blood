@@ -69,6 +69,8 @@ priv fn draw_dispatch(mut g: terminal.Grid, u: Ui) {
     if !next.is_empty() && (mist_route(s) is .None || s.lesson != .Done) { line = next.clone() }
     let caution = first_warning(s)
     if !caution.is_empty() { line = caution.clone() }
+    let urgent = exposed_to_sun(s) || u.walk_to == REFUGE
+    if urgent { line = sun_sign(u) }
     let facing = u.left == 0 && faced(s) is .Some(i) && s.mobs[i].kind.hostile()
     let (status, tone) = field_status(u)
     let warning: Option<(str, u32)> = if !facing { danger_cue(s) } else { .None }
@@ -78,7 +80,7 @@ priv fn draw_dispatch(mut g: terminal.Grid, u: Ui) {
         line = prompt(u,guide(s))
     }
     if !line.is_empty() {
-        let color = if !caution.is_empty() { ROSE }
+        let color = if urgent { if is_day(s) { ROSE } else { GOLD } } else if !caution.is_empty() { ROSE }
             else if facing && faced(s) is .Some(i) { threat_color(s,s.mobs[i].kind) }
             else { GOLD }
         let lines = wrap(line,(w-2).to_u64())
@@ -89,6 +91,10 @@ priv fn draw_dispatch(mut g: terminal.Grid, u: Ui) {
     }
     if warning is .Some((danger, color)) {
         centered(mut g,y," $danger ",ink_on(color,PAPER,true))
+        y -= 1
+    }
+    if u.relief > 0 && sheltered(s.x,s.y) && is_bedtime(s) {
+        centered(mut g,y," Sheltered    The sun can't reach you here. ",ink_on(CHART,MINT,true))
         y -= 1
     }
     if !status.is_empty() && (tone == ROSE || warning is .None) {

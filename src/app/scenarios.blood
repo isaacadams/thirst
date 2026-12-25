@@ -7,10 +7,10 @@ priv enum Scenario {
     Village, Classes, Vesper, Motion, Market, Houses, Bram, Crypt,
     Lord, Mist, NightOne, NightTwo, NightThree, Steps, Favour, Tithe,
     Miller, Weaver, Digger, Smith, Protection,
-    ShadeDuel, BeastDuel, NobleDuel
+    ShadeDuel, BeastDuel, NobleDuel, Dawn, Daylight
 }
 
-const SCENARIOS: [(str, str, Scenario); 24] = [
+const SCENARIOS: [(str, str, Scenario); 26] = [
     ("village", "Explore Karsby as a fledgling", .Village),
     ("classes", "Choose a class and bloodline", .Classes),
     ("vesper", "Cross the water", .Vesper),
@@ -35,6 +35,8 @@ const SCENARIOS: [(str, str, Scenario); 24] = [
     ("shade", "Parry and evade with Nightfall", .ShadeDuel),
     ("beast", "Parry and crush with Mangle", .BeastDuel),
     ("noble", "Parry and heal with Siphon", .NobleDuel),
+    ("dawn", "Find the west hut at first light", .Dawn),
+    ("daylight", "Escape the sun by the square ladder", .Daylight),
 ]
 
 priv fn scenario_id(name: str) -> Option<u32> {
@@ -108,6 +110,13 @@ priv fn practice_start(scene: Scenario) -> State {
 
     match scene {
         .Village | .Classes | .NightOne | .Motion => (),
+        .Dawn | .Daylight => {
+            s.bram_trust = true
+            s.x = if scene == .Dawn { 9 } else { 32 }
+            s.y = 11
+            s.turn = if scene == .Dawn { DAWN - PALING - 6 } else { DAWN }
+            s.mobs.retain { m => m.x != s.x || m.y != s.y }
+        },
         .ShadeDuel | .BeastDuel | .NobleDuel => duel_start(mut s),
         .Vesper => {
             s.sire_dead = true

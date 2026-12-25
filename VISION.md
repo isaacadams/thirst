@@ -167,7 +167,7 @@ Karsby is the main campaign. Vesper is a playable excursion after the Sire. Test
 ### Priorities after PR #12
 
 - [x] **Give each family a distinctive first favour.** Follow the Millers’ seed grain, recover the Weavers’ locket, help Bram with the shrouds and graves, and hunt the Smiths’ stalker. Red cord ties the thefts together.
-- [ ] **Make dawn feel urgent.** Give an unmistakable warning while there's still time to act. Show a clear route to shelter the player can actually use. Test whether a first-time player can reach safety before sunrise.
+- [x] **Make dawn feel urgent.** The sky warms before sunrise and the first exposed dawn pauses for a decision. Follow live directions or pick a reachable refuge on the map. Practice the escape with `dawn` or `daylight`.
 - [x] **Introduce ruling through a request for protection.** A family asks for two nights of protection and offers service in return. Other families remember your answer. The pledge remains a separate choice.
 - [ ] **Make memories a path to power.** Show connections between discoveries in the Chronicle so the player can gradually piece together their past. Let key revelations advance the story and unlock powers unique to the protagonist. Keep the source of those powers a mystery in Karsby.
 
@@ -181,7 +181,7 @@ Karsby is the main campaign. Vesper is a playable excursion after the Sire. Test
 ### Done
 
 - [x] **Player menus.** Moonrise groups Character and Village. The Grimoire holds quests, events and memories in the Chronicle. Nocturne is the default HUD and includes XP.
-- [x] **Practice.** [16 isolated starts](README.md#practice-a-scene) cover both the browser and terminal. The [gameplay recording](media/demo.mp4) shows the updated opening, first fight and village.
+- [x] **Practice.** [Isolated starts](README.md#practice-a-scene) cover both the browser and terminal. The [gameplay recording](media/demo.mp4) shows the updated opening, first fight and village.
 - [x] **Exploration.** The village map routes to residents, ladders protect arrivals and Mist opens shortcuts and hidden vaults.
 
 - [x] **The Red Tithe.** Travel to Vesper, meet four residents, and decide whether to sign, publish or cut a name from the ledger. The choice follows you home.

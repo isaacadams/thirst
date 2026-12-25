@@ -116,7 +116,7 @@ pub fn ending(s: State) -> str {
 priv fn pass_time(mut s: State) {
     let hour = s.turn % DAY_LENGTH
     let roof = sheltered(s.x, s.y)
-    if hour == DAWN - PALING { announce(mut s, "The sky is paling. Find a roof, a bed or a way below.") }
+    if hour == DAWN - PALING { announce(mut s, "Shutters open across Karsby. The east is turning gold.") }
     if hour == DAWN {
         dawn(mut s)
         announce(mut s, "The sun rises. Sleep in a bed or coffin, or go down a hatch and hunt.")
