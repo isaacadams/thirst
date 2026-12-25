@@ -1,0 +1,54 @@
+/// The flower boxes mark a window worth looking into from the street.
+/// The household names follow HOUSES, starting with the unclaimed hut.
+namespace thirst
+
+const WINDOWS: [str; 5] = ["hut sill", "mill scales", "loom", "chapel register", "smith's nails"]
+
+priv fn window_column(i: u64) -> i64 {
+    if i < DIGGERS { HOUSES[i].x0+1 } else { HOUSES[i].x1-1 }
+}
+
+priv fn flower_box(home: u64, x: i64, y: i64) -> bool {
+    home < WINDOWS.len() && y == HOUSES[home].y1 && x == window_column(home)
+}
+
+priv fn window_ahead(s: State) -> Option<u64> {
+    if s.dy != -1 || ahead(s) != '#' { return .None }
+    let .Some(i) = house_at(s.x,s.y-1) else { return .None }
+    if flower_box(i,s.x,s.y-1) { .Some(i) } else { .None }
+}
+
+priv fn inspect_place(mut s: State) {
+    if faces_grain(s) { inspect_grain(mut s); return }
+    if window_ahead(s) is .Some(i) {
+        small_talk(mut s, window_story(s,i))
+        return
+    }
+    read_grave(mut s)
+}
+
+priv fn window_story(s: State, i: u64) -> str {
+    if i == 0 {
+        return if s.found_bed { "Bram has tucked wool into every crack that lets in the sun. Even the keyhole." }
+            else { "A traveller cut a bed into the sill, with a little arrow pointing up. Below it, a ladder." }
+    }
+    let h = s.homes[i-1]
+    if h.silent { return "The ${FAMILIES[i]} left a cup of water for the flowers. A spider has spun a web across the rim." }
+    match h.rule {
+        .Fear => return "The ${FAMILIES[i]} have hung a mirror in the window. They can watch the street with their backs turned.",
+        .Mind => return "All the ${FAMILIES[i]} have written their names on the sill. The handwriting is yours.",
+        .Blood => return "The ${FAMILIES[i]} have nailed the shutters tight. A pale shoot is finding its way in.",
+        _ => (),
+    }
+    let welcome = trusts(s,i)
+    match i {
+        1 => if welcome { "The Millers weigh out a fifth share of flour. A slip of paper reads, For whoever comes hungry." }
+            else { "The Millers keep two sets of weights. The hollow ones are marked for the lord's collector." },
+        2 => if welcome { "In the Weavers' newest cloth, a small red thread finds its way home through a field of black." }
+            else { "The Weavers have tied a strip of cloth to the loom for each burial. One has been cut away." },
+        DIGGERS => if h.bram == .Finished { "Four names in the Diggers' register have a second date beside them. All four are in Bram's hand." }
+            else { "The Diggers list the dead by name and trade. One old entry reads, Stranger. No wages taken." },
+        _ => if welcome { "The Smiths are making horseshoes again. A little one for a foal hangs in the window." }
+            else { "The Smiths have bent a coffin nail into a ring. The iron is worn thin where a thumb rubbed it." },
+    }
+}

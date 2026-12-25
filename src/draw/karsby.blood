@@ -1,0 +1,263 @@
+/// Karsby from the street. These are arrangements of the village sheet,
+/// projected over the upper floors. The street doors, signs and pledge
+/// banners are attached to the original collision tiles in scene.blood.
+namespace thirst
+
+/// A single square of the sheet for clipping shingles to a roof pitch,
+/// draping cloth and turning the mill. Coordinates below are sheet pixels.
+priv fn material(piece: Piece, kind: u64 = 0) -> Canvas {
+    let tile = Canvas.new(CELL,CELL)
+    tile.piece(piece,0,0,kind)
+    tile
+}
+
+/// Trapezoidal roof, from a long shallow ridge to a pointed steeple.
+/// Keep the courses horizontal. The two hips catch different light.
+priv fn slope(mut c: Canvas, roof: Piece, x: i64, eave: i64, width: i64, rise: i64, hip: i64, fade: u32 = 0) {
+    let shingles = material(roof)
+    for j in 0..rise {
+        let inset = (rise-1-j)*hip/rise
+        let edge = inset + 3
+        let y = eave-rise+j
+        for i in inset..width-inset {
+            let side = std.num.min(i,width-1-i)
+            let color = shingles.at(i%CELL,j%CELL)
+            if side == inset || j == rise-1 || j == 0 { color = shade(color,68) }
+            else if j == 1 || i == inset+1 { color = mix(color,0xF5D2AB,90) }
+            else if i >= width-edge || j >= rise-4 { color = shade(color,134) }
+            else if i < hip+2 { color = mix(color,0xF9C581,36) }
+            else if i >= width-hip-2 { color = shade(color,178) }
+            if fade > 0 && j < rise-3 { color = mix(color,c.at(x+i,y),fade) }
+            c.put(x+i,y,color)
+        }
+    }
+}
+
+/// A projecting gable with a recessed window, stone or half timber.
+priv fn gable(mut c: Canvas, x: i64, y: i64, span: i64, rise: i64, stone: bool, lit: bool) {
+    let face = if stone { CRYPT_FRONT_TILE } else { FRONT_TILE }
+    let wall = material(face,1)
+    let beam = material(FLOOR_TILE)
+    for j in 0..rise {
+        let half = span*(j+1)/rise
+        for i in (0-half)..half+1 {
+            let outside = half-i.abs()
+            let color = wall.at((i.abs()+2)%CELL,j%CELL)
+            if outside <= 3 || j == rise-1 {
+                color = beam.at(j%CELL,outside%CELL)
+                if stone { color = mix(color,0x70769C,140) }
+                if outside == 0 || outside == 3 || j == rise-1 { color = shade(color,80) }
+                else if i > 0 { color = shade(color,162) }
+            }
+            c.put(x+i,y-rise+j,color)
+        }
+    }
+    c.piece(face,x-8,y-17,2,0,Show { tint: 0x161128, tint_by: if lit { 0 } else { 135 } })
+}
+
+/// Spin four canvas vanes around the attic shaft. Project the existing
+/// plank and timbered plaster patterns into sail space, avoiding holes.
+priv fn sails(mut c: Canvas, x: i64, y: i64, tick: i64) {
+    let cloth = material(FRONT_TILE,1)
+    let wood = material(FLOOR_TILE)
+    let angle: [i64; 17] = [0,6,12,19,24,30,36,41,45,49,53,56,59,61,63,64,64]
+    let k = (tick/4%16).to_u64()
+    let (a,b) = (angle[k],angle[16-k])
+    for dy in -25i64..26 {
+        for dx in -25i64..26 {
+            let u = (dx*a+dy*b)/64
+            let v = (dy*a-dx*b)/64
+            let (r,t) = if u.abs() >= v.abs() { (u.abs(),if u < 0 { -v } else { v }) }
+                else { (v.abs(),if v < 0 { u } else { -u }) }
+            if r > 24 || t < -1 || t > 6 || (r < 8 && t > 1) { continue }
+            let pixel = if t == -1 || t == 6 || r == 24 { shade(wood.at(2,1),96) }
+                else if t <= 0 || r%6 == 0 { wood.at(r%CELL,3) }
+                else { mix(cloth.at(t+3,(r-1)%CELL),0xFFF1BB,176) }
+            c.put(x+dx,y+dy,pixel)
+        }
+    }
+    c.piece(CHIMNEY_TILE,x-6,y-6,0,0,Show { fit: (12,12) })
+}
+
+/// Seat the lower course three pixels into the ridge, regardless of height.
+priv fn stack(mut c: Canvas, x: i64, ridge: i64, extension: i64, lit: bool, tick: i64) {
+    let foot = ridge+3-TILES[CHIMNEY_TILE.first].h
+    let y = foot-extension
+    if extension > 0 { c.piece(CHIMNEY_TILE,x,foot) }
+    c.piece(CHIMNEY_TILE,x,y)
+    if lit { chimney(mut c,x+8,y+3,tick) }
+}
+
+/// Overlap two lengths of stone from the paving up under the eave.
+priv fn post(mut c: Canvas, x: i64, y: i64) {
+    c.piece(PILLAR_TILE,x,y-2)
+    c.piece(PILLAR_TILE,x,y-12)
+}
+
+/// A narrow bay rises above the mortuary and the flanking crypt towers.
+priv fn steeple(mut c: Canvas, x: i64, base: i64, tiers: i64, pitch: i64, roof: Piece) {
+    for level in 1..tiers+1 {
+        for side in -1i64..2 {
+            let part: u64 = if side == 0 && level == tiers { 2 } else if side < 0 { 0 } else { 4 }
+            c.piece(CRYPT_FRONT_TILE,x-8+side*CELL,base-CELL*level,part,0,Show { tint: 0x100E28, tint_by: if side > 0 { 72 } else { 0 } })
+        }
+    }
+    let cap = base-CELL*tiers
+    slope(mut c,roof,x-26,cap,52,pitch,25)
+    c.piece(GRAVE_TILE,x-8,cap-pitch-9,0,0,Show { reveal: 10 })
+}
+
+/// The oldest building in Karsby. The lord's hall rises behind two
+/// uneven belfries, with the original blue lancets at ground level.
+priv fn keep(mut c: Canvas, x: i64, base: i64) {
+    slope(mut c,ROOF_5_TILE,x+18,base-47,156,92,38)
+    for i in [67i64,109] { gable(mut c,x+i,base-65,17,34,true,true) }
+    for i in 0i64..12 {
+        for j in 1i64..4 {
+            let pane = i%2 == 1 && j == 2
+            c.piece(CRYPT_FRONT_TILE,x+i*CELL,base-j*CELL,if pane { 2 } else { 1 })
+        }
+    }
+    slope(mut c,ROOF_5_TILE,x-2,base,196,22,10)
+    steeple(mut c,x+24,base,5,54,ROOF_5_TILE)
+    steeple(mut c,x+168,base,4,44,ROOF_5_TILE)
+    gable(mut c,x+88,base,38,60,true,true)
+    c.piece(PILLAR_TILE,x+55,base-16)
+    c.piece(PILLAR_TILE,x+105,base-16)
+}
+
+/// Fade over half a step as a walker's feet enter or leave the canopy.
+priv fn under_eaves(n: u64, x: i64, y: i64, px: i64, py: i64, left: i64) -> u32 {
+    let h = HOUSES[n]
+    let start = if n == DIGGERS { h.x0-2 } else { h.x1+1 }
+    let width = if n == DIGGERS { 2*CELL } else { 3*CELL }
+    let dx = (x-start)*CELL+CELL/2+slide(px,x,left)
+    let dy = (y-h.y1+1)*CELL+slide(py,y,left)
+    let edge = std.num.min(std.num.min(dx,width-dx),std.num.min(dy+2*CELL-4,4-dy))
+    std.num.clamp(edge+4,0,8).to_u32()*28
+}
+
+/// Cut away the shingles above a walker, retaining the beam and posts.
+/// The atlas and house portraits always show the entire building.
+priv fn canopy_fade(s: State, n: u64, motion: Option<Motion>) -> u32 {
+    let .Some(now) = motion else { return 0 }
+    if n != DIGGERS && n != 4 { return 0 }
+    let fade = under_eaves(n,s.x,s.y,s.px,s.py,now.left)
+    for m in s.mobs {
+        if m.hp <= 0 { continue }
+        fade = std.num.max(fade,under_eaves(n,m.x,m.y,m.px,m.py,now.mobs_left))
+    }
+    fade
+}
+
+priv fn yards(mut c: Canvas, n: u64, x: i64, y: i64, tick: i64, working: bool, mut lamps: Vec<Lamp>, fade: u32) {
+    match n {
+        1 => {
+            // A high loft at the back of the mill, over a flour chute.
+            for i in 0i64..3 { c.piece(FRONT_TILE,x+51+i*CELL,y-53,if i == 1 { 2 } else { 1 }) }
+            slope(mut c,ROOF_1_TILE,x+48,y-53,54,27,15)
+            if working { lamps.push(lamp(x+24,y-32,28)) }
+        },
+        2 => {
+            // A dye rack on the garden side. The loom's narrow strips
+            // sway on their rail above the lane round the north wall.
+            for i in 0i64..4 {
+                let tint = [0xEA7355u32,0x2089A5,0xE6B060,0xB35AAF][i.to_u64()]
+                c.piece(CARPET_TILE,x+47+i*18,y-64+i%2*3,0,0,Show { lean: wind(i,3,tick), tint, tint_by: 137 })
+            }
+            slope(mut c,ROOF_2_TILE,x+41,y-62,80,16,6)
+        },
+        DIGGERS => {
+            // Funerals pass through the low arcade west of the chapel.
+            for i in [-27i64,-9] { post(mut c,x+i,y) }
+            slope(mut c,ROOF_3_TILE,x-32,y-8,58,22,8,fade)
+            if working { lamps.push(lamp(x+33,y-14,17,1)) }
+        },
+        4 => {
+            // An open forge canopy. The yard stays hot while a rival
+            // prowls the cemetery, as Ilse tells you at the door.
+            // Leave the lane tree north of the ridge, rooted in the grass.
+            for i in [113i64,145] {
+                post(mut c,x+i,y)
+                if working { c.piece(TORCH_TILE,x+i,y-7) }
+            }
+            slope(mut c,ROOF_4_TILE,x+96,y-8,68,20,8,fade)
+            if working {
+                lamps.push(lamp(x+136,y-6,30+flicker(tick,4,4),2))
+            }
+        },
+        _ => (),
+    }
+}
+
+priv fn rooftops(mut c: Canvas, s: State, inside: Option<u64>, cam_x: i64, cam_y: i64, tick: i64, mut lamps: Vec<Lamp>, motion: Option<Motion> = .None) {
+    for n in 0..HOUSES.len() {
+        if inside is .Some(i) && i == n { continue }
+        let h = HOUSES[n]
+        let x = h.x0*CELL-cam_x
+        let y = h.y1*CELL-cam_y
+        if x > c.w+92 || (h.x1+1)*CELL < cam_x-108 || y < -64 || h.y0*CELL > cam_y+c.h+92 { continue }
+        if n == CRYPT {
+            keep(mut c,x,y)
+            if !s.sire_dead {
+                for dx in [24i64,88,168] {
+                    let dy: i64 = if dx == 24 { -72 } else if dx == 88 { -9 } else { -56 }
+                    lamps.push(lamp(x+dx,y+dy,27+flicker(tick,dx,6),1))
+                }
+            }
+            continue
+        }
+        house_roof(mut c,s,n,x,y,tick,mut lamps,canopy_fade(s,n,motion))
+    }
+}
+
+/// Both the world and the Village menu use the front wall as the roof's origin.
+priv fn house_roof(mut c: Canvas, s: State, n: u64, x: i64, y: i64, tick: i64, mut lamps: Vec<Lamp>, fade: u32 = 0) {
+    let h = HOUSES[n]
+    let lit = firelight(s,n,h.x1-1,tick) > 0
+    let working = n == 0 || (!s.homes[n-1].silent && rule_of(s,n) != .Blood)
+    let stoked = working && (s.rivals > 0 || lit)
+    yards(mut c,n,x,y,tick,if n == 4 { stoked } else { working },mut lamps,fade)
+    match n {
+        0 => {
+            slope(mut c,ROOF_0_TILE,x-2,y,100,46,11)
+            stack(mut c,x+66,y-46,0,lit,tick)
+            gable(mut c,x+25,y,22,31,false,lit)
+        },
+        1 => {
+            slope(mut c,ROOF_1_TILE,x+19,y,95,43,12)
+            stack(mut c,x+84,y-43,0,lit,tick+13)
+            for j in 1i64..4 {
+                for i in 0i64..3 { c.piece(FRONT_TILE,x+i*CELL,y-j*CELL,1,0,Show { tint: 0x170C27, tint_by: 114 }) }
+            }
+            slope(mut c,ROOF_1_TILE,x-4,y-43,56,26,23)
+            sails(mut c,x+24,y-33,if working { tick } else { 24 })
+        },
+        2 => {
+            slope(mut c,ROOF_2_TILE,x-2,y,116,49,9)
+            stack(mut c,x+44,y-49,0,lit,tick+26)
+            gable(mut c,x+22,y-8,20,33,false,lit)
+            gable(mut c,x+83,y,29,49,false,lit)
+            // Dyed cloth over the workroom. Only the valance of the
+            // stall is visible, so this can't be mistaken for a shop.
+            for i in 0i64..2 {
+                c.piece(STALL_TILE,x+8+i*30,y+7,1,0,Show { reveal: 14, lean: wind(h.x0,h.y0,tick) })
+            }
+        },
+        DIGGERS => {
+            slope(mut c,ROOF_3_TILE,x-2,y,116,35,10)
+            gable(mut c,x+33,y,29,51,true,lit)
+            steeple(mut c,x+86,y,2,24,ROOF_3_TILE)
+        },
+        _ => {
+            slope(mut c,ROOF_4_TILE,x-2,y,116,36,7)
+            stack(mut c,x+16,y-36,9,stoked,tick+9)
+            stack(mut c,x+32,y-36,4,stoked,tick+3)
+            gable(mut c,x+87,y,23,37,true,false)
+            if stoked {
+                c.piece(TORCH_TILE,x+79,y-19)
+                lamps.push(lamp(x+87,y-13,31+flicker(tick,h.x0,h.y1),2))
+            }
+        },
+    }
+}

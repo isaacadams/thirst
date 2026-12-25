@@ -1,0 +1,54 @@
+/// Windblown fields, flagstone crossings and the ruts in the west road.
+/// Ground and props stay separate. The grain marks, hearths and market all
+/// keep their old coordinates, and no save can wake inside a new obstacle.
+namespace thirst
+
+/// Draw the edge of a field over the road where the grass creeps in.
+/// A second layer of much shorter grass rounds the outside corners.
+priv fn curb(mut c: Canvas, x: i64, y: i64, side: u64, a: bool, b: bool, g: u64) {
+    let grass = material(GRASS_TILE,g)
+    for i in 0..CELL {
+        let bend = if a && i < 6 { 6-i } else if b && i >= 10 { i-9 } else { 0 }
+        let tuft = grain(i/2,(g%47).to_i64())%4
+        for j in 0..1+bend+tuft.to_i64() {
+            let (u,v) = match side {
+                0 => (i,j),
+                1 => (CELL-1-j,i),
+                2 => (i,CELL-1-j),
+                _ => (j,i),
+            }
+            c.put(x+u,y+v,grass.at(u,v))
+        }
+    }
+}
+
+priv fn street(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, g: u64) {
+    let north = paved(mx,my-1)
+    let east = paved(mx+1,my)
+    let south = paved(mx,my+1)
+    let west = paved(mx-1,my)
+    let pool = mx >= 27 && mx <= 31 && my >= 9 && my <= 12
+    let yard = mx >= 31 && mx <= 39 && my >= 19 && my <= 21
+    let worn = mx >= 39 && my <= 17
+    if pool || yard || (worn && g%3 != 0) {
+        let tint = if pool { 0xC9B594u32 } else if yard { 0xAD654A } else { 0x7E7493 }
+        c.piece(CRYPT_FLOOR_TILE,x,y,g,0,Show { tint, tint_by: if pool { 91 } else { 52 } })
+    } else { c.piece(PATH_TILE,x,y,g) }
+    c.patch(PATH_EDGE_TILE,x,y,north,east,south,west)
+    if !north { curb(mut c,x,y,0,!west,!east,g) }
+    if !east { curb(mut c,x,y,1,!north,!south,g+1) }
+    if !south { curb(mut c,x,y,2,!west,!east,g+2) }
+    if !west { curb(mut c,x,y,3,!north,!south,g+3) }
+}
+
+priv fn verge(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, g: u64) {
+    let brush = if mx >= 39 { 0x353247u32 } else { 0x5B8451 }
+    let amount: u32 = if mx >= 39 { 133 } else { (g%36).to_u32() }
+    c.piece(GRASS_TILE,x,y,g,0,Show { tint: brush, tint_by: amount })
+    if mx >= 17 && mx < 20 && my >= 2 && my < 8 {
+        // Uneven rows of grain in the lee of the mill.
+        for dx in [0i64,7] {
+            c.piece(FLOWERS_TILE,x+dx,y+(g%4).to_i64(),0,0,Show { fit: (9,13), tint: 0xF7C557, tint_by: 176 })
+        }
+    }
+}

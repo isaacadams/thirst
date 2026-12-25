@@ -13,9 +13,6 @@ priv fn grain(x: i64, y: i64) -> u64 {
 
 // ---- Terrain ----
 
-/// The roof of each building in `HOUSES`.
-const ROOFS: [Piece; 6] = [ROOF_0_TILE, ROOF_1_TILE, ROOF_2_TILE, ROOF_3_TILE, ROOF_4_TILE, ROOF_5_TILE]
-
 /// Which of the pictures that come one for each way to rule.
 priv fn sort_of(r: Rule) -> u64 { match r { .Loyal | .Free => 0, .Fear => 1, .Mind => 2, .Blood => 3 } }
 
@@ -26,8 +23,7 @@ priv fn draw_ground(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, tick: i64) 
     let g = grain(mx, my)
     match ground(mx, my) {
         '.' => {
-            c.piece(PATH_TILE, x, y, g)
-            c.patch(PATH_EDGE_TILE, x, y, paved(mx, my - 1), paved(mx + 1, my), paved(mx, my + 1), paved(mx - 1, my))
+            street(mut c,x,y,mx,my,g)
         },
         '~' => {
             c.piece(WATER_TILE, x, y, 0, (tick / 9).to_u64() + g % 5)
@@ -41,7 +37,11 @@ priv fn draw_ground(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, tick: i64) 
             c.patch(CAVE_EDGE_TILE, x, y, ground(mx, my - 1) != 'X', ground(mx + 1, my) != 'X', ground(mx, my + 1) != 'X', ground(mx - 1, my) != 'X')
             if g % 23 == 0 && tile(mx, my) == ':' { c.piece(BONES_TILE, x, y) }
         },
-        _ => c.piece(GRASS_TILE, x, y, g),
+        _ => verge(mut c,x,y,mx,my,g),
+    }
+    // Wildflowers grow at ground level, below the overhanging roofs.
+    if tile(mx,my) == 'f' && standing('f') is .Some(p) {
+        c.piece(p,x,y,0,0,Show { lean: wind(mx,my,tick) })
     }
 }
 
@@ -53,10 +53,17 @@ priv fn draw_room(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, n: u64) {
     if t == '#' {
         // The back wall faces you.
         let back: u64 = if my == h.y0 && mx != h.x0 && mx != h.x1 { 1 } else { 0 }
-        c.piece(if crypt { CRYPT_WALL_TILE } else { WALL_TILE }, x, y, back)
+        c.piece(if crypt || n == DIGGERS { CRYPT_WALL_TILE } else { WALL_TILE }, x, y, back)
+        if back == 1 && mx == h.x0+2 && n == 2 { c.piece(CARPET_TILE,x,y) }
         return
     }
-    if crypt && mx == CRYPT_X { c.piece(CARPET_TILE, x, y) } else { c.piece(if crypt { CRYPT_FLOOR_TILE } else { FLOOR_TILE }, x, y, grain(mx, my)) }
+    if (crypt && mx == CRYPT_X) || (n == 2 && mx == h.x0+3) {
+        c.piece(CARPET_TILE,x,y)
+    } else {
+        let stone = crypt || n == DIGGERS || n == 4
+        let tint = if n == 1 { 0xEEAB49u32 } else if n == 4 { 0x913923 } else { 0x352044 }
+        c.piece(if stone { CRYPT_FLOOR_TILE } else { FLOOR_TILE },x,y,grain(mx,my),0,Show { tint, tint_by: if crypt { 0 } else { 42 } })
+    }
     if t == '+' { c.piece(MAT_TILE, x, y) }
 }
 
@@ -67,11 +74,8 @@ priv fn has_window(mx: i64, my: i64, h: House) -> bool { my == h.y1 && mx != h.x
 priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n: u64, glow: i64, claimed: bool) {
     let h = HOUSES[n]
     if my != h.y1 {
-        // The same shingles at every width. Shade the eaves and the slope away from the light.
-        let edge = mx == h.x0 || mx == h.x1
-        let shadow: u32 = if my + 1 == h.y1 { 96 } else if edge { 64 } else { 0 }
-        c.piece(ROOFS[n], x, y, 0, 0, Show { tint: 0x130F20, tint_by: shadow })
-        if n != CRYPT && mx == h.x1 - 1 && my == h.y0 + 1 { c.piece(CHIMNEY_TILE, x, y) }
+        // The rear court peeks through where the pitched roof falls away.
+        c.piece(if n == CRYPT { CRYPT_FLOOR_TILE } else { GRASS_TILE },x,y,grain(mx,my),0,Show { tint: 0x130F20, tint_by: 83 })
         return
     }
     let rule: Rule = if claimed { rule_of(s, n) } else { .Free }
@@ -79,8 +83,12 @@ priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n:
     let part: u64 = if door { 3 } else if mx == h.x0 { 0 } else if mx == h.x1 { 4 } else if has_window(mx, my, h) { 2 } else { 1 }
     let dark = part == 2 && n != CRYPT && !is_day(s) && glow == 0
     let pane = Show { tint: 0x151329, tint_by: if dark { 118 } else { 0 } }
-    c.piece(if n == CRYPT { CRYPT_FRONT_TILE } else { FRONT_TILE }, x, y, part, 0, pane)
+    let masonry = n == CRYPT || (n == DIGGERS && !door) || (n == 4 && part != 2 && !door)
+    c.piece(if masonry { CRYPT_FRONT_TILE } else { FRONT_TILE }, x, y, part, 0, pane)
     if part == 2 && rule != .Free { c.piece(WINDOW_TILE, x, y, sort_of(rule), 0, pane) }
+    if flower_box(n,mx,my) {
+        c.piece(FLOWERS_TILE,x+1,y+7,0,0,Show { fit: (14,10), tint: 0xFC9AB3, tint_by: 47 })
+    }
     if !door || rule != .Free { return }
     if claimed && trusts(s, n) {
         c.piece(SIGN_TILE, x, y, 0)
@@ -270,9 +278,13 @@ priv fn draw_mark(mut c: Canvas, s: State, m: Mob, x: i64, top: i64, tick: i64) 
     } else if ruled(s, m.home) || is_child(s, m) {
         // Children have no favours to ask.
         return
-    } else if bond == .Done || (bond == .Stranger && s.humanity > DREADED && alert(s) < 3) {
+    } else if bond == .Done {
         c.rect(x, top - 2, 12, 14, 0x181020)
-        if bond == .Done { mark(mut c, BANG, x + 2, top, 0xFFD840) } else { mark(mut c, QUERY, x + 2, top, 0xFFD840) }
+        mark(mut c, BANG, x + 2, top, 0xFFD840)
+    } else if bond == .Stranger && s.humanity > DREADED && alert(s) < 3 && dist(s.x,s.y,m.x,m.y) <= 3 {
+        // Offers only appear within earshot. Turn-ins and witnesses carry across the square.
+        mark(mut c, QUERY, x + 2, top + 2, 0x181020)
+        mark(mut c, QUERY, x + 2, top, 0xE6C895)
     }
 }
 
@@ -424,27 +436,24 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
     }
 
     if !shut && (!unsealing || elapsed >= 18) && inside is .None && (first == BELOW || !is_day(s)) { low_mist(mut c, cam_x, cam_y, tick, first == BELOW) }
-    if first == 0 { for n in 0..CRYPT {
-        let h = HOUSES[n]
-        if inside is .Some(i) && i == n { continue }
-        if firelight(s, n, h.x1 - 1, tick) > 0 { chimney(mut c, h.x1 * CELL - CELL / 2 - cam_x, (h.y0 + 1) * CELL - cam_y, tick + n.to_i64() * 13) }
-    } }
+    if first == 0 { rooftops(mut c,s,inside,cam_x,cam_y,tick,mut lamps,.Some(now)) }
     draw_tracks(mut c, effects, cam_x, cam_y, aura(s.class))
     if dist(s.x, s.y, s.px, s.py) == 1 {
         footfall(mut c, s.px * CELL - cam_x + CELL / 2, s.py * CELL - cam_y + CELL - 1, s.px, s.py, left)
     }
 
-    // Tall things and figures, back to front. Two extra rows below catch treetops.
+    // Catch treetops extending into view from below and from either side.
     for my in y0..std.num.min(y1 + 3, last) {
-        for mx in std.num.max(x0 - 1, 0)..x1 + 1 {
+        for mx in std.num.max(x0 - 1, 0)..std.num.min(x1 + 2, MAP_W) {
             let x = mx * CELL - cam_x
             let y = my * CELL - cam_y
             if !in_sight(s, mx, my) || (house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n)) { continue }
             let t = tile(mx, my)
+            if t == 'f' { continue }
             if standing(t) is .Some(p) {
                 if t == 'T' { draw_shadow(mut c, x, y) }
                 let kind = if t == '*' || t == 'v' { if is_open(s, mx, my) { 1u64 } else { 0 } } else if t == 'l' { if lamp_lit(s, mx) { 0 } else { 1 } } else { grain(mx, my) }
-                let bend = if t == 'T' || t == 'f' { wind(mx, my, tick) } else { 0 }
+                let bend = if t == 'T' { wind(mx, my, tick) } else { 0 }
                 c.piece(p, x, y, kind, (tick / 5).to_u64(), Show { lean: bend })
             }
             match t {

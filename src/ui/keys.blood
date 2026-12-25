@@ -682,7 +682,7 @@ priv fn interact(mut u: Ui) {
         act(mut u, .Open)
     } else if faces_bed(u.s) {
         act(mut u, .Sleep)
-    } else if faces_grain(u.s) || ahead(u.s) == 'n' || ahead(u.s) == 'N' {
+    } else if faces_grain(u.s) || ahead(u.s) == 'n' || ahead(u.s) == 'N' || window_ahead(u.s) is .Some(_) {
         act(mut u, .Read)
     }
 }

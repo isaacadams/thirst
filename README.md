@@ -30,6 +30,7 @@ These are suggested goals. Unfinished work carries over. **Tab** opens the Night
 ## Features
 
 - **An opening that teaches you as you play.** You wake sealed in a grave that only opens from the inside, and something has heard you.
+- **[The streets of Karsby](docs/karsby.md).** Follow the windmill sails to the Millers, the hanging dyes to the Weavers, the chapel spire to Bram and the firelight to the Smiths. Face a flower box and press Interact for a glimpse of life behind that window.
 - **A real climb.** Start as a weak fledgling who has to fight for a rat, and work up through wolves, ghouls, a bear, rival vampires and an ancient lord's dead guards. Hunt the woods empty and they stay that way for a while.
 - **Time makes you stronger.** Each year awake raises the level you can reach. Stay away too long without feeding and you come back stiff.
 - **A past to find.** Memories return as you grow. Find three clues to learn the lord's name and read the oldest grave in the northeast for his servant's key. The eastern crypt requires both, even in mist.

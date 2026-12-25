@@ -208,6 +208,7 @@ priv fn hint(s: State) -> str {
         return "Enter: hunt $name   ${m.hp}/${m.max_hp} HP   +${p.blood} blood, +$xp XP"
     }
     if faces_grain(s) { return "Enter   Inspect the spilled grain" }
+    if window_ahead(s) is .Some(i) { return "Enter   Inspect the ${WINDOWS[i]}" }
     if faces_slab(s) { return "Enter: pull the iron ring" }
     if faces_stall(s) { return "Enter: see what the market sells" }
     if faces_chest(s) {
