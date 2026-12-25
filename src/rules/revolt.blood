@@ -331,7 +331,7 @@ priv fn settle_plot(mut s: State, a: Answer) {
         .Hear => {
             let p = peace(s, m.home)
             s.coins -= p.coins
-            s.blood -= p.blood
+            spend_blood(mut s, p.blood)
             if p.free {
                 let had = s.crown
                 release(mut s, m.home)

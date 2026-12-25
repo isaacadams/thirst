@@ -266,8 +266,7 @@ pub fn vesper_answer(mut s: State, pick: u64) {
     if page == .Watch {
         if pick == 1 && s.vesper.outcome == .Published && !s.vesper.settled {
             if s.blood < 5 { s.vesper.dialogue = .Bleeding; return }
-            s.blood -= 5
-            if s.blood == 0 { s.fanged = false }
+            spend_blood(mut s, 5)
             s.vesper.settled = true
             s.vesper.dialogue = .Lit
             s.max_hp = std.num.min(s.max_hp + 4, 1_000_000)
@@ -283,8 +282,7 @@ pub fn vesper_answer(mut s: State, pick: u64) {
 pub fn vesper_dusk(mut s: State) {
     if s.vesper.outcome == .Signed {
         let amount = std.num.min(s.blood, 2)
-        s.blood -= amount
-        if s.blood == 0 { s.fanged = false }
+        spend_blood(mut s, amount)
         if amount < 2 {
             s.suspicion = std.num.min(s.suspicion + 5, 100)
             announce(mut s, "An empty bottle rolls down the street. Someone else must pay Vesper. (+5 suspicion)")

@@ -121,9 +121,9 @@ test "all five HUD layouts and classic map clicks to the visible actions" {
             let _ = screen(u,w.to_u64(),22)
             for i in 0..PAUSE_ITEMS {
                 let (x,y,_) = pause_place(w,22,j,i)
-                assert menu_point(mut u,w,22,x+2,y) == terminal.KEY_ENTER && u.pick == i
+                assert menu_point(mut u,w,22,x+2,y) == terminal.KEY_ENTER && u.pause_pick == i
             }
-            u.pick = LAYOUT_ROW
+            u.pause_pick = LAYOUT_ROW
             let _ = press(mut u,terminal.KEY_RIGHT)
             assert u.layout == (j+1)%LAYOUTS.len()
             let _ = press(mut u,terminal.KEY_ESCAPE)

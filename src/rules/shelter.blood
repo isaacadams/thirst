@@ -97,7 +97,7 @@ priv fn sleep(mut s: State) {
         note(mut s, "The ${FAMILIES[home]} keep watch, and leave you a cup. (+${s.hp - hp} HP, +10 blood)")
     } else {
         mend(mut s, s.max_hp / 2)
-        s.blood = std.num.max(s.blood - SLEEP_COST, 0)
+        spend_blood(mut s, SLEEP_COST)
         note(mut s, "You sleep like the dead until nightfall. (+${s.hp - hp} HP, -$SLEEP_COST blood)")
     }
     town_dusk(mut s)

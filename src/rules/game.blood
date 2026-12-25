@@ -144,7 +144,7 @@ priv fn pass_time(mut s: State) {
     }
     if s.turn % (if roof { s.grade.hunger() * 3 } else { s.grade.hunger() }) == 0 {
         if s.blood > 0 {
-            s.blood -= 1
+            spend_blood(mut s, 1)
         } else if !roof || s.hp > 1 {
             // Under a roof, thirst alone can't finish you.
             s.hp -= 1

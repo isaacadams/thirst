@@ -1,5 +1,60 @@
 namespace thirst
 
+priv fn weaver_letter() -> Ui {
+    let u = a_ui()
+    sample(mut u, scenario_id("market") ?? 0)
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    let _ = press(mut u, 'o')
+    for _ in 0..u.s.homes.len() {
+        if u.pick == 1 { break }
+        let _ = press(mut u, terminal.KEY_DOWN)
+    }
+    let _ = press(mut u, terminal.KEY_ENTER)
+    let _ = press(mut u, '2')
+    assert petition_open(u) && u.pick == 1 && u.member == 1
+    u
+}
+
+test "canceling Quit keeps the chosen petition and answer through a save" {
+    let u = weaver_letter()
+    let _ = press(mut u, 'q')
+    assert u.mode == .Paused
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert petition_open(u) && u.pick == 1 && u.member == 1
+    let _ = press(mut u, terminal.KEY_ENTER)
+    assert u.save_due && petition_open(u)
+    let .Found(file) = decode_save(encode_save(.Some(u.s.clone()), .None)) else { assert false; return }
+    let .Some(s) = file.now else { assert false; return }
+    assert awaits_ruling(s.homes[0])
+    assert s.homes[1].petition.answered > 0 && !s.homes[1].petition.granted
+}
+
+test "a changed household or letter cancels the ruling" {
+    for same_house in [true, false] {
+        let u = weaver_letter()
+        if same_house { u.s.homes[1].petition.sent += 1 }
+        else { u.pick = 0 }
+        let _ = press(mut u, terminal.KEY_ENTER)
+        assert !petition_open(u) && u.member == 0
+        assert awaits_ruling(u.s.homes[0]) && awaits_ruling(u.s.homes[1])
+    }
+}
+
+test "opening pause settings by pointer leaves the petition underneath intact" {
+    let u = weaver_letter()
+    let _ = press(mut u, 'q')
+    for row in [4u64, 5] {
+        let (x, y, _) = pause_place(70, 22, u.layout, row)
+        let key = menu_point(mut u, 70, 22, x + 2, y)
+        let _ = press(mut u, key)
+        assert u.help || u.controls
+        let _ = press(mut u, terminal.KEY_ESCAPE)
+        assert u.mode == .Paused && u.pause_pick == row
+    }
+    let _ = press(mut u, terminal.KEY_ESCAPE)
+    assert petition_open(u) && u.pick == 1 && u.member == 1
+}
+
 test "a first dusk letter has an adult signature and costs a real collection" {
     let s = practice_start(.Village)
     let home = 1u64

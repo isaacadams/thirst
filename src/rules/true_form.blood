@@ -33,13 +33,17 @@ priv fn tire(mut s: State) {
     burn_form(mut s)
 }
 
-/// Burns one blood for holding your true form, which fails when there's none left.
+/// Every cost drops true form immediately when the last blood is spent.
+priv fn spend_blood(mut s: State, cost: i64) {
+    s.blood = std.num.max(s.blood - cost, 0)
+    if s.blood == 0 { s.fanged = false }
+}
+
+/// Burns one blood for holding your true form.
 priv fn burn_form(mut s: State) {
     if !s.fanged { return }
-    s.blood = std.num.max(s.blood - 1, 0)
-    if s.blood > 0 { return }
-    s.fanged = false
-    say(mut s, "You're too thirsty to hold your true form.")
+    spend_blood(mut s, 1)
+    if !s.fanged { say(mut s, "You're too thirsty to hold your true form.") }
 }
 
 /// Whether hunger shows through your human face.

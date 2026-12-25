@@ -528,7 +528,7 @@ priv fn mesmerize(mut s: State) {
         say(mut s, "You need 5 blood to hold their gaze.")
         return
     }
-    s.blood -= 5
+    spend_blood(mut s, 5)
     face_you(mut s, i)
     hush(mut s.mobs[i])
     s.mobs[i].dazed = 60
@@ -660,7 +660,7 @@ priv fn burn(mut s: State, cmd: Cmd) {
                 say(mut s, "You haven't the strength to become mist.")
                 return
             }
-            s.blood -= mist_cost(s)
+            spend_blood(mut s, mist_cost(s))
             escape(mut s, "You pour through the ropes like smoke. Run!")
             return
         },

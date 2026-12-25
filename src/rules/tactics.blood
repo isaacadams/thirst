@@ -46,8 +46,7 @@ priv fn parry(mut s: State, i: u64) {
     if !can_parry(s, m) { say(mut s, "No opening. Choose another move."); return }
     let cost = parry_cost(s, m)
     if s.blood < cost { say(mut s, "Parry needs $cost blood."); return }
-    s.blood -= cost
-    if s.blood == 0 { s.fanged = false }
+    spend_blood(mut s, cost)
     advance_exchange(mut s)
     s.dealt = parry_damage(m)
     s.mobs[i].hp -= s.dealt

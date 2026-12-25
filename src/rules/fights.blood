@@ -54,7 +54,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
             s.riposte = false
             s.dealt = hit
             s.fresh = false
-            if s.fanged && has(s, .Noble, 6) && s.blood >= 2 { s.blood -= 2 }
+            if s.fanged && has(s, .Noble, 6) && s.blood >= 2 { spend_blood(mut s, 2) }
             s.mobs[i].hp = std.num.max(m.hp - hit, least)
             let healed = siphon_recovery(s, special)
             if healed > 0 { mend(mut s, healed) }
@@ -121,8 +121,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
                 say(mut s, "You need ${mist_cost(s)} blood to become mist.")
                 return
             }
-            s.blood -= mist_cost(s)
-            if s.blood == 0 { s.fanged = false }
+            spend_blood(mut s, mist_cost(s))
             if knows(s, .Cocoon) { mend(mut s, 3) }
             s.veiled = true
             advance_exchange(mut s)
@@ -153,8 +152,7 @@ priv fn fight(mut s: State, i: u64, cmd: Cmd) {
     s.taken = hit
     if tell == .Smite {
         let burn = std.num.min(s.blood, 4)
-        s.blood -= burn
-        if s.blood == 0 { s.fanged = false }
+        spend_blood(mut s, burn)
         say(mut s, "Holy fire! -$hit HP   -$burn blood")
     } else if m.kind == .Sire && tell == .Bite {
         // Your blood is what he has been missing.
