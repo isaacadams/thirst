@@ -29,18 +29,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Blood and LLVM
+      - name: Install Blood, LLVM and ImageMagick
         run: |
           sudo apt-get update -q
           # Older versions can't read what Blood writes for WebAssembly.
-          sudo apt-get install -qy clang-19 lld-19
+          sudo apt-get install -qy clang-19 lld-19 imagemagick
           echo "/usr/lib/llvm-19/bin" >> "$GITHUB_PATH"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/install.sh" "https://raw.githubusercontent.com/anomalyco/blood/v$BLOOD_VERSION/tools/install/install.sh"
           sh "$RUNNER_TEMP/install.sh" --version "$BLOOD_VERSION"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - run: blood pkg fetch
-      - run: blood check
+      - id: check
+        run: blood check
       - run: blood test --release
+      # A failing geometry test is exactly when we want to see the pictures.
+      - name: Compare visual references
+        id: visuals
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
+        run: blood run --release -- --visuals
+      - name: Save frames and highlighted differences
+        if: ${{ !cancelled() && (steps.visuals.outcome == 'success' || steps.visuals.outcome == 'failure') }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: visual-review
+          path: visual-report/**/*.png
+          retention-days: 7
+          if-no-files-found: error
       - name: Build the demo
         run: |
           blood run --release tools/web.blood

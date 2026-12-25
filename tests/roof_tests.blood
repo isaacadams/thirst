@@ -1,0 +1,64 @@
+/// Render just the architecture. No smoke, walkers or weather should count
+/// as structural support. A chimney must connect to the facade via the roof.
+namespace thirst
+
+priv fn roof_layer(tick: i64) -> Canvas {
+    let s = practice_start(.Village)
+    s.turn = DAWN+4
+    s.rivals = 0
+    let c = Canvas.new(MAP_W*CELL,BELOW*CELL)
+    let lamps: Vec<Lamp> = []
+    rooftops(mut c,s,.None,0,0,tick,mut lamps)
+    c
+}
+
+test "lane trees are rooted on ground clear of every roof" {
+    let c = roof_layer(0)
+    for y in 0..BELOW {
+        for x in 0..MAP_W {
+            if tile(x,y) != 'T' { continue }
+            let feet = (y+1)*CELL-3
+            for dx in 6i64..10 {
+                std.test.assert_eq("Tree at $x, $y",c.at(x*CELL+dx,feet),0u32)
+            }
+        }
+    }
+}
+
+test "every roof detail connects to a front wall" {
+    for tick in [0i64,32] {
+        let c = roof_layer(tick)
+        let queue: Vec<(i64,i64)> = []
+        for h in HOUSES {
+            let before = queue.len()
+            // Include the valance mounted directly on the Weaver facade.
+            for y in h.y1*CELL-1..(h.y1+1)*CELL {
+                for x in h.x0*CELL..(h.x1+1)*CELL {
+                    if c.at(x,y) == 0 { continue }
+                    c.put(x,y,0)
+                    queue.push((x,y))
+                }
+            }
+            assert queue.len() > before
+        }
+        // Erase every connected component that reaches a wall. Diagonals
+        // count for one-pixel spires, rotating mill sails and roof trim.
+        let i: u64 = 0
+        while i < queue.len() {
+            let (x,y) = queue[i]
+            i += 1
+            for a in x-1..x+2 {
+                for b in y-1..y+2 {
+                    if c.at(a,b) == 0 { continue }
+                    c.put(a,b,0)
+                    queue.push((a,b))
+                }
+            }
+        }
+        for y in 0..c.h {
+            for x in 0..c.w {
+                if c.at(x,y) != 0 { std.test.fail_msg("Detached roof detail at pixel $x, $y on tick $tick") }
+            }
+        }
+    }
+}
