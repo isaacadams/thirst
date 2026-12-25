@@ -40,7 +40,9 @@ priv fn draw_ground(mut c: Canvas, x: i64, y: i64, mx: i64, my: i64, tick: i64) 
         _ => verge(mut c,x,y,mx,my,g),
     }
     // Wildflowers grow at ground level, below the overhanging roofs.
-    if tile(mx,my) == 'f' { c.piece(FLOWERS_TILE,x,y,0,0,Show { lean: wind(mx,my,tick) }) }
+    if tile(mx,my) == 'f' && standing('f') is .Some(p) {
+        c.piece(p,x,y,0,0,Show { lean: wind(mx,my,tick) })
+    }
 }
 
 /// The room you're in, with its roof lifted off.
@@ -99,6 +101,7 @@ priv fn draw_house(mut c: Canvas, s: State, x: i64, y: i64, mx: i64, my: i64, n:
 priv fn standing(t: u8) -> Option<Piece> {
     match t {
         'T' => .Some(TREE_TILE),
+        'f' => .Some(FLOWERS_TILE),
         'n' => .Some(GRAVE_TILE),
         'N' => .Some(OLD_STONE_TILE),
         'b' => .Some(BED_TILE),
@@ -430,7 +433,7 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
     }
 
     if !shut && (!unsealing || elapsed >= 18) && inside is .None && (first == BELOW || !is_day(s)) { low_mist(mut c, cam_x, cam_y, tick, first == BELOW) }
-    if first == 0 { rooftops(mut c,s,inside,cam_x,cam_y,tick,mut lamps) }
+    if first == 0 { rooftops(mut c,s,inside,cam_x,cam_y,tick,mut lamps,.Some(now)) }
     draw_tracks(mut c, effects, cam_x, cam_y, aura(s.class))
     if dist(s.x, s.y, s.px, s.py) == 1 {
         footfall(mut c, s.px * CELL - cam_x + CELL / 2, s.py * CELL - cam_y + CELL - 1, s.px, s.py, left)
@@ -443,6 +446,7 @@ priv fn draw_marked_world(mut c: Canvas, s: State, tick: i64, now: Motion, effec
             let y = my * CELL - cam_y
             if !in_sight(s, mx, my) || (house_at(mx, my) is .Some(n) && !(inside is .Some(i) && i == n)) { continue }
             let t = tile(mx, my)
+            if t == 'f' { continue }
             if standing(t) is .Some(p) {
                 if t == 'T' { draw_shadow(mut c, x, y) }
                 let kind = if t == '*' || t == 'v' { if is_open(s, mx, my) { 1u64 } else { 0 } } else if t == 'l' { if lamp_lit(s, mx) { 0 } else { 1 } } else { grain(mx, my) }

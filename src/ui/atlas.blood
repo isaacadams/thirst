@@ -99,7 +99,7 @@ priv fn survey(s: State, place: Place) -> Canvas {
         for mx in 0..MAP_W {
             if house_at(mx,my) is .Some(_) { continue }
             let t = tile(mx,my)
-            if t == 'v' && !can_mist(s) { continue }
+            if t == 'f' || (t == 'v' && !can_mist(s)) { continue }
             if standing(t) is .Some(p) {
                 map.piece(p,mx*CELL,(my-place.from)*CELL,if t == 'T' || t == 'n' { grain(mx,my) } else { 0 })
             }

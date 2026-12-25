@@ -109,6 +109,24 @@ test "the chapel and forge canopies rest on their posts" {
     }
 }
 
+test "only the street cuts away the canopy for passing feet" {
+    let s = practice_start(.Village)
+    s.x = 18
+    s.y = 17
+    s.mobs[0].x = 38
+    s.mobs[0].y = 16
+    let still = Motion {}
+    assert canopy_fade(s,DIGGERS,.Some(still)) > 0
+    let full = canopy_fade(s,4,.Some(still))
+    assert full > 0 && canopy_fade(s,4,.None) == 0
+    s.mobs[0].px = 38
+    s.mobs[0].py = 16
+    s.mobs[0].y = 15
+    let leaving = canopy_fade(s,4,.Some(Motion { mobs_left: WALK/4 }))
+    assert canopy_fade(s,4,.Some(still)) == 0
+    assert leaving > 0 && leaving < full
+}
+
 test "a working mill turns, a silent one stops, and neither hides the interior" {
     let s = town_under(.Free)
     assert mill_at(s,0,.None).px != mill_at(s,32,.None).px
