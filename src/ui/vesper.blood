@@ -3,6 +3,11 @@ namespace thirst
 
 const VESPER_NAMES: [str; 5] = ["Vesna", "Orrin", "Solenne", "Rook", "West lamp"]
 
+priv fn save_vesper(mut u: Ui) {
+    u.vesper_save_in = 0
+    u.save_due = true
+}
+
 pub fn cross_to_vesper(mut u: Ui) {
     if !board_ferry(mut u.s) {
         u.tell("The ferry comes for the one who kills Ambrus Kars.")
@@ -13,22 +18,32 @@ pub fn cross_to_vesper(mut u: Ui) {
     u.pick = 0
     u.left = 0
     u.note_left = 0
-    u.save_due = true
+    save_vesper(mut u)
 }
 
 priv fn walk_vesper(mut u: Ui, c: Cmd) {
     if c is .Move { dx, dy } {
         let old_y = u.s.vesper.y
+        let blood = u.s.blood
         let moved = vesper_step(mut u.s, dx, dy)
         u.pace = 6
         u.left = if moved && u.s.vesper.y == old_y + dy { u.pace } else { 0 }
         if u.s.vesper.dialogue != .Quiet || !moved { halt(mut u) }
-        if moved || u.s.vesper.dialogue != .Quiet { u.save_due = true }
+        // Only ordinary steps can wait. Never postpone an existing deadline.
+        if u.s.vesper.dialogue != .Quiet || u.s.blood != blood {
+            save_vesper(mut u)
+        } else if moved && u.vesper_save_in == 0 {
+            u.vesper_save_in = 30
+        }
     }
 }
 
 /// Preserve taps made during a step without running Karsby's clock.
 pub fn advance_vesper(mut u: Ui) {
+    if u.vesper_save_in > 0 {
+        u.vesper_save_in -= 1
+        if u.vesper_save_in == 0 { save_vesper(mut u) }
+    }
     if u.left > 0 || u.s.vesper.dialogue != .Quiet { return }
     if u.next is .Some(c) {
         u.next = .None
@@ -93,7 +108,7 @@ pub fn vesper_key(mut u: Ui, code: u32) {
         pause(mut u, 0)
         return
     } else { return }
-    u.save_due = true
+    save_vesper(mut u)
 }
 
 priv fn lantern_memory(s: State) -> str {

@@ -463,14 +463,20 @@ function keep(leaving) {
 }
 
 function keepSettings() {
+  const display = 1, layout = 2, controls = 4
+  const changed = game.web_pending_settings?.(page) ?? (display | layout | controls)
+  if (changed & (display | layout)) {
+    const packed = game.web_settings(page)
+    if (changed & display) store.set(SETTINGS, `${packed & 255} ${packed & 256 ? 'far' : 'close'}`)
+    if (packed >>> 9) store.set('thirst.layout', String((packed >>> 9) - 1))
+  }
+  if (!(changed & controls)) return
   const ptr = game.blood_alloc(512, 16) >>> 0
+  if (!ptr) return
   try {
     const length = game.web_bindings(page, ptr, 512)
     if (length) store.set(BINDINGS, new TextDecoder().decode(new Uint8Array(game.memory.buffer, ptr, length)))
   } finally { game.blood_free(ptr, 512) }
-  const packed = game.web_settings(page)
-  if (packed >>> 9) store.set('thirst.layout', String((packed >>> 9) - 1))
-  store.set(SETTINGS, `${packed & 255} ${packed & 256 ? 'far' : 'close'}`)
 }
 
 // Fills the stage with whole letters, at a whole number of screen pixels each if they stay readable.
